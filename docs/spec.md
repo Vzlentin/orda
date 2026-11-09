@@ -1,0 +1,125 @@
+# Orda Specification
+
+Orda (`@vzlentin/orda`) is the project app of the harness stack. It keeps the tasks of each project in a database next to the durable host store of that project, places XDG parley state into it, and composes `@vzlentin/harness/inspect`, `@vzlentin/workflows/runs` and `parley` into one web page with three panes. The signed-off UI reference is `docs/mock.html`.
+
+## Projects
+
+A project is a harness project: `main`, or a name that `checkProject` of `@vzlentin/harness/projects` accepts. Its state directory is `statePaths(project).dir` of `@vzlentin/harness/protocol`. Every input that names a project is checked with `checkProject` at the boundary (CLI argument, HTTP body or path). A raw directory path is never accepted.
+
+## Store
+
+Each project has one Orda database, `statePaths(project).dir/orda.sqlite`, next to the host store `durable.sqlite`. Orda owns this file and its schema. Orda never writes `durable.sqlite`; it reads runs only through `@vzlentin/workflows/runs`.
+
+- Open with `node:sqlite`, WAL mode and a busy timeout of 5 s, so the server and the CLI can write at the same time.
+- The schema has a version in `PRAGMA user_version`. An unknown higher version is an error. There is no migration code before version 2.
+
+Tables:
+
+1. `tasks`
+   - `id TEXT PRIMARY KEY` (a random UUID)
+   - `title TEXT NOT NULL`
+   - `body TEXT NOT NULL DEFAULT ''`
+   - `stage TEXT NOT NULL CHECK (stage IN ('inbox','backlog','ready','running','done'))`
+   - `reason TEXT CHECK (reason IN ('todo','parley','waiting','to-merge','failed'))`
+   - `CHECK ((stage = 'inbox') = (reason IS NOT NULL))`: a task has a reason if and only if it is in the inbox.
+   - `origin TEXT NOT NULL CHECK (origin IN ('user','agent','parley','run'))`
+   - `parley_slug TEXT UNIQUE`
+   - `run_id TEXT UNIQUE`
+   - `run_status TEXT`: the run status that the last sync saw.
+   - `branch TEXT`, `head TEXT`: from the result of the run.
+   - `created_at INTEGER NOT NULL`, `updated_at INTEGER NOT NULL` (ms since the epoch)
+2. `settings`
+   - `key TEXT PRIMARY KEY`, `value_json TEXT NOT NULL`
+   - `autoDrain` (boolean, default `false`) and `inboxDecayDays` (integer `0..365`, default `7`; `0` turns decay off).
+
+The store module is the only code that writes these tables. It exposes typed operations (`createTask`, `moveTask`, `editTask`, `listTasks`, `getSettings`, `setSettings`, `syncParleys`, `syncRuns`, `decay`), and each operation checks its input once.
+
+`updated_at` changes only when a field of the task changes. A sync that finds nothing new writes nothing.
+
+## Task lifecycle
+
+- **Ingress is the inbox.** A new task starts in `inbox`. A task that the user or the agent captures has `reason = 'todo'`.
+- **Moves.** `moveTask(id, stage)` sets the stage. Moving into `inbox` sets `reason = 'todo'` unless a sync gives another reason. Moving out of `inbox` clears `reason`.
+- **Park.** `inbox -> backlog`, by the `b` key, the Park button or `orda task move <id> backlog`.
+- **Decay.** `decay(now)` moves each task with `stage = 'inbox'`, `reason = 'todo'`, no `parley_slug` and no `run_id`, whose `now - updated_at >= inboxDecayDays * 86_400_000`, to `backlog`. It runs at each state read of the server and of the CLI. With `inboxDecayDays = 0`, nothing decays.
+- **Ready.** A task in `ready` waits for a run. With `autoDrain` on, moving a task to `ready` starts its run at once (see Drain).
+
+## Parleys
+
+Parley state stays in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json`, owned by the parley skill. Orda reads and writes these files with the same schema rules as `skills/parley/decisions.mjs`.
+
+- A slug is checked against `^[a-z0-9]+(-[a-z0-9]+)*$` before any path is built.
+- `syncParleys` lists the files. A file that does not parse or does not pass the schema is skipped, and the state carries one warning line for it. The others still sync.
+- **Owner project.** A parley belongs to the project whose `tasks` row has its `parley_slug`. A parley that no project links belongs to `main`, and `syncParleys` for `main` creates its task. So each parley has one task in the merged queue, never one per project.
+- A parley with `status = 'open'` keeps its task in `inbox` with `reason = 'parley'`.
+- When the file reaches `status = 'contract'`, its task moves from `inbox` to `ready`, once.
+- **Answers from the app.** `POST /api/parleys/<slug>/answer` applies the answers to the decisions of the file (a pick sets `answer`; an own answer sets `answer: "own"`, `label` and `words`), checks the result with the schema, and writes the file. The app never sets `status` or `design_sense`: the read-back and the contract stay with the agent. Then the server sends the answer line (`[<slug>] 1a 3:"..."`) to the project agent of the owner project as an `input` request of the harness client, which starts a turn. The agent continues the parley, and sets the contract when it is time.
+
+## Runs
+
+`syncRuns(project)` reads the root runs of the project with `projectRuns` of `@vzlentin/workflows/runs`, and the result of each ended run.
+
+- A root run with no task gets one: `origin = 'run'`, `run_id`, the title of the run. A run that Orda started already has its task.
+- A task changes only when the status of its run differs from `run_status`:
+  - `running` -> stage `running`.
+  - `waiting` -> `inbox`, `reason = 'waiting'`.
+  - `failed` or `stopped` -> `inbox`, `reason = 'failed'`.
+  - `done` with a branch -> `inbox`, `reason = 'to-merge'`, with `branch` and `head` from the result of the run (`result.branch`, `result.head`). `done` with no branch -> `done`.
+- So a task that the user moved (for example a `to-merge` task to `done`) stays where he put it until its run changes again.
+
+## Drain
+
+- `drain(project, taskIds?)` starts one background `ship` run for each task in `ready` (or for each of `taskIds`, which must be in `ready`), with the title and body of the task as the work item, in the repository of the project (`projectDir(project)`), and moves each task to `running` with its `run_id`. It uses the actions of `@vzlentin/workflows/runs` (the `workflows` command as a child process).
+- `POST /api/queue/run` with a project drains that project. With no project, it drains every project.
+- With `autoDrain` on for a project, moving one of its tasks to `ready` drains that task.
+
+## Merge
+
+- `POST /api/tasks/<project>/<id>/merge` works only on a task with `reason = 'to-merge'`. It runs `git merge --ff-only <branch>` in the repository of the run, on its base branch, then `workflows prune <run-id> --yes`. It never pushes. On success the task moves to `done`. A merge that is not a fast-forward fails with `409` and the Git message, and the task stays.
+
+## CLI
+
+```text
+orda serve [--port <n>] [--host <ip> | --tailscale]
+orda task list [--project <p> | --all] [--stage <s>] [--json]
+orda task add <title> [--project <p>] [--body <text>]
+orda task move <id> <stage> [--project <p>]
+orda queue run [--project <p> | --all]
+```
+
+- `--project` defaults to `HARNESS_PROJECT`, else `main`. So the project agent, whose shell has `HARNESS_PROJECT`, adds and moves the tasks of its own project. `orda task add` from an agent sets `origin = 'agent'` when `HARNESS_PROJECT` is set.
+- `serve` listens on port `7502` of `127.0.0.1` by default. `--tailscale` binds the addresses of `resolveBindHosts` of `@vzlentin/harness/inspect`. It prints one URL for each address and runs until `SIGINT` or `SIGTERM`.
+- Bad usage exits `2`. An unknown task or project exits `4`. Other errors exit `1`.
+- Before it listens, `serve` sets the `workflows` entry in harness's `entries.json` to the `dist/entry.js` of the `@vzlentin/workflows` that Orda imports, because the inspect view and the drain can start a host.
+
+## HTTP
+
+Every route refuses with `403` a `Host` header that is not an IP address or `localhost` (DNS rebinding), as harness inspect does. `POST` and `PATCH` take only `application/json` bodies of at most 1 MiB. Every body is checked with a TypeBox schema at the route.
+
+- `/api/inspect/*` and `/assets/inspect.*`: `createInspectHandler` of `@vzlentin/harness/inspect`.
+- `GET /api/state[?project=<p>]`: `{ projects, tasks, settings, warnings }`. Without `project`, it merges all projects. Each task has its `project`. `settings` is keyed by project. Each parley task carries its parley (decisions with plan and answer); each run task carries its run summary.
+- `GET /api/state/stream[?project=<p>]`: Server-Sent Events of the same snapshot, sent when it changes, read every 1 s.
+- `POST /api/tasks`: `{ project, title, body? }` -> `201` with the task.
+- `PATCH /api/tasks/<project>/<id>`: `{ title?, body?, stage? }` -> `200` with the task.
+- `POST /api/tasks/<project>/<id>/merge` -> `200` with the task, or `409`.
+- `POST /api/parleys/<slug>/answer`: `{ answers: [{ n, answer, label?, words? }] }` -> `200` with the parley.
+- `POST /api/queue/run`: `{ project?, taskIds? }` -> `{ started: [{ project, taskId, runId }] }`.
+- `PATCH /api/settings`: `{ project?, autoDrain?, inboxDecayDays? }` -> `{ settings }`. Without `project`, it sets every project.
+- `GET /api/runs/<id>` and `GET /api/runs/<id>/stream`: the step tree of one run (`readRun` and `showEntries` of `@vzlentin/workflows/runs`), with the conversation of each step.
+- `POST /api/runs/<id>/stop` and `POST /api/runs/<id>/resume` (`{ answer? }`): the `workflows stop` and `workflows resume` commands.
+
+## Browser UI (`web/orda.js`, `web/orda.css`)
+
+As in `docs/mock.html`:
+
+- **Top bar:** one filter button for `all` and one for each project, each with its inbox count; **List** / **Board**; **Auto-drain** (for the filtered project, or all with `all`); **Run ready queue** with the count of ready tasks in the filter.
+- **Left pane (List):** capture, with a project select next to the input (`Enter` adds to the inbox of that project); the five stages in order, inbox first; each task with its project, its age, its note (parked, or aged out), and its reason badge; a checkbox on todo tasks (`-> done`).
+- **Board:** the five stages as columns, in place of the left and center panes; the detail pane stays.
+- **Center pane:** the project agent of the filter, or of the project of the selected task with `all`, in the `mountInspect` view of `/assets/inspect.js`.
+- **Right pane:** the selected task:
+  - a todo: body editor, Done (`x`), Park (`b`), Ready (`r`), Ship now;
+  - a parley: its decision cards, with the plan marked; a tap answers;
+  - a run: the step tree, updated in place, with Stop or Resume, an answer box for a waiting run, and `#<conversation>` pills that open that conversation in the inspect view of the right pane;
+  - a branch to merge: branch, head, diff stat, **Merge (ff-only) and prune**.
+- **Keys:** `b`, `x` and `r` act on the selected task, except while the focus is in a field.
+- **Phone (under 900 px):** one pane at a time, with a tab bar Tasks / Chat / Detail.
