@@ -35,6 +35,33 @@
 	color: var(--accent);
 }
 
+.om button.pri {
+	background: var(--accent);
+	color: var(--sunk);
+	border-color: var(--accent);
+}
+
+.om input,
+.om textarea,
+.om select {
+	font: inherit;
+	color: var(--text);
+	background: var(--card);
+	border: 1px solid var(--line);
+	border-radius: 5px;
+	padding: 6px 8px;
+	width: 100%;
+}
+
+.om input[type="checkbox"] {
+	width: auto;
+}
+
+.om select {
+	width: auto;
+	padding: 5px;
+}
+
 .om-top {
 	display: flex;
 	gap: 8px;
@@ -49,11 +76,19 @@
 	color: var(--accent);
 }
 
+.om-top .sp {
+	flex: 1;
+}
+
 .om-grid {
 	flex: 1;
 	min-height: 0;
 	display: grid;
-	grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+	grid-template-columns: minmax(0, 300px) minmax(0, 1fr) minmax(0, 420px);
+}
+
+.om-grid.board {
+	grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
 }
 
 .om-pane {
@@ -80,6 +115,19 @@
 	border-bottom: 1px solid var(--line);
 	color: var(--muted);
 	font: 11px var(--mono);
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+.om-capture input {
+	flex: 1;
+	width: auto;
+}
+
+.om-error {
+	color: var(--error);
 }
 
 .om-body {
@@ -106,6 +154,15 @@
 	border-radius: 5px;
 	background: var(--card);
 	margin-bottom: 5px;
+	cursor: pointer;
+}
+
+.om-task.sel {
+	border-color: var(--accent);
+}
+
+.om-task input[type="checkbox"] {
+	margin-top: 2px;
 }
 
 .om-task .t {
@@ -150,4 +207,70 @@
 
 .om-dim {
 	color: var(--muted);
+}
+
+.om-body h3 {
+	margin: 0 0 8px;
+}
+
+.om-cols {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.om-row {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+	margin: 8px 0;
+}
+
+.om-kbd {
+	font: 10px var(--mono);
+	border: 1px solid var(--line);
+	border-radius: 3px;
+	padding: 0 4px;
+	color: var(--muted);
+}
+
+.om-tabs {
+	display: none;
+}
+
+@media (max-width: 900px) {
+	.om-grid,
+	.om-grid.board {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.om-pane {
+		display: none;
+		border-right: 0;
+	}
+
+	.om-pane.show {
+		display: flex;
+	}
+
+	.om-cols {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.om-tabs {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		border-top: 1px solid var(--line);
+	}
+
+	.om-tabs button {
+		border: 0;
+		border-radius: 0;
+		padding: 10px;
+		background: var(--sunk);
+	}
+
+	.om-tabs button.on {
+		background: var(--card);
+	}
 }

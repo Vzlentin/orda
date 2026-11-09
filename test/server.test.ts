@@ -2,102 +2,22 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import type { Decision, Parley } from "../src/parley/check.ts";
 import { parleyDir, readParley, writeParley } from "../src/parley/files.ts";
-import type { AgentSender } from "../src/server/agent.ts";
-import { type OrdaServer, startServer } from "../src/server/server.ts";
+import { startServer } from "../src/server/server.ts";
 import { Conflict } from "../src/store/database.ts";
 import type { State } from "../src/store/state.ts";
 import { createTask } from "../src/store/tasks.ts";
 import { RunNotFound, type RunView } from "../src/store/workflows.ts";
-import {
-	commit,
-	FakeWorkflows,
-	gitIn,
-	listed,
-	open,
-	repositoryOf,
-	SHIPPED,
-	T0,
-	tempRoot,
-	UUID,
-	useTempState,
-} from "./store/helpers.ts";
+import { commit, gitIn, listed, open, repositoryOf, SHIPPED, T0, tempRoot, UUID } from "./store/helpers.ts";
+import { add, addReady, agent, base, call, fake, reads, server, useServer } from "./server-helpers.ts";
 
-useTempState();
+useServer();
 
 const DEFAULTS = { autoDrain: false, inboxDecayDays: 7 };
 
 const HOST_ERROR = { error: "Host: expected an IP address or localhost" };
-
-/** An agent sender that records each send, then runs `beforeSend`, whose throw fails the send. */
-class FakeAgent implements AgentSender {
-	/** The sends, in order, each with its project and its message. */
-	readonly sent: { project: string; message: string }[] = [];
-
-	/** Runs in each send, after the send is recorded. A throw fails the send. */
-	beforeSend = async (): Promise<void> => {};
-
-	async send(project: string, message: string): Promise<void> {
-		this.sent.push({ project, message });
-		await this.beforeSend();
-	}
-}
-
-let fake: FakeWorkflows;
-let agent: FakeAgent;
-let server: OrdaServer;
-
-/** The URL of the server, which ends with `/`. */
-let base = "";
-
-/** The state reads of the project `orda`: each one lists its runs once. */
-let reads = 0;
-
-beforeEach(async () => {
-	fake = new FakeWorkflows();
-	agent = new FakeAgent();
-	reads = 0;
-
-	fake.beforeRuns = async () => {
-		reads += 1;
-	};
-
-	server = await startServer({ workflows: fake, agent, start: false, hosts: ["127.0.0.1"], port: 0 });
-	base = server.urls[0] ?? "";
-});
-
-// It runs before the hooks of `useTempState`, so no request reads the state after its folder is gone.
-afterEach(async () => {
-	await server.close();
-});
-
-/** The status and the JSON reply of `method path`, with `body` as `type` when it is given. */
-async function call(method: string, path: string, body?: string, type = "application/json") {
-	const init = body === undefined ? { method } : { method, body, headers: { "content-type": type } };
-	const response = await fetch(new URL(path, base), init);
-
-	return { status: response.status, json: JSON.parse(await response.text()) };
-}
-
-/** Creates the task `title` of `project` with `POST /api/tasks`, and gives its ID. */
-async function add(title: string, project = "orda", body = ""): Promise<string> {
-	const { status, json } = await call("POST", "/api/tasks", JSON.stringify({ project, title, body }));
-
-	expect(status).toBe(201);
-
-	return json.id;
-}
-
-/** Creates the task `title` of `project`, moves it to `ready`, and gives its ID. */
-async function addReady(title: string, project = "orda"): Promise<string> {
-	const id = await add(title, project);
-
-	expect((await call("PATCH", `/api/tasks/${project}/${id}`, JSON.stringify({ stage: "ready" }))).status).toBe(200);
-
-	return id;
-}
 
 /** The decision `n` with the title `title`, two options and the plan `a`, with no answer. */
 function decision(n: number, title: string): Decision {
