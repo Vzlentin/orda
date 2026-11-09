@@ -9,8 +9,9 @@ import { allProjects, withStore } from "./database.ts";
 import { type MergeSummary, mergeSummary } from "./merge.ts";
 import { syncParleys } from "./parleys.ts";
 import { syncRuns } from "./runs.ts";
-import { getSettings, type Settings } from "./settings.ts";
-import { decay, listTasks, type Task } from "./tasks.ts";
+import type { Settings, Task } from "./schema.ts";
+import { getSettings } from "./settings.ts";
+import { decay, listTasks } from "./tasks.ts";
 import type { WorkflowsPort } from "./workflows.ts";
 
 /** The summary of a run, as `projectRuns` lists it: `status` is the shown status, and `runStatus` the run status. */

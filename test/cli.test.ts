@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HARNESS_PROJECT } from "@vzlentin/harness/protocol";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { parleyDir, writeParley } from "../src/parley/files.ts";
 import { parleyOf, tempRoot, UUID, useTempState, writeProjects } from "./store/helpers.ts";
 

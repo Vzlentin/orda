@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import type { Decision, Parley } from "../src/parley/check.ts";
 import { parleyDir, readParley, writeParley } from "../src/parley/files.ts";
 import type { AgentSender } from "../src/server/agent.ts";
@@ -209,7 +209,7 @@ describe("the server", () => {
 		}
 	});
 
-	test.each(["/api/state", "/api/inspect/projects", "/assets/inspect.js"])(
+	test.each(["/", "/api/state", "/api/inspect/projects", "/assets/inspect.js"])(
 		"a Host header that is not an address gets 403 on %s",
 		async (path) => {
 			const refused = { status: 403, body: JSON.stringify(HOST_ERROR) };
@@ -234,13 +234,72 @@ describe("the server", () => {
 		expect(script.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
 		expect(await script.text()).toContain("export function mountInspect(");
 
-		for (const [method, path] of [
-			["GET", "/nothing"],
-			["GET", "/api/tasks"],
-			["GET", "/api/tasks/orda/x"],
-			["DELETE", "/api/settings"],
+		for (const [method, path, pathname] of [
+			["GET", "/nothing", "/nothing"],
+			["GET", "/api/tasks", "/api/tasks"],
+			["GET", "/api/tasks/orda/x", "/api/tasks/orda/x"],
+			["DELETE", "/api/settings", "/api/settings"],
+			["POST", "/", "/"],
+			["GET", "/index.html.map", "/index.html.map"],
+			["GET", "/assets/missing.js", "/assets/missing.js"],
+			["GET", "/assets", "/assets"],
+			["GET", "/../package.json", "/package.json"],
+			["GET", "/assets/%2e%2e/%2e%2e/package.json", "/package.json"],
 		] as const) {
-			expect(await call(method, path)).toEqual({ status: 404, json: { error: `not found: ${method} ${path}` } });
+			expect(await call(method, path)).toEqual({ status: 404, json: { error: `not found: ${method} ${pathname}` } });
+		}
+	});
+});
+
+describe("the page", () => {
+	test("serves the built page, its bundle and its stylesheets", async () => {
+		const page = await fetch(new URL("/", base));
+
+		expect(page.status).toBe(200);
+		expect(page.headers.get("content-type")).toBe("text/html; charset=utf-8");
+
+		const html = await page.text();
+
+		const links = [...html.matchAll(/<(?:script|link rel="stylesheet")[^>]* (?:src|href)="([^"]+)"/g)].map(
+			(match) => match[1] ?? "",
+		);
+
+		expect(links).toContain("/assets/inspect.css");
+		expect(links).toContainEqual(expect.stringMatching(/^\/assets\/index-[\w-]+\.js$/));
+		expect(links).toContainEqual(expect.stringMatching(/^\/assets\/index-[\w-]+\.css$/));
+
+		for (const link of links) {
+			const asset = await fetch(new URL(link, base));
+			const type = link.endsWith(".js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8";
+
+			expect({ link, status: asset.status, type: asset.headers.get("content-type") }).toEqual({
+				link,
+				status: 200,
+				type,
+			});
+
+			if (/^\/assets\/index-[\w-]+\.js$/.test(link)) expect(await asset.text()).toContain("/assets/inspect.js");
+		}
+	});
+
+	test("replies 503 on GET / when the page is not built", async () => {
+		const unbuilt = await startServer({
+			workflows: fake,
+			agent,
+			start: false,
+			hosts: ["127.0.0.1"],
+			port: 0,
+			webDir: join(tempRoot(), "missing-web"),
+		});
+
+		try {
+			const response = await fetch(new URL("/", unbuilt.urls[0]));
+			const reply = JSON.parse(await response.text());
+
+			expect(response.status).toBe(503);
+			expect(reply.error).toMatch(/missing-web.*run npm run build$/);
+		} finally {
+			await unbuilt.close();
 		}
 	});
 });

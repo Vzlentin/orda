@@ -5,13 +5,25 @@
  */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import { checkProject, MAIN_PROJECT, readProjects } from "@vzlentin/harness/projects";
 import { statePaths } from "@vzlentin/harness/protocol";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { schemaError } from "../parley/check.ts";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema.ts";
+
+// Node 22 warns once that `node:sqlite` is experimental, as the module loads, on the stderr of the command. The warning
+// tells a user nothing, so the load mutes warnings, and only for its own duration. This works only while this module is
+// the first of the command to load `node:sqlite`.
+// oxlint-disable-next-line typescript/unbound-method -- the method goes back on `process` as it was.
+const { emitWarning } = process;
+
+process.emitWarning = () => {};
+
+const sqlite = process.getBuiltinModule("node:sqlite");
+
+process.emitWarning = emitWarning;
 
 /**
  * The open database of one project. `withStore` opens it and closes it. After `openStore`, close it with
@@ -84,7 +96,7 @@ export function openStore(project: string): Store {
 
 	mkdirSync(dir, { recursive: true });
 
-	const db = new DatabaseSync(path, { timeout: 5_000 });
+	const db = new sqlite.DatabaseSync(path, { timeout: 5_000 });
 
 	try {
 		prepareSchema(db, path);

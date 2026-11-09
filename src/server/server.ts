@@ -1,6 +1,7 @@
 /**
  * The Orda server: one `node:http` server on each address, all on the same port. Each request goes through the `Host`
- * guard, then the inspect handler of `@vzlentin/harness/inspect`, then the Orda routes, else it gets a 404.
+ * guard, then the inspect handler of `@vzlentin/harness/inspect`, then the Orda routes, then the files of the built
+ * page, else it gets a 404.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { isIPv6 } from "node:net";
@@ -12,6 +13,7 @@ import { ParleyNotFound } from "../parley/files.ts";
 import { Conflict, errorLine, NotFound } from "../store/database.ts";
 import { HttpError, hostIsAddress, sendJson } from "./http.ts";
 import { type Ports, routeRequest } from "./routes.ts";
+import { servePage, WEB_DIR } from "./web.ts";
 
 export type ServerOptions = Ports & {
 	/** Whether a stream, an input and an abort of the inspect handler start the host of a project when none runs. */
@@ -20,6 +22,8 @@ export type ServerOptions = Ports & {
 	readonly hosts: readonly string[];
 	/** The port of every address. 0 takes a free port, the same one on every address. */
 	readonly port: number;
+	/** The folder of the built page, `dist/web/` of the package by default. */
+	readonly webDir?: string;
 };
 
 export type OrdaServer = {
@@ -74,10 +78,16 @@ export async function startServer(options: ServerOptions): Promise<OrdaServer> {
 }
 
 /**
- * Serves `req`: the `Host` guard, the inspect handler, the Orda routes, else a 404. A refusal or an error replies
- * `{ error }` with its status, or ends the response when its headers went already, such as in a stream.
+ * Serves `req`: the `Host` guard, the inspect handler, the Orda routes, the files of the page, else a 404. A refusal
+ * or an error replies `{ error }` with its status, or ends the response when its headers went already, such as in a
+ * stream.
  */
-async function serve(req: IncomingMessage, res: ServerResponse, inspect: InspectHandler, ports: Ports): Promise<void> {
+async function serve(
+	req: IncomingMessage,
+	res: ServerResponse,
+	inspect: InspectHandler,
+	options: ServerOptions,
+): Promise<void> {
 	try {
 		if (!hostIsAddress(req.headers.host)) throw new HttpError(403, "Host: expected an IP address or localhost");
 
@@ -85,7 +95,9 @@ async function serve(req: IncomingMessage, res: ServerResponse, inspect: Inspect
 
 		if (await inspect(req, res)) return;
 
-		if (await routeRequest(req, res, url, ports)) return;
+		if (await routeRequest(req, res, url, options)) return;
+
+		if (await servePage(req, res, url, options.webDir ?? WEB_DIR)) return;
 
 		throw new HttpError(404, `not found: ${req.method} ${url.pathname}`);
 	} catch (cause) {

@@ -1,11 +1,12 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { listParleys, parleyDir, writeParley } from "../../src/parley/files.ts";
 import type { Store } from "../../src/store/database.ts";
 import { parleyOwner, syncParleys } from "../../src/store/parleys.ts";
 import { readState } from "../../src/store/state.ts";
-import { createTask, listTasks, moveTask, type Task } from "../../src/store/tasks.ts";
+import type { Task } from "../../src/store/schema.ts";
+import { createTask, listTasks, moveTask } from "../../src/store/tasks.ts";
 import {
 	changes,
 	FakeWorkflows,

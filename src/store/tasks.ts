@@ -5,12 +5,12 @@
  */
 import { randomUUID } from "node:crypto";
 import type { SQLOutputValue } from "node:sqlite";
-import { type Static, type TNull, type TSchema, type TUnion, Type } from "typebox";
+import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { schemaError } from "../parley/check.ts";
 import { listParleys } from "../parley/files.ts";
 import { NotFound, type Store, writeTransaction } from "./database.ts";
-import { Origin, Parked, PlaceColumns, PlainStage, Reason, STAGES, Stage } from "./schema.ts";
+import { Origin, Parked, type PlaceColumns, PlainStage, Reason, STAGES, Stage, Task } from "./schema.ts";
 import { getSettings } from "./settings.ts";
 import type { WorkflowsPort } from "./workflows.ts";
 
@@ -26,26 +26,6 @@ export const Place = Type.Union([
 ]);
 
 export type Place = Static<typeof Place>;
-
-/** A task as the store gives it. `reason` and `parked` are `null` outside their stage. */
-export const Task = Type.Intersect([
-	Type.Object({
-		id: Type.String(),
-		title: Type.String(),
-		body: Type.String(),
-		origin: Origin,
-		parleySlug: nullable(Type.String()),
-		runId: nullable(Type.String()),
-		runStatus: nullable(Type.String()),
-		branch: nullable(Type.String()),
-		head: nullable(Type.String()),
-		createdAt: Type.Integer(),
-		updatedAt: Type.Integer(),
-	}),
-	PlaceColumns,
-]);
-
-export type Task = Static<typeof Task>;
 
 /** The input of `createTask`. A capture by the user or the agent has the place `{ stage: "inbox", reason: "todo" }`. */
 export const NewTask = Type.Object(
@@ -327,8 +307,4 @@ function checkedTask(store: Store, row: Record<string, SQLOutputValue>): Task {
 	}
 
 	return row;
-}
-
-function nullable<T extends TSchema>(schema: T): TUnion<[T, TNull]> {
-	return Type.Union([schema, Type.Null()]);
 }

@@ -7,17 +7,20 @@ import { isIP } from "node:net";
 import type { Static, TSchema } from "typebox";
 import { Value } from "typebox/value";
 import { type Parley, schemaError } from "../parley/check.ts";
-import type { Settings } from "../store/settings.ts";
+import type { Settings, Task } from "../store/schema.ts";
 import type { State } from "../store/state.ts";
-import type { Started, Task } from "../store/tasks.ts";
+import type { Started } from "../store/tasks.ts";
 import type { RunView } from "../store/workflows.ts";
 
 /** The largest body of a `POST` or a `PATCH`. */
 const MAX_BODY_BYTES = 1024 * 1024;
 
-/** A request that the server refuses, or that a service behind it fails (502), with the status of the reply. */
+/**
+ * A request that the server refuses, that a service behind it fails (502), or that the server cannot serve yet (503),
+ * with the status of the reply.
+ */
 export class HttpError extends Error {
-	readonly status: 400 | 403 | 404 | 413 | 415 | 502;
+	readonly status: 400 | 403 | 404 | 413 | 415 | 502 | 503;
 
 	constructor(status: HttpError["status"], message: string) {
 		super(message);

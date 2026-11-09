@@ -6,7 +6,8 @@ import type { ListedRun, RunStatus } from "@vzlentin/workflows/runs";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { type Store, writeTransaction } from "./database.ts";
-import { createTask, listTasks, type Place, placeRunTask, type RunColumns, type Task } from "./tasks.ts";
+import type { Task } from "./schema.ts";
+import { createTask, listTasks, type Place, placeRunTask, type RunColumns } from "./tasks.ts";
 import type { RunResult, WorkflowsPort } from "./workflows.ts";
 
 const ResultBranch = Type.Object({ branch: Type.String() });

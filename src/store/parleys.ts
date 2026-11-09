@@ -6,7 +6,8 @@
 import { MAIN_PROJECT, readProjects } from "@vzlentin/harness/projects";
 import type { Parley } from "../parley/check.ts";
 import { type Store, withStore, writeTransaction } from "./database.ts";
-import { autoDrain, createTask, listTasks, type Place, placeTask, type Task } from "./tasks.ts";
+import type { Task } from "./schema.ts";
+import { autoDrain, createTask, listTasks, type Place, placeTask } from "./tasks.ts";
 import type { WorkflowsPort } from "./workflows.ts";
 
 /**

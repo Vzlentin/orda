@@ -1,8 +1,9 @@
 /**
- * The schema of `orda.sqlite`: the value lists of a task and the SQL of the tables, with every CHECK. Each list is
- * defined here once. The TypeBox schemas, the types and the SQL CHECK lists come from it.
+ * The schema of `orda.sqlite`: the value lists of a task, the TypeBox schemas of a task and of the settings, and the
+ * SQL of the tables, with every CHECK. Each list is defined here once. The TypeBox schemas, the types and the SQL CHECK
+ * lists come from it. This file imports only TypeBox, so the page can build its schemas on it.
  */
-import { type Static, Type } from "typebox";
+import { type Static, type TNull, type TSchema, type TUnion, Type } from "typebox";
 
 /** The schema version in `PRAGMA user_version`. A new file has version 0. */
 export const SCHEMA_VERSION = 1;
@@ -57,6 +58,34 @@ export const PlaceColumns = Type.Union([
 
 export type PlaceColumns = Static<typeof PlaceColumns>;
 
+/** The columns of a task other than its place. */
+export const TaskFields = Type.Object({
+	id: Type.String(),
+	title: Type.String(),
+	body: Type.String(),
+	origin: Origin,
+	parleySlug: nullable(Type.String()),
+	runId: nullable(Type.String()),
+	runStatus: nullable(Type.String()),
+	branch: nullable(Type.String()),
+	head: nullable(Type.String()),
+	createdAt: Type.Integer(),
+	updatedAt: Type.Integer(),
+});
+
+/** A task as the store gives it. `reason` and `parked` are `null` outside their stage. */
+export const Task = Type.Intersect([TaskFields, PlaceColumns]);
+
+export type Task = Static<typeof Task>;
+
+/** `autoDrain` starts the run of a task that moves to ready. `inboxDecayDays = 0` turns decay off. */
+export const Settings = Type.Object(
+	{ autoDrain: Type.Boolean(), inboxDecayDays: Type.Integer({ minimum: 0, maximum: 365 }) },
+	{ additionalProperties: false },
+);
+
+export type Settings = Static<typeof Settings>;
+
 /** The SQL of the tables of a new file. `CREATE TABLE` fails on a file that has them, which is not an Orda file. */
 export const SCHEMA_SQL = `
 CREATE TABLE tasks (
@@ -86,4 +115,8 @@ CREATE TABLE settings (
 /** The SQL list of `values`, which are lowercase words with hyphens, so they need no escape. */
 function sqlList(values: readonly string[]): string {
 	return values.map((value) => `'${value}'`).join(", ");
+}
+
+function nullable<T extends TSchema>(schema: T): TUnion<[T, TNull]> {
+	return Type.Union([schema, Type.Null()]);
 }

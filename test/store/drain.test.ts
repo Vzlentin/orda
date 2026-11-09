@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { listParleys, writeParley } from "../../src/parley/files.ts";
 import { Conflict, type Store } from "../../src/store/database.ts";
 import { drain, drainAll } from "../../src/store/drain.ts";
@@ -6,7 +6,8 @@ import { syncParleys } from "../../src/store/parleys.ts";
 import { syncRuns } from "../../src/store/runs.ts";
 import { setSettings } from "../../src/store/settings.ts";
 import { readState } from "../../src/store/state.ts";
-import { createTask, listTasks, moveTask, placeRunTask, type Task, TaskNotFound } from "../../src/store/tasks.ts";
+import type { Task } from "../../src/store/schema.ts";
+import { createTask, listTasks, moveTask, placeRunTask, TaskNotFound } from "../../src/store/tasks.ts";
 import {
 	capture,
 	FakeWorkflows,

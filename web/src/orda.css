@@ -1,0 +1,153 @@
+/* The terminal theme of docs/mock.html, on the variables of the harness theme in /assets/inspect.css. */
+.om {
+	--line: var(--border-muted);
+	--card: var(--bg);
+	--text: var(--fg);
+	--mono: inherit;
+
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	background: var(--sunk);
+	color: var(--text);
+}
+
+.om * {
+	box-sizing: border-box;
+}
+
+.om button {
+	font: inherit;
+	color: var(--text);
+	background: var(--card);
+	border: 1px solid var(--line);
+	border-radius: 5px;
+	padding: 3px 8px;
+	cursor: pointer;
+}
+
+.om button:hover {
+	border-color: var(--accent);
+}
+
+.om button.on {
+	border-color: var(--accent);
+	color: var(--accent);
+}
+
+.om-top {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--line);
+	flex-wrap: wrap;
+}
+
+.om-top b {
+	font-family: var(--mono);
+	color: var(--accent);
+}
+
+.om-grid {
+	flex: 1;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+}
+
+.om-pane {
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	border-right: 1px solid var(--line);
+}
+
+.om-pane:last-child {
+	border-right: 0;
+}
+
+.om-chat {
+	flex: 1;
+	min-height: 0;
+}
+
+.om-head {
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--line);
+	color: var(--muted);
+	font: 11px var(--mono);
+}
+
+.om-body {
+	padding: 10px;
+	flex: 1;
+	overflow: auto;
+}
+
+.om-stage {
+	margin: 10px 0 4px;
+	font: 11px var(--mono);
+	color: var(--muted);
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+
+.om-task {
+	display: flex;
+	gap: 6px;
+	align-items: flex-start;
+	padding: 6px 8px;
+	border: 1px solid var(--line);
+	border-radius: 5px;
+	background: var(--card);
+	margin-bottom: 5px;
+}
+
+.om-task .t {
+	flex: 1;
+	min-width: 0;
+}
+
+.om-task .m {
+	font: 10px var(--mono);
+	color: var(--muted);
+}
+
+.om-r {
+	font: 10px var(--mono);
+	padding: 0 5px;
+	border-radius: 3px;
+	border: 1px solid currentColor;
+	white-space: nowrap;
+}
+
+.om-r.todo {
+	color: var(--muted);
+}
+
+.om-r.parley,
+.om-r.waiting,
+.om-r.to-merge {
+	color: var(--warning);
+}
+
+.om-r.failed {
+	color: var(--error);
+}
+
+.om-r.running {
+	color: var(--accent);
+}
+
+.om-r.done {
+	color: var(--success);
+}
+
+.om-dim {
+	color: var(--muted);
+}

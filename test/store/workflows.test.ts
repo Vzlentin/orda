@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { Conflict } from "../../src/store/database.ts";
 import { checkRunCommand, RunNotFound, workflowsPort } from "../../src/store/workflows.ts";
 import { errorOf, rejectionOf, tempRoot, useTempState } from "./helpers.ts";

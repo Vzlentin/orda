@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { type Answer, answerLine, answerParley } from "../src/parley/answers.ts";
 import type { Decision, Parley } from "../src/parley/check.ts";
 import { listParleys, ParleyNotFound, parleyDir, readParley, writeParley } from "../src/parley/files.ts";

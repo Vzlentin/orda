@@ -4,7 +4,8 @@
  */
 import { Conflict, withStore } from "./database.ts";
 import { git } from "./git.ts";
-import { moveTask, readTask, type Task } from "./tasks.ts";
+import type { Task } from "./schema.ts";
+import { moveTask, readTask } from "./tasks.ts";
 import type { WorkflowsPort } from "./workflows.ts";
 
 /**

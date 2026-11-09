@@ -25,3 +25,10 @@ orda queue run [--project <p> | --all]
 ```sh
 npm run check
 ```
+
+To work on the page, run the server and the Vite dev server. The dev server proxies `/api` and `/assets/inspect.*` to port 7502.
+
+```sh
+node src/cli.ts serve
+npx vp dev
+```

@@ -9,11 +9,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { ListedRun } from "@vzlentin/workflows/runs";
-import { afterEach, beforeEach, expect, vi } from "vitest";
+import { afterEach, beforeEach, expect, vi } from "vite-plus/test";
 import type { Parley } from "../../src/parley/check.ts";
 import { openStore, type Store } from "../../src/store/database.ts";
-import type { PlaceColumns } from "../../src/store/schema.ts";
-import { createTask, listTasks, type NewTask, type RunColumns, type Task } from "../../src/store/tasks.ts";
+import type { PlaceColumns, Task } from "../../src/store/schema.ts";
+import { createTask, listTasks, type NewTask, type RunColumns } from "../../src/store/tasks.ts";
 import { RunNotFound, type RunResult, type RunView, type WorkflowsPort } from "../../src/store/workflows.ts";
 
 export const T0 = Date.UTC(2026, 10, 1);

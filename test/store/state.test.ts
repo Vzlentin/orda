@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { writeParley } from "../../src/parley/files.ts";
 import { ProjectNotFound } from "../../src/store/database.ts";
 import { setSettings } from "../../src/store/settings.ts";

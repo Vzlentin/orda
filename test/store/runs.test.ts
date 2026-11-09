@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { ListedRun } from "@vzlentin/workflows/runs";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import type { Store } from "../../src/store/database.ts";
 import { syncRuns } from "../../src/store/runs.ts";
-import type { PlaceColumns } from "../../src/store/schema.ts";
-import { createTask, listTasks, moveTask, type Task } from "../../src/store/tasks.ts";
+import type { PlaceColumns, Task } from "../../src/store/schema.ts";
+import { createTask, listTasks, moveTask } from "../../src/store/tasks.ts";
 import { type RunResult, workflowsPort } from "../../src/store/workflows.ts";
 import {
 	changes,

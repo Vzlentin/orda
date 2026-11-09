@@ -1,19 +1,11 @@
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync, SQLInputValue, SQLOutputValue } from "node:sqlite";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { NotFound, ProjectNotFound, type Store } from "../../src/store/database.ts";
+import type { Task } from "../../src/store/schema.ts";
 import { getSettings, setSettings } from "../../src/store/settings.ts";
-import {
-	createTask,
-	decay,
-	editTask,
-	listTasks,
-	moveTask,
-	type NewTask,
-	type Task,
-	TaskNotFound,
-} from "../../src/store/tasks.ts";
+import { createTask, decay, editTask, listTasks, moveTask, type NewTask, TaskNotFound } from "../../src/store/tasks.ts";
 import {
 	capture,
 	changes,

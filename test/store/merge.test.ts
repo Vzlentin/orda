@@ -1,10 +1,11 @@
 import type { ListedRun } from "@vzlentin/workflows/runs";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { Conflict, type Store } from "../../src/store/database.ts";
 import { merge } from "../../src/store/merge.ts";
 import { syncRuns } from "../../src/store/runs.ts";
 import { readState } from "../../src/store/state.ts";
-import { listTasks, type Task, TaskNotFound } from "../../src/store/tasks.ts";
+import type { Task } from "../../src/store/schema.ts";
+import { listTasks, TaskNotFound } from "../../src/store/tasks.ts";
 import {
 	capture,
 	commit,

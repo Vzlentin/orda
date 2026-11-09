@@ -6,14 +6,7 @@ import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
 import { schemaError } from "../parley/check.ts";
 import { type Store, writeTransaction } from "./database.ts";
-
-/** `autoDrain` starts the run of a task that moves to ready. `inboxDecayDays = 0` turns decay off. */
-export const Settings = Type.Object(
-	{ autoDrain: Type.Boolean(), inboxDecayDays: Type.Integer({ minimum: 0, maximum: 365 }) },
-	{ additionalProperties: false },
-);
-
-export type Settings = Static<typeof Settings>;
+import { Settings } from "./schema.ts";
 
 // `Type.Partial` drops `additionalProperties: false`, so it is given again.
 export const SettingsChange = Type.Partial(Settings, { additionalProperties: false });
