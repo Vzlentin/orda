@@ -50,10 +50,12 @@ Parley state stays in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json`
 
 - A slug is checked against `^[a-z0-9]+(-[a-z0-9]+)*$` before any path is built.
 - `syncParleys` lists the files. A file that does not parse or does not pass the schema is skipped, and the state carries one warning line for it. The others still sync.
+- A warning line is the error of the file, on one line: `<path>: not valid JSON: <message>`, or `<path>: <JSON path>: <what is expected>` (for example `.../parley/a.json: decisions[0].plan: expected a key of its options (a, b)`), with the wording of `decisions.mjs`.
 - **Owner project.** A parley belongs to the project whose `tasks` row has its `parley_slug`. A parley that no project links belongs to `main`, and `syncParleys` for `main` creates its task. So each parley has one task in the merged queue, never one per project.
 - A parley with `status = 'open'` keeps its task in `inbox` with `reason = 'parley'`.
 - When the file reaches `status = 'contract'`, its task moves from `inbox` to `ready`, once.
 - **Answers from the app.** `POST /api/parleys/<slug>/answer` applies the answers to the decisions of the file (a pick sets `answer`; an own answer sets `answer: "own"`, `label` and `words`), checks the result with the schema, and writes the file. The app never sets `status` or `design_sense`: the read-back and the contract stay with the agent. Then the server sends the answer line (`[<slug>] 1a 3:"..."`) to the project agent of the owner project as an `input` request of the harness client, which starts a turn. The agent continues the parley, and sets the contract when it is time.
+- **Answer line.** `[<slug>]`, then one part for each answer, in the order of the request. A pick gives `<n><key>`, also when it has words. An own answer gives `<n>:<text>`, where `<text>` is the JSON string of its words joined with one space, or of its label when it has no words: `[orda-mobile] 1a 3:"keep the inbox first"`.
 
 ## Runs
 
