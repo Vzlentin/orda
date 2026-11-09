@@ -202,7 +202,7 @@ describe("syncRuns", () => {
 
 		vi.setSystemTime(T0 + 1_000);
 
-		const moved = moveTask(store, id, "done");
+		const moved = await moveTask(store, id, "done", fake);
 
 		vi.setSystemTime(T0 + 2_000);
 
@@ -326,7 +326,7 @@ describe("syncRuns", () => {
 
 				await syncRuns(other, newer);
 				vi.setSystemTime(T0 + 1_000);
-				moveTask(other, task.id, "done");
+				await moveTask(other, task.id, "done", newer);
 			};
 
 			await syncRuns(store, fake);
@@ -368,7 +368,7 @@ describe("syncRuns", () => {
 
 			await syncRuns(other, newer);
 			vi.setSystemTime(T0 + 1_000);
-			moveTask(other, runTask(other, "run-1").id, "done");
+			await moveTask(other, runTask(other, "run-1").id, "done", newer);
 		};
 
 		await syncRuns(store, fake);

@@ -19,9 +19,11 @@ import {
 	changes,
 	DAY,
 	errorOf,
+	FakeWorkflows,
 	open,
 	ordaFile,
 	raw,
+	rejectionOf,
 	T0,
 	taskOf,
 	tempRoot,
@@ -215,7 +217,7 @@ describe("tasks", () => {
 		).toMatchObject({ stage: "backlog", reason: null, parked: "move" });
 	});
 
-	test("the lifecycle: capture, park, back to the inbox, ready, done", () => {
+	test("the lifecycle: capture, park, back to the inbox, ready, done", async () => {
 		const store = open();
 		const { id } = capture(store);
 
@@ -232,44 +234,58 @@ describe("tasks", () => {
 
 			vi.setSystemTime(now);
 
-			expect(moveTask(store, id, stage)).toEqual({ ...before, stage, ...values, updatedAt: now });
+			expect(await moveTask(store, id, stage, new FakeWorkflows())).toEqual({
+				...before,
+				stage,
+				...values,
+				updatedAt: now,
+			});
 			expect(taskOf(store, id)).toMatchObject({ stage, ...values, createdAt: T0, updatedAt: now });
 		}
 	});
 
-	test("a move into the inbox gives todo, also for a task that had another reason", () => {
+	test("a move into the inbox gives todo, also for a task that had another reason", async () => {
 		const store = open();
+		const port = new FakeWorkflows();
 		const task = createTask(store, { title: "a", origin: "run", place: { stage: "inbox", reason: "failed" } });
 
-		moveTask(store, task.id, "ready");
+		await moveTask(store, task.id, "ready", port);
 
-		expect(moveTask(store, task.id, "inbox")).toMatchObject({ stage: "inbox", reason: "todo", parked: null });
+		expect(await moveTask(store, task.id, "inbox", port)).toMatchObject({
+			stage: "inbox",
+			reason: "todo",
+			parked: null,
+		});
 	});
 
-	test("a move to the current stage writes nothing", () => {
+	test("a move to the current stage writes nothing", async () => {
 		const store = open();
+		const port = new FakeWorkflows();
 		const parley = createTask(store, { title: "a", origin: "parley", place: { stage: "inbox", reason: "parley" } });
 		const parked = capture(store);
 
 		vi.setSystemTime(T0 + 1_000);
-		moveTask(store, parked.id, "backlog");
+		await moveTask(store, parked.id, "backlog", port);
 		vi.setSystemTime(T0 + 2_000);
 
 		const before = changes(store);
 
-		expect(moveTask(store, parley.id, "inbox")).toEqual(parley);
-		expect(moveTask(store, parked.id, "backlog")).toMatchObject({ parked: "move", updatedAt: T0 + 1_000 });
+		expect(await moveTask(store, parley.id, "inbox", port)).toEqual(parley);
+		expect(await moveTask(store, parked.id, "backlog", port)).toMatchObject({ parked: "move", updatedAt: T0 + 1_000 });
 		expect(changes(store)).toBe(before);
 	});
 
-	test("a decayed task moved to the backlog keeps parked = 'decay'", () => {
+	test("a decayed task moved to the backlog keeps parked = 'decay'", async () => {
 		const store = open();
 		const { id } = capture(store);
 
 		decay(store, T0 + 7 * DAY);
 		vi.setSystemTime(T0 + 8 * DAY);
 
-		expect(moveTask(store, id, "backlog")).toMatchObject({ parked: "decay", updatedAt: T0 + 7 * DAY });
+		expect(await moveTask(store, id, "backlog", new FakeWorkflows())).toMatchObject({
+			parked: "decay",
+			updatedAt: T0 + 7 * DAY,
+		});
 	});
 
 	test("an edit sets the title and the body, and keeps the other fields", () => {
@@ -327,13 +343,15 @@ describe("tasks", () => {
 		expect(count(store.db, "tasks")).toBe(0);
 	});
 
-	test("moveTask refuses an unknown stage, and editTask a blank title or an unknown key, and the task stays", () => {
+	test("moveTask refuses an unknown stage, and editTask a blank title or an unknown key, and the task stays", async () => {
 		const store = open();
 		const task = capture(store);
 
 		vi.setSystemTime(T0 + 1_000);
 
-		expect(errorOf(() => moveTask(store, task.id, JSON.parse('"later"'))).message).toMatch(/^moveTask: /);
+		expect((await rejectionOf(moveTask(store, task.id, JSON.parse('"later"'), new FakeWorkflows()))).message).toMatch(
+			/^moveTask: /,
+		);
 		expect(errorOf(() => editTask(store, task.id, { title: " " })).message).toMatch(/^editTask: title: /);
 		expect(errorOf(() => editTask(store, task.id, JSON.parse('{"stage": "done"}'))).message).toBe(
 			"editTask: stage: unknown key, expected one of title, body",
@@ -372,14 +390,17 @@ describe("tasks", () => {
 		expect(errorOf(() => listTasks(store, JSON.parse('{"stage": "later"}'))).message).toMatch(/^listTasks: stage: /);
 	});
 
-	test("a move or an edit of an unknown ID gives TaskNotFound", () => {
+	test("a move or an edit of an unknown ID gives TaskNotFound", async () => {
 		const store = open();
 
 		capture(store);
 
-		for (const run of [() => moveTask(store, "nope", "done"), () => editTask(store, "nope", { title: "a" })]) {
-			const error = errorOf(run);
+		const errors = [
+			await rejectionOf(moveTask(store, "nope", "done", new FakeWorkflows())),
+			errorOf(() => editTask(store, "nope", { title: "a" })),
+		];
 
+		for (const error of errors) {
 			expect(error).toBeInstanceOf(TaskNotFound);
 			expect(error).toBeInstanceOf(NotFound);
 			expect(error).toMatchObject({ project: "orda", id: "nope", message: 'orda: no task "nope"' });

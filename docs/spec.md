@@ -8,7 +8,7 @@ A project is a harness project: `main`, or a name that `checkProject` of `@vzlen
 
 ## Store
 
-Each project has one Orda database, `statePaths(project).dir/orda.sqlite`, next to the host store `durable.sqlite`. Orda owns this file and its schema. Orda never writes `durable.sqlite`; it reads runs only through `@vzlentin/workflows/runs`.
+Each project has one Orda database, `statePaths(project).dir/orda.sqlite`, next to the host store `durable.sqlite`. Orda owns this file and its schema. Orda never writes `durable.sqlite`; it reads, starts and prunes runs only through the workflows port (see Runs).
 
 - Open with `node:sqlite`, WAL mode and a busy timeout of 5 s, so the server and the CLI can write at the same time.
 - The open order: `readProjects()`, then `checkProject` of the name, then the folder (created when it is missing), then the file. A bad `projects.json` throws its own error. An unknown or malformed project name throws a not-found error, and no folder or file appears.
@@ -36,51 +36,54 @@ Tables:
    - `autoDrain` (boolean, default `false`) and `inboxDecayDays` (integer `0..365`, default `7`; `0` turns decay off).
    - Each key is one row: `key` is the name (`autoDrain`, `inboxDecayDays`) and `value_json` is the JSON of its value. A key with no row has its default value. `setSettings` takes some or all of the keys, and writes only the keys whose value changes. Each value that the store reads back is checked: a value that is not valid JSON or not valid throws one line with the path of the file and the key.
 
-The store module is the only code that writes these tables. It exposes typed operations (`createTask`, `moveTask`, `editTask`, `listTasks`, `getSettings`, `setSettings`, `syncParleys`, `syncRuns`, `decay`, `readState`), and each operation checks its input once. A refused input throws one line with the name of the operation. `createTask` takes the place of the task as one value: the inbox with a reason, the backlog with `parked`, or another stage. So no caller can build an inbox task with no reason.
+The store module is the only code that writes these tables. It exposes typed operations (`createTask`, `moveTask`, `editTask`, `listTasks`, `getSettings`, `setSettings`, `syncParleys`, `syncRuns`, `decay`, `readState`, `drain`, `drainAll`, `merge`), and each operation checks its input once. A refused input throws one line with the name of the operation. `createTask` takes the place of the task as one value: the inbox with a reason, the backlog with `parked`, or another stage. So no caller can build an inbox task with no reason.
 
 `updated_at` changes only when a field of the task changes. An operation that changes nothing writes nothing, and a sync that finds nothing new writes nothing.
 
 `listTasks({ stage? })` gives the tasks in stage order (`inbox`, `backlog`, `ready`, `running`, `done`), the newest `created_at` first in each stage, and the newest row first for an equal `created_at`.
 
-`readState(port, project?)` is the state read, the one place where the CLI and the server read the tasks. It reads `project`, or `main` and then each project of `readProjects()`, in that order. It lists the parley files one time. For each project, it runs `decay(now)` with the time of the read, then `syncParleys`, then `syncRuns` with the workflows port `port`, then reads the tasks and the settings. It gives `{ projects, tasks, settings, warnings }`:
+`readState(port, project?)` is the state read, the one place where the CLI and the server read the tasks. It reads `project`, or `main` and then each project of `readProjects()`, in that order. It lists the parley files one time. For each project, it runs `decay(now)` with the time of the read, then `syncParleys` and `syncRuns` with the workflows port `port`, then reads the tasks, their merge summaries and the settings. It gives `{ projects, tasks, settings, warnings }`:
 
 - `projects`: the projects that it read, in order.
-- `tasks`: the tasks of each project in `listTasks` order, in the order of the projects. Each task has its `project`, its `parley` and its `run`:
+- `tasks`: the tasks of each project in `listTasks` order, in the order of the projects. Each task has its `project`, its `parley`, its `run` and its `merge`:
   - `parley`: the parley as the file gives it, or `null` for a task with no `parley_slug` or with no valid file.
   - `run`: the summary of its run from `projectRuns` (`{ runId, workflow, title, status, runStatus }`, where `status` is the shown status and `runStatus` the run status), or `null` for a task with no `run_id` or with a run that `projectRuns` does not list.
+  - `merge`: `null` for a task that is not `to-merge`. A `to-merge` task has `{ base, diffStat }`: `base` is the base branch (`main`, see Merge), and `diffStat` is the line of `git diff --shortstat <base>...<branch>` in the repository of its run as `projectRuns` lists it, with no white space at the start or the end (empty when the branch changes nothing). `diffStat` is `null` when the task has no branch, the run has no listed repository, or Git fails.
 - `settings`: the settings of each project, keyed by project.
 - `warnings`: one line for each parley file that the list skipped.
 
-An unknown project, or a move or an edit of an unknown task ID, throws a not-found error (`ProjectNotFound` or `TaskNotFound`, both a `NotFound`).
+An unknown project, or a move, an edit, a drain or a merge of an unknown task ID, throws a not-found error (`ProjectNotFound` or `TaskNotFound`, both a `NotFound`). An action that the task cannot take in its current state, such as a drain of a task that is not in `ready` or a merge that is not a fast-forward, throws `Conflict`, so that a route can give `409` and the CLI exits `1`.
 
 ## Task lifecycle
 
 - **Ingress.** A task that the user or the agent captures starts in `inbox` with `reason = 'todo'`. A sync creates its task in the place that its parley or run gives.
-- **Moves.** `moveTask(id, stage)` sets the stage. Moving into `inbox` sets `reason = 'parley'` for a task whose parley is open in the list of the parley files, else `reason = 'todo'`. Moving out of `inbox` clears `reason`. Moving into `backlog` sets `parked = 'move'`, and moving out of `backlog` clears `parked`. A move to the current stage writes nothing, so it keeps the reason, `parked` and `updated_at`.
+- **Moves.** `moveTask(id, stage)` sets the stage. Moving into `inbox` sets `reason = 'parley'` for a task whose parley is open in the list of the parley files, else `reason = 'todo'`. Moving out of `inbox` clears `reason`. Moving into `backlog` sets `parked = 'move'`, and moving out of `backlog` clears `parked`. A move to the current stage writes nothing, so it keeps the reason, `parked` and `updated_at`. `moveTask(store, id, stage, port)` takes the workflows port for auto-drain.
 - **Park.** `inbox -> backlog`, by the `b` key, the Park button or `orda task move <id> backlog`.
 - **Decay.** `decay(now)` moves each task with `stage = 'inbox'`, `reason = 'todo'`, no `parley_slug` and no `run_id`, whose `now - updated_at >= inboxDecayDays * 86_400_000`, to `backlog`, with `parked = 'decay'` and `updated_at = now`. It runs in each state read (`readState`), before the parley sync. With `inboxDecayDays = 0`, nothing decays.
-- **Ready.** A task in `ready` waits for a run. With `autoDrain` on, moving a task to `ready` starts its run at once (see Drain).
+- **Ready.** A task in `ready` waits for a run. With `autoDrain` on, a move of a task from another stage to `ready` starts its run at once (see Drain), and `moveTask` gives the task in `running`.
 
 ## Parleys
 
 Parley state stays in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json`, owned by the parley skill. Orda reads and writes these files with the same schema rules as `skills/parley/decisions.mjs`.
 
 - A slug is checked against `^[a-z0-9]+(-[a-z0-9]+)*$` before any path is built.
-- The state read lists the files one time, and gives the list to `syncParleys(store, parleys)` of each project. A file that does not parse or does not pass the schema is skipped, and the state carries one warning line for it. The others still sync.
+- The state read lists the files one time, and gives the list to `syncParleys(store, parleys, port)` of each project. A file that does not parse or does not pass the schema is skipped, and the state carries one warning line for it. The others still sync.
 - A warning line is the error of the file, on one line: `<path>: not valid JSON: <message>`, or `<path>: <JSON path>: <what is expected>` (for example `.../parley/a.json: decisions[0].plan: expected a key of its options (a, b)`), with the wording of `decisions.mjs`.
 - **Owner project.** A parley belongs to the project whose `tasks` row has its `parley_slug`. A parley that no project links belongs to `main`. The sync of `main` looks for links in `main` and in each project of `readProjects()`, and creates the task of each parley that no project links: `origin = 'parley'`, `stage = 'inbox'`, `reason = 'parley'`, the `parley_slug` and the title of the parley. The sync of another project never creates a task, and the sync sets the title only at creation. So each parley has one task in the merged queue, never one per project.
 - While a parley has `status = 'open'`, its task in `inbox` has `reason = 'parley'`: the sync gives `reason = 'parley'` to an inbox task with `reason = 'todo'` whose parley is open.
-- When the file reaches `status = 'contract'`, the sync moves its task from `inbox` with `reason = 'parley'` to `ready`. This happens once: a move back into `inbox` of a task whose parley is a contract sets `reason = 'todo'`, so the sync does not move that task again.
+- When the file reaches `status = 'contract'`, the sync moves its task from `inbox` with `reason = 'parley'` to `ready`. This happens once: a move back into `inbox` of a task whose parley is a contract sets `reason = 'todo'`, so the sync does not move that task again. With `autoDrain` on for the project, the sync then starts the runs of the tasks that it moved to `ready` (see Drain), after its write transaction. A start that fails makes the sync and its state read fail, and the task stays in `ready`.
 - The sync never moves a task into `inbox`, so a task that the user moved out of the inbox stays where he put it. A task whose file is gone or skipped does not change. The sync runs in one write transaction, so a new contract parley is in `ready` after one sync, and a sync that finds nothing new writes nothing.
 - **Answers from the app.** `POST /api/parleys/<slug>/answer` applies the answers to the decisions of the file (a pick sets `answer`; an own answer sets `answer: "own"`, `label` and `words`), checks the result with the schema, and writes the file. The app never sets `status` or `design_sense`: the read-back and the contract stay with the agent. Then the server sends the answer line (`[<slug>] 1a 3:"..."`) to the project agent of the owner project as an `input` request of the harness client, which starts a turn. The agent continues the parley, and sets the contract when it is time.
 - **Answer line.** `[<slug>]`, then one part for each answer, in the order of the request. A pick gives `<n><key>`, also when it has words. An own answer gives `<n>:<text>`, where `<text>` is the JSON string of its words joined with one space, or of its label when it has no words: `[orda-mobile] 1a 3:"keep the inbox first"`.
 
 ## Runs
 
-Orda reads runs through a typed workflows port, in `src/store/`. The real port uses `@vzlentin/workflows/runs`, read-only, and is the only Orda code that imports its runtime. Tests pass a fake port. The port has these operations:
+Orda reads, starts and prunes runs through a typed workflows port, in `src/store/`. The real port uses `@vzlentin/workflows/runs`: it reads the runs read-only, and runs the `workflows` command of that package as a child process (`runCli`) to start and prune them, with Orda's environment and `HARNESS_PROJECT` set to the project. It is the only Orda code that imports the runtime of `@vzlentin/workflows`. Tests pass a fake port. The port has these operations:
 
-- `projectRuns(project)`: the root runs of the project that have a run directory, newest run ID first, each with its run ID, workflow, title, shown status and run status. A run directory whose run has no task is `unstarted`. A project with no host store has no runs.
+- `projectRuns(project)`: the root runs of the project that have a run directory, newest run ID first, each with its run ID, workflow, title, shown status, run status and repository. A run directory whose run has no task is `unstarted`. A project with no host store has no runs.
 - `runResult(runId)`: the result of a run that ended, from the task outcome that `readRun` gives for `savedRun`.
+- `startShip(project, item)`: `workflows ship --background --json` in the directory of the project (`projectDir(project)`), with the work item `item` on stdin. It gives the run ID of the `started` outcome, which the command prints once the host has the task of the run. Any other outcome, or a command that prints no outcome, throws.
+- `pruneRun(project, runId, repository)`: `workflows prune <run-id> --yes` in `repository`. An exit code other than `0` throws the stderr lines, joined by a space.
 
 `syncRuns(store, port)` syncs the root runs of the project of `store` into its tasks:
 
@@ -99,13 +102,30 @@ Orda reads runs through a typed workflows port, in `src/store/`. The real port u
 
 ## Drain
 
-- `drain(project, taskIds?)` starts one background `ship` run for each task in `ready` (or for each of `taskIds`, which must be in `ready`), with the title and body of the task as the work item, in the repository of the project (`projectDir(project)`), and moves each task to `running` with its `run_id`. It uses the actions of `@vzlentin/workflows/runs` (the `workflows` command as a child process).
+- `drain(project, port, taskIds?)` starts one background `ship` run with `port.startShip` for each task that it takes, and gives the started runs, `[{ project, taskId, runId }]`, in the order of the starts.
+  - With no `taskIds`, it takes every task in `ready` of the project, in `listTasks` order (the order of the list).
+  - With `taskIds`, it takes these tasks in the given order, each ID once. It checks every ID before any start: an unknown ID throws `TaskNotFound`, and a task that is not in `ready` throws `Conflict`. A `taskIds` that is not a list of strings throws one line that starts with `drain: `.
+- The work item of a task is its title, then a blank line and its body when the body has a character that is not white space. The drain gives no `--base`, so each run has the base branch `main`.
+- The starts run one at a time. Just before its start, the drain reads the task again, and skips a task that is no longer in `ready`. Right after its start, in one write transaction, the task moves to `running` with the new `run_id`, and `run_status`, `branch` and `head` set to `null`, so that the next run sync places it and no branch of an older run stays.
+- The host has the task of a run before `startShip` gives its run ID, so a run sync can list the run first and create a task for it (`origin = 'run'`). The write of the drain deletes that task, so each run has one task.
+- A start that fails throws its error. The tasks that started before it stay in `running`, and the task that failed and the tasks after it stay in `ready`.
+- `drainAll(port)` drains each project, `main` first, then each project of `readProjects()`, and gives the started runs of all of them in that order.
 - `POST /api/queue/run` with a project drains that project. With no project, it drains every project.
-- With `autoDrain` on for a project, moving one of its tasks to `ready` drains that task.
+- **Auto-drain.** With `autoDrain` on for a project, a move of one of its tasks into `ready` from another stage, and a parley sync that moves its tasks to `ready`, start the runs of these tasks in the same way.
 
 ## Merge
 
-- `POST /api/tasks/<project>/<id>/merge` works only on a task with `reason = 'to-merge'`. It runs `git merge --ff-only <branch>` in the repository of the run, on its base branch, then `workflows prune <run-id> --yes`. It never pushes. On success the task moves to `done`. A merge that is not a fast-forward fails with `409` and the Git message, and the task stays.
+- `merge(project, taskId, port)` merges the branch of a `to-merge` task into its base branch, and gives the task. `POST /api/tasks/<project>/<id>/merge` runs it. It never pushes.
+- The base branch is `main`. The saved input and the result of a ship run do not keep its base, `--base` defaults to `main`, the drain gives no `--base`, and `workflows prune` checks the merges against `origin/main`. A run that started with another `--base` is also merged into `main`.
+- The steps, in order:
+  1. The task must have `reason = 'to-merge'`, a `branch` and a `run_id`, else `Conflict`. An unknown task ID throws `TaskNotFound`.
+  2. The repository is the `repository` of its run as `projectRuns` lists it. A run that the list does not give, or a run with no repository, gives `Conflict`.
+  3. `git rev-parse --abbrev-ref HEAD` in the repository must give `main`, else `Conflict` with the branch of the repository and `main` (`HEAD` for a detached HEAD). A failure of this Git command, such as a folder that is not a repository, throws its own error.
+  4. `git merge --ff-only <branch>` in the repository. A merge that Git refuses, such as one that is not a fast-forward, gives `Conflict` with the Git message.
+  5. `port.pruneRun(project, runId, repository)`.
+  6. The task moves to `done`.
+- A `Conflict` changes nothing: no merge, no prune, and the task stays. A Git message is one line: `git <args>: `, then the stderr lines of Git with no `hint:` lines, joined by a space.
+- A prune that fails throws its own error (not a `Conflict`), after the merge. The task stays `to-merge`, so a second merge is safe: Git prints `Already up to date.` and exits `0`, and the prune runs again.
 
 ## CLI
 

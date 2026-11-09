@@ -40,14 +40,16 @@ describe("readState", () => {
 				project: "orda",
 				parley: null,
 				run: { runId: "run-2", workflow: "ship", title: "Run run-2", status: "shipped", runStatus: "done" },
+				merge: { base: "main", diffStat: null },
 			},
-			{ ...unlisted, project: "orda", parley: null, run: null },
-			{ ...own, project: "orda", parley: null, run: null },
+			{ ...unlisted, project: "orda", parley: null, run: null, merge: null },
+			{ ...own, project: "orda", parley: null, run: null, merge: null },
 			{
 				...newRunTask("run-1", RUNNING, { runStatus: "running", branch: null, head: null }, T0 + 1_000),
 				project: "orda",
 				parley: null,
 				run: { runId: "run-1", workflow: "ship", title: "Run run-1", status: "running", runStatus: "running" },
+				merge: null,
 			},
 		]);
 	});
@@ -64,7 +66,7 @@ describe("readState", () => {
 
 		expect(await readState(new FakeWorkflows(), "orda")).toEqual({
 			projects: ["orda"],
-			tasks: [{ ...task, project: "orda", parley: null, run: null }],
+			tasks: [{ ...task, project: "orda", parley: null, run: null, merge: null }],
 			settings: { orda: { autoDrain: false, inboxDecayDays: 2 } },
 			warnings: [],
 		});
@@ -89,9 +91,10 @@ describe("readState", () => {
 					project: "main",
 					parley: parleyOf("orda-mobile"),
 					run: null,
+					merge: null,
 				},
-				{ ...inMain, project: "main", parley: null, run: null },
-				{ ...inOrda, project: "orda", parley: null, run: null },
+				{ ...inMain, project: "main", parley: null, run: null, merge: null },
+				{ ...inOrda, project: "orda", parley: null, run: null, merge: null },
 			],
 			settings: { main: { autoDrain: false, inboxDecayDays: 7 }, orda: { autoDrain: false, inboxDecayDays: 2 } },
 			warnings: [],
@@ -117,6 +120,7 @@ describe("readState", () => {
 				project: "orda",
 				parley: null,
 				run: null,
+				merge: null,
 			},
 		]);
 	});

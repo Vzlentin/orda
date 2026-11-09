@@ -1,7 +1,7 @@
 /**
- * The tasks of a project and their lifecycle: create, move, edit, list and decay. A task has a reason if and only if it
- * is in the inbox, and a `parked` value if and only if it is in the backlog. `updated_at` changes only when a field
- * changes, and an operation that changes nothing writes nothing.
+ * The tasks of a project and their lifecycle: create, move, edit, list, decay and the start of their runs. A task has a
+ * reason if and only if it is in the inbox, and a `parked` value if and only if it is in the backlog. `updated_at`
+ * changes only when a field changes, and an operation that changes nothing writes nothing.
  */
 import { randomUUID } from "node:crypto";
 import type { SQLOutputValue } from "node:sqlite";
@@ -12,6 +12,7 @@ import { listParleys } from "../parley/files.ts";
 import { NotFound, type Store, writeTransaction } from "./database.ts";
 import { Origin, Parked, PlaceColumns, PlainStage, Reason, STAGES, Stage } from "./schema.ts";
 import { getSettings } from "./settings.ts";
+import type { WorkflowsPort } from "./workflows.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -77,6 +78,9 @@ export type TaskFilter = Static<typeof TaskFilter>;
 /** The run columns of a task: the run status that the last sync saw, and the branch and head of its result. */
 export type RunColumns = { runStatus: string; branch: string | null; head: string | null };
 
+/** A run that a drain started: the project and the ID of its task, and its run ID. */
+export type Started = { project: string; taskId: string; runId: string };
+
 /** The project has no task with the ID `id`. */
 export class TaskNotFound extends NotFound {
 	readonly project: string;
@@ -128,18 +132,66 @@ export function createTask(store: Store, input: NewTask): Task {
 /**
  * Moves the task `id` to `stage`, and gives it. A move into the inbox sets `reason = 'parley'` for a task whose parley
  * is open in the list of the parley files, else `reason = 'todo'`. A move into the backlog sets `parked = 'move'`. A
- * move out of a stage clears its value. A move to the current stage writes nothing.
+ * move out of a stage clears its value. A move to the current stage writes nothing. A move into `ready` from another
+ * stage starts the run of the task with `autoDrain`.
  */
-export function moveTask(store: Store, id: string, stage: Stage): Task {
+export async function moveTask(store: Store, id: string, stage: Stage, port: WorkflowsPort): Promise<Task> {
 	if (!Value.Check(Stage, stage)) throw new Error(`moveTask: ${schemaError(Stage, Value.Errors(Stage, stage))}`);
 
-	return writeTransaction(store.db, () => {
+	const before = writeTransaction(store.db, () => {
 		const task = readTask(store, id);
 
-		if (task.stage === stage) return task;
+		if (task.stage !== stage) placeTask(store, id, movePlace(task, stage));
 
-		return placeTask(store, id, movePlace(task, stage));
+		return task;
 	});
+
+	if (stage === "ready" && before.stage !== "ready") await autoDrain(store, [id], port);
+
+	return readTask(store, id);
+}
+
+/**
+ * Starts one background `ship` run for each task of `ids`, in order, and gives the started runs. The work item is the
+ * title of the task, then a blank line and the body when the body is not blank. It reads each task again just before
+ * its start, and skips a task that is no longer in `ready`. Right after its start, in one write transaction, the task
+ * moves to `running` with the run ID, and `run_status`, `branch` and `head` set to `null`, so that the next run sync
+ * places it. A task that a run sync created for that run before this write is deleted. A failed start throws: the tasks
+ * that started before it stay in `running`, and the others stay in `ready`.
+ */
+export async function startRuns(store: Store, ids: readonly string[], port: WorkflowsPort): Promise<Started[]> {
+	const started: Started[] = [];
+
+	for (const id of ids) {
+		const task = readTask(store, id);
+
+		if (task.stage !== "ready") continue;
+
+		const runId = await port.startShip(store.project, workItem(task));
+
+		writeTransaction(store.db, () => {
+			// The host has the task of the run before `startShip` gives its ID, so a run sync can list the run first.
+			store.db
+				.prepare("DELETE FROM tasks WHERE run_id = :runId AND origin = :run AND id <> :id")
+				.run({ runId, run: "run" satisfies Origin, id });
+
+			store.db
+				.prepare(
+					`UPDATE tasks SET stage = :stage, reason = :reason, parked = :parked, run_id = :runId, run_status = NULL,
+					branch = NULL, head = NULL, updated_at = :now WHERE id = :id`,
+				)
+				.run({ id, ...columnsOf({ stage: "running" }), runId, now: Date.now() });
+		});
+
+		started.push({ project: store.project, taskId: id, runId });
+	}
+
+	return started;
+}
+
+/** Starts the runs of the tasks `ids` with `startRuns` when the project of `store` has `autoDrain` on. */
+export async function autoDrain(store: Store, ids: readonly string[], port: WorkflowsPort): Promise<void> {
+	if (ids.length > 0 && getSettings(store).autoDrain) await startRuns(store, ids, port);
 }
 
 /** Sets the place of the task `id`, and gives it. For the syncs, which hold the write transaction. */
@@ -254,7 +306,13 @@ function parleyIsOpen(slug: string): boolean {
 	return listParleys().parleys.some((parley) => parley.slug === slug && parley.status === "open");
 }
 
-function readTask(store: Store, id: string): Task {
+/** The work item of the run of `task`: its title, then a blank line and its body when the body is not blank. */
+function workItem(task: Task): string {
+	return /\S/.test(task.body) ? `${task.title}\n\n${task.body}` : task.title;
+}
+
+/** The task `id`. An unknown ID throws `TaskNotFound`. */
+export function readTask(store: Store, id: string): Task {
 	const row = store.db.prepare(`${SELECT_TASK} WHERE id = ?`).get(id);
 
 	if (row === undefined) throw new TaskNotFound(store.project, id);

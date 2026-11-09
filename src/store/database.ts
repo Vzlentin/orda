@@ -6,7 +6,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { checkProject, readProjects } from "@vzlentin/harness/projects";
+import { checkProject, MAIN_PROJECT, readProjects } from "@vzlentin/harness/projects";
 import { statePaths } from "@vzlentin/harness/protocol";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
@@ -18,6 +18,17 @@ export type Store = { readonly project: string; readonly path: string; readonly 
 
 /** The project or the task does not exist, so that the CLI can exit 4 and a route can give 404. */
 export class NotFound extends Error {}
+
+/**
+ * The task cannot take the action in its current state, such as a drain of a task that is not in `ready`, or a merge
+ * that is not a fast-forward, so that a route can give 409. The CLI exits 1.
+ */
+export class Conflict extends Error {
+	constructor(message: string, options?: ErrorOptions) {
+		super(message, options);
+		this.name = "Conflict";
+	}
+}
 
 /** No harness project has the name `project`. */
 export class ProjectNotFound extends NotFound {
@@ -31,6 +42,11 @@ export class ProjectNotFound extends NotFound {
 }
 
 const UserVersion = Type.Object({ user_version: Type.Integer() });
+
+/** The projects that a read or a drain of all projects covers, in order: `main`, then each project of `readProjects()`. */
+export function allProjects(): string[] {
+	return [MAIN_PROJECT, ...Object.keys(readProjects())];
+}
 
 /**
  * Opens the database of `project`, after `checkProject` accepts the name. It creates the folder and the file when they

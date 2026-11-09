@@ -93,6 +93,21 @@ export function changes(store: Store): number {
 	return Number(store.db.prepare("SELECT total_changes() AS n").get()?.n);
 }
 
+/** The error of the rejection of `promise`, which must be one line. */
+export async function rejectionOf<T>(promise: Promise<T>): Promise<Error> {
+	try {
+		await promise;
+	} catch (cause) {
+		if (!(cause instanceof Error)) throw cause;
+
+		expect(cause.message).not.toMatch(/\n/);
+
+		return cause;
+	}
+
+	throw new Error("expected a rejection");
+}
+
 export function errorOf(run: () => void): Error {
 	try {
 		run();
@@ -170,7 +185,10 @@ export function newParleyTask(slug: string, time = T0): Task {
 	};
 }
 
-/** A workflows port with the runs and the results that a test gives. It records each result read. */
+/**
+ * A workflows port with the runs and the results that a test gives. It records each result read, each start and each
+ * prune. The run ID of the nth start is `started-<n>`.
+ */
 export class FakeWorkflows implements WorkflowsPort {
 	/** The runs of each project, newest run ID first, as `projectRuns` gives them. */
 	readonly runs = new Map<string, readonly ListedRun[]>();
@@ -184,8 +202,20 @@ export class FakeWorkflows implements WorkflowsPort {
 	/** Runs in each list of the runs, before the list gives the runs. */
 	beforeRuns = async (): Promise<void> => {};
 
+	/** The starts, in order, each with its project and its work item. */
+	readonly starts: { project: string; item: string }[] = [];
+
+	/** The prunes, in order. */
+	readonly prunes: { project: string; runId: string; repository: string }[] = [];
+
 	/** Runs in each result read, before the read gives the result. */
 	beforeResult = async (): Promise<void> => {};
+
+	/** Runs in each start, after the start is recorded and before it gives its run ID. A throw fails the start. */
+	beforeStart = async (): Promise<void> => {};
+
+	/** Runs in each prune, after the prune is recorded. A throw fails the prune. */
+	beforePrune = async (): Promise<void> => {};
 
 	async projectRuns(project: string): Promise<readonly ListedRun[]> {
 		await this.beforeRuns();
@@ -198,6 +228,19 @@ export class FakeWorkflows implements WorkflowsPort {
 		await this.beforeResult();
 
 		return this.results.get(runId);
+	}
+
+	async startShip(project: string, item: string): Promise<string> {
+		const runId = `started-${this.starts.push({ project, item })}`;
+
+		await this.beforeStart();
+
+		return runId;
+	}
+
+	async pruneRun(project: string, runId: string, repository: string): Promise<void> {
+		this.prunes.push({ project, runId, repository });
+		await this.beforePrune();
 	}
 }
 

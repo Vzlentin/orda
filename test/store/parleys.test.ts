@@ -20,22 +20,22 @@ function slugTask(store: Store, slug: string): Task {
 }
 
 /** Syncs the list of the parley files into the project of `store`. */
-function sync(store: Store): void {
-	syncParleys(store, listParleys().parleys);
+async function sync(store: Store): Promise<void> {
+	await syncParleys(store, listParleys().parleys, new FakeWorkflows());
 }
 
 describe("syncParleys", () => {
-	test("an open parley that no project links gets one task in main, and a second sync writes nothing", () => {
+	test("an open parley that no project links gets one task in main, and a second sync writes nothing", async () => {
 		writeParley(parleyOf("orda-mobile"));
 
 		const main = open("main");
 		const orda = open();
 
-		sync(orda);
+		await sync(orda);
 
 		expect(listTasks(orda)).toEqual([]);
 
-		sync(main);
+		await sync(main);
 
 		const tasks = listTasks(main);
 
@@ -45,7 +45,7 @@ describe("syncParleys", () => {
 
 		const before = changes(main);
 
-		sync(main);
+		await sync(main);
 
 		expect(listTasks(main)).toEqual(tasks);
 		expect(changes(main)).toBe(before);
@@ -66,75 +66,82 @@ describe("syncParleys", () => {
 
 		const main = open("main");
 
-		sync(main);
+		await sync(main);
 
 		expect(listTasks(main)).toEqual([newParleyTask("other")]);
 		expect((await readState(new FakeWorkflows())).tasks.filter((task) => task.parleySlug === "orda-mobile")).toEqual([
-			{ ...linked, project: "orda", parley: parleyOf("orda-mobile"), run: null },
+			{ ...linked, project: "orda", parley: parleyOf("orda-mobile"), run: null, merge: null },
 		]);
 	});
 
-	test("a contract moves its inbox task to ready once; moved back into the inbox, it gets todo and stays", () => {
+	test("a contract moves its inbox task to ready once; moved back into the inbox, it gets todo and stays", async () => {
 		writeParley(parleyOf("orda-mobile"));
 
 		const main = open("main");
 
-		sync(main);
+		await sync(main);
 
 		const task = slugTask(main, "orda-mobile");
 
 		writeParley(parleyOf("orda-mobile", "contract"));
 		vi.setSystemTime(T0 + 1_000);
-		sync(main);
+		await sync(main);
 
 		expect(taskOf(main, task.id)).toEqual({ ...task, stage: "ready", reason: null, updatedAt: T0 + 1_000 });
 
 		vi.setSystemTime(T0 + 2_000);
 
-		expect(moveTask(main, task.id, "inbox")).toMatchObject({ stage: "inbox", reason: "todo" });
+		expect(await moveTask(main, task.id, "inbox", new FakeWorkflows())).toMatchObject({
+			stage: "inbox",
+			reason: "todo",
+		});
 
 		vi.setSystemTime(T0 + 3_000);
 
 		const before = changes(main);
 
-		sync(main);
+		await sync(main);
 
 		expect(taskOf(main, task.id)).toMatchObject({ stage: "inbox", reason: "todo", updatedAt: T0 + 2_000 });
 		expect(changes(main)).toBe(before);
 	});
 
-	test("a new contract parley that no project links is in ready after one sync", () => {
+	test("a new contract parley that no project links is in ready after one sync", async () => {
 		writeParley(parleyOf("orda-mobile", "contract"));
 
 		const main = open("main");
 
-		sync(main);
+		await sync(main);
 
 		expect(listTasks(main)).toEqual([{ ...newParleyTask("orda-mobile"), stage: "ready", reason: null }]);
 	});
 
-	test("a parked task of an open parley stays in the backlog; moved into the inbox, it gets parley", () => {
+	test("a parked task of an open parley stays in the backlog; moved into the inbox, it gets parley", async () => {
 		writeParley(parleyOf("orda-mobile"));
 
 		const main = open("main");
 
-		sync(main);
+		await sync(main);
 
 		const { id } = slugTask(main, "orda-mobile");
 
 		vi.setSystemTime(T0 + 1_000);
 
-		const parked = moveTask(main, id, "backlog");
+		const parked = await moveTask(main, id, "backlog", new FakeWorkflows());
 
 		vi.setSystemTime(T0 + 2_000);
-		sync(main);
+		await sync(main);
 
 		expect(taskOf(main, id)).toEqual({ ...parked, stage: "backlog", reason: null, parked: "move" });
-		expect(moveTask(main, id, "inbox")).toMatchObject({ stage: "inbox", reason: "parley", updatedAt: T0 + 2_000 });
+		expect(await moveTask(main, id, "inbox", new FakeWorkflows())).toMatchObject({
+			stage: "inbox",
+			reason: "parley",
+			updatedAt: T0 + 2_000,
+		});
 
-		const ready = moveTask(main, id, "ready");
+		const ready = await moveTask(main, id, "ready", new FakeWorkflows());
 
-		sync(main);
+		await sync(main);
 
 		expect(taskOf(main, id)).toEqual(ready);
 	});
@@ -144,7 +151,7 @@ describe("syncParleys", () => {
 
 		const main = open("main");
 
-		sync(main);
+		await sync(main);
 
 		const task = slugTask(main, "orda-mobile");
 
@@ -153,21 +160,24 @@ describe("syncParleys", () => {
 
 		const before = changes(main);
 
-		sync(main);
+		await sync(main);
 
 		expect(listTasks(main)).toEqual([task]);
 		expect(changes(main)).toBe(before);
 		expect((await readState(new FakeWorkflows(), "main")).tasks).toEqual([
-			{ ...task, project: "main", parley: null, run: null },
+			{ ...task, project: "main", parley: null, run: null, merge: null },
 		]);
 
-		moveTask(main, task.id, "backlog");
+		await moveTask(main, task.id, "backlog", new FakeWorkflows());
 
-		expect(moveTask(main, task.id, "inbox")).toMatchObject({ stage: "inbox", reason: "todo" });
+		expect(await moveTask(main, task.id, "inbox", new FakeWorkflows())).toMatchObject({
+			stage: "inbox",
+			reason: "todo",
+		});
 
 		writeParley(parleyOf("orda-mobile"));
 		vi.setSystemTime(T0 + 2_000);
-		sync(main);
+		await sync(main);
 
 		expect(taskOf(main, task.id)).toMatchObject({ stage: "inbox", reason: "parley", updatedAt: T0 + 2_000 });
 	});
@@ -184,7 +194,7 @@ describe("syncParleys", () => {
 		expect(state.warnings).toHaveLength(1);
 		expect(state.warnings[0]?.startsWith(`${path}: not valid JSON: `)).toBe(true);
 		expect(state.tasks).toEqual([
-			{ ...newParleyTask("orda-mobile"), project: "main", parley: parleyOf("orda-mobile"), run: null },
+			{ ...newParleyTask("orda-mobile"), project: "main", parley: parleyOf("orda-mobile"), run: null, merge: null },
 		]);
 	});
 });

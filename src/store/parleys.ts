@@ -5,7 +5,8 @@
 import { MAIN_PROJECT, readProjects } from "@vzlentin/harness/projects";
 import type { Parley } from "../parley/check.ts";
 import { openStore, type Store, writeTransaction } from "./database.ts";
-import { createTask, listTasks, type Place, placeTask, type Task } from "./tasks.ts";
+import { autoDrain, createTask, listTasks, type Place, placeTask, type Task } from "./tasks.ts";
+import type { WorkflowsPort } from "./workflows.ts";
 
 /**
  * Syncs `parleys`, the checked list of the parley files, into the tasks of the project of `store`, in one write
@@ -16,14 +17,15 @@ import { createTask, listTasks, type Place, placeTask, type Task } from "./tasks
  * - An inbox task with reason `parley` whose parley is a contract moves to `ready`.
  *
  * Other tasks, and the tasks whose parley is not in `parleys`, do not change. A sync that finds nothing new writes
- * nothing.
+ * nothing. After the transaction, `autoDrain` with `port` takes the tasks that the sync moved to `ready`.
  */
-export function syncParleys(store: Store, parleys: readonly Parley[]): void {
+export async function syncParleys(store: Store, parleys: readonly Parley[], port: WorkflowsPort): Promise<void> {
 	const main = store.project === MAIN_PROJECT;
 	const elsewhere = main ? otherLinks() : new Set<string>();
 
-	writeTransaction(store.db, () => {
+	const ready = writeTransaction(store.db, () => {
 		const linked = new Map<string, Task>();
+		const moved: string[] = [];
 
 		for (const task of listTasks(store)) {
 			if (task.parleySlug !== null) linked.set(task.parleySlug, task);
@@ -45,9 +47,17 @@ export function syncParleys(store: Store, parleys: readonly Parley[]): void {
 
 			const place = syncedPlace(task, parley);
 
-			if (place !== undefined) placeTask(store, task.id, place);
+			if (place === undefined) continue;
+
+			placeTask(store, task.id, place);
+
+			if (place.stage === "ready") moved.push(task.id);
 		}
+
+		return moved;
 	});
+
+	await autoDrain(store, ready, port);
 }
 
 /**
