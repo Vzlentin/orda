@@ -101,11 +101,11 @@ export function assertParley(value: unknown, where: string, name: string): asser
 
 /**
  * The first error of `errors`, the errors of a value against `schema`: the JSON path of the bad value and the
- * `expected` text of the schema node that failed. An unknown key and a missing key have their own text. An unknown key
- * gives a `boolean` error at its own path before the `additionalProperties` error that names it, so the `boolean`
- * errors do not count.
+ * `expected` text of the schema node that failed, or the TypeBox message when the node has none. An unknown key and a
+ * missing key have their own text. An unknown key gives a `boolean` error at its own path before the
+ * `additionalProperties` error that names it, so the `boolean` errors do not count.
  */
-function schemaError(schema: TSchema, errors: TLocalizedValidationError[]): string {
+export function schemaError(schema: TSchema, errors: TLocalizedValidationError[]): string {
 	const error = errors.find((candidate) => candidate.keyword !== "boolean");
 
 	if (error === undefined) return "expected a valid value";

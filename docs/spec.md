@@ -11,7 +11,8 @@ A project is a harness project: `main`, or a name that `checkProject` of `@vzlen
 Each project has one Orda database, `statePaths(project).dir/orda.sqlite`, next to the host store `durable.sqlite`. Orda owns this file and its schema. Orda never writes `durable.sqlite`; it reads runs only through `@vzlentin/workflows/runs`.
 
 - Open with `node:sqlite`, WAL mode and a busy timeout of 5 s, so the server and the CLI can write at the same time.
-- The schema has a version in `PRAGMA user_version`. An unknown higher version is an error. There is no migration code before version 2.
+- The open order: `readProjects()`, then `checkProject` of the name, then the folder (created when it is missing), then the file. A bad `projects.json` throws its own error. An unknown or malformed project name throws a not-found error, and no folder or file appears.
+- The schema has a version in `PRAGMA user_version`. The open reads it before the WAL switch. Version 0 (a new file) gets the tables and version 1, in one write transaction. Any other version is an error, and the open does not change the file. There is no migration code before version 2.
 
 Tables:
 
@@ -22,6 +23,8 @@ Tables:
    - `stage TEXT NOT NULL CHECK (stage IN ('inbox','backlog','ready','running','done'))`
    - `reason TEXT CHECK (reason IN ('todo','parley','waiting','to-merge','failed'))`
    - `CHECK ((stage = 'inbox') = (reason IS NOT NULL))`: a task has a reason if and only if it is in the inbox.
+   - `parked TEXT CHECK (parked IN ('move','decay'))`: why a task is in the backlog, so the list can show it (parked, or aged out of the inbox).
+   - `CHECK ((stage = 'backlog') = (parked IS NOT NULL))`: a task has a `parked` value if and only if it is in the backlog.
    - `origin TEXT NOT NULL CHECK (origin IN ('user','agent','parley','run'))`
    - `parley_slug TEXT UNIQUE`
    - `run_id TEXT UNIQUE`
@@ -31,17 +34,22 @@ Tables:
 2. `settings`
    - `key TEXT PRIMARY KEY`, `value_json TEXT NOT NULL`
    - `autoDrain` (boolean, default `false`) and `inboxDecayDays` (integer `0..365`, default `7`; `0` turns decay off).
+   - Each key is one row: `key` is the name (`autoDrain`, `inboxDecayDays`) and `value_json` is the JSON of its value. A key with no row has its default value. `setSettings` takes some or all of the keys, and writes only the keys whose value changes. Each value that the store reads back is checked: a value that is not valid JSON or not valid throws one line with the path of the file and the key.
 
-The store module is the only code that writes these tables. It exposes typed operations (`createTask`, `moveTask`, `editTask`, `listTasks`, `getSettings`, `setSettings`, `syncParleys`, `syncRuns`, `decay`), and each operation checks its input once.
+The store module is the only code that writes these tables. It exposes typed operations (`createTask`, `moveTask`, `editTask`, `listTasks`, `getSettings`, `setSettings`, `syncParleys`, `syncRuns`, `decay`), and each operation checks its input once. A refused input throws one line with the name of the operation. `createTask` takes the place of the task as one value: the inbox with a reason, the backlog with `parked`, or another stage. So no caller can build an inbox task with no reason.
 
-`updated_at` changes only when a field of the task changes. A sync that finds nothing new writes nothing.
+`updated_at` changes only when a field of the task changes. An operation that changes nothing writes nothing, and a sync that finds nothing new writes nothing.
+
+`listTasks({ stage? })` gives the tasks in stage order (`inbox`, `backlog`, `ready`, `running`, `done`), the newest `created_at` first in each stage, and the newest row first for an equal `created_at`.
+
+An unknown project, or a move or an edit of an unknown task ID, throws a not-found error (`ProjectNotFound` or `TaskNotFound`, both a `NotFound`).
 
 ## Task lifecycle
 
-- **Ingress is the inbox.** A new task starts in `inbox`. A task that the user or the agent captures has `reason = 'todo'`.
-- **Moves.** `moveTask(id, stage)` sets the stage. Moving into `inbox` sets `reason = 'todo'` unless a sync gives another reason. Moving out of `inbox` clears `reason`.
+- **Ingress.** A task that the user or the agent captures starts in `inbox` with `reason = 'todo'`. A sync creates its task in the place that its parley or run gives.
+- **Moves.** `moveTask(id, stage)` sets the stage. Moving into `inbox` sets `reason = 'todo'` unless a sync gives another reason. Moving out of `inbox` clears `reason`. Moving into `backlog` sets `parked = 'move'`, and moving out of `backlog` clears `parked`. A move to the current stage writes nothing, so it keeps the reason, `parked` and `updated_at`.
 - **Park.** `inbox -> backlog`, by the `b` key, the Park button or `orda task move <id> backlog`.
-- **Decay.** `decay(now)` moves each task with `stage = 'inbox'`, `reason = 'todo'`, no `parley_slug` and no `run_id`, whose `now - updated_at >= inboxDecayDays * 86_400_000`, to `backlog`. It runs at each state read of the server and of the CLI. With `inboxDecayDays = 0`, nothing decays.
+- **Decay.** `decay(now)` moves each task with `stage = 'inbox'`, `reason = 'todo'`, no `parley_slug` and no `run_id`, whose `now - updated_at >= inboxDecayDays * 86_400_000`, to `backlog`, with `parked = 'decay'` and `updated_at = now`. It runs at each state read of the server and of the CLI. With `inboxDecayDays = 0`, nothing decays.
 - **Ready.** A task in `ready` waits for a run. With `autoDrain` on, moving a task to `ready` starts its run at once (see Drain).
 
 ## Parleys
