@@ -1,7 +1,7 @@
 /**
- * The Orda routes: the state and its stream, the tasks and their merge, the parley answers, the queue run and the
- * settings. A TypeBox schema checks each body at its route, and each write goes through a store operation or
- * `answerParley`.
+ * The Orda routes: the state and its stream, the tasks and their merge, the parley answers, the queue run, the settings,
+ * and the runs with their stream, their stop and their resume. A TypeBox schema checks each body at its route, and each
+ * write goes through a store operation, `answerParley` or the workflows port.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Type } from "typebox";
@@ -17,7 +17,7 @@ import { createTask, editTask, moveTask, NewTask, TaskChange } from "../store/ta
 import type { WorkflowsPort } from "../store/workflows.ts";
 import type { AgentSender } from "./agent.ts";
 import { HttpError, readJson, sendJson } from "./http.ts";
-import { streamState } from "./stream.ts";
+import { streamReads } from "./stream.ts";
 
 /** The body of `POST /api/tasks`. */
 const TaskInput = Type.Object(
@@ -46,12 +46,18 @@ const QueueInput = Type.Object(
 	{ additionalProperties: false },
 );
 
-/** The body of `POST /api/tasks/<project>/<id>/merge`: `{}`. */
-const MergeInput = Type.Object({}, { additionalProperties: false });
+/** The body of `POST /api/tasks/<project>/<id>/merge` and of `POST /api/runs/<id>/stop`: `{}`. */
+const EmptyInput = Type.Object({}, { additionalProperties: false });
+
+/** The body of `POST /api/runs/<id>/resume`: the answer of a run that waits for one, if any. */
+const ResumeInput = Type.Object({ answer: Type.Optional(Type.String()) }, { additionalProperties: false });
+
+/** A run ID: letters, digits, `_` and `-`, as in the name of a run directory, so that it is never a path. */
+const RUN_ID = /^[\w-]+$/;
 
 /** The services behind the routes. Tests pass fakes. */
 export type Ports = {
-	/** The workflows port of the state reads and of auto-drain. */
+	/** The workflows port of the state reads, the drains, the merge and the run routes. */
 	readonly workflows: WorkflowsPort;
 	/** The sender of the answer lines of the parleys to the project agent. */
 	readonly agent: AgentSender;
@@ -70,8 +76,8 @@ type RouteRequest = {
 type Route = readonly [method: string, path: RegExp, serve: (request: RouteRequest) => Promise<void>];
 
 /**
- * The Orda routes, in the order of the spec. The segments of a path are not decoded: a project name, a task ID and a
- * slug need no encoding.
+ * The Orda routes, in the order of the spec. The segments of a path are not decoded: a project name, a task ID, a slug
+ * and a run ID need no encoding.
  */
 const ROUTES: readonly Route[] = [
 	["GET", /^\/api\/state$/, getState],
@@ -82,6 +88,10 @@ const ROUTES: readonly Route[] = [
 	["POST", /^\/api\/parleys\/([^/]+)\/answer$/, answer],
 	["POST", /^\/api\/queue\/run$/, runQueue],
 	["PATCH", /^\/api\/settings$/, changeSettings],
+	["GET", /^\/api\/runs\/([^/]+)$/, getRun],
+	["GET", /^\/api\/runs\/([^/]+)\/stream$/, getRunStream],
+	["POST", /^\/api\/runs\/([^/]+)\/stop$/, stopRun],
+	["POST", /^\/api\/runs\/([^/]+)\/resume$/, resumeRun],
 ];
 
 /** Serves `req` when it is an Orda route, and tells whether it was one. `url` is its parsed URL. */
@@ -109,6 +119,15 @@ function projectQuery(url: URL): string | undefined {
 	return url.searchParams.get("project") ?? undefined;
 }
 
+/** The run ID of the path segment `segment`. A segment that is not a run ID gets 400. */
+function runIdOf(segment: string): string {
+	if (!RUN_ID.test(segment)) {
+		throw new HttpError(400, `${JSON.stringify(segment)}: expected a run ID (letters, digits, _ and -)`);
+	}
+
+	return segment;
+}
+
 /** Replies the state of the project of the query, or of every project. */
 async function getState({ res, url, ports }: RouteRequest): Promise<void> {
 	sendJson(res, 200, await readState(ports.workflows, projectQuery(url)));
@@ -116,7 +135,7 @@ async function getState({ res, url, ports }: RouteRequest): Promise<void> {
 
 /** Streams the state of the project of the query, or of every project. */
 async function getStateStream({ res, url, ports }: RouteRequest): Promise<void> {
-	await streamState(res, ports.workflows, projectQuery(url));
+	await streamReads(res, () => readState(ports.workflows, projectQuery(url)));
 }
 
 /** Creates a todo task of the inbox by the user, from the body, and replies it with 201. */
@@ -148,7 +167,7 @@ async function changeTask({ req, res, segments: [project = "", id = ""], ports }
 
 /** Merges the branch of the task of the path into its base branch, and replies the task. The body must be `{}`. */
 async function mergeTask({ req, res, segments: [project = "", id = ""], ports }: RouteRequest): Promise<void> {
-	await readJson(req, MergeInput);
+	await readJson(req, EmptyInput);
 	sendJson(res, 200, await merge(project, id, ports.workflows));
 }
 
@@ -198,4 +217,35 @@ async function changeSettings({ req, res }: RouteRequest): Promise<void> {
 	}
 
 	sendJson(res, 200, { settings });
+}
+
+/** Replies the view of the run of the path. */
+async function getRun({ res, segments: [id = ""], ports }: RouteRequest): Promise<void> {
+	sendJson(res, 200, await ports.workflows.runView(runIdOf(id)));
+}
+
+/** Streams the view of the run of the path. */
+async function getRunStream({ res, segments: [id = ""], ports }: RouteRequest): Promise<void> {
+	const runId = runIdOf(id);
+
+	await streamReads(res, () => ports.workflows.runView(runId));
+}
+
+/** Stops the run of the path, and replies its run ID. The body must be `{}`. */
+async function stopRun({ req, res, segments: [id = ""], ports }: RouteRequest): Promise<void> {
+	await readJson(req, EmptyInput);
+
+	const runId = runIdOf(id);
+
+	await ports.workflows.stopRun(runId);
+	sendJson(res, 200, { runId });
+}
+
+/** Resumes the run of the path in the background, with the answer of the body if any, and replies its run ID. */
+async function resumeRun({ req, res, segments: [id = ""], ports }: RouteRequest): Promise<void> {
+	const { answer } = await readJson(req, ResumeInput);
+	const runId = runIdOf(id);
+
+	await ports.workflows.resumeRun(runId, answer);
+	sendJson(res, 200, { runId });
 }

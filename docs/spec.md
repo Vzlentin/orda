@@ -8,7 +8,7 @@ A project is a harness project: `main`, or a name that `checkProject` of `@vzlen
 
 ## Store
 
-Each project has one Orda database, `statePaths(project).dir/orda.sqlite`, next to the host store `durable.sqlite`. Orda owns this file and its schema. Orda never writes `durable.sqlite`; it reads, starts and prunes runs only through the workflows port (see Runs).
+Each project has one Orda database, `statePaths(project).dir/orda.sqlite`, next to the host store `durable.sqlite`. Orda owns this file and its schema. Orda never writes `durable.sqlite`; it reads, starts, stops, resumes and prunes runs only through the workflows port (see Runs).
 
 - Open with `node:sqlite`, WAL mode and a busy timeout of 5 s, so the server and the CLI can write at the same time.
 - The open order: `readProjects()`, then `checkProject` of the name, then the folder (created when it is missing), then the file. A bad `projects.json` throws its own error. An unknown or malformed project name throws a not-found error, and no folder or file appears.
@@ -81,11 +81,15 @@ Parley state stays in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json`
 
 ## Runs
 
-Orda reads, starts and prunes runs through a typed workflows port, in `src/store/`. The real port uses `@vzlentin/workflows/runs`: it reads the runs read-only, and runs the `workflows` command of that package as a child process (`runCli`) to start and prune them, with Orda's environment and `HARNESS_PROJECT` set to the project. It is the only Orda code that imports the runtime of `@vzlentin/workflows`. Tests pass a fake port. The port has these operations:
+Orda reads, starts, stops, resumes and prunes runs through a typed workflows port, in `src/store/`. The real port uses `@vzlentin/workflows/runs`: it reads the runs read-only, and runs the `workflows` command of that package as a child process (`runCli`) to start, stop, resume and prune them, with Orda's environment and `HARNESS_PROJECT` set to the project. It is the only Orda code that imports the runtime of `@vzlentin/workflows`. Tests pass a fake port. The port has these operations:
 
 - `projectRuns(project)`: the root runs of the project that have a run directory, newest run ID first, each with its run ID, workflow, title, shown status, run status and repository. A run directory whose run has no task is `unstarted`. A project with no host store has no runs.
 - `runResult(runId)`: the result of a run that ended, from the task outcome that `readRun` gives for `savedRun`.
+- `runView(runId)`: the view of one run (see `GET /api/runs/<id>`), from `readRun` of `savedRun` with the call records, so that each line can get its conversation, and `shownLines`. A run with no run directory, or with no task in its host store, throws `RunNotFound` (a `NotFound`). It reads the host store read-only, and creates no file.
 - `startShip(project, item)`: `workflows ship --background --json` in the directory of the project (`projectDir(project)`), with the work item `item` on stdin. It gives the run ID of the `started` outcome, which the command prints once the host has the task of the run. Any other outcome, or a command that prints no outcome, throws.
+- `stopRun(runId)`: `workflows stop <run-id>`.
+- `resumeRun(runId, answer)`: `workflows resume <run-id> --background`, with `--answer=<answer>` before `--background` when an answer is given. The `=` form keeps an answer that starts with `-` as one value.
+- `stopRun` and `resumeRun` read the project of the run from its run directory (`savedRun`) first, so a run with no run directory throws `RunNotFound` and runs no command. The command runs in the directory of that project (`projectDir(project)`), with `HARNESS_PROJECT` set to it. Exit code `0` succeeds. `GONE_EXIT` (`4`, a gone run) throws `RunNotFound`. Any other code throws a `Conflict`. The error text is the stderr lines joined by a space, else `workflows <args> exited with <code>`.
 - `pruneRun(project, runId, repository)`: `workflows prune <run-id> --yes` in `repository`. An exit code other than `0` throws the stderr lines, joined by a space.
 
 `syncRuns(store, port)` syncs the root runs of the project of `store` into its tasks:
@@ -167,9 +171,9 @@ Each request goes through these steps, in order:
 3. The Orda routes below. A `POST` or a `PATCH` body is checked in this order: `415` when the `Content-Type` is not `application/json` (a parameter such as `charset` is allowed), `413` when the body is longer than 1 MiB, `400` when it is not valid JSON, then `400` when the TypeBox schema of the route refuses it, with its first error (`<JSON path>: <what is expected>`, as the store gives its errors). A schema refuses an unknown key.
 4. Any other path: `404`.
 
-The status codes of a refusal or an error: `403` for the `Host` guard; `415`, `413` and `400` for the body checks; `400` for answers that the parley refuses (`ParleyRefused`); `404` for an unknown project or task (`NotFound`, and no folder appears), for an unknown parley (`ParleyNotFound`) and for an unknown path; `409` for a `Conflict` of the store; `502` for a send to the project agent that fails; `500` for any other error. The body of each is `{ "error": "<one line>" }`. An error after the headers of a stream went ends the stream.
+The status codes of a refusal or an error: `403` for the `Host` guard; `415`, `413` and `400` for the body checks; `400` for answers that the parley refuses (`ParleyRefused`) and for a malformed run ID; `404` for an unknown project or task (`NotFound`, and no folder appears), for a gone run (`RunNotFound`), for an unknown parley (`ParleyNotFound`) and for an unknown path; `409` for a `Conflict` of the store or of a run command; `502` for a send to the project agent that fails; `500` for any other error. The body of each is `{ "error": "<one line>" }`. An error after the headers of a stream went ends the stream.
 
-The path segments of a route are not decoded: project names, task IDs and parley slugs need no encoding. Each project, from the path, the query or the body, is checked by `openStore`, so an empty `?project=` gets `404`.
+The path segments of a route are not decoded: project names, task IDs, parley slugs and run IDs need no encoding. Each project, from the path, the query or the body, is checked by `openStore`, so an empty `?project=` gets `404`. A run ID is letters, digits, `_` and `-` (`^[\w-]+$`); any other segment gets `400` before the port reads or runs anything. A `POST` route checks its body first, then the run ID.
 
 - `/api/inspect/*` and `/assets/inspect.*`: `createInspectHandler` of `@vzlentin/harness/inspect`.
 - `GET /api/state[?project=<p>]`: `{ projects, tasks, settings, warnings }`. Without `project`, it merges all projects. Each task has its `project`. `settings` is keyed by project. Each parley task carries its parley (decisions with plan and answer); each run task carries its run summary.
@@ -180,8 +184,10 @@ The path segments of a route are not decoded: project names, task IDs and parley
 - `POST /api/parleys/<slug>/answer`: `{ answers: [{ n, answer, label?, words? }] }`, with one answer or more -> `200` with the parley as it was written, or `502` when the send fails.
 - `POST /api/queue/run`: `{ project?, taskIds? }` -> `{ started: [{ project, taskId, runId }] }`. `taskIds` needs a `project`.
 - `PATCH /api/settings`: `{ project?, autoDrain?, inboxDecayDays? }` -> `{ settings }`, the settings of each project that it set, keyed by project. Without `project`, it sets every project: `main`, then each project of `readProjects()`.
-- `GET /api/runs/<id>` and `GET /api/runs/<id>/stream`: the step tree of one run (`readRun` and `showEntries` of `@vzlentin/workflows/runs`), with the conversation of each step.
-- `POST /api/runs/<id>/stop` and `POST /api/runs/<id>/resume` (`{ answer? }`): the `workflows stop` and `workflows resume` commands.
+- `GET /api/runs/<id>`: the view of the run, as `workflows show` reads it (`runView` of the port), or `404` for a gone run. Its fields: `runId`; `project`; `workflow`, the name of its workflow; `title`; `status`, the shown status, as in the run summary of the state; `runStatus`, the run status; `ended`; `resumable`, true for a run that ended, is not `done`, and that `resume` continues; `question`, the question of a `waiting` run, else `null`; `end`, `{ report }` with the report lines of a `done` or `waiting` run, `{ error }` for a run that ended with an error, else `null`; and `lines`, the lines as `shownLines` gives them (the head line, the step lines, or the call lines of a run with no steps, then the footer lines), each `{ text, conversation }`, with the conversation of its agent, or `null`.
+- `GET /api/runs/<id>/stream`: Server-Sent Events of the same view, with the rules of the state stream: the first read before the headers (so a gone run gets `404`), a read every 1 s, a frame only when the JSON changes, and the end of the stream after a failed read, when the client goes or when the server closes.
+- `POST /api/runs/<id>/stop`: `{}` -> `200` with `{ runId }` once `workflows stop` succeeds, `404` for a gone run, or `409` when the command fails, such as for a run that does not run.
+- `POST /api/runs/<id>/resume`: `{ answer? }` -> `200` with `{ runId }` once `workflows resume --background` succeeds, `404` for a gone run, or `409` when the command fails, such as for a waiting run with no answer, or an answer to a run that does not wait. The resumed run goes on in its host, and the stream shows it.
 
 ## Browser UI (`web/orda.js`, `web/orda.css`)
 

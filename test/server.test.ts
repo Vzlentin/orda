@@ -10,6 +10,7 @@ import { type OrdaServer, startServer } from "../src/server/server.ts";
 import { Conflict } from "../src/store/database.ts";
 import type { State } from "../src/store/state.ts";
 import { createTask } from "../src/store/tasks.ts";
+import { RunNotFound, type RunView } from "../src/store/workflows.ts";
 import {
 	commit,
 	FakeWorkflows,
@@ -162,12 +163,12 @@ function getWithHost(path: string, host: string) {
 	});
 }
 
-/** The frames of an open state stream as they come, the end of its body, and the abort of its request. */
-async function openStream(query: string) {
+/** The frames of the open stream of `path` as they come, the end of its body, and the abort of its request. */
+async function openStream<T>(path: string) {
 	const abort = new AbortController();
-	const response = await fetch(new URL(`/api/state/stream${query}`, base), { signal: abort.signal });
+	const response = await fetch(new URL(path, base), { signal: abort.signal });
 	const { body } = response;
-	const frames: State[] = [];
+	const frames: T[] = [];
 
 	if (body === null) throw new Error("no body");
 
@@ -252,6 +253,7 @@ describe("the body checks", () => {
 		["a text/plain POST", 415, TYPE_ERROR, "POST", "/api/tasks", '{"project":"orda","title":"x"}', "text/plain"],
 		["a text/plain PATCH", 415, TYPE_ERROR, "PATCH", "/api/settings", '{"autoDrain":true}', "text/plain"],
 		["a text/plain merge", 415, TYPE_ERROR, "POST", "/api/tasks/orda/x/merge", "{}", "text/plain"],
+		["a text/plain stop", 415, TYPE_ERROR, "POST", "/api/runs/run-1/stop", "{}", "text/plain"],
 		[
 			"a body over 1 MiB",
 			413,
@@ -303,11 +305,20 @@ describe("the body checks", () => {
 			"/api/settings",
 			'{"project":"orda","x":1}',
 		],
+		[
+			"an unknown resume key",
+			400,
+			"x: unknown key, expected one of answer",
+			"POST",
+			"/api/runs/run-1/resume",
+			'{"x":1}',
+		],
 	])("%s gets %i, and changes nothing", async (_, status, error, method, path, body, type = "application/json") => {
 		expect(await call(method, path, body, type)).toEqual({ status, json: { error } });
 		expect((await call("GET", "/api/state")).json).toEqual(
 			expect.objectContaining({ tasks: [], settings: { main: DEFAULTS, orda: DEFAULTS } }),
 		);
+		expect([...fake.stops, ...fake.resumes]).toEqual([]);
 	});
 });
 
@@ -678,7 +689,7 @@ describe("the merge", () => {
 
 describe("the state stream", () => {
 	test("sends the state at once, then a frame only when the state changes", async () => {
-		const stream = await openStream("?project=orda");
+		const stream = await openStream<State>("/api/state/stream?project=orda");
 
 		try {
 			expect(stream.response.status).toBe(200);
@@ -703,7 +714,7 @@ describe("the state stream", () => {
 	});
 
 	test("stops its reads when the client goes", async () => {
-		const stream = await openStream("?project=orda");
+		const stream = await openStream<State>("/api/state/stream?project=orda");
 
 		await vi.waitFor(() => expect(stream.frames).toHaveLength(1));
 		stream.close();
@@ -718,7 +729,7 @@ describe("the state stream", () => {
 	});
 
 	test("ends with its reads when the server closes", async () => {
-		const stream = await openStream("");
+		const stream = await openStream<State>("/api/state/stream");
 
 		await vi.waitFor(() => expect(stream.frames).toHaveLength(1));
 		await server.close();
@@ -729,5 +740,138 @@ describe("the state stream", () => {
 		await sleep(1_200);
 
 		expect(reads).toBe(count);
+	});
+});
+
+describe("the runs", () => {
+	const RUN_ID = "20261109T003123-8118c46d";
+	const RUN_PATH = `/api/runs/${RUN_ID}`;
+
+	/** A ship run that waits for an answer, with a line of each step and no agent on the head and footer lines. */
+	const VIEW: RunView = {
+		runId: RUN_ID,
+		project: "orda",
+		workflow: "ship",
+		title: "Fix the tab bar",
+		status: "waiting",
+		runStatus: "waiting",
+		ended: true,
+		resumable: true,
+		question: "Which tab goes first?",
+		end: null,
+		lines: [
+			{ text: `run ${RUN_ID} ship waiting Fix the tab bar`, conversation: null },
+			{ text: "✓ research", conversation: 12 },
+			{ text: "… plan", conversation: 15 },
+			{ text: "Which tab goes first?", conversation: null },
+		],
+	};
+
+	/** The view reads of the run stream and the run routes. */
+	let views = 0;
+
+	beforeEach(() => {
+		views = 0;
+
+		fake.beforeView = async () => {
+			views += 1;
+		};
+	});
+
+	test("GET /api/runs/<id> gives the view of the run of the path", async () => {
+		fake.views.set(RUN_ID, VIEW);
+		fake.views.set("run-2", { ...VIEW, runId: "run-2", title: "Fix the list", lines: [] });
+
+		expect(await call("GET", RUN_PATH)).toEqual({ status: 200, json: VIEW });
+	});
+
+	test.each([
+		["GET", "/api/runs/..%2Fx", undefined],
+		["GET", "/api/runs/..%2Fx/stream", undefined],
+		["POST", "/api/runs/..%2Fx/stop", "{}"],
+		["POST", "/api/runs/..%2Fx/resume", '{"answer":"a"}'],
+	])("%s %s gets 400, reads no view and runs no command", async (method, path, body) => {
+		expect(await call(method, path, body)).toEqual({
+			status: 400,
+			json: { error: '"..%2Fx": expected a run ID (letters, digits, _ and -)' },
+		});
+		expect(views).toBe(0);
+		expect([...fake.stops, ...fake.resumes]).toEqual([]);
+	});
+
+	test.each([
+		["GET", RUN_PATH, undefined],
+		["GET", `${RUN_PATH}/stream`, undefined],
+		["POST", `${RUN_PATH}/stop`, "{}"],
+		["POST", `${RUN_PATH}/resume`, "{}"],
+	])("%s %s of a gone run gets 404", async (method, path, body) => {
+		fake.beforeCommand = async () => {
+			throw new RunNotFound(`no run ${RUN_ID}`);
+		};
+
+		expect(await call(method, path, body)).toEqual({ status: 404, json: { error: `no run ${RUN_ID}` } });
+	});
+
+	test("stop and resume run their command on the run of the path, with the answer, and give its run ID", async () => {
+		const reply = { status: 200, json: { runId: RUN_ID } };
+
+		expect(await call("POST", `${RUN_PATH}/stop`, "{}")).toEqual(reply);
+		expect(await call("POST", `${RUN_PATH}/resume`, "{}")).toEqual(reply);
+		expect(await call("POST", `${RUN_PATH}/resume`, JSON.stringify({ answer: "-the inbox" }))).toEqual(reply);
+		expect(fake.stops).toEqual([RUN_ID]);
+		expect(fake.resumes).toStrictEqual([
+			{ runId: RUN_ID, answer: undefined },
+			{ runId: RUN_ID, answer: "-the inbox" },
+		]);
+	});
+
+	test.each([
+		["stop", "{}"],
+		["resume", '{"answer":"a"}'],
+	])("a %s whose command fails gets 409 with its error", async (command, body) => {
+		fake.beforeCommand = async () => {
+			throw new Conflict(`workflows: run ${RUN_ID} is not running`);
+		};
+
+		expect(await call("POST", `${RUN_PATH}/${command}`, body)).toEqual({
+			status: 409,
+			json: { error: `workflows: run ${RUN_ID} is not running` },
+		});
+	});
+
+	test("the run stream sends the view at once, then a frame only when the view changes", async () => {
+		fake.views.set(RUN_ID, VIEW);
+
+		const stream = await openStream<RunView>(`${RUN_PATH}/stream`);
+
+		try {
+			expect(stream.response.status).toBe(200);
+			expect(stream.response.headers.get("content-type")).toBe("text/event-stream; charset=utf-8");
+
+			await vi.waitFor(() => expect(stream.frames).toHaveLength(1));
+
+			expect(stream.frames[0]).toEqual(VIEW);
+
+			await vi.waitFor(() => expect(views).toBeGreaterThanOrEqual(3), { timeout: 3_000 });
+
+			expect(stream.frames).toHaveLength(1);
+
+			const done: RunView = {
+				...VIEW,
+				status: "shipped",
+				runStatus: "done",
+				resumable: false,
+				question: null,
+				end: { report: ["shipped ship/tab-bar"] },
+			};
+
+			fake.views.set(RUN_ID, done);
+
+			await vi.waitFor(() => expect(stream.frames).toHaveLength(2), { timeout: 3_000 });
+
+			expect(stream.frames[1]).toEqual(done);
+		} finally {
+			stream.close();
+		}
 	});
 });

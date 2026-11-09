@@ -14,7 +14,7 @@ import type { Parley } from "../../src/parley/check.ts";
 import { openStore, type Store } from "../../src/store/database.ts";
 import type { PlaceColumns } from "../../src/store/schema.ts";
 import { createTask, listTasks, type NewTask, type RunColumns, type Task } from "../../src/store/tasks.ts";
-import type { RunResult, WorkflowsPort } from "../../src/store/workflows.ts";
+import { RunNotFound, type RunResult, type RunView, type WorkflowsPort } from "../../src/store/workflows.ts";
 
 export const T0 = Date.UTC(2026, 10, 1);
 
@@ -188,8 +188,8 @@ export function newParleyTask(slug: string, time = T0): Task {
 }
 
 /**
- * A workflows port with the runs and the results that a test gives. It records each result read, each start and each
- * prune. The run ID of the nth start is `started-<n>`.
+ * A workflows port with the runs, the results and the run views that a test gives. It records each result read, each
+ * start, each stop, each resume and each prune. The run ID of the nth start is `started-<n>`.
  */
 export class FakeWorkflows implements WorkflowsPort {
 	/** The runs of each project, newest run ID first, as `projectRuns` gives them. */
@@ -219,6 +219,21 @@ export class FakeWorkflows implements WorkflowsPort {
 	/** Runs in each prune, after the prune is recorded. A throw fails the prune. */
 	beforePrune = async (): Promise<void> => {};
 
+	/** The view of each run. A run with no view is gone. */
+	readonly views = new Map<string, RunView>();
+
+	/** Runs in each view read, before the read gives the view. */
+	beforeView = async (): Promise<void> => {};
+
+	/** The run IDs of the stops, in order. */
+	readonly stops: string[] = [];
+
+	/** The resumes, in order, each with its run ID and its answer. */
+	readonly resumes: { runId: string; answer: string | undefined }[] = [];
+
+	/** Runs in each stop and each resume, after it is recorded. A throw fails the command. */
+	beforeCommand = async (): Promise<void> => {};
+
 	async projectRuns(project: string): Promise<readonly ListedRun[]> {
 		await this.beforeRuns();
 
@@ -232,12 +247,32 @@ export class FakeWorkflows implements WorkflowsPort {
 		return this.results.get(runId);
 	}
 
+	async runView(runId: string): Promise<RunView> {
+		await this.beforeView();
+
+		const view = this.views.get(runId);
+
+		if (view === undefined) throw new RunNotFound(`no run ${runId}`);
+
+		return view;
+	}
+
 	async startShip(project: string, item: string): Promise<string> {
 		const runId = `started-${this.starts.push({ project, item })}`;
 
 		await this.beforeStart();
 
 		return runId;
+	}
+
+	async stopRun(runId: string): Promise<void> {
+		this.stops.push(runId);
+		await this.beforeCommand();
+	}
+
+	async resumeRun(runId: string, answer: string | undefined): Promise<void> {
+		this.resumes.push({ runId, answer });
+		await this.beforeCommand();
 	}
 
 	async pruneRun(project: string, runId: string, repository: string): Promise<void> {

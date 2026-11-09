@@ -10,6 +10,7 @@ import { type Parley, schemaError } from "../parley/check.ts";
 import type { Settings } from "../store/settings.ts";
 import type { State } from "../store/state.ts";
 import type { Started, Task } from "../store/tasks.ts";
+import type { RunView } from "../store/workflows.ts";
 
 /** The largest body of a `POST` or a `PATCH`. */
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -32,6 +33,8 @@ export type Reply =
 	| Parley
 	| { started: Started[] }
 	| { settings: Record<string, Settings> }
+	| RunView
+	| { runId: string }
 	| { error: string };
 
 /**
