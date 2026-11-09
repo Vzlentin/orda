@@ -36,20 +36,27 @@ Tables:
    - `autoDrain` (boolean, default `false`) and `inboxDecayDays` (integer `0..365`, default `7`; `0` turns decay off).
    - Each key is one row: `key` is the name (`autoDrain`, `inboxDecayDays`) and `value_json` is the JSON of its value. A key with no row has its default value. `setSettings` takes some or all of the keys, and writes only the keys whose value changes. Each value that the store reads back is checked: a value that is not valid JSON or not valid throws one line with the path of the file and the key.
 
-The store module is the only code that writes these tables. It exposes typed operations (`createTask`, `moveTask`, `editTask`, `listTasks`, `getSettings`, `setSettings`, `syncParleys`, `syncRuns`, `decay`), and each operation checks its input once. A refused input throws one line with the name of the operation. `createTask` takes the place of the task as one value: the inbox with a reason, the backlog with `parked`, or another stage. So no caller can build an inbox task with no reason.
+The store module is the only code that writes these tables. It exposes typed operations (`createTask`, `moveTask`, `editTask`, `listTasks`, `getSettings`, `setSettings`, `syncParleys`, `syncRuns`, `decay`, `readState`), and each operation checks its input once. A refused input throws one line with the name of the operation. `createTask` takes the place of the task as one value: the inbox with a reason, the backlog with `parked`, or another stage. So no caller can build an inbox task with no reason.
 
 `updated_at` changes only when a field of the task changes. An operation that changes nothing writes nothing, and a sync that finds nothing new writes nothing.
 
 `listTasks({ stage? })` gives the tasks in stage order (`inbox`, `backlog`, `ready`, `running`, `done`), the newest `created_at` first in each stage, and the newest row first for an equal `created_at`.
+
+`readState(project?)` is the state read, the one place where the CLI and the server read the tasks. It reads `project`, or `main` and then each project of `readProjects()`, in that order. It lists the parley files one time. For each project, it runs `decay(now)` with the time of the read, then `syncParleys`, then reads the tasks and the settings. It gives `{ projects, tasks, settings, warnings }`:
+
+- `projects`: the projects that it read, in order.
+- `tasks`: the tasks of each project in `listTasks` order, in the order of the projects. Each task has its `project` and its `parley`: the parley as the file gives it, or `null` for a task with no `parley_slug` or with no valid file.
+- `settings`: the settings of each project, keyed by project.
+- `warnings`: one line for each parley file that the list skipped.
 
 An unknown project, or a move or an edit of an unknown task ID, throws a not-found error (`ProjectNotFound` or `TaskNotFound`, both a `NotFound`).
 
 ## Task lifecycle
 
 - **Ingress.** A task that the user or the agent captures starts in `inbox` with `reason = 'todo'`. A sync creates its task in the place that its parley or run gives.
-- **Moves.** `moveTask(id, stage)` sets the stage. Moving into `inbox` sets `reason = 'todo'` unless a sync gives another reason. Moving out of `inbox` clears `reason`. Moving into `backlog` sets `parked = 'move'`, and moving out of `backlog` clears `parked`. A move to the current stage writes nothing, so it keeps the reason, `parked` and `updated_at`.
+- **Moves.** `moveTask(id, stage)` sets the stage. Moving into `inbox` sets `reason = 'parley'` for a task whose parley is open in the list of the parley files, else `reason = 'todo'`. Moving out of `inbox` clears `reason`. Moving into `backlog` sets `parked = 'move'`, and moving out of `backlog` clears `parked`. A move to the current stage writes nothing, so it keeps the reason, `parked` and `updated_at`.
 - **Park.** `inbox -> backlog`, by the `b` key, the Park button or `orda task move <id> backlog`.
-- **Decay.** `decay(now)` moves each task with `stage = 'inbox'`, `reason = 'todo'`, no `parley_slug` and no `run_id`, whose `now - updated_at >= inboxDecayDays * 86_400_000`, to `backlog`, with `parked = 'decay'` and `updated_at = now`. It runs at each state read of the server and of the CLI. With `inboxDecayDays = 0`, nothing decays.
+- **Decay.** `decay(now)` moves each task with `stage = 'inbox'`, `reason = 'todo'`, no `parley_slug` and no `run_id`, whose `now - updated_at >= inboxDecayDays * 86_400_000`, to `backlog`, with `parked = 'decay'` and `updated_at = now`. It runs in each state read (`readState`), before the parley sync. With `inboxDecayDays = 0`, nothing decays.
 - **Ready.** A task in `ready` waits for a run. With `autoDrain` on, moving a task to `ready` starts its run at once (see Drain).
 
 ## Parleys
@@ -57,11 +64,12 @@ An unknown project, or a move or an edit of an unknown task ID, throws a not-fou
 Parley state stays in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json`, owned by the parley skill. Orda reads and writes these files with the same schema rules as `skills/parley/decisions.mjs`.
 
 - A slug is checked against `^[a-z0-9]+(-[a-z0-9]+)*$` before any path is built.
-- `syncParleys` lists the files. A file that does not parse or does not pass the schema is skipped, and the state carries one warning line for it. The others still sync.
+- The state read lists the files one time, and gives the list to `syncParleys(store, parleys)` of each project. A file that does not parse or does not pass the schema is skipped, and the state carries one warning line for it. The others still sync.
 - A warning line is the error of the file, on one line: `<path>: not valid JSON: <message>`, or `<path>: <JSON path>: <what is expected>` (for example `.../parley/a.json: decisions[0].plan: expected a key of its options (a, b)`), with the wording of `decisions.mjs`.
-- **Owner project.** A parley belongs to the project whose `tasks` row has its `parley_slug`. A parley that no project links belongs to `main`, and `syncParleys` for `main` creates its task. So each parley has one task in the merged queue, never one per project.
-- A parley with `status = 'open'` keeps its task in `inbox` with `reason = 'parley'`.
-- When the file reaches `status = 'contract'`, its task moves from `inbox` to `ready`, once.
+- **Owner project.** A parley belongs to the project whose `tasks` row has its `parley_slug`. A parley that no project links belongs to `main`. The sync of `main` looks for links in `main` and in each project of `readProjects()`, and creates the task of each parley that no project links: `origin = 'parley'`, `stage = 'inbox'`, `reason = 'parley'`, the `parley_slug` and the title of the parley. The sync of another project never creates a task, and the sync sets the title only at creation. So each parley has one task in the merged queue, never one per project.
+- While a parley has `status = 'open'`, its task in `inbox` has `reason = 'parley'`: the sync gives `reason = 'parley'` to an inbox task with `reason = 'todo'` whose parley is open.
+- When the file reaches `status = 'contract'`, the sync moves its task from `inbox` with `reason = 'parley'` to `ready`. This happens once: a move back into `inbox` of a task whose parley is a contract sets `reason = 'todo'`, so the sync does not move that task again.
+- The sync never moves a task into `inbox`, so a task that the user moved out of the inbox stays where he put it. A task whose file is gone or skipped does not change. The sync runs in one write transaction, so a new contract parley is in `ready` after one sync, and a sync that finds nothing new writes nothing.
 - **Answers from the app.** `POST /api/parleys/<slug>/answer` applies the answers to the decisions of the file (a pick sets `answer`; an own answer sets `answer: "own"`, `label` and `words`), checks the result with the schema, and writes the file. The app never sets `status` or `design_sense`: the read-back and the contract stay with the agent. Then the server sends the answer line (`[<slug>] 1a 3:"..."`) to the project agent of the owner project as an `input` request of the harness client, which starts a turn. The agent continues the parley, and sets the contract when it is time.
 - **Answer line.** `[<slug>]`, then one part for each answer, in the order of the request. A pick gives `<n><key>`, also when it has words. An own answer gives `<n>:<text>`, where `<text>` is the JSON string of its words joined with one space, or of its label when it has no words: `[orda-mobile] 1a 3:"keep the inbox first"`.
 

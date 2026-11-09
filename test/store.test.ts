@@ -3,8 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Parley } from "../src/parley/check.ts";
+import { listParleys, parleyDir, writeParley } from "../src/parley/files.ts";
 import { NotFound, openStore, ProjectNotFound, type Store } from "../src/store/database.ts";
+import { syncParleys } from "../src/store/parleys.ts";
 import { getSettings, setSettings } from "../src/store/settings.ts";
+import { readState } from "../src/store/state.ts";
 import {
 	createTask,
 	decay,
@@ -129,6 +133,66 @@ function taskOf(store: Store, id: string): Task {
 	if (task === undefined) throw new Error(`no task ${id}`);
 
 	return task;
+}
+
+/** The task of the parley `slug` in the project of `store`. */
+function slugTask(store: Store, slug: string): Task {
+	const task = listTasks(store).find((candidate) => candidate.parleySlug === slug);
+
+	if (task === undefined) throw new Error(`no task for the parley ${slug}`);
+
+	return task;
+}
+
+/** A parley with one decision that has an own answer, and `design_sense`, so that it is valid as open and as contract. */
+function parleyOf(slug: string, status: Parley["status"] = "open"): Parley {
+	return {
+		slug,
+		status,
+		title: `The ${slug} parley`,
+		goal: "Decide the first tab.",
+		design_sense: "one pane at a time",
+		decisions: [
+			{
+				n: 1,
+				title: "First tab",
+				kind: "your call",
+				options: [
+					{ key: "a", label: "the inbox" },
+					{ key: "b", label: "the agent" },
+				],
+				plan: "a",
+				answer: "own",
+				label: "the inbox and the agent",
+				words: ["keep the `inbox` first"],
+			},
+		],
+	};
+}
+
+/** The task that the sync of `main` creates at `time` for the open parley `slug`. */
+function newParleyTask(slug: string, time = T0): Task {
+	return {
+		id: expect.stringMatching(UUID),
+		title: `The ${slug} parley`,
+		body: "",
+		stage: "inbox",
+		reason: "parley",
+		parked: null,
+		origin: "parley",
+		parleySlug: slug,
+		runId: null,
+		runStatus: null,
+		branch: null,
+		head: null,
+		createdAt: time,
+		updatedAt: time,
+	};
+}
+
+/** Syncs the list of the parley files into the project of `store`. */
+function sync(store: Store): void {
+	syncParleys(store, listParleys().parleys);
 }
 
 describe("openStore", () => {
@@ -598,5 +662,237 @@ describe("decay", () => {
 
 		expect(errorOf(() => decay(store, 1.5)).message).toBe("decay: must be integer");
 		expect(errorOf(() => decay(store, -1)).message).toBe("decay: must be >= 0");
+	});
+});
+
+describe("syncParleys", () => {
+	test("an open parley that no project links gets one task in main, and a second sync writes nothing", () => {
+		writeParley(parleyOf("orda-mobile"));
+
+		const main = open("main");
+		const orda = open();
+
+		sync(orda);
+
+		expect(listTasks(orda)).toEqual([]);
+
+		sync(main);
+
+		const tasks = listTasks(main);
+
+		expect(tasks).toEqual([newParleyTask("orda-mobile")]);
+
+		vi.setSystemTime(T0 + 1_000);
+
+		const before = changes(main);
+
+		sync(main);
+
+		expect(listTasks(main)).toEqual(tasks);
+		expect(changes(main)).toBe(before);
+	});
+
+	test("a slug that a task of another project links gets no task in main, and the state has it once", () => {
+		writeParley(parleyOf("orda-mobile"));
+		writeParley(parleyOf("other"));
+
+		const orda = open();
+
+		const linked = createTask(orda, {
+			title: "Orda on the phone",
+			origin: "parley",
+			place: { stage: "inbox", reason: "parley" },
+			parleySlug: "orda-mobile",
+		});
+
+		const main = open("main");
+
+		sync(main);
+
+		expect(listTasks(main)).toEqual([newParleyTask("other")]);
+		expect(readState().tasks.filter((task) => task.parleySlug === "orda-mobile")).toEqual([
+			{ ...linked, project: "orda", parley: parleyOf("orda-mobile") },
+		]);
+	});
+
+	test("a contract moves its inbox task to ready once; moved back into the inbox, it gets todo and stays", () => {
+		writeParley(parleyOf("orda-mobile"));
+
+		const main = open("main");
+
+		sync(main);
+
+		const task = slugTask(main, "orda-mobile");
+
+		writeParley(parleyOf("orda-mobile", "contract"));
+		vi.setSystemTime(T0 + 1_000);
+		sync(main);
+
+		expect(taskOf(main, task.id)).toEqual({ ...task, stage: "ready", reason: null, updatedAt: T0 + 1_000 });
+
+		vi.setSystemTime(T0 + 2_000);
+
+		expect(moveTask(main, task.id, "inbox")).toMatchObject({ stage: "inbox", reason: "todo" });
+
+		vi.setSystemTime(T0 + 3_000);
+
+		const before = changes(main);
+
+		sync(main);
+
+		expect(taskOf(main, task.id)).toMatchObject({ stage: "inbox", reason: "todo", updatedAt: T0 + 2_000 });
+		expect(changes(main)).toBe(before);
+	});
+
+	test("a new contract parley that no project links is in ready after one sync", () => {
+		writeParley(parleyOf("orda-mobile", "contract"));
+
+		const main = open("main");
+
+		sync(main);
+
+		expect(listTasks(main)).toEqual([{ ...newParleyTask("orda-mobile"), stage: "ready", reason: null }]);
+	});
+
+	test("a parked task of an open parley stays in the backlog; moved into the inbox, it gets parley", () => {
+		writeParley(parleyOf("orda-mobile"));
+
+		const main = open("main");
+
+		sync(main);
+
+		const { id } = slugTask(main, "orda-mobile");
+
+		vi.setSystemTime(T0 + 1_000);
+
+		const parked = moveTask(main, id, "backlog");
+
+		vi.setSystemTime(T0 + 2_000);
+		sync(main);
+
+		expect(taskOf(main, id)).toEqual({ ...parked, stage: "backlog", reason: null, parked: "move" });
+		expect(moveTask(main, id, "inbox")).toMatchObject({ stage: "inbox", reason: "parley", updatedAt: T0 + 2_000 });
+
+		const ready = moveTask(main, id, "ready");
+
+		sync(main);
+
+		expect(taskOf(main, id)).toEqual(ready);
+	});
+
+	test("a task whose file is gone does not change, and a move into the inbox gives todo until the file is back", () => {
+		writeParley(parleyOf("orda-mobile"));
+
+		const main = open("main");
+
+		sync(main);
+
+		const task = slugTask(main, "orda-mobile");
+
+		rmSync(join(parleyDir(), "orda-mobile.json"));
+		vi.setSystemTime(T0 + 1_000);
+
+		const before = changes(main);
+
+		sync(main);
+
+		expect(listTasks(main)).toEqual([task]);
+		expect(changes(main)).toBe(before);
+		expect(readState("main").tasks).toEqual([{ ...task, project: "main", parley: null }]);
+
+		moveTask(main, task.id, "backlog");
+
+		expect(moveTask(main, task.id, "inbox")).toMatchObject({ stage: "inbox", reason: "todo" });
+
+		writeParley(parleyOf("orda-mobile"));
+		vi.setSystemTime(T0 + 2_000);
+		sync(main);
+
+		expect(taskOf(main, task.id)).toMatchObject({ stage: "inbox", reason: "parley", updatedAt: T0 + 2_000 });
+	});
+
+	test("a file that is not JSON gives one warning in the state of all projects, and a valid file next to it syncs", () => {
+		writeParley(parleyOf("orda-mobile"));
+
+		const path = join(parleyDir(), "bad.json");
+
+		writeFileSync(path, "{");
+
+		const state = readState();
+
+		expect(state.warnings).toHaveLength(1);
+		expect(state.warnings[0]?.startsWith(`${path}: not valid JSON: `)).toBe(true);
+		expect(state.tasks).toEqual([
+			{ ...newParleyTask("orda-mobile"), project: "main", parley: parleyOf("orda-mobile") },
+		]);
+	});
+});
+
+describe("readState", () => {
+	test("the state of one project has only its project, its tasks and its settings", () => {
+		const orda = open();
+
+		setSettings(orda, { inboxDecayDays: 2 });
+
+		const task = capture(orda);
+
+		capture(open("main"));
+		writeParley(parleyOf("orda-mobile"));
+
+		expect(readState("orda")).toEqual({
+			projects: ["orda"],
+			tasks: [{ ...task, project: "orda", parley: null }],
+			settings: { orda: { autoDrain: false, inboxDecayDays: 2 } },
+			warnings: [],
+		});
+	});
+
+	test("the state of all projects: main then the projects, each task with its project and parley", () => {
+		const orda = open();
+
+		setSettings(orda, { inboxDecayDays: 2 });
+
+		const inOrda = capture(orda, "in orda");
+		const inMain = capture(open("main"), "in main");
+
+		writeParley(parleyOf("orda-mobile"));
+		vi.setSystemTime(T0 + 1_000);
+
+		expect(readState()).toEqual({
+			projects: ["main", "orda"],
+			tasks: [
+				{ ...newParleyTask("orda-mobile", T0 + 1_000), project: "main", parley: parleyOf("orda-mobile") },
+				{ ...inMain, project: "main", parley: null },
+				{ ...inOrda, project: "orda", parley: null },
+			],
+			settings: { main: { autoDrain: false, inboxDecayDays: 7 }, orda: { autoDrain: false, inboxDecayDays: 2 } },
+			warnings: [],
+		});
+	});
+
+	test("the state read runs decay at the time of the read", () => {
+		const orda = open();
+
+		setSettings(orda, { inboxDecayDays: 2 });
+
+		const task = capture(orda);
+
+		vi.setSystemTime(T0 + 2 * DAY);
+
+		expect(readState().tasks).toEqual([
+			{
+				...task,
+				stage: "backlog",
+				reason: null,
+				parked: "decay",
+				updatedAt: T0 + 2 * DAY,
+				project: "orda",
+				parley: null,
+			},
+		]);
+	});
+
+	test("the state of an unknown project gives ProjectNotFound", () => {
+		expect(errorOf(() => readState("nope"))).toBeInstanceOf(ProjectNotFound);
 	});
 });

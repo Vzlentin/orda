@@ -8,6 +8,7 @@ import type { SQLOutputValue } from "node:sqlite";
 import { type Static, type TNull, type TSchema, type TUnion, Type } from "typebox";
 import { Value } from "typebox/value";
 import { schemaError } from "../parley/check.ts";
+import { listParleys } from "../parley/files.ts";
 import { NotFound, type Store, writeTransaction } from "./database.ts";
 import { Origin, Parked, PlaceColumns, PlainStage, Reason, STAGES, Stage } from "./schema.ts";
 import { getSettings } from "./settings.ts";
@@ -122,8 +123,9 @@ export function createTask(store: Store, input: NewTask): Task {
 }
 
 /**
- * Moves the task `id` to `stage`, and gives it. A move into the inbox sets `reason = 'todo'`, and a move into the
- * backlog sets `parked = 'move'`. A move out of a stage clears its value. A move to the current stage writes nothing.
+ * Moves the task `id` to `stage`, and gives it. A move into the inbox sets `reason = 'parley'` for a task whose parley
+ * is open in the list of the parley files, else `reason = 'todo'`. A move into the backlog sets `parked = 'move'`. A
+ * move out of a stage clears its value. A move to the current stage writes nothing.
  */
 export function moveTask(store: Store, id: string, stage: Stage): Task {
 	if (!Value.Check(Stage, stage)) throw new Error(`moveTask: ${schemaError(Stage, Value.Errors(Stage, stage))}`);
@@ -133,12 +135,17 @@ export function moveTask(store: Store, id: string, stage: Stage): Task {
 
 		if (task.stage === stage) return task;
 
-		store.db
-			.prepare("UPDATE tasks SET stage = :stage, reason = :reason, parked = :parked, updated_at = :now WHERE id = :id")
-			.run({ id, ...columnsOf(movePlace(stage)), now: Date.now() });
-
-		return readTask(store, id);
+		return placeTask(store, id, movePlace(task, stage));
 	});
+}
+
+/** Sets the place of the task `id`, and gives it. For the syncs, which hold the write transaction. */
+export function placeTask(store: Store, id: string, place: Place): Task {
+	store.db
+		.prepare("UPDATE tasks SET stage = :stage, reason = :reason, parked = :parked, updated_at = :now WHERE id = :id")
+		.run({ id, ...columnsOf(place), now: Date.now() });
+
+	return readTask(store, id);
 }
 
 /** Sets the fields of `change` on the task `id`, and gives it. A change that changes nothing writes nothing. */
@@ -202,8 +209,12 @@ export function decay(store: Store, now: number): void {
 		});
 }
 
-/** The place of a task that moves to `stage`. */
-function movePlace(stage: Stage): Place {
+/** The place of `task` when it moves to `stage`. */
+function movePlace(task: Task, stage: Stage): Place {
+	if (stage === "inbox" && task.parleySlug !== null && parleyIsOpen(task.parleySlug)) {
+		return { stage, reason: "parley" };
+	}
+
 	if (stage === "inbox") return { stage, reason: "todo" };
 
 	if (stage === "backlog") return { stage, parked: "move" };
@@ -218,6 +229,11 @@ function columnsOf(place: Place): PlaceColumns {
 	if (place.stage === "backlog") return { stage: place.stage, reason: null, parked: place.parked };
 
 	return { stage: place.stage, reason: null, parked: null };
+}
+
+/** Whether the list of the parley files has the parley `slug` with the status `open`. A gone or bad file is not open. */
+function parleyIsOpen(slug: string): boolean {
+	return listParleys().parleys.some((parley) => parley.slug === slug && parley.status === "open");
 }
 
 function readTask(store: Store, id: string): Task {
