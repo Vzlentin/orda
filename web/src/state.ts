@@ -4,11 +4,19 @@
  */
 import { type Static, Type } from "typebox";
 import { Value } from "typebox/value";
-import { PlaceColumns, Settings, TaskFields } from "../../src/store/schema.ts";
+import { Parley } from "../../src/parley/check.ts";
+import { MergeSummary, nullable, PlaceColumns, Settings, TaskFields } from "../../src/store/schema.ts";
 
-const StateTask = Type.Intersect([TaskFields, Type.Object({ project: Type.String() }), PlaceColumns]);
+const StateTask = Type.Intersect([
+	TaskFields,
+	Type.Object({ project: Type.String(), parley: nullable(Parley), merge: nullable(MergeSummary) }),
+	PlaceColumns,
+]);
 
-/** A task of the state with its project. The frame carries more keys, which the page does not read. */
+/**
+ * A task of the state with its project, its parley and its merge summary. The frame carries more keys, such as the
+ * summary of the run, which the page does not read.
+ */
 export type StateTask = Static<typeof StateTask>;
 
 const Frame = Type.Object({

@@ -10,8 +10,20 @@ import { Conflict } from "../src/store/database.ts";
 import type { State } from "../src/store/state.ts";
 import { createTask } from "../src/store/tasks.ts";
 import { RunNotFound, type RunView } from "../src/store/workflows.ts";
-import { commit, gitIn, listed, open, repositoryOf, SHIPPED, T0, tempRoot, UUID } from "./store/helpers.ts";
-import { add, addReady, agent, base, call, fake, reads, server, useServer } from "./server-helpers.ts";
+import {
+	add,
+	addReady,
+	agent,
+	base,
+	call,
+	fake,
+	openStream,
+	reads,
+	server,
+	toMerge,
+	useServer,
+} from "./server-helpers.ts";
+import { commit, gitIn, open, repositoryOf, T0, tempRoot, UUID } from "./store/helpers.ts";
 
 useServer();
 
@@ -48,21 +60,6 @@ function parleyFile(): string {
 	return join(parleyDir(), `${PARLEY.slug}.json`);
 }
 
-/**
- * The ID of the to-merge task of the done run `run-1` of `orda`, whose result has the branch `ship/tab-bar` of
- * `repository`. A state read syncs the run into the task.
- */
-async function toMerge(repository: string): Promise<string> {
-	fake.runs.set("orda", [{ ...listed("run-1", "done"), repository }]);
-	fake.results.set("run-1", SHIPPED);
-
-	const { json } = await call("GET", "/api/state?project=orda");
-
-	expect(json.tasks).toEqual([expect.objectContaining({ runId: "run-1", stage: "inbox", reason: "to-merge" })]);
-
-	return json.tasks[0].id;
-}
-
 /** The status and the body text of `GET path` with the `Host` header `host`, which `fetch` does not let a caller set. */
 function getWithHost(path: string, host: string) {
 	const url = new URL(base);
@@ -81,36 +78,6 @@ function getWithHost(path: string, host: string) {
 		req.once("error", reject);
 		req.end();
 	});
-}
-
-/** The frames of the open stream of `path` as they come, the end of its body, and the abort of its request. */
-async function openStream<T>(path: string) {
-	const abort = new AbortController();
-	const response = await fetch(new URL(path, base), { signal: abort.signal });
-	const { body } = response;
-	const frames: T[] = [];
-
-	if (body === null) throw new Error("no body");
-
-	const ended = (async () => {
-		const decoder = new TextDecoder();
-		let buffer = "";
-
-		try {
-			for await (const chunk of body) {
-				buffer += decoder.decode(chunk, { stream: true });
-
-				for (let end = buffer.indexOf("\n\n"); end !== -1; end = buffer.indexOf("\n\n")) {
-					frames.push(JSON.parse(buffer.slice("data: ".length, end)));
-					buffer = buffer.slice(end + 2);
-				}
-			}
-		} catch {
-			// An abort or a closed server ends the body with an error.
-		}
-	})();
-
-	return { response, frames, ended, close: () => abort.abort() };
 }
 
 describe("the server", () => {

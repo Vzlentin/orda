@@ -6,12 +6,22 @@ import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { Task } from "../../src/store/schema.ts";
 import type { AutoDrainBody, QueueBody } from "./filter.ts";
+import type { AnswerBody } from "./parley.ts";
+import type { EmptyBody, ResumeBody } from "./run.ts";
 import type { CaptureBody, ShipQueueBody, TaskPatchBody } from "./tasks.ts";
 
 const ErrorReply = Type.Object({ error: Type.String() });
 
 /** The body of a route that the page calls. */
-export type RouteBody = CaptureBody | TaskPatchBody | ShipQueueBody | QueueBody | AutoDrainBody;
+export type RouteBody =
+	| CaptureBody
+	| TaskPatchBody
+	| ShipQueueBody
+	| QueueBody
+	| AutoDrainBody
+	| AnswerBody
+	| ResumeBody
+	| EmptyBody;
 
 export type Reply = { ok: true; json: unknown } | { ok: false; error: string };
 

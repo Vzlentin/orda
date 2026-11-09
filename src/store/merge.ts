@@ -4,7 +4,7 @@
  */
 import { Conflict, withStore } from "./database.ts";
 import { git } from "./git.ts";
-import type { Task } from "./schema.ts";
+import type { MergeSummary, Task } from "./schema.ts";
 import { moveTask, readTask } from "./tasks.ts";
 import type { WorkflowsPort } from "./workflows.ts";
 
@@ -13,12 +13,6 @@ import type { WorkflowsPort } from "./workflows.ts";
  * to `main`, the drain gives no `--base`, and `workflows prune` checks the merges against `origin/main`.
  */
 export const SHIP_BASE = "main";
-
-/**
- * What the merge pane shows of a `to-merge` task: the base branch, and the `git diff --shortstat` line of the branch
- * against it (empty when the branch changes nothing), or `null` when it is not known.
- */
-export type MergeSummary = { base: string; diffStat: string | null };
 
 /**
  * Merges the branch of the `to-merge` task `taskId` of `project` into `SHIP_BASE` with `git merge --ff-only`, in the

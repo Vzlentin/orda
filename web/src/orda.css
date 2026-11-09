@@ -226,6 +226,45 @@
 	margin: 8px 0;
 }
 
+.om-step {
+	font-family: var(--mono);
+	font-size: 12px;
+	padding: 2px 0;
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+/* The pill is a button, so it needs more weight than the rule of .om button. */
+.om .om-pill {
+	font: 10px var(--mono);
+	color: var(--accent);
+	border: 1px solid var(--accent);
+	border-radius: 9px;
+	padding: 0 6px;
+	cursor: pointer;
+}
+
+.om-card {
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	background: var(--card);
+	padding: 8px;
+	margin-bottom: 8px;
+}
+
+.om-card .opts {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-top: 6px;
+}
+
+.om-card .opts button {
+	text-align: left;
+}
+
 .om-kbd {
 	font: 10px var(--mono);
 	border: 1px solid var(--line);

@@ -1,20 +1,31 @@
 /**
  * The Orda page: the top bar with the project filter, the List or the Board of the tasks in their five stages with the
- * capture, the center pane with the project agent, the detail pane of the selected task, and the phone tabs. It
- * follows `GET /api/state/stream`, and draws again on each frame. Each list is keyed by ID, so a row updates in place.
+ * capture, the center pane with the project agent, the detail pane of the selected task or of a conversation of its
+ * run, and the phone tabs. It follows `GET /api/state/stream`, and the run stream of a selected run, and draws again on
+ * each frame. Each list is keyed by ID, so a row updates in place.
  */
 import { type InspectView, mountInspect } from "/assets/inspect.js";
 import { html, render } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { STAGES, type Stage } from "../../src/store/schema.ts";
 import { send, taskOf } from "./api.ts";
+import { type Detail, detailPane, type PaneError, type PaneSpot, type RunRecord, type Selection } from "./detail.ts";
 import { ALL, agentTarget, autoDrainBody, autoDrainOn, inStage, queueBody } from "./filter.ts";
 import { keyStage } from "./keys.ts";
+import { answerBody, answerPath } from "./parley.ts";
+import {
+	type ConversationTarget,
+	conversationTarget,
+	parseRunView,
+	type ResumeBody,
+	type RunLine,
+	runPath,
+} from "./run.ts";
+import { type Keyed, sync } from "./slot.ts";
 import { type PageState, parseState, type StateTask } from "./state.ts";
 import {
 	ageText,
 	badge,
-	canShip,
 	captureBody,
 	checkboxStage,
 	type Draft,
@@ -22,7 +33,6 @@ import {
 	detailMode,
 	hasCheckbox,
 	keepDraft,
-	moves,
 	parkedNote,
 	saveBody,
 	shipQueueBody,
@@ -45,15 +55,30 @@ let captureProject = "main";
 /** The draft of the last drawing, which the next drawing keeps while the same task is selected. */
 let lastDraft: Draft | null = null;
 
-let mounted: { target: string; view: InspectView } | null = null;
+/** The inspect view of the agent target in the center pane, keyed by the target. */
+let agent: Keyed<InspectView> | null = null;
+
+/** The error of a card or of the detail pane. */
+let paneError: PaneError | null = null;
+
+/** The run stream of the selected run task and what it shows, keyed by the task ID and the run ID. */
+let run: Keyed<RunRecord & { source: EventSource }> | null = null;
+
+/** The conversation that a pill chose for the task `taskId`. */
+let chosen: { taskId: string; target: ConversationTarget } | null = null;
+
+/** The inspect view of the chosen conversation, keyed by its target. */
+let conversation: Keyed<InspectView> | null = null;
 
 /** The container of the inspect view. The view owns its children, and the same node stays across renders. */
 const chat = document.createElement("div");
 
 chat.className = "om-chat";
 
-/** The selected task and the draft of its body. */
-type Selection = { task: StateTask; draft: Draft };
+/** The container of the inspect view of a conversation, with the same rules as `chat`. */
+const convChat = document.createElement("div");
+
+convChat.className = "om-chat";
 
 /** The module state that a drawing reads, with a state and the selection. */
 type Drawing = { state: PageState; selection: Selection | undefined; now: number };
@@ -61,6 +86,14 @@ type Drawing = { state: PageState; selection: Selection | undefined; now: number
 /** Sets the error line from `reply`, or clears it, and draws again. */
 function report(reply: { ok: true } | { ok: false; error: string }): void {
 	error = reply.ok ? "" : reply.error;
+	draw();
+}
+
+/** Sets the error of `at` in the pane of `task` from `reply`, or clears it on a success, and draws again. */
+function paneReport(task: StateTask, at: PaneSpot, reply: { ok: true } | { ok: false; error: string }): void {
+	if (!reply.ok) paneError = { taskId: task.id, at, text: reply.error };
+	else if (paneError?.taskId === task.id && paneError.at === at) paneError = null;
+
 	draw();
 }
 
@@ -122,8 +155,59 @@ async function runQueue(): Promise<void> {
 	report(await send("POST", "/api/queue/run", queueBody(filter)));
 }
 
+async function answer(task: StateTask, slug: string, n: number, key: string): Promise<void> {
+	paneReport(task, n, await send("POST", answerPath(slug), answerBody(n, key)));
+}
+
+async function mergeTask(task: StateTask): Promise<void> {
+	const path = `${taskPath(task)}/merge`;
+
+	paneReport(task, "merge", taskOf(await send("POST", path, {}), path));
+}
+
+async function stopRun(task: StateTask, runId: string): Promise<void> {
+	paneReport(task, "run", await send("POST", `${runPath(runId)}/stop`, {}));
+}
+
+/** Resumes the run `runId` with `body`, and clears the answer of `record` on a success. */
+async function resumeRun(task: StateTask, runId: string, record: RunRecord, body: ResumeBody): Promise<void> {
+	const reply = await send("POST", `${runPath(runId)}/resume`, body);
+
+	if (reply.ok) record.answer = "";
+
+	paneReport(task, "run", reply);
+}
+
+/** Shows the conversation of `line` of the run of `task` in the detail pane. */
+function openConversation(task: StateTask, line: RunLine): void {
+	const target = conversationTarget(task.project, line);
+
+	if (target === null) return;
+
+	chosen = { taskId: task.id, target };
+	tab = "detail";
+	draw();
+}
+
+const actions: Detail["actions"] = {
+	save: (task, draft) => void save(task, draft),
+	move: (task, body) => void move(task, body),
+	ship: (task, draft) => void ship(task, draft),
+	answer: (task, slug, n, key) => void answer(task, slug, n, key),
+	merge: (task) => void mergeTask(task),
+	stop: (task, runId) => void stopRun(task, runId),
+	resume: (task, runId, record, body) => void resumeRun(task, runId, record, body),
+	openConversation,
+	back: () => {
+		chosen = null;
+		draw();
+	},
+	redraw: () => draw(),
+};
+
 function select(task: StateTask): void {
 	selected = task.id;
+	paneError = null;
 	tab = "detail";
 	draw();
 }
@@ -264,58 +348,6 @@ function chatPane(drawing: Drawing) {
 	</div>`;
 }
 
-function todoBody({ task, draft }: Selection) {
-	const type = (event: Event) => {
-		if (event.target instanceof HTMLTextAreaElement) draft.text = event.target.value;
-	};
-
-	return html`<textarea
-			rows="4"
-			placeholder="Notes, a spec, or the item text for a ship run"
-			.value=${draft.text}
-			@input=${type}
-			@change=${() => void save(task, draft)}
-		></textarea>
-		${
-			task.parleySlug === null
-				? null
-				: html`<p class="om-dim">Contract: <code>~/.local/state/parley/${task.parleySlug}.json</code></p>`
-		}
-		${task.head === null ? null : html`<p class="om-dim">Landed: <code>${task.head}</code></p>`}
-		<div class="om-row">
-			${moves(task).map(
-				(shown) =>
-					html`<button @click=${() => void move(task, stageBody(shown.stage, task, draft))}>
-						${shown.label} ${shown.key === null ? null : html`<span class="om-kbd">${shown.key}</span>`}
-					</button>`,
-			)}
-			${canShip(task) ? html`<button class="pri" @click=${() => void ship(task, draft)}>Ship now</button>` : null}
-		</div>`;
-}
-
-function detailPane(drawing: Drawing) {
-	const { selection } = drawing;
-
-	if (selection === undefined) {
-		return html`<div class="om-pane ${tab === "detail" ? "show" : ""}">
-			<div class="om-head">no task selected</div>
-		</div>`;
-	}
-
-	const { task } = selection;
-	const reason = badge(task);
-
-	const content = html`<div class="om-head">
-			${task.project} · ${task.stage} ${reason === "" ? null : html`<span class="om-r ${reason}">${reason}</span>`}
-		</div>
-		<div class="om-body">
-			<h3>${task.title}</h3>
-			${detailMode(task) === "todo" ? todoBody(selection) : null}
-		</div>`;
-
-	return html`<div class="om-pane ${tab === "detail" ? "show" : ""}">${content}</div>`;
-}
-
 function tabBar() {
 	const show = (next: Tab) => () => {
 		tab = next;
@@ -337,27 +369,75 @@ function page(drawing: Drawing) {
 		${topBar(drawing)} ${status === "" ? null : html`<div class="om-head">${status}</div>`}
 		${error === "" ? null : html`<div class="om-head om-error">${error}</div>`}
 		<div class="om-grid ${view === "board" ? "board" : ""}">
-			${tasksPane(drawing)} ${view === "list" ? chatPane(drawing) : null} ${detailPane(drawing)}
+			${tasksPane(drawing)} ${view === "list" ? chatPane(drawing) : null}
+			${detailPane({
+				selection: drawing.selection,
+				conversation: chosen?.target ?? null,
+				run: run?.value ?? null,
+				error: paneError,
+				shown: tab === "detail",
+				chat: convChat,
+				actions,
+			})}
 		</div>
 		${tabBar()}
 	</div>`;
 }
 
-/** Mounts the inspect view of the agent target on the List, and closes it on the Board. */
-function mountChat(task: StateTask | undefined): void {
-	if (view === "board") {
-		mounted?.view.close();
-		mounted = null;
+/** The run stream of `runId`, which draws again on each frame and on each error. */
+function openRun(runId: string): RunRecord & { source: EventSource } {
+	const record: RunRecord & { source: EventSource } = {
+		source: new EventSource(`${runPath(runId)}/stream`),
+		view: null,
+		answer: "",
+		status: "connecting to the run stream",
+	};
 
-		return;
-	}
+	record.source.addEventListener("message", (event: MessageEvent<string>) => {
+		const view = parseRunView(event.data);
 
+		if (view === null) {
+			record.status = "the run stream sent a frame that the page cannot read";
+		} else {
+			record.view = view;
+			record.status = "";
+		}
+
+		draw();
+	});
+
+	record.source.addEventListener("error", () => {
+		record.status =
+			record.source.readyState === EventSource.CLOSED
+				? "the run stream closed"
+				: "the run stream is down: it connects again";
+		draw();
+	});
+
+	return record;
+}
+
+/** The run stream that `task` wants: its run while it is selected in the run mode with a run ID. */
+function wantedRun(task: StateTask | undefined) {
+	const runId = task !== undefined && detailMode(task) === "run" ? task.runId : null;
+
+	return task === undefined || runId === null ? null : { key: `${task.id} ${runId}`, open: () => openRun(runId) };
+}
+
+/** The inspect view that the center pane wants: the agent target on the List, and nothing on the Board. */
+function wantedAgent(task: StateTask | undefined) {
 	const target = agentTarget(filter, task);
 
-	if (mounted?.target === target) return;
+	return view === "board" ? null : { key: target, open: () => mountInspect(chat, { project: target }) };
+}
 
-	mounted?.view.close();
-	mounted = { target, view: mountInspect(chat, { project: target }) };
+/** The inspect view of the chosen conversation, or nothing. */
+function wantedConversation() {
+	if (chosen === null) return null;
+
+	const { target } = chosen;
+
+	return { key: `${target.project} ${target.conversation}`, open: () => mountInspect(convChat, target) };
 }
 
 function draw(): void {
@@ -371,8 +451,13 @@ function draw(): void {
 	const selection = task === undefined ? undefined : { task, draft: keepDraft(lastDraft, task) };
 
 	lastDraft = selection?.draft ?? null;
+
+	if (chosen !== null && chosen.taskId !== task?.id) chosen = null;
+
+	run = sync(run, wantedRun(task), (record) => record.source.close());
 	render(page({ state, selection, now: Date.now() }), document.body);
-	mountChat(task);
+	agent = sync(agent, wantedAgent(task), (shown) => shown.close());
+	conversation = sync(conversation, wantedConversation(), (shown) => shown.close());
 }
 
 function onFrame(event: MessageEvent<string>): void {

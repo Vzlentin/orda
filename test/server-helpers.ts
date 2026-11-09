@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, expect } from "vite-plus/test";
 import type { AgentSender } from "../src/server/agent.ts";
 import { type OrdaServer, startServer } from "../src/server/server.ts";
-import { FakeWorkflows, useTempState } from "./store/helpers.ts";
+import { FakeWorkflows, listed, SHIPPED, useTempState } from "./store/helpers.ts";
 
 /** An agent sender that records each send, then runs `beforeSend`, whose throw fails the send. */
 export class FakeAgent implements AgentSender {
@@ -78,4 +78,49 @@ export async function addReady(title: string, project = "orda"): Promise<string>
 	expect((await call("PATCH", `/api/tasks/${project}/${id}`, JSON.stringify({ stage: "ready" }))).status).toBe(200);
 
 	return id;
+}
+
+/**
+ * The ID of the to-merge task of the done run `run-1` of `orda`, whose result has the branch `ship/tab-bar` of
+ * `repository`. A state read syncs the run into the task.
+ */
+export async function toMerge(repository: string): Promise<string> {
+	fake.runs.set("orda", [{ ...listed("run-1", "done"), repository }]);
+	fake.results.set("run-1", SHIPPED);
+
+	const { json } = await call("GET", "/api/state?project=orda");
+
+	expect(json.tasks).toEqual([expect.objectContaining({ runId: "run-1", stage: "inbox", reason: "to-merge" })]);
+
+	return json.tasks[0].id;
+}
+
+/** The frames of the open stream of `path` as they come, the end of its body, and the abort of its request. */
+export async function openStream<T>(path: string) {
+	const abort = new AbortController();
+	const response = await fetch(new URL(path, base), { signal: abort.signal });
+	const { body } = response;
+	const frames: T[] = [];
+
+	if (body === null) throw new Error("no body");
+
+	const ended = (async () => {
+		const decoder = new TextDecoder();
+		let buffer = "";
+
+		try {
+			for await (const chunk of body) {
+				buffer += decoder.decode(chunk, { stream: true });
+
+				for (let end = buffer.indexOf("\n\n"); end !== -1; end = buffer.indexOf("\n\n")) {
+					frames.push(JSON.parse(buffer.slice("data: ".length, end)));
+					buffer = buffer.slice(end + 2);
+				}
+			}
+		} catch {
+			// An abort or a closed server ends the body with an error.
+		}
+	})();
+
+	return { response, frames, ended, close: () => abort.abort() };
 }

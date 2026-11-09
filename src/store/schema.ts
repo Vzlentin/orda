@@ -1,7 +1,8 @@
 /**
- * The schema of `orda.sqlite`: the value lists of a task, the TypeBox schemas of a task and of the settings, and the
- * SQL of the tables, with every CHECK. Each list is defined here once. The TypeBox schemas, the types and the SQL CHECK
- * lists come from it. This file imports only TypeBox, so the page can build its schemas on it.
+ * The schema of `orda.sqlite`: the value lists of a task, the TypeBox schemas of a task, of the settings and of the merge
+ * summary of a task, and the SQL of the tables, with every CHECK. Each list is defined here once. The TypeBox schemas,
+ * the types and the SQL CHECK lists come from it. This file imports only TypeBox, so the page can build its schemas on
+ * it.
  */
 import { type Static, type TNull, type TSchema, type TUnion, Type } from "typebox";
 
@@ -86,6 +87,14 @@ export const Settings = Type.Object(
 
 export type Settings = Static<typeof Settings>;
 
+/**
+ * What the merge pane shows of a `to-merge` task: the base branch, and the `git diff --shortstat` line of the branch
+ * against it (empty when the branch changes nothing), or `null` when it is not known.
+ */
+export const MergeSummary = Type.Object({ base: Type.String(), diffStat: nullable(Type.String()) });
+
+export type MergeSummary = Static<typeof MergeSummary>;
+
 /** The SQL of the tables of a new file. `CREATE TABLE` fails on a file that has them, which is not an Orda file. */
 export const SCHEMA_SQL = `
 CREATE TABLE tasks (
@@ -117,6 +126,7 @@ function sqlList(values: readonly string[]): string {
 	return values.map((value) => `'${value}'`).join(", ");
 }
 
-function nullable<T extends TSchema>(schema: T): TUnion<[T, TNull]> {
+/** `schema` or `null`. */
+export function nullable<T extends TSchema>(schema: T): TUnion<[T, TNull]> {
 	return Type.Union([schema, Type.Null()]);
 }

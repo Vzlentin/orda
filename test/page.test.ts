@@ -1,7 +1,19 @@
 import { describe, expect, test } from "vite-plus/test";
+import type { Parley } from "../src/parley/check.ts";
 import type { PlaceColumns, Settings, Stage } from "../src/store/schema.ts";
 import { agentTarget, autoDrainBody, autoDrainOn, inStage, queueBody } from "../web/src/filter.ts";
 import { type KeyPress, keyStage } from "../web/src/keys.ts";
+import { answerBody, answerPath, decisionCards } from "../web/src/parley.ts";
+import {
+	answerResumeBody,
+	conversationTarget,
+	parseRunView,
+	type RunAction,
+	type RunFrame,
+	runActions,
+	runPath,
+} from "../web/src/run.ts";
+import { sync } from "../web/src/slot.ts";
 import { type PageState, parseState, type StateTask } from "../web/src/state.ts";
 import {
 	ageText,
@@ -47,6 +59,8 @@ function task(fields: Partial<StateTask> = {}, place: PlaceColumns = INBOX): Sta
 		createdAt: 0,
 		updatedAt: 0,
 		project: "orda",
+		parley: null,
+		merge: null,
 		...fields,
 		...place,
 	};
@@ -68,6 +82,38 @@ const STATE: PageState = {
 	settings: SETTINGS,
 };
 
+/** An open parley: decision 1 has a tension and the answer `b`, decision 2 an own answer, and decision 3 no answer. */
+const MOBILE: Parley = {
+	slug: "orda-mobile",
+	status: "open",
+	title: "The orda-mobile parley",
+	goal: "Decide the phone layout.",
+	decisions: [
+		{
+			n: 1,
+			title: "First tab",
+			kind: "your call",
+			tension: "the inbox or the agent",
+			options: [
+				{ key: "a", label: "the inbox" },
+				{ key: "b", label: "the agent" },
+			],
+			plan: "a",
+			answer: "b",
+		},
+		{
+			n: 2,
+			title: "Park gesture",
+			kind: "my call",
+			options: [{ key: "a", label: "a swipe" }],
+			plan: "a",
+			answer: "own",
+			label: "a long press",
+		},
+		{ n: 3, title: "Inbox order", kind: "your call", options: [{ key: "a", label: "newest first" }], plan: "a" },
+	],
+};
+
 describe("the state frames", () => {
 	const frame = {
 		projects: ["orda"],
@@ -86,6 +132,23 @@ describe("the state frames", () => {
 		],
 		["settings with no autoDrain", JSON.stringify({ ...frame, settings: { orda: { inboxDecayDays: 3 } } }), false],
 		["an inbox task with no reason", JSON.stringify({ ...frame, tasks: [{ ...task(), reason: null }] }), false],
+		[
+			"a parley task with its parley",
+			JSON.stringify({ ...frame, tasks: [{ ...task({ parley: MOBILE }, PARLEY), run: null }] }),
+			true,
+		],
+		[
+			"a parley that is not a parley file",
+			JSON.stringify({ ...frame, tasks: [{ ...task({}, PARLEY), parley: { ...MOBILE, status: "closed" } }] }),
+			false,
+		],
+		[
+			"a to-merge task with its merge summary",
+			JSON.stringify({ ...frame, tasks: [{ ...task({ merge: { base: "main", diffStat: null } }), run: null }] }),
+			true,
+		],
+		["a merge summary with no base", JSON.stringify({ ...frame, tasks: [{ ...task(), merge: {} }] }), false],
+		["a task with no merge key", JSON.stringify({ ...frame, tasks: [{ ...task(), merge: undefined }] }), false],
 	])("%s is %s", (_, data, read) => {
 		expect(parseState(data) !== null).toBe(read);
 	});
@@ -311,5 +374,136 @@ describe("the keys", () => {
 		["another key", { key: "q" }, task(), null],
 	])("%s", (_, change, selected, stage) => {
 		expect(keyStage({ ...press, ...change }, selected)).toBe(stage);
+	});
+});
+
+describe("the parley cards", () => {
+	test("each decision gives a card with its plan, its answer, its own label and its tension", () => {
+		expect(decisionCards(MOBILE)).toEqual([
+			{
+				n: 1,
+				heading: "1 · First tab",
+				tension: "the inbox or the agent",
+				own: null,
+				options: [
+					{ key: "a", text: "a · the inbox", plan: true, on: false },
+					{ key: "b", text: "b · the agent", plan: false, on: true },
+				],
+			},
+			{
+				n: 2,
+				heading: "2 · Park gesture",
+				tension: null,
+				own: "a long press",
+				options: [{ key: "a", text: "a · a swipe", plan: true, on: false }],
+			},
+			{
+				n: 3,
+				heading: "3 · Inbox order",
+				tension: null,
+				own: null,
+				options: [{ key: "a", text: "a · newest first", plan: true, on: false }],
+			},
+		]);
+	});
+
+	test("an option answers its decision at the answer route of its slug", () => {
+		expect(answerBody(3, "a")).toEqual({ answers: [{ n: 3, answer: "a" }] });
+		expect(answerPath("orda-mobile")).toBe("/api/parleys/orda-mobile/answer");
+	});
+});
+
+describe("the run pane", () => {
+	const VIEW: RunFrame = {
+		runId: "run-1",
+		workflow: "ship",
+		runStatus: "running",
+		ended: false,
+		resumable: false,
+		question: null,
+		end: null,
+		lines: [
+			{ text: "run run-1 ship running Fix the tab bar", conversation: null },
+			{ text: "✓ research", conversation: 12 },
+		],
+	};
+
+	test.each<[string, Partial<RunFrame>, RunAction]>([
+		["a running run", {}, { kind: "stop" }],
+		[
+			"a waiting run that can resume",
+			{ runStatus: "waiting", ended: true, resumable: true, question: "Which tab?" },
+			{ kind: "answer", question: "Which tab?" },
+		],
+		["a waiting run with no question", { runStatus: "waiting", ended: true }, { kind: "answer", question: null }],
+		[
+			"a failed run that can resume",
+			{ runStatus: "failed", ended: true, resumable: true, end: { error: "boom" } },
+			{ kind: "resume" },
+		],
+		["a done run", { runStatus: "done", ended: true, end: { report: ["shipped"] } }, { kind: "none" }],
+	])("%s gives %j", (_, change, action) => {
+		expect(runActions({ ...VIEW, ...change })).toEqual(action);
+	});
+
+	test.each<[string, object | null]>([
+		["the inbox", { answer: "the inbox" }],
+		[" \t", null],
+		["", null],
+	])("an answer with the text %j sends %j", (text, body) => {
+		expect(answerResumeBody(text)).toEqual(body);
+	});
+
+	test.each([
+		[12, { project: "orda", conversation: "12" }],
+		[null, null],
+	])("a line with the conversation %j targets %j", (conversation, target) => {
+		expect(conversationTarget("orda", { text: "✓ research", conversation })).toEqual(target);
+	});
+
+	test("the run route has the run ID", () => {
+		expect(runPath("run-1")).toBe("/api/runs/run-1");
+	});
+
+	test.each<[string, string, boolean]>([
+		["a view with the extra keys of the server", JSON.stringify({ ...VIEW, project: "orda", title: "x" }), true],
+		["a view that ended with a report", JSON.stringify({ ...VIEW, end: { report: ["shipped"] } }), true],
+		["text that is not JSON", "{", false],
+		["a view with no lines", JSON.stringify({ ...VIEW, lines: undefined }), false],
+		["a line with a text conversation", JSON.stringify({ ...VIEW, lines: [{ text: "x", conversation: "12" }] }), false],
+		["an end with neither a report nor an error", JSON.stringify({ ...VIEW, end: {} }), false],
+	])("%s is %s", (_, data, read) => {
+		expect(parseRunView(data) !== null).toBe(read);
+	});
+});
+
+describe("the keyed slots", () => {
+	test("a slot keeps its resource for the same key, and closes it for a new key or for nothing", () => {
+		const opened: string[] = [];
+		const closed: string[] = [];
+
+		const want = (key: string) => ({
+			key,
+			open: () => {
+				opened.push(key);
+
+				return `view of ${key}`;
+			},
+		});
+
+		const close = (value: string) => {
+			closed.push(value);
+		};
+
+		const first = sync(null, want("main"), close);
+
+		expect(sync(first, want("main"), close)).toBe(first);
+
+		const second = sync(first, want("orda"), close);
+
+		expect(second).toEqual({ key: "orda", value: "view of orda" });
+		expect(sync(second, null, close)).toBeNull();
+		expect(opened).toEqual(["main", "orda"]);
+		expect(closed).toEqual(["view of main", "view of orda"]);
 	});
 });
