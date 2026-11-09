@@ -42,10 +42,12 @@ The store module is the only code that writes these tables. It exposes typed ope
 
 `listTasks({ stage? })` gives the tasks in stage order (`inbox`, `backlog`, `ready`, `running`, `done`), the newest `created_at` first in each stage, and the newest row first for an equal `created_at`.
 
-`readState(project?)` is the state read, the one place where the CLI and the server read the tasks. It reads `project`, or `main` and then each project of `readProjects()`, in that order. It lists the parley files one time. For each project, it runs `decay(now)` with the time of the read, then `syncParleys`, then reads the tasks and the settings. It gives `{ projects, tasks, settings, warnings }`:
+`readState(port, project?)` is the state read, the one place where the CLI and the server read the tasks. It reads `project`, or `main` and then each project of `readProjects()`, in that order. It lists the parley files one time. For each project, it runs `decay(now)` with the time of the read, then `syncParleys`, then `syncRuns` with the workflows port `port`, then reads the tasks and the settings. It gives `{ projects, tasks, settings, warnings }`:
 
 - `projects`: the projects that it read, in order.
-- `tasks`: the tasks of each project in `listTasks` order, in the order of the projects. Each task has its `project` and its `parley`: the parley as the file gives it, or `null` for a task with no `parley_slug` or with no valid file.
+- `tasks`: the tasks of each project in `listTasks` order, in the order of the projects. Each task has its `project`, its `parley` and its `run`:
+  - `parley`: the parley as the file gives it, or `null` for a task with no `parley_slug` or with no valid file.
+  - `run`: the summary of its run from `projectRuns` (`{ runId, workflow, title, status, runStatus }`, where `status` is the shown status and `runStatus` the run status), or `null` for a task with no `run_id` or with a run that `projectRuns` does not list.
 - `settings`: the settings of each project, keyed by project.
 - `warnings`: one line for each parley file that the list skipped.
 
@@ -75,14 +77,24 @@ Parley state stays in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json`
 
 ## Runs
 
-`syncRuns(project)` reads the root runs of the project with `projectRuns` of `@vzlentin/workflows/runs`, and the result of each ended run.
+Orda reads runs through a typed workflows port, in `src/store/`. The real port uses `@vzlentin/workflows/runs`, read-only, and is the only Orda code that imports its runtime. Tests pass a fake port. The port has these operations:
 
-- A root run with no task gets one: `origin = 'run'`, `run_id`, the title of the run. A run that Orda started already has its task.
-- A task changes only when the status of its run differs from `run_status`:
-  - `running` -> stage `running`.
+- `projectRuns(project)`: the root runs of the project that have a run directory, newest run ID first, each with its run ID, workflow, title, shown status and run status. A run directory whose run has no task is `unstarted`. A project with no host store has no runs.
+- `runResult(runId)`: the result of a run that ended, from the task outcome that `readRun` gives for `savedRun`.
+
+`syncRuns(store, port)` syncs the root runs of the project of `store` into its tasks:
+
+- A root run with no task gets one: `origin = 'run'`, `run_id`, the title of the run, in the place of its status. A run that Orda started already has its task, so it gets no second task. The new tasks are created oldest run first, so the newest run lists first.
+- An `unstarted` run gets no task and changes nothing.
+- A task changes only when the status of its run differs from `run_status`. Then the task goes to the place of the new status, and `run_status` gets the new status. The places of the run statuses:
+  - `running`, `earlier-version` and `later-version` -> stage `running`.
   - `waiting` -> `inbox`, `reason = 'waiting'`.
-  - `failed` or `stopped` -> `inbox`, `reason = 'failed'`.
-  - `done` with a branch -> `inbox`, `reason = 'to-merge'`, with `branch` and `head` from the result of the run (`result.branch`, `result.head`). `done` with no branch -> `done`.
+  - `failed`, `aborted` and `orphaned` -> `inbox`, `reason = 'failed'`.
+  - `done` with a string `result.branch` -> `inbox`, `reason = 'to-merge'`, with `branch` from the result, and `head` from the result when it is a string, else `null`.
+  - `done` with no string branch -> `done`.
+- `branch` and `head` are `null` for every other status.
+- The sync reads the result of a run only for a `done` run whose task is new or has another `run_status`. It reads the tasks, then the runs and the results, then writes in one write transaction. A task that another sync created or changed after that first read stays as it is, and the next sync places it.
+- A task whose run is not in the list does not change. A project with no host store has no runs, and the sync writes nothing. A sync that finds nothing new writes nothing.
 - So a task that the user moved (for example a `to-merge` task to `done`) stays where he put it until its run changes again.
 
 ## Drain

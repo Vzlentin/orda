@@ -74,6 +74,9 @@ export const TaskFilter = Type.Object({ stage: Type.Optional(Stage) }, { additio
 
 export type TaskFilter = Static<typeof TaskFilter>;
 
+/** The run columns of a task: the run status that the last sync saw, and the branch and head of its result. */
+export type RunColumns = { runStatus: string; branch: string | null; head: string | null };
+
 /** The project has no task with the ID `id`. */
 export class TaskNotFound extends NotFound {
 	readonly project: string;
@@ -144,6 +147,21 @@ export function placeTask(store: Store, id: string, place: Place): Task {
 	store.db
 		.prepare("UPDATE tasks SET stage = :stage, reason = :reason, parked = :parked, updated_at = :now WHERE id = :id")
 		.run({ id, ...columnsOf(place), now: Date.now() });
+
+	return readTask(store, id);
+}
+
+/**
+ * Sets the place and the run columns of the task `id`, and gives it. For the run sync, which holds the write
+ * transaction.
+ */
+export function placeRunTask(store: Store, id: string, place: Place, run: RunColumns): Task {
+	store.db
+		.prepare(
+			`UPDATE tasks SET stage = :stage, reason = :reason, parked = :parked, run_status = :runStatus, branch = :branch,
+			head = :head, updated_at = :now WHERE id = :id`,
+		)
+		.run({ id, ...columnsOf(place), ...run, now: Date.now() });
 
 	return readTask(store, id);
 }
