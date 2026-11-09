@@ -4,7 +4,7 @@
  */
 import { MAIN_PROJECT, readProjects } from "@vzlentin/harness/projects";
 import type { Parley } from "../parley/check.ts";
-import { openStore, type Store, writeTransaction } from "./database.ts";
+import { type Store, withStore, writeTransaction } from "./database.ts";
 import { autoDrain, createTask, listTasks, type Place, placeTask, type Task } from "./tasks.ts";
 import type { WorkflowsPort } from "./workflows.ts";
 
@@ -21,7 +21,7 @@ import type { WorkflowsPort } from "./workflows.ts";
  */
 export async function syncParleys(store: Store, parleys: readonly Parley[], port: WorkflowsPort): Promise<void> {
 	const main = store.project === MAIN_PROJECT;
-	const elsewhere = main ? otherLinks() : new Set<string>();
+	const elsewhere = main ? await otherLinks() : new Set<string>();
 
 	const ready = writeTransaction(store.db, () => {
 		const linked = new Map<string, Task>();
@@ -73,18 +73,12 @@ function syncedPlace(task: Task, parley: Parley): Place | undefined {
 }
 
 /** The parley slugs that the tasks of each project of `readProjects()` link. */
-function otherLinks(): Set<string> {
+async function otherLinks(): Promise<Set<string>> {
 	const slugs = new Set<string>();
 
 	for (const project of Object.keys(readProjects())) {
-		const store = openStore(project);
-
-		try {
-			for (const task of listTasks(store)) {
-				if (task.parleySlug !== null) slugs.add(task.parleySlug);
-			}
-		} finally {
-			store.db.close();
+		for (const task of await withStore(project, listTasks)) {
+			if (task.parleySlug !== null) slugs.add(task.parleySlug);
 		}
 	}
 

@@ -2,7 +2,7 @@
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { schemaError } from "../parley/check.ts";
-import { allProjects, Conflict, openStore, type Store } from "./database.ts";
+import { allProjects, Conflict, type Store, withStore } from "./database.ts";
 import { listTasks, readTask, type Started, startRuns } from "./tasks.ts";
 import type { WorkflowsPort } from "./workflows.ts";
 
@@ -20,13 +20,7 @@ export async function drain(project: string, port: WorkflowsPort, taskIds?: read
 		throw new Error(`drain: ${schemaError(DrainIds, Value.Errors(DrainIds, { taskIds }))}`);
 	}
 
-	const store = openStore(project);
-
-	try {
-		return await startRuns(store, drainedIds(store, taskIds), port);
-	} finally {
-		store.db.close();
-	}
+	return withStore(project, (store) => startRuns(store, drainedIds(store, taskIds), port));
 }
 
 /** Drains each project of `allProjects()`, `main` first, and gives the started runs of all of them, in that order. */

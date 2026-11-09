@@ -13,7 +13,10 @@ import { Value } from "typebox/value";
 import { schemaError } from "../parley/check.ts";
 import { SCHEMA_SQL, SCHEMA_VERSION } from "./schema.ts";
 
-/** The open database of one project. Close it with `store.db.close()`. */
+/**
+ * The open database of one project. `withStore` opens it and closes it. After `openStore`, close it with
+ * `store.db.close()`.
+ */
 export type Store = { readonly project: string; readonly path: string; readonly db: DatabaseSync };
 
 /** The project or the task does not exist, so that the CLI can exit 4 and a route can give 404. */
@@ -81,6 +84,17 @@ export function openStore(project: string): Store {
 	}
 
 	return { project, path, db };
+}
+
+/** Runs `run` on the database of `project`, opened with `openStore`, and closes the database once `run` settles. */
+export async function withStore<T>(project: string, run: (store: Store) => T | Promise<T>): Promise<T> {
+	const store = openStore(project);
+
+	try {
+		return await run(store);
+	} finally {
+		store.db.close();
+	}
 }
 
 /**

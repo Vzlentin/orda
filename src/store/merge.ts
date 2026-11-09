@@ -2,7 +2,7 @@
  * The merge of a finished branch: a fast-forward of the base branch in the repository of the run, then the prune of the
  * run. It never pushes.
  */
-import { Conflict, openStore } from "./database.ts";
+import { Conflict, withStore } from "./database.ts";
 import { git } from "./git.ts";
 import { moveTask, readTask, type Task } from "./tasks.ts";
 import type { WorkflowsPort } from "./workflows.ts";
@@ -27,9 +27,7 @@ export type MergeSummary = { base: string; diffStat: string | null };
  * nothing changes. A failed prune throws its own error, and the task stays `to-merge`, so the merge can run again.
  */
 export async function merge(project: string, taskId: string, port: WorkflowsPort): Promise<Task> {
-	const store = openStore(project);
-
-	try {
+	return withStore(project, async (store) => {
 		const { reason, branch, runId } = readTask(store, taskId);
 
 		if (reason !== "to-merge" || branch === null || runId === null) {
@@ -58,9 +56,7 @@ export async function merge(project: string, taskId: string, port: WorkflowsPort
 		await port.pruneRun(project, runId, repository);
 
 		return await moveTask(store, taskId, "done", port);
-	} finally {
-		store.db.close();
-	}
+	});
 }
 
 /**

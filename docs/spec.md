@@ -137,9 +137,20 @@ orda task move <id> <stage> [--project <p>]
 orda queue run [--project <p> | --all]
 ```
 
-- `--project` defaults to `HARNESS_PROJECT`, else `main`. So the project agent, whose shell has `HARNESS_PROJECT`, adds and moves the tasks of its own project. `orda task add` from an agent sets `origin = 'agent'` when `HARNESS_PROJECT` is set.
+- `--project` defaults to `HARNESS_PROJECT`, else `main`. An empty `HARNESS_PROJECT` counts as unset. So the project agent, whose shell has `HARNESS_PROJECT`, adds and moves the tasks of its own project. The project is checked with `checkProject` when the command opens its store (`openStore`), before any read or write of that project.
+- The commands use the real workflows port, and write the tables only through the store operations.
+- `orda task list` reads the state (`readState` of the project, or of every project with `--all`), so decay and the syncs run first. `--stage` keeps only the tasks of that stage. Then it prints the tasks in the order of the state:
+  - Without `--json`: one line for each task on stdout, with a tab between the fields: ID, project, stage, reason (`-` for no reason) and title. A tab or a line break in the title prints as a space, so each task stays on one line. With no task, it prints nothing.
+  - With `--json`: one line on stdout with one JSON array of the tasks of the state, each as `readState` gives it, with its `project`, `parley`, `run` and `merge`.
+  - Then each warning line of the state on stderr. The warnings do not change the exit code.
+- `orda task add` creates a task in the inbox with `reason = 'todo'`, the title, and the body of `--body` (empty by default), and prints its ID on one line. The origin is `agent` when `HARNESS_PROJECT` is set, else `user`.
+- `orda task move` moves the task with `moveTask`, which includes auto-drain, and prints nothing.
+- `orda queue run` drains the project with `drain`, or every project with `drainAll` and `--all`, and prints one line `<project> <task-id> <run-id>` for each run that started, in the order of the starts. With no ready task, it prints nothing.
 - `serve` listens on port `7502` of `127.0.0.1` by default. `--tailscale` binds the addresses of `resolveBindHosts` of `@vzlentin/harness/inspect`. It prints one URL for each address and runs until `SIGINT` or `SIGTERM`.
-- Bad usage exits `2`. An unknown task or project exits `4`. Other errors exit `1`.
+- Exit codes. Each error prints on stderr, after `orda: `:
+  - `2`, bad usage: an unknown command or option, an option with no value, a missing or extra argument, an unknown stage, or `--project` with `--all`. It prints the reason on one line, then the usage of the commands that exist. Bad usage opens no store and writes nothing.
+  - `4`: an unknown task or project (`NotFound`). It prints the error on one line.
+  - `1`: any other error. It prints the error on one line: each line break, with the white space around it, prints as one space.
 - Before it listens, `serve` sets the `workflows` entry in harness's `entries.json` to the `dist/entry.js` of the `@vzlentin/workflows` that Orda imports, because the inspect view and the drain can start a host.
 
 ## HTTP

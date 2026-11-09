@@ -5,7 +5,7 @@
 import type { ListedRun } from "@vzlentin/workflows/runs";
 import type { Parley } from "../parley/check.ts";
 import { listParleys } from "../parley/files.ts";
-import { allProjects, openStore } from "./database.ts";
+import { allProjects, withStore } from "./database.ts";
 import { type MergeSummary, mergeSummary } from "./merge.ts";
 import { syncParleys } from "./parleys.ts";
 import { syncRuns } from "./runs.ts";
@@ -55,9 +55,7 @@ export async function readState(port: WorkflowsPort, project?: string): Promise<
 	const state: State = { projects, tasks: [], settings: {}, warnings };
 
 	for (const name of projects) {
-		const store = openStore(name);
-
-		try {
+		await withStore(name, async (store) => {
 			decay(store, now);
 			await syncParleys(store, parleys, port);
 
@@ -81,9 +79,7 @@ export async function readState(port: WorkflowsPort, project?: string): Promise<
 			state.tasks.push(...(await Promise.all(tasks)));
 
 			state.settings[name] = getSettings(store);
-		} finally {
-			store.db.close();
-		}
+		});
 	}
 
 	return state;

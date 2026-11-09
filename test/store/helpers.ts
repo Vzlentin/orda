@@ -1,6 +1,6 @@
 /**
- * The temporary state and the helpers of the store tests. Each test file calls `useTempState()` at its top level, so
- * that each of its tests gets its own `HOME`, XDG folders, `projects.json` and fake `Date`.
+ * The temporary state and the helpers of the store tests and the CLI tests. Each test file calls `useTempState()` at its
+ * top level, so that each of its tests gets its own `HOME`, XDG folders, `projects.json` and fake `Date`.
  */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
