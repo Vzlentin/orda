@@ -44,6 +44,17 @@ export class ProjectNotFound extends NotFound {
 	}
 }
 
+/**
+ * The message of the error `cause`, on one line, for a CLI error line or the `error` of an HTTP reply. The message is
+ * trimmed, and each line break, with the white space around it, becomes one space: an argument, a project name in
+ * `projects.json` or the stderr of a start can hold line breaks.
+ */
+export function errorLine(cause: unknown): string {
+	const message = cause instanceof Error ? cause.message : String(cause);
+
+	return message.trim().replace(/\s*\n\s*/g, " ");
+}
+
 const UserVersion = Type.Object({ user_version: Type.Integer() });
 
 /** The projects that a read or a drain of all projects covers, in order: `main`, then each project of `readProjects()`. */

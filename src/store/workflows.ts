@@ -2,11 +2,14 @@
  * The workflows port: the operations on the runs that Orda uses. The real port reads the runs through
  * `@vzlentin/workflows/runs`, read-only, and starts and prunes runs with the `workflows` command of that package as a
  * child process. It is the only Orda code that imports the runtime of `@vzlentin/workflows`. Tests pass a fake port.
+ * `setWorkflowsEntry` points harness at the workflows entry of that package, for the hosts that the server starts.
  */
+import { setEntry } from "@vzlentin/harness/entries";
 import { projectDir } from "@vzlentin/harness/projects";
 import { HARNESS_PROJECT } from "@vzlentin/harness/protocol";
 import {
 	cliArgs,
+	ENTRY,
 	type ListedRun,
 	type Output,
 	outcomeOf,
@@ -61,6 +64,14 @@ export const workflowsPort: WorkflowsPort = {
 		}
 	},
 };
+
+/**
+ * Sets the `workflows` entry of harness's `entries.json` to the `dist/entry.js` of the `@vzlentin/workflows` that Orda
+ * imports, so that a host that the inspect view or a drain starts loads it.
+ */
+export function setWorkflowsEntry(): void {
+	setEntry("workflows", ENTRY);
+}
 
 /** Runs the `workflows` command with `args` in `cwd`, with Orda's environment and `HARNESS_PROJECT` set to `project`. */
 function workflows(args: readonly string[], cwd: string, project: string, stdin: string | undefined): Promise<Output> {

@@ -1,25 +1,32 @@
 #!/usr/bin/env node
 /**
- * The `orda` command: the `task` and `queue` commands, on the store of each project, with the real workflows port. It
- * is the only code that reads `process.argv` and sets the exit code: 2 for bad usage, 4 for an unknown task or
- * project, 1 for another error.
+ * The `orda` command: the `serve` command, and the `task` and `queue` commands on the store of each project, with the
+ * real workflows port. It is the only code that reads `process.argv` and sets the exit code: 2 for bad usage, 4 for an
+ * unknown task or project, 1 for another error.
  */
 import { type ParseArgsOptionsConfig, parseArgs } from "node:util";
+import { resolveBindHosts } from "@vzlentin/harness/inspect";
 import { MAIN_PROJECT } from "@vzlentin/harness/projects";
 import { HARNESS_PROJECT } from "@vzlentin/harness/protocol";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
-import { NotFound, withStore } from "./store/database.ts";
+import { isAddress } from "./server/http.ts";
+import { startServer } from "./server/server.ts";
+import { errorLine, NotFound, withStore } from "./store/database.ts";
 import { drain, drainAll } from "./store/drain.ts";
 import { STAGES, Stage } from "./store/schema.ts";
 import { readState, type StateTask } from "./store/state.ts";
 import { createTask, moveTask } from "./store/tasks.ts";
-import { workflowsPort } from "./store/workflows.ts";
+import { setWorkflowsEntry, workflowsPort } from "./store/workflows.ts";
 
-const USAGE = `usage: orda task list [--project <p> | --all] [--stage <s>] [--json]
+const USAGE = `usage: orda serve [--port <n>] [--host <ip> | --tailscale]
+       orda task list [--project <p> | --all] [--stage <s>] [--json]
        orda task add <title> [--project <p>] [--body <text>]
        orda task move <id> <stage> [--project <p>]
        orda queue run [--project <p> | --all]`;
+
+/** The port of `serve` without `--port`. */
+const SERVE_PORT = 7502;
 
 const STRING = { type: "string" } as const;
 
@@ -38,9 +45,7 @@ async function main(argv: readonly string[]): Promise<number> {
 
 		return 0;
 	} catch (cause) {
-		const message = cause instanceof Error ? cause.message : String(cause);
-		// An argument, a project name in `projects.json` or the stderr of a start can hold line breaks.
-		const line = `orda: ${message.trim().replace(/\s*\n\s*/g, " ")}`;
+		const line = `orda: ${errorLine(cause)}`;
 
 		if (cause instanceof UsageError) {
 			console.error(`${line}\n${USAGE}`);
@@ -60,6 +65,8 @@ async function run(argv: readonly string[]): Promise<void> {
 
 	if (group === undefined) throw new UsageError("missing command");
 
+	if (group === "serve") return serve(argv.slice(1));
+
 	switch (`${group} ${command}`) {
 		case "task list":
 			return taskList(args);
@@ -71,6 +78,34 @@ async function run(argv: readonly string[]): Promise<void> {
 			return queueRun(args);
 		default:
 			throw new UsageError(`unknown command: ${argv.slice(0, 2).join(" ")}`);
+	}
+}
+
+/**
+ * `serve`: sets the `workflows` entry, then serves the routes on each address, prints one URL line for each, and runs
+ * until `SIGINT` or `SIGTERM`. Bad usage writes nothing.
+ */
+async function serve(args: string[]): Promise<void> {
+	const { values } = parse(args, 0, { port: STRING, host: STRING, tailscale: BOOLEAN });
+	const { host, tailscale } = values;
+	const port = values.port === undefined ? SERVE_PORT : portOf(values.port);
+
+	if (host !== undefined && tailscale === true) throw new UsageError("--host and --tailscale exclude each other");
+
+	if (host !== undefined && !isAddress(host)) {
+		throw new UsageError(`--host: expected an IP address or localhost: ${host}`);
+	}
+
+	const hosts = await resolveBindHosts({ host, tailscale });
+
+	setWorkflowsEntry();
+
+	const server = await startServer({ workflows: workflowsPort, start: true, hosts, port });
+
+	for (const url of server.urls) console.log(url);
+
+	for (const signal of ["SIGINT", "SIGTERM"] as const) {
+		process.once(signal, () => void server.close().then(() => process.exit(0)));
 	}
 }
 
@@ -140,6 +175,17 @@ function required(value: string | undefined, name: string): string {
 	if (value === undefined) throw new UsageError(`missing ${name}`);
 
 	return value;
+}
+
+/** The port that `text` gives: an integer from 0 to 65535. */
+function portOf(text: string): number {
+	const port = Number(text);
+
+	if (!/^\d+$/.test(text) || port > 65_535) {
+		throw new UsageError(`--port: expected an integer from 0 to 65535: ${text}`);
+	}
+
+	return port;
 }
 
 /** The stage that `text` names. */

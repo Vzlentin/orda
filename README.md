@@ -1,12 +1,24 @@
 # Orda
 
-Orda (`@vzlentin/orda`) is the project web app for the harness stack. It places XDG parley state and project tasks (`inbox`, `backlog`, `ready`, `running`, `done`) into the harness durable host store (`store.db`), registers the `orda.state` catch-up hook, and composes `@vzlentin/harness/inspect`, `@vzlentin/workflows/runs`, and `parley` into a three-pane interface.
+Orda (`@vzlentin/orda`) is the project app of the harness stack: one queue of tasks, parleys and runs across projects, in a web page that composes `@vzlentin/harness/inspect`, `@vzlentin/workflows/runs` and `parley`.
+
+## Install
+
+```sh
+npm install -g @vzlentin/orda
+```
 
 ## Usage
 
 ```sh
-orda [--port <n>] [--host <ip> | --tailscale]
+orda serve [--port <n>] [--host <ip> | --tailscale]
+orda task list [--project <p> | --all] [--stage <s>] [--json]
+orda task add <title> [--project <p>] [--body <text>]
+orda task move <id> <stage> [--project <p>]
+orda queue run [--project <p> | --all]
 ```
+
+`orda serve` prints the URL of the server on each address, `http://127.0.0.1:7502/` by default.
 
 ## Development
 

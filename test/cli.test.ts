@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HARNESS_PROJECT } from "@vzlentin/harness/protocol";
@@ -43,6 +44,32 @@ function listJson(args: string[] = [], env: NodeJS.ProcessEnv = {}): unknown[] {
 
 function stateFolder(project = ""): string {
 	return join(tempRoot(), "state", "harness", project);
+}
+
+/** The `entries.json` of harness in the temporary state, which `serve` writes. */
+function entriesFile(): string {
+	return join(tempRoot(), "config", "harness", "entries.json");
+}
+
+/** Starts `orda args` as a child process, and gives its first line on stdout, or "" when stdout ends first. */
+async function firstLine(args: string[]) {
+	const child = spawn(process.execPath, [CLI, ...args], {
+		env: { ...process.env, [HARNESS_PROJECT]: undefined },
+		stdio: ["ignore", "pipe", "inherit"],
+	});
+
+	const exited = once(child, "exit");
+	let output = "";
+
+	child.stdout.setEncoding("utf8");
+
+	for await (const chunk of child.stdout) {
+		output += chunk;
+
+		if (output.includes("\n")) break;
+	}
+
+	return { child, exited, line: output.split("\n")[0] ?? "" };
 }
 
 describe("orda task", () => {
@@ -134,6 +161,43 @@ describe("orda queue run", () => {
 	});
 });
 
+describe("orda serve", () => {
+	test("prints the URL of the server, which answers /api/state, sets the workflows entry, and exits 0 on SIGTERM", async () => {
+		const { child, exited, line } = await firstLine(["serve", "--port", "0"]);
+
+		try {
+			expect(line).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
+
+			const response = await fetch(new URL("api/state", line));
+
+			expect(response.status).toBe(200);
+			expect(await response.json()).toEqual(expect.objectContaining({ projects: ["main", "orda"], tasks: [] }));
+			expect(JSON.parse(readFileSync(entriesFile(), "utf8"))).toEqual({
+				workflows: expect.stringMatching(/\/@vzlentin\/workflows\/dist\/entry\.js$/),
+			});
+		} finally {
+			child.kill("SIGTERM");
+		}
+
+		expect(await exited).toEqual([0, null]);
+	});
+
+	test("a failed tailscale exits 1 with its error, and sets no entry", () => {
+		const bin = join(tempRoot(), "bin");
+
+		mkdirSync(bin);
+		writeFileSync(join(bin, "tailscale"), '#!/bin/sh\necho "Tailscale is stopped." >&2\nexit 1\n');
+		chmodSync(join(bin, "tailscale"), 0o755);
+
+		expect(orda(["serve", "--tailscale"], { PATH: `${bin}:${process.env.PATH}` })).toEqual({
+			status: 1,
+			stdout: "",
+			stderr: "orda: tailscale ip -4 failed: Tailscale is stopped.\n",
+		});
+		expect(existsSync(entriesFile())).toBe(false);
+	});
+});
+
 describe("the exit codes", () => {
 	test.each([
 		[[]],
@@ -150,13 +214,23 @@ describe("the exit codes", () => {
 		[["task", "add", "a", "b"]],
 		[["task", "list", "--project", "orda", "--all"]],
 		[["queue", "run", "--project", "orda", "--all"]],
-	])("bad usage %j prints the reason and the usage, exits 2 and opens no store", (args) => {
+		[["serve", "--nope"]],
+		[["serve", "--port"]],
+		[["serve", "--port", "x"]],
+		[["serve", "--port", "1.5"]],
+		[["serve", "--port", "65536"]],
+		[["serve", "--host", "evil.example"]],
+		[["serve", "--host", "127.0.0.1", "--tailscale"]],
+		[["serve", "extra"]],
+	])("bad usage %j prints the reason and the usage, exits 2, opens no store and sets no entry", (args) => {
 		const { status, stdout, stderr } = orda(args);
 
 		expect({ status, stdout }).toEqual({ status: 2, stdout: "" });
-		expect(stderr).toMatch(/^orda: [^\n]+\nusage: orda task list /);
-		expect(stderr).not.toContain("serve");
+		expect(stderr).toMatch(
+			/^orda: [^\n]+\nusage: orda serve \[--port <n>\] \[--host <ip> \| --tailscale\]\n\s+orda task list /,
+		);
 		expect(existsSync(stateFolder())).toBe(false);
+		expect(existsSync(entriesFile())).toBe(false);
 	});
 
 	test("an unknown task ID exits 4 with one line", () => {

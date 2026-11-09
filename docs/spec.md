@@ -146,26 +146,37 @@ orda queue run [--project <p> | --all]
 - `orda task add` creates a task in the inbox with `reason = 'todo'`, the title, and the body of `--body` (empty by default), and prints its ID on one line. The origin is `agent` when `HARNESS_PROJECT` is set, else `user`.
 - `orda task move` moves the task with `moveTask`, which includes auto-drain, and prints nothing.
 - `orda queue run` drains the project with `drain`, or every project with `drainAll` and `--all`, and prints one line `<project> <task-id> <run-id>` for each run that started, in the order of the starts. With no ready task, it prints nothing.
-- `serve` listens on port `7502` of `127.0.0.1` by default. `--tailscale` binds the addresses of `resolveBindHosts` of `@vzlentin/harness/inspect`. It prints one URL for each address and runs until `SIGINT` or `SIGTERM`.
+- `serve` starts the server (see HTTP) with the real workflows port, on port `7502` of `127.0.0.1` by default. `--port` takes an integer from `0` to `65535`, and `0` takes a free port. `--host` takes one IP address or `localhost`. `--tailscale` binds the addresses of `resolveBindHosts` of `@vzlentin/harness/inspect`: `127.0.0.1` and the IPv4 addresses of `tailscale ip -4`. It prints one URL line for each address, `http://<address>:<port>/` (an IPv6 address in brackets), and runs until `SIGINT` or `SIGTERM`. Then it closes the server and exits `0`. A failed `tailscale ip -4` or a failed listen exits `1`.
 - Exit codes. Each error prints on stderr, after `orda: `:
-  - `2`, bad usage: an unknown command or option, an option with no value, a missing or extra argument, an unknown stage, or `--project` with `--all`. It prints the reason on one line, then the usage of the commands that exist. Bad usage opens no store and writes nothing.
+  - `2`, bad usage: an unknown command or option, an option with no value, a missing or extra argument, an unknown stage, `--project` with `--all`, a `--port` that is not an integer from `0` to `65535`, a `--host` that is not an IP address or `localhost`, or `--host` with `--tailscale`. It prints the reason on one line, then the usage of the commands that exist. Bad usage opens no store and writes nothing.
   - `4`: an unknown task or project (`NotFound`). It prints the error on one line.
   - `1`: any other error. It prints the error on one line: each line break, with the white space around it, prints as one space.
-- Before it listens, `serve` sets the `workflows` entry in harness's `entries.json` to the `dist/entry.js` of the `@vzlentin/workflows` that Orda imports, because the inspect view and the drain can start a host.
+- Before it listens, and after the checks of its arguments and addresses, `serve` sets the `workflows` entry in harness's `entries.json` to the `dist/entry.js` of the `@vzlentin/workflows` that Orda imports, because the inspect view and the drain can start a host. So bad usage writes nothing.
 
 ## HTTP
 
-Every route refuses with `403` a `Host` header that is not an IP address or `localhost` (DNS rebinding), as harness inspect does. `POST` and `PATCH` take only `application/json` bodies of at most 1 MiB. Every body is checked with a TypeBox schema at the route.
+The server (`src/server/`) takes typed options: the workflows port, whether the inspect handler can start the host of a project (`start`), the addresses and the port. It listens with one `node:http` server on each address, all on the same port: port `0` takes one free port, which every address shares. It gives the URL of each address. Its `close()` stops listening, closes every connection, which ends each open stream, and waits for the requests that still run. When an address fails to listen, the servers that listen close.
+
+Each request goes through these steps, in order:
+
+1. The `Host` guard. Every path, the inspect routes and assets included, refuses with `403` a `Host` header that is not an IP address or `localhost` (DNS rebinding), with or without a port, by the rule of `isAddress` of harness inspect.
+2. The inspect handler, `createInspectHandler` of `@vzlentin/harness/inspect`, for `/api/inspect/*` and `GET /assets/inspect.{js,css}`. The inspect routes read and check their own bodies, with their own `400` replies.
+3. The Orda routes below. A `POST` or a `PATCH` body is checked in this order: `415` when the `Content-Type` is not `application/json` (a parameter such as `charset` is allowed), `413` when the body is longer than 1 MiB, `400` when it is not valid JSON, then `400` when the TypeBox schema of the route refuses it, with its first error (`<JSON path>: <what is expected>`, as the store gives its errors). A schema refuses an unknown key.
+4. Any other path: `404`.
+
+The status codes of a refusal or an error: `403` for the `Host` guard; `415`, `413` and `400` for the body checks; `404` for an unknown project or task (`NotFound`, and no folder appears) and for an unknown path; `409` for a `Conflict` of the store; `500` for any other error. The body of each is `{ "error": "<one line>" }`. An error after the headers of a stream went ends the stream.
+
+The path segments of a route are not decoded: project names and task IDs need no encoding. Each project, from the path, the query or the body, is checked by `openStore`, so an empty `?project=` gets `404`.
 
 - `/api/inspect/*` and `/assets/inspect.*`: `createInspectHandler` of `@vzlentin/harness/inspect`.
 - `GET /api/state[?project=<p>]`: `{ projects, tasks, settings, warnings }`. Without `project`, it merges all projects. Each task has its `project`. `settings` is keyed by project. Each parley task carries its parley (decisions with plan and answer); each run task carries its run summary.
-- `GET /api/state/stream[?project=<p>]`: Server-Sent Events of the same snapshot, sent when it changes, read every 1 s.
-- `POST /api/tasks`: `{ project, title, body? }` -> `201` with the task.
-- `PATCH /api/tasks/<project>/<id>`: `{ title?, body?, stage? }` -> `200` with the task.
+- `GET /api/state/stream[?project=<p>]`: Server-Sent Events of the same snapshot. Each event is one `data: <JSON of the state>` line. The first goes at once. Then the server reads the state every 1 s, and sends it only when its JSON differs from the last one sent. The first read runs before the headers, so an unknown project gets `404`. A later read that fails ends the stream. The reads stop when the client goes or the server closes.
+- `POST /api/tasks`: `{ project, title, body? }` -> `201` with the task as the store gives it: in `inbox` with `reason = 'todo'`, origin `user`, and an empty body by default.
+- `PATCH /api/tasks/<project>/<id>`: `{ title?, body?, stage? }` -> `200` with the task as the store gives it. It edits the title and the body first (`editTask`), then moves the task to `stage` with `moveTask`, the move of the CLI, so auto-drain works and the run gets the new title and body. `{}` gives the task unchanged.
 - `POST /api/tasks/<project>/<id>/merge` -> `200` with the task, or `409`.
 - `POST /api/parleys/<slug>/answer`: `{ answers: [{ n, answer, label?, words? }] }` -> `200` with the parley.
 - `POST /api/queue/run`: `{ project?, taskIds? }` -> `{ started: [{ project, taskId, runId }] }`.
-- `PATCH /api/settings`: `{ project?, autoDrain?, inboxDecayDays? }` -> `{ settings }`. Without `project`, it sets every project.
+- `PATCH /api/settings`: `{ project?, autoDrain?, inboxDecayDays? }` -> `{ settings }`, the settings of each project that it set, keyed by project. Without `project`, it sets every project: `main`, then each project of `readProjects()`.
 - `GET /api/runs/<id>` and `GET /api/runs/<id>/stream`: the step tree of one run (`readRun` and `showEntries` of `@vzlentin/workflows/runs`), with the conversation of each step.
 - `POST /api/runs/<id>/stop` and `POST /api/runs/<id>/resume` (`{ answer? }`): the `workflows stop` and `workflows resume` commands.
 
