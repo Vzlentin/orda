@@ -82,9 +82,23 @@ export const Parley = Type.Object(
 /** A parley file, `<slug>.json`. */
 export type Parley = Static<typeof Parley>;
 
-/** Throws one line when `slug` is not lowercase words with hyphens. Call it before a path is built from a slug. */
+/**
+ * The parley refuses a slug or answers that the caller gave, such as a bad slug or an answer to an unknown decision, so
+ * that a route can give 400.
+ */
+export class ParleyRefused extends Error {
+	constructor(message: string, options?: ErrorOptions) {
+		super(message, options);
+		this.name = "ParleyRefused";
+	}
+}
+
+/**
+ * Throws `ParleyRefused`, on one line, when `slug` is not lowercase words with hyphens. Call it before a path is built
+ * from a slug.
+ */
 export function assertSlug(slug: string): void {
-	if (!Value.Check(Slug, slug)) throw new Error(`${JSON.stringify(slug)}: ${SLUG_TEXT}`);
+	if (!Value.Check(Slug, slug)) throw new ParleyRefused(`${JSON.stringify(slug)}: ${SLUG_TEXT}`);
 }
 
 /**

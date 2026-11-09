@@ -7,7 +7,7 @@ import { listTasks, readTask, type Started, startRuns } from "./tasks.ts";
 import type { WorkflowsPort } from "./workflows.ts";
 
 /** The given `taskIds` of a drain, in an object so that an error has the path `taskIds`. */
-const DrainIds = Type.Object({ taskIds: Type.Array(Type.String()) });
+export const DrainIds = Type.Object({ taskIds: Type.Array(Type.String()) });
 
 /**
  * Starts the runs of the tasks in `ready` of `project` with `startRuns`, and gives the started runs. With no `taskIds`,

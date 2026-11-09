@@ -1,6 +1,7 @@
 /**
- * The parley sync: it places the parley files into the tasks. A parley belongs to the project whose task has its slug,
- * and a parley that no project links gets its task in `main`. The sync only reads the parley files.
+ * The parley sync, which places the parley files into the tasks, and the owner project of a parley. A parley belongs to
+ * the project whose task has its slug, and a parley that no project links gets its task in `main`. The sync only reads
+ * the parley files.
  */
 import { MAIN_PROJECT, readProjects } from "@vzlentin/harness/projects";
 import type { Parley } from "../parley/check.ts";
@@ -21,7 +22,7 @@ import type { WorkflowsPort } from "./workflows.ts";
  */
 export async function syncParleys(store: Store, parleys: readonly Parley[], port: WorkflowsPort): Promise<void> {
 	const main = store.project === MAIN_PROJECT;
-	const elsewhere = main ? await otherLinks() : new Set<string>();
+	const elsewhere = main ? await otherLinks() : new Map<string, string>();
 
 	const ready = writeTransaction(store.db, () => {
 		const linked = new Map<string, Task>();
@@ -72,15 +73,26 @@ function syncedPlace(task: Task, parley: Parley): Place | undefined {
 	return undefined;
 }
 
-/** The parley slugs that the tasks of each project of `readProjects()` link. */
-async function otherLinks(): Promise<Set<string>> {
-	const slugs = new Set<string>();
+/**
+ * The owner project of the parley `slug`: the project of `readProjects()` whose task links it, the first one in that
+ * order when more than one does, else `main`.
+ */
+export async function parleyOwner(slug: string): Promise<string> {
+	return (await otherLinks()).get(slug) ?? MAIN_PROJECT;
+}
+
+/**
+ * The project of each parley slug that the tasks of the projects of `readProjects()` link, keyed by slug. When more
+ * than one project links a slug, the first one in that order has it.
+ */
+async function otherLinks(): Promise<Map<string, string>> {
+	const owners = new Map<string, string>();
 
 	for (const project of Object.keys(readProjects())) {
 		for (const task of await withStore(project, listTasks)) {
-			if (task.parleySlug !== null) slugs.add(task.parleySlug);
+			if (task.parleySlug !== null && !owners.has(task.parleySlug)) owners.set(task.parleySlug, project);
 		}
 	}
 
-	return slugs;
+	return owners;
 }

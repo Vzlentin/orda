@@ -1,6 +1,6 @@
 /** The answers that the app gives to a parley, and the answer line that tells them to the agent. */
 import { type Static, Type } from "typebox";
-import { AnswerKey, assertParley, Decision, type Parley } from "./check.ts";
+import { AnswerKey, assertParley, Decision, type Parley, ParleyRefused } from "./check.ts";
 import { readParley, writeParley } from "./files.ts";
 
 /** One answer to decision `n`: a pick of an option key, or `own` with a label and the user's words. */
@@ -20,8 +20,9 @@ export type Answer = Static<typeof Answer>;
 /**
  * Applies `answers` to the parley of `slug`, writes the file and returns the new parley. Each update replaces the
  * answer of decision `n` as one unit: a label or words that it does not give go. It never changes `status` or
- * `design_sense`. An unknown `n`, an `n` given twice or a result that does not pass the check throws one line that
- * starts with the slug, and the file does not change.
+ * `design_sense`. A bad slug, an unknown `n`, an `n` given twice or a result that does not pass the check throws
+ * `ParleyRefused`, on one line that starts with the slug, and the file does not change. A missing file throws
+ * `ParleyNotFound`, and a bad file throws its own error.
  */
 export function answerParley(slug: string, answers: Answer[]): Parley {
 	const next = readParley(slug);
@@ -34,11 +35,11 @@ export function answerParley(slug: string, answers: Answer[]): Parley {
 		if (decision === undefined) {
 			const numbers = next.decisions.map((candidate) => candidate.n).toSorted((a, b) => a - b);
 
-			throw new Error(`${at}: expected the number of a decision (${numbers.join(", ")})`);
+			throw new ParleyRefused(`${at}: expected the number of a decision (${numbers.join(", ")})`);
 		}
 
 		if (updated.has(update.n))
-			throw new Error(`${at}: expected a number that no other update has, ${update.n} is taken`);
+			throw new ParleyRefused(`${at}: expected a number that no other update has, ${update.n} is taken`);
 
 		updated.add(update.n);
 		decision.answer = update.answer;
@@ -50,7 +51,15 @@ export function answerParley(slug: string, answers: Answer[]): Parley {
 		else decision.words = update.words;
 	}
 
-	assertParley(next, slug, slug);
+	// The file passed the check when it was read, so only the answers can fail it now.
+	try {
+		assertParley(next, slug, slug);
+	} catch (cause) {
+		if (!(cause instanceof Error)) throw cause;
+
+		throw new ParleyRefused(cause.message, { cause });
+	}
+
 	writeParley(next);
 
 	return next;

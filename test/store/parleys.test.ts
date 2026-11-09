@@ -3,10 +3,21 @@ import { join } from "node:path";
 import { describe, expect, test, vi } from "vitest";
 import { listParleys, parleyDir, writeParley } from "../../src/parley/files.ts";
 import type { Store } from "../../src/store/database.ts";
-import { syncParleys } from "../../src/store/parleys.ts";
+import { parleyOwner, syncParleys } from "../../src/store/parleys.ts";
 import { readState } from "../../src/store/state.ts";
 import { createTask, listTasks, moveTask, type Task } from "../../src/store/tasks.ts";
-import { changes, FakeWorkflows, newParleyTask, open, parleyOf, T0, taskOf, useTempState } from "./helpers.ts";
+import {
+	changes,
+	FakeWorkflows,
+	newParleyTask,
+	open,
+	parleyOf,
+	T0,
+	taskOf,
+	tempRoot,
+	useTempState,
+	writeProjects,
+} from "./helpers.ts";
 
 useTempState();
 
@@ -196,5 +207,31 @@ describe("syncParleys", () => {
 		expect(state.tasks).toEqual([
 			{ ...newParleyTask("orda-mobile"), project: "main", parley: parleyOf("orda-mobile"), run: null, merge: null },
 		]);
+	});
+});
+
+describe("parleyOwner", () => {
+	test("gives the first project of readProjects whose task links the slug, else main", async () => {
+		writeProjects(JSON.stringify({ orda: join(tempRoot(), "orda"), web: join(tempRoot(), "web") }));
+
+		for (const project of ["web", "orda", "main"]) {
+			createTask(open(project), {
+				title: "Orda on the phone",
+				origin: "parley",
+				place: { stage: "inbox", reason: "parley" },
+				parleySlug: "orda-mobile",
+			});
+		}
+
+		createTask(open("web"), {
+			title: "The web layout",
+			origin: "parley",
+			place: { stage: "inbox", reason: "parley" },
+			parleySlug: "web-layout",
+		});
+
+		expect(await parleyOwner("orda-mobile")).toBe("orda");
+		expect(await parleyOwner("web-layout")).toBe("web");
+		expect(await parleyOwner("other")).toBe("main");
 	});
 });

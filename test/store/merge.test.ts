@@ -1,8 +1,5 @@
-import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { ListedRun } from "@vzlentin/workflows/runs";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { Conflict, type Store } from "../../src/store/database.ts";
 import { merge } from "../../src/store/merge.ts";
 import { syncRuns } from "../../src/store/runs.ts";
@@ -10,53 +7,21 @@ import { readState } from "../../src/store/state.ts";
 import { listTasks, type Task, TaskNotFound } from "../../src/store/tasks.ts";
 import {
 	capture,
+	commit,
 	type FakeWorkflows,
+	gitIn,
 	listed,
 	open,
 	ordaRuns,
 	rejectionOf,
+	repositoryOf,
 	SHIPPED,
 	T0,
 	taskOf,
-	tempRoot,
 	useTempState,
 } from "./helpers.ts";
 
 useTempState();
-
-beforeEach(() => {
-	vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
-	vi.stubEnv("GIT_AUTHOR_NAME", "Orda");
-	vi.stubEnv("GIT_AUTHOR_EMAIL", "orda@example.com");
-	vi.stubEnv("GIT_COMMITTER_NAME", "Orda");
-	vi.stubEnv("GIT_COMMITTER_EMAIL", "orda@example.com");
-});
-
-/** Runs `git <args>` in `cwd`, and gives its stdout with no white space at the end. */
-function gitIn(cwd: string, ...args: string[]): string {
-	return execFileSync("git", args, { cwd, encoding: "utf8" }).trimEnd();
-}
-
-/** Writes `file` in `repository` and commits it. */
-function commit(repository: string, file: string): void {
-	writeFileSync(join(repository, file), `${file}\n`);
-	gitIn(repository, "add", file);
-	gitIn(repository, "commit", "-q", "-m", file);
-}
-
-/** The folder of the project `orda`, a repository on `main` with the branch `ship/tab-bar` one commit ahead. */
-function repositoryOf(): string {
-	const repository = join(tempRoot(), "repo");
-
-	mkdirSync(repository);
-	gitIn(repository, "init", "-q", "-b", "main");
-	commit(repository, "README.md");
-	gitIn(repository, "switch", "-q", "-c", "ship/tab-bar");
-	commit(repository, "tab-bar.md");
-	gitIn(repository, "switch", "-q", "main");
-
-	return repository;
-}
 
 /** A store with the to-merge task of the done run `run-1`, whose result has the branch `ship/tab-bar`. */
 async function toMerge(repository: string): Promise<{ store: Store; task: Task; fake: FakeWorkflows }> {

@@ -1,7 +1,9 @@
 /**
- * The temporary state and the helpers of the store tests and the CLI tests. Each test file calls `useTempState()` at its
- * top level, so that each of its tests gets its own `HOME`, XDG folders, `projects.json` and fake `Date`.
+ * The temporary state and the helpers of the store tests, the server tests and the CLI tests. Each test file calls
+ * `useTempState()` at its top level, so that each of its tests gets its own `HOME`, XDG folders, `projects.json` and
+ * fake `Date`.
  */
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -242,6 +244,40 @@ export class FakeWorkflows implements WorkflowsPort {
 		this.prunes.push({ project, runId, repository });
 		await this.beforePrune();
 	}
+}
+
+/** Runs `git <args>` in `cwd`, and gives its stdout with no white space at the end. */
+export function gitIn(cwd: string, ...args: string[]): string {
+	return execFileSync("git", args, { cwd, encoding: "utf8" }).trimEnd();
+}
+
+/** Writes `file` in `repository` and commits it. */
+export function commit(repository: string, file: string): void {
+	writeFileSync(join(repository, file), `${file}\n`);
+	gitIn(repository, "add", file);
+	gitIn(repository, "commit", "-q", "-m", file);
+}
+
+/**
+ * The folder of the project `orda`, a repository on `main` with the branch `ship/tab-bar` one commit ahead. It sets the
+ * Git environment of the test first: no system configuration, and a fixed author and committer.
+ */
+export function repositoryOf(): string {
+	const repository = join(root, "repo");
+
+	vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+	vi.stubEnv("GIT_AUTHOR_NAME", "Orda");
+	vi.stubEnv("GIT_AUTHOR_EMAIL", "orda@example.com");
+	vi.stubEnv("GIT_COMMITTER_NAME", "Orda");
+	vi.stubEnv("GIT_COMMITTER_EMAIL", "orda@example.com");
+	mkdirSync(repository);
+	gitIn(repository, "init", "-q", "-b", "main");
+	commit(repository, "README.md");
+	gitIn(repository, "switch", "-q", "-c", "ship/tab-bar");
+	commit(repository, "tab-bar.md");
+	gitIn(repository, "switch", "-q", "main");
+
+	return repository;
 }
 
 /** A fake port that lists `runs` in the project `orda`. */

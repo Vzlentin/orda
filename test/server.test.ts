@@ -1,12 +1,28 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { Decision, Parley } from "../src/parley/check.ts";
+import { parleyDir, readParley, writeParley } from "../src/parley/files.ts";
+import type { AgentSender } from "../src/server/agent.ts";
 import { type OrdaServer, startServer } from "../src/server/server.ts";
 import { Conflict } from "../src/store/database.ts";
 import type { State } from "../src/store/state.ts";
-import { FakeWorkflows, T0, tempRoot, UUID, useTempState } from "./store/helpers.ts";
+import { createTask } from "../src/store/tasks.ts";
+import {
+	commit,
+	FakeWorkflows,
+	gitIn,
+	listed,
+	open,
+	repositoryOf,
+	SHIPPED,
+	T0,
+	tempRoot,
+	UUID,
+	useTempState,
+} from "./store/helpers.ts";
 
 useTempState();
 
@@ -14,7 +30,22 @@ const DEFAULTS = { autoDrain: false, inboxDecayDays: 7 };
 
 const HOST_ERROR = { error: "Host: expected an IP address or localhost" };
 
+/** An agent sender that records each send, then runs `beforeSend`, whose throw fails the send. */
+class FakeAgent implements AgentSender {
+	/** The sends, in order, each with its project and its message. */
+	readonly sent: { project: string; message: string }[] = [];
+
+	/** Runs in each send, after the send is recorded. A throw fails the send. */
+	beforeSend = async (): Promise<void> => {};
+
+	async send(project: string, message: string): Promise<void> {
+		this.sent.push({ project, message });
+		await this.beforeSend();
+	}
+}
+
 let fake: FakeWorkflows;
+let agent: FakeAgent;
 let server: OrdaServer;
 
 /** The URL of the server, which ends with `/`. */
@@ -25,13 +56,14 @@ let reads = 0;
 
 beforeEach(async () => {
 	fake = new FakeWorkflows();
+	agent = new FakeAgent();
 	reads = 0;
 
 	fake.beforeRuns = async () => {
 		reads += 1;
 	};
 
-	server = await startServer({ workflows: fake, start: false, hosts: ["127.0.0.1"], port: 0 });
+	server = await startServer({ workflows: fake, agent, start: false, hosts: ["127.0.0.1"], port: 0 });
 	base = server.urls[0] ?? "";
 });
 
@@ -55,6 +87,59 @@ async function add(title: string, project = "orda", body = ""): Promise<string> 
 	expect(status).toBe(201);
 
 	return json.id;
+}
+
+/** Creates the task `title` of `project`, moves it to `ready`, and gives its ID. */
+async function addReady(title: string, project = "orda"): Promise<string> {
+	const id = await add(title, project);
+
+	expect((await call("PATCH", `/api/tasks/${project}/${id}`, JSON.stringify({ stage: "ready" }))).status).toBe(200);
+
+	return id;
+}
+
+/** The decision `n` with the title `title`, two options and the plan `a`, with no answer. */
+function decision(n: number, title: string): Decision {
+	return {
+		n,
+		title,
+		kind: "your call",
+		options: [
+			{ key: "a", label: "the first way" },
+			{ key: "b", label: "the second way" },
+		],
+		plan: "a",
+	};
+}
+
+/** An open parley with three decisions, of which only decision 2 has an answer. */
+const PARLEY: Parley = {
+	slug: "orda-mobile",
+	status: "open",
+	title: "The orda-mobile parley",
+	goal: "Decide the phone layout.",
+	design_sense: "one pane at a time",
+	decisions: [decision(1, "First tab"), { ...decision(2, "Park gesture"), answer: "b" }, decision(3, "Inbox order")],
+};
+
+/** The file of the parley of `PARLEY`. */
+function parleyFile(): string {
+	return join(parleyDir(), `${PARLEY.slug}.json`);
+}
+
+/**
+ * The ID of the to-merge task of the done run `run-1` of `orda`, whose result has the branch `ship/tab-bar` of
+ * `repository`. A state read syncs the run into the task.
+ */
+async function toMerge(repository: string): Promise<string> {
+	fake.runs.set("orda", [{ ...listed("run-1", "done"), repository }]);
+	fake.results.set("run-1", SHIPPED);
+
+	const { json } = await call("GET", "/api/state?project=orda");
+
+	expect(json.tasks).toEqual([expect.objectContaining({ runId: "run-1", stage: "inbox", reason: "to-merge" })]);
+
+	return json.tasks[0].id;
 }
 
 /** The status and the body text of `GET path` with the `Host` header `host`, which `fetch` does not let a caller set. */
@@ -109,7 +194,7 @@ async function openStream(query: string) {
 
 describe("the server", () => {
 	test("listens on each address with the same free port", async () => {
-		const both = await startServer({ workflows: fake, start: false, hosts: ["127.0.0.1", "::1"], port: 0 });
+		const both = await startServer({ workflows: fake, agent, start: false, hosts: ["127.0.0.1", "::1"], port: 0 });
 
 		try {
 			const [v4 = "", v6 = ""] = both.urls;
@@ -166,6 +251,7 @@ describe("the body checks", () => {
 	test.each([
 		["a text/plain POST", 415, TYPE_ERROR, "POST", "/api/tasks", '{"project":"orda","title":"x"}', "text/plain"],
 		["a text/plain PATCH", 415, TYPE_ERROR, "PATCH", "/api/settings", '{"autoDrain":true}', "text/plain"],
+		["a text/plain merge", 415, TYPE_ERROR, "POST", "/api/tasks/orda/x/merge", "{}", "text/plain"],
 		[
 			"a body over 1 MiB",
 			413,
@@ -354,6 +440,10 @@ describe("the routes", () => {
 		["POST", "/api/tasks", '{"project":"nope","title":"x"}', '"nope": no such harness project'],
 		["PATCH", "/api/tasks/nope/x", '{"stage":"done"}', '"nope": no such harness project'],
 		["PATCH", "/api/tasks/orda/nope", '{"stage":"done"}', 'orda: no task "nope"'],
+		["POST", "/api/tasks/nope/x/merge", "{}", '"nope": no such harness project'],
+		["POST", "/api/tasks/orda/nope/merge", "{}", 'orda: no task "nope"'],
+		["POST", "/api/queue/run", '{"project":"nope"}', '"nope": no such harness project'],
+		["POST", "/api/queue/run", '{"project":"orda","taskIds":["nope"]}', 'orda: no task "nope"'],
 		["PATCH", "/api/settings", '{"project":"nope","autoDrain":true}', '"nope": no such harness project'],
 	])("%s %s gets 404 with the store error, and makes no folder", async (method, path, body, error) => {
 		expect(await call(method, path, body)).toEqual({ status: 404, json: { error } });
@@ -375,6 +465,214 @@ describe("the routes", () => {
 			main: { autoDrain: true, inboxDecayDays: 7 },
 			orda: { autoDrain: true, inboxDecayDays: 3 },
 		});
+	});
+});
+
+describe("the parley answers", () => {
+	const PATH = `/api/parleys/${PARLEY.slug}/answer`;
+	const OWN = { n: 3, answer: "own", label: "inbox first", words: ["keep the inbox", "first"] };
+
+	test.each([
+		["main", "no task links the parley", undefined],
+		["orda", "a task of orda links the parley", "orda"],
+	])("answers go to the file, then their line goes to %s when %s", async (owner, _, link) => {
+		writeParley(PARLEY);
+
+		if (link !== undefined) {
+			createTask(open(link), {
+				title: PARLEY.title,
+				origin: "parley",
+				place: { stage: "inbox", reason: "parley" },
+				parleySlug: PARLEY.slug,
+			});
+		}
+
+		const reply = await call("POST", PATH, JSON.stringify({ answers: [{ n: 1, answer: "a" }, OWN] }));
+
+		expect(reply).toEqual({ status: 200, json: readParley(PARLEY.slug) });
+		expect(reply.json).toStrictEqual({
+			...PARLEY,
+			decisions: [
+				{ ...decision(1, "First tab"), answer: "a" },
+				{ ...decision(2, "Park gesture"), answer: "b" },
+				{ ...decision(3, "Inbox order"), ...OWN },
+			],
+		});
+		expect(agent.sent).toEqual([{ project: owner, message: '[orda-mobile] 1a 3:"keep the inbox first"' }]);
+	});
+
+	test.each([
+		["a bad slug", 400, "Bad_Slug", [{ n: 1, answer: "a" }], '"Bad_Slug": expected lowercase words with hyphens'],
+		[
+			"a missing parley",
+			404,
+			"nope",
+			[{ n: 1, answer: "a" }],
+			expect.stringMatching(/^\/\S+\/state\/parley\/nope\.json: no such parley$/),
+		],
+		["no answer", 400, PARLEY.slug, [], "answers: must not have fewer than 1 items"],
+		[
+			"an unknown decision",
+			400,
+			PARLEY.slug,
+			[{ n: 9, answer: "a" }],
+			"orda-mobile: answers[0].n: expected the number of a decision (1, 2, 3)",
+		],
+		[
+			"a decision twice",
+			400,
+			PARLEY.slug,
+			[
+				{ n: 1, answer: "a" },
+				{ n: 1, answer: "b" },
+			],
+			"orda-mobile: answers[1].n: expected a number that no other update has, 1 is taken",
+		],
+		[
+			"an unknown option",
+			400,
+			PARLEY.slug,
+			[{ n: 1, answer: "z" }],
+			"orda-mobile: decisions[0].answer: expected own or a key of its options (a, b)",
+		],
+		[
+			"an own answer with no label",
+			400,
+			PARLEY.slug,
+			[{ n: 1, answer: "own" }],
+			"orda-mobile: decisions[0].label: expected a label, as the answer is own",
+		],
+		[
+			"an unknown answer key",
+			400,
+			PARLEY.slug,
+			[{ n: 1, answer: "a", x: 1 }],
+			"answers[0].x: unknown key, expected one of n, answer, label, words",
+		],
+	])("%s gets %i, the file does not change, and nothing is sent", async (_, status, slug, answers, error) => {
+		writeParley(PARLEY);
+
+		const before = readFileSync(parleyFile(), "utf8");
+
+		expect(await call("POST", `/api/parleys/${slug}/answer`, JSON.stringify({ answers }))).toEqual({
+			status,
+			json: { error },
+		});
+		expect(readFileSync(parleyFile(), "utf8")).toBe(before);
+		expect(agent.sent).toEqual([]);
+	});
+
+	test("a parley file that is not valid JSON gets 500, does not change, and nothing is sent", async () => {
+		writeParley(PARLEY);
+		writeFileSync(parleyFile(), "{");
+
+		const { status, json } = await call("POST", PATH, JSON.stringify({ answers: [{ n: 1, answer: "a" }] }));
+
+		expect(status).toBe(500);
+		expect(json.error.startsWith(`${parleyFile()}: not valid JSON: `)).toBe(true);
+		expect(readFileSync(parleyFile(), "utf8")).toBe("{");
+		expect(agent.sent).toEqual([]);
+	});
+
+	test("a send that fails gets 502 with one line, and the file keeps the answers", async () => {
+		writeParley(PARLEY);
+
+		agent.beforeSend = async () => {
+			throw new Error("harness: the host refused\n  the input\n");
+		};
+
+		expect(await call("POST", PATH, JSON.stringify({ answers: [{ n: 1, answer: "a" }] }))).toEqual({
+			status: 502,
+			json: { error: "harness: the host refused the input" },
+		});
+		expect(readParley(PARLEY.slug).decisions[0]).toEqual({ ...decision(1, "First tab"), answer: "a" });
+		expect(agent.sent).toEqual([{ project: "main", message: "[orda-mobile] 1a" }]);
+	});
+});
+
+describe("the queue run", () => {
+	test("a project with taskIds starts these tasks", async () => {
+		const id = await addReady("Fix the tab bar");
+
+		await addReady("Fix the list");
+
+		expect(await call("POST", "/api/queue/run", JSON.stringify({ project: "orda", taskIds: [id] }))).toEqual({
+			status: 200,
+			json: { started: [{ project: "orda", taskId: id, runId: "started-1" }] },
+		});
+		expect(fake.starts).toEqual([{ project: "orda", item: "Fix the tab bar" }]);
+	});
+
+	test("no project drains every project, main first", async () => {
+		const inOrda = await addReady("Fix the tab bar");
+		const inMain = await addReady("Fix the docs", "main");
+
+		expect(await call("POST", "/api/queue/run", "{}")).toEqual({
+			status: 200,
+			json: {
+				started: [
+					{ project: "main", taskId: inMain, runId: "started-1" },
+					{ project: "orda", taskId: inOrda, runId: "started-2" },
+				],
+			},
+		});
+	});
+
+	test("taskIds with no project gets 400, and nothing starts", async () => {
+		const id = await addReady("Fix the tab bar");
+
+		expect(await call("POST", "/api/queue/run", JSON.stringify({ taskIds: [id] }))).toEqual({
+			status: 400,
+			json: { error: "taskIds: expected only with a project" },
+		});
+		expect(fake.starts).toEqual([]);
+	});
+
+	test("a task that is not in ready gets 409, and nothing starts", async () => {
+		const id = await addReady("Fix the tab bar");
+		const inbox = await add("Fix the list");
+
+		expect(await call("POST", "/api/queue/run", JSON.stringify({ project: "orda", taskIds: [id, inbox] }))).toEqual({
+			status: 409,
+			json: { error: `drain: orda: task ${JSON.stringify(inbox)} is in inbox, not in ready` },
+		});
+		expect(fake.starts).toEqual([]);
+	});
+});
+
+describe("the merge", () => {
+	test("a merge fast-forwards main, prunes the run, and gives the task in done", async () => {
+		const repository = repositoryOf();
+		const id = await toMerge(repository);
+		const { status, json } = await call("POST", `/api/tasks/orda/${id}/merge`, "{}");
+
+		expect({ status, id: json.id, stage: json.stage, reason: json.reason }).toEqual({
+			status: 200,
+			id,
+			stage: "done",
+			reason: null,
+		});
+		expect(gitIn(repository, "rev-parse", "main")).toBe(gitIn(repository, "rev-parse", "ship/tab-bar"));
+		expect(fake.prunes).toEqual([{ project: "orda", runId: "run-1", repository }]);
+	});
+
+	test("a branch that is not a fast-forward gets 409 with the Git message, and the task stays to-merge", async () => {
+		const repository = repositoryOf();
+
+		commit(repository, "other.md");
+
+		const id = await toMerge(repository);
+		const main = gitIn(repository, "rev-parse", "main");
+
+		expect(await call("POST", `/api/tasks/orda/${id}/merge`, "{}")).toEqual({
+			status: 409,
+			json: { error: "git merge --ff-only ship/tab-bar: fatal: Not possible to fast-forward, aborting." },
+		});
+		expect((await call("GET", "/api/state?project=orda")).json.tasks).toEqual([
+			expect.objectContaining({ id, stage: "inbox", reason: "to-merge" }),
+		]);
+		expect(gitIn(repository, "rev-parse", "main")).toBe(main);
+		expect(fake.prunes).toEqual([]);
 	});
 });
 

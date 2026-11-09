@@ -7,14 +7,13 @@ import { isIPv6 } from "node:net";
 import { createInspectHandler, type InspectHandler } from "@vzlentin/harness/inspect";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { ParleyRefused } from "../parley/check.ts";
+import { ParleyNotFound } from "../parley/files.ts";
 import { Conflict, errorLine, NotFound } from "../store/database.ts";
-import type { WorkflowsPort } from "../store/workflows.ts";
 import { HttpError, hostIsAddress, sendJson } from "./http.ts";
-import { routeRequest } from "./routes.ts";
+import { type Ports, routeRequest } from "./routes.ts";
 
-export type ServerOptions = {
-	/** The workflows port of the state reads and of auto-drain. */
-	readonly workflows: WorkflowsPort;
+export type ServerOptions = Ports & {
 	/** Whether a stream, an input and an abort of the inspect handler start the host of a project when none runs. */
 	readonly start: boolean;
 	/** The addresses to listen on, each an IP address or `localhost`. */
@@ -44,7 +43,7 @@ export async function startServer(options: ServerOptions): Promise<OrdaServer> {
 	let port = options.port;
 
 	const onRequest = (req: IncomingMessage, res: ServerResponse) => {
-		const handled = serve(req, res, inspect, options.workflows).catch(() => {
+		const handled = serve(req, res, inspect, options).catch(() => {
 			res.destroy();
 		});
 
@@ -78,12 +77,7 @@ export async function startServer(options: ServerOptions): Promise<OrdaServer> {
  * Serves `req`: the `Host` guard, the inspect handler, the Orda routes, else a 404. A refusal or an error replies
  * `{ error }` with its status, or ends the response when its headers went already, such as in a stream.
  */
-async function serve(
-	req: IncomingMessage,
-	res: ServerResponse,
-	inspect: InspectHandler,
-	workflows: WorkflowsPort,
-): Promise<void> {
+async function serve(req: IncomingMessage, res: ServerResponse, inspect: InspectHandler, ports: Ports): Promise<void> {
 	try {
 		if (!hostIsAddress(req.headers.host)) throw new HttpError(403, "Host: expected an IP address or localhost");
 
@@ -91,7 +85,7 @@ async function serve(
 
 		if (await inspect(req, res)) return;
 
-		if (await routeRequest(req, res, url, workflows)) return;
+		if (await routeRequest(req, res, url, ports)) return;
 
 		throw new HttpError(404, `not found: ${req.method} ${url.pathname}`);
 	} catch (cause) {
@@ -105,11 +99,16 @@ async function serve(
 	}
 }
 
-/** The status of the error `cause`: its own for a refusal, 404 for `NotFound`, 409 for `Conflict`, else 500. */
+/**
+ * The status of the error `cause`: its own for an `HttpError`, 400 for `ParleyRefused`, 404 for `NotFound` and
+ * `ParleyNotFound`, 409 for `Conflict`, else 500.
+ */
 function statusOf(cause: unknown): number {
 	if (cause instanceof HttpError) return cause.status;
 
-	if (cause instanceof NotFound) return 404;
+	if (cause instanceof ParleyRefused) return 400;
+
+	if (cause instanceof NotFound || cause instanceof ParleyNotFound) return 404;
 
 	if (cause instanceof Conflict) return 409;
 

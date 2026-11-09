@@ -10,6 +10,7 @@ import { MAIN_PROJECT } from "@vzlentin/harness/projects";
 import { HARNESS_PROJECT } from "@vzlentin/harness/protocol";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import { agentSender } from "./server/agent.ts";
 import { isAddress } from "./server/http.ts";
 import { startServer } from "./server/server.ts";
 import { errorLine, NotFound, withStore } from "./store/database.ts";
@@ -100,7 +101,7 @@ async function serve(args: string[]): Promise<void> {
 
 	setWorkflowsEntry();
 
-	const server = await startServer({ workflows: workflowsPort, start: true, hosts, port });
+	const server = await startServer({ workflows: workflowsPort, agent: agentSender, start: true, hosts, port });
 
 	for (const url of server.urls) console.log(url);
 
