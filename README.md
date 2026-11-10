@@ -26,6 +26,8 @@ orda queue run [--project <p> | --all]
 npm run check
 ```
 
+On each push and pull request, CI runs `npm ci`, then `npm run check`.
+
 To work on the page, run the server and the Vite dev server. The dev server proxies `/api` and `/assets/inspect.*` to port 7502.
 
 ```sh
