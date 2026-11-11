@@ -1,34 +1,29 @@
 # Orda
 
-Orda (`@vzlentin/orda`) is the project app of the harness stack: one queue of tasks, parleys and runs across projects, in a web page that composes `@vzlentin/harness/inspect`, `@vzlentin/workflows/runs` and `parley`.
+Orda is the terminal app of the harness stack. It shows the runs, the todos and the parleys of a harness project.
 
 ## Install
 
 ```sh
-npm install -g @vzlentin/orda
+cargo install --path .
 ```
 
 ## Usage
 
-```sh
-orda serve [--port <n>] [--host <ip> | --tailscale]
-orda task list [--project <p> | --all] [--stage <s>] [--json]
-orda task add <title> [--project <p>] [--body <text>]
-orda task move <id> <stage> [--project <p>]
-orda queue run [--project <p> | --all]
+```text
+usage: orda [<project>]
 ```
 
-`orda serve` prints the URL of the server on each address, `http://127.0.0.1:7502/` by default.
+The project is the argument, else `HARNESS_PROJECT`, else the project of the current directory, else `main`.
+
+On home, `↑` and `↓` move the cursor, `enter` opens the line of the cursor (the map of a run, the agent of khan, or a parley), `n` opens the new screen, `t` answers the line of the cursor, `o` opens an agent in Pi, `tab` opens the library, `1` to `9` select a project, and `q` quits.
+
+Orda finds `harness` and `workflows` on `PATH`. The environment variables `ORDA_HARNESS` and `ORDA_WORKFLOWS` give other command lines, split on spaces.
 
 ## Development
 
 ```sh
-npm run check
-```
-
-To work on the page, run the server and the Vite dev server. The dev server proxies `/api` and `/assets/inspect.*` to port 7502.
-
-```sh
-node src/cli.ts serve
-npx vp dev
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
 ```
