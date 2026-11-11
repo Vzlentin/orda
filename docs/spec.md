@@ -217,3 +217,27 @@ The page has the top bar, the List or the Board, the center pane, the detail pan
 - **Errors:** a route that fails shows one error line under the top bar: the `error` of its reply, else `<METHOD> <path>: <status>`, else the message of the network error. The next call that succeeds clears it.
 - **Keys:** they act on the selected task, of any mode, with their own rules. `b` parks it in the inbox. `x` moves a todo that is not in `done` to `done`. `r` moves a task that is not in `ready` or `done` to `ready`; on a todo it sends the draft as Ready does. The store refuses an illegal move, and the error line shows it. A key does nothing while the focus is in a field (`input`, `textarea` or `select`), with `Ctrl`, `Alt` or `Meta`, or when a handler took it.
 - **Phone (under 900 px):** one pane at a time, with a tab bar Tasks / Chat / Detail. A click on a task opens Detail. Chat goes back to the List. A hidden Chat pane keeps its inspect view.
+
+## Roles
+
+Two prompt files in `.workflows/prompts/` give the roles that work under the project agent:
+
+- `khan.md`: khan, the chief of staff. It takes one work item, delegates it with the `workflow` tool to the workflow that fits its size (`ship`, `campaign` or `thermoloop`), answers the small questions of its runs, and lands them.
+- `parley.md`: a parley agent. It asks the user what only he can decide, one question at a time, and keeps the decisions in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json` until the contract.
+
+The files start as copies of the chief-of-staff and parley skills, which stay in the skill repository.
+
+An agent starts a role as a child, with a `subagent` spawn or `harness spawn --name <name> --cwd <dir> --file <path> --prompt <text>`:
+
+- `name`: `khan`, or `parley: <slug>`.
+- `files`: the absolute path of the prompt file in a checkout of Orda. A relative path resolves against the working directory of the caller.
+- `prompts`: the work item.
+  - For khan: the path of a contract (a parley file with `status: "contract"`), or the ID and the text of a todo of the project list, and the target branch when it is not `main`.
+  - For a parley agent: the slug and the question.
+- `cwd`: the repository of the work item, because the `workflow` tool starts its runs in the working directory of the agent.
+
+A `spawn` request of `host.sock` has only `prompt`, with no `files` or `prompts`. Build it as the tool does: the text of the prompt file in a `<file name="<path>">` block, then a line `Task:`, then the work item.
+
+The roles need a harness with the `todo` tool and `harness page`.
+
+A file in `.workflows/prompts/` with the name of a workflows prompt, such as `judge.md`, replaces that prompt in every workflows run of this repository. `khan` and `parley` are not names of workflows prompts, so they replace nothing.
