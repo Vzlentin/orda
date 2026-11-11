@@ -8,7 +8,8 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::{MUTED, SELECTED, TEXT, color, cut};
-use crate::model::{Ended, Library, Model};
+use crate::model::library::Library;
+use crate::model::{Ended, Model};
 
 /// The key line of the library.
 pub const KEYS: &str = "enter open · / filter · tab runs";

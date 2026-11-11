@@ -27,6 +27,8 @@ pub enum Action {
     Pi,
     /// Answer the line of the cursor of home.
     Answer,
+    /// Open the new screen.
+    New,
     /// Send the draft line.
     Submit,
     /// Answer the parley of the parley view with this letter, or `?`.
@@ -35,9 +37,9 @@ pub enum Action {
 
 /// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, a character types and
 /// `backspace` erases. In the other modes, `tab`, `enter`, `esc` and the arrows always give their action. On the filter
-/// line, a character types and `backspace` erases. In the parley view, a letter and `?` answer, and `1` to `9` select a
-/// project. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an agent in Pi, and `t`
-/// answers. A key with Ctrl or Alt has no action.
+/// line and the work item line, a character types and `backspace` erases. In the parley view, a letter and `?` answer,
+/// and `1` to `9` select a project. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an
+/// agent in Pi, `t` answers, and `n` opens the new screen. A key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press
         || key
@@ -71,8 +73,8 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Down, _) => Some(Action::Move(Move::Down)),
         (KeyCode::Left, _) => Some(Action::Move(Move::Left)),
         (KeyCode::Right, _) => Some(Action::Move(Move::Right)),
-        (KeyCode::Char(char), Mode::Filter) => Some(Action::Edit(Edit::Type(char))),
-        (KeyCode::Backspace, Mode::Filter) => Some(Action::Edit(Edit::Erase)),
+        (KeyCode::Char(char), Mode::Line) => Some(Action::Edit(Edit::Type(char))),
+        (KeyCode::Backspace, Mode::Line) => Some(Action::Edit(Edit::Erase)),
         (KeyCode::Char(char @ ('1'..='9')), Mode::Letters | Mode::Commands) => digit(char),
         (KeyCode::Char(char), Mode::Letters) if char.is_ascii_alphabetic() || char == '?' => {
             Some(Action::Parley(char))
@@ -81,6 +83,7 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('/'), Mode::Commands) => Some(Action::Filter),
         (KeyCode::Char('o'), Mode::Commands) => Some(Action::Pi),
         (KeyCode::Char('t'), Mode::Commands) => Some(Action::Answer),
+        (KeyCode::Char('n'), Mode::Commands) => Some(Action::New),
         _ => None,
     }
 }

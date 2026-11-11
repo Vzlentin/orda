@@ -12,9 +12,11 @@ use crate::keys::{self, Action};
 use crate::model::agent::Noted;
 use crate::model::reply::Reply;
 use crate::model::{Host, Model, Open, View};
+use crate::parley;
 use crate::pi::{self, Looked};
 use crate::projects::{self, Error};
 use crate::runs::{self, Ask, Opened, Read, Reader};
+use crate::start::{self, Started};
 
 /// What the loop does after an update.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +40,14 @@ pub enum Message {
     Note(Noted),
     /// What the watch of the parley of the parley view says.
     Heard(Heard),
+    /// The end of a start from the new screen.
+    Started(Started),
+}
+
+impl From<Started> for Message {
+    fn from(started: Started) -> Message {
+        Message::Started(started)
+    }
 }
 
 impl From<Looked> for Message {
@@ -120,7 +130,8 @@ impl App {
     /// branch, and does nothing when no project is there. A digit that changes the project asks for a read of its
     /// runs, and watches its tree. `enter` on a run reads its map on a thread, `enter` on an agent looks at it on a
     /// thread, and `enter` or `t` on a parley watches it on a thread until its view closes. `o` opens an agent in Pi on
-    /// a thread, and an answer is sent on a thread.
+    /// a thread, and an answer is sent on a thread. `n` reads the parley files for the new screen, and `enter` there
+    /// starts its agent on a thread.
     pub fn update(&mut self, event: &Event) -> Flow {
         let Event::Key(key) = event else {
             return Flow::Continue;
@@ -151,6 +162,11 @@ impl App {
                 let open = self.model.answer();
                 self.read(open);
             }
+            Some(Action::New) => {
+                if *self.model.view() == View::Home {
+                    self.model.open_new(parley::shelf(&self.env));
+                }
+            }
             Some(Action::Submit) => {
                 let reply = self.model.submit();
                 self.send(reply);
@@ -179,7 +195,8 @@ impl App {
         Flow::Continue
     }
 
-    /// Starts the read of what `open` opens: the map of a run, the look at an agent, or the watch of a parley.
+    /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a parley, or the start
+    /// of an agent, which first starts the host when none runs.
     fn read(&mut self, open: Option<Open>) {
         let project = self.model.project().clone();
 
@@ -197,6 +214,9 @@ impl App {
                     handle,
                     self.sender.clone(),
                 ));
+            }
+            Some(Open::Start(begin)) => {
+                start::spawn(self.env.clone(), project, begin, self.sender.clone());
             }
             None => {}
         }
@@ -242,8 +262,31 @@ impl App {
                         .is_some_and(|listener| listener.id() == heard.listener)
                         && self.model.heard(heard.state, heard.said)
                 }
+                Message::Started(started) => self.started(started),
             };
         }
+    }
+
+    /// Takes the end of a start, and gives whether it is of the selected project. A start that succeeded while no watch
+    /// of the tree runs starts the watch again at once, so that its agent shows without the wait before the next try.
+    /// A parley that started is watched for its view.
+    fn started(&mut self, started: Started) -> bool {
+        let ok = started.begun.is_ok();
+        let open = self.model.started(&started.project, started.begun);
+
+        if started.project != self.model.project().name {
+            return false;
+        }
+        if ok && !matches!(self.model.host(), Host::Watched(_)) {
+            self.watcher = Watcher::start(
+                self.env.clone(),
+                started.project.clone(),
+                self.sender.clone(),
+            );
+        }
+        self.read(open);
+
+        true
     }
 
     /// Takes `report` when it is of the watcher of the selected project, and gives whether it took it. The runs are read

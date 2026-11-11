@@ -1,0 +1,128 @@
+//! The start of an agent from the new screen, on a thread of its own so that no request blocks a key or a draw: the
+//! start of the host when none runs, the add of a typed work item of khan to the list of the project, and the spawn of
+//! the child of the project agent.
+
+use std::process::Stdio;
+use std::sync::mpsc::Sender;
+use std::thread;
+
+use crate::agents::{KHAN, PARLEY};
+use crate::env::{self, Env};
+use crate::host;
+use crate::model::new::{Begun, Khan, Start};
+use crate::model::{Project, Role};
+
+/// A prompt file of a role in the checkout of Orda: its path, and its text, which the binary holds.
+struct Prompt {
+    path: &'static str,
+    text: &'static str,
+}
+
+const PARLEY_PROMPT: Prompt = Prompt {
+    path: concat!(env!("CARGO_MANIFEST_DIR"), "/.workflows/prompts/parley.md"),
+    text: include_str!("../.workflows/prompts/parley.md"),
+};
+
+const KHAN_PROMPT: Prompt = Prompt {
+    path: concat!(env!("CARGO_MANIFEST_DIR"), "/.workflows/prompts/khan.md"),
+    text: include_str!("../.workflows/prompts/khan.md"),
+};
+
+/// The end of a start of the project `project`: the child that it spawned, or its error.
+#[derive(Debug)]
+pub struct Started {
+    pub project: String,
+    pub begun: Result<Begun, String>,
+}
+
+/// The first message of a child with the prompt file `prompt` and the work item `item`, as the `subagent` tool builds it
+/// from a file and a prompt: the text of the file in a `<file>` block, then `Task:` and the work item.
+fn message(prompt: &Prompt, item: &str) -> String {
+    format!(
+        "<file name=\"{}\">\n{}\n</file>\nTask:\n{item}",
+        prompt.path, prompt.text
+    )
+}
+
+/// Starts `start` on the host of `project` on a thread of its own, and sends its end to `sender`.
+pub fn spawn<M: From<Started> + Send + 'static>(
+    env: Env,
+    project: Project,
+    start: Start,
+    sender: Sender<M>,
+) {
+    thread::spawn(move || {
+        let begun = run(&env, &project, &start);
+        // The send fails only when the app ended, and then no one waits for the start.
+        let _ = sender.send(M::from(Started {
+            project: project.name,
+            begun,
+        }));
+    });
+}
+
+/// One start: the project agent as the caller, after a start of the host when no host listens, the todo of a typed
+/// work item of khan, then the spawn. A child that the spawn gives closed is an error.
+fn run(env: &Env, project: &Project, start: &Start) -> Result<Begun, String> {
+    let caller = match host::project_agent(env, &project.name) {
+        Err(host::Error::Absent) => {
+            launch_host(env, &project.name)?;
+            host::project_agent(env, &project.name)
+        }
+        caller => caller,
+    }
+    .map_err(|error| error.to_string())?;
+    let (role, name, prompt) = match start {
+        Start::Parley { slug, question, .. } => (
+            Role::Parley,
+            format!("{PARLEY}{slug}"),
+            message(
+                &PARLEY_PROMPT,
+                &format!("slug: {slug}\nquestion: {question}"),
+            ),
+        ),
+        Start::Khan(khan) => {
+            let item = match khan {
+                Khan::Typed(text) => {
+                    let todo = host::add_todo(env, &project.name, &caller, text)
+                        .map_err(|error| error.to_string())?;
+                    format!("todo {}: {}", todo.id, todo.text)
+                }
+                Khan::Item(item) => item.clone(),
+            };
+            (Role::Khan, KHAN.to_owned(), message(&KHAN_PROMPT, &item))
+        }
+    };
+
+    let child = host::spawn(env, &project.name, &caller, &name, &project.dir, &prompt)
+        .map_err(|error| error.to_string())?;
+    let state = child
+        .state
+        .agent()
+        .ok_or_else(|| format!("The {} stopped", role.name()))?;
+
+    Ok(Begun {
+        handle: child.handle,
+        state,
+    })
+}
+
+/// Starts the host of `project` with `<harness> --project <project> tree --json`, which starts it when none runs.
+fn launch_host(env: &Env, project: &str) -> Result<(), String> {
+    let args = ["--project", project, "tree", "--json"];
+    let command = format!("harness {}", args.join(" "));
+
+    let output = env
+        .command(&env.harness.name)
+        .args(&env.harness.args)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("{command}: {error}"))?;
+
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(env::failure(&command, &output))
+    }
+}

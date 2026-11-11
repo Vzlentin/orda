@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::agent::{AgentView, Leaf};
-use super::{Library, Mark, Model, Open, Status, View};
+use super::library::Library;
+use super::{Mark, Model, Open, Status, View};
 
 /// A duration, in whole seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]

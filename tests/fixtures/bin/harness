@@ -1,0 +1,23 @@
+#!/bin/sh
+# The fake `harness` of the tests. Each call appends its arguments to `$HOME/harness.log`, one for each line, then a
+# blank line. A call prints `$HOME/harness.fail` on stderr and exits 1 when that file exists. Else it waits up to 10 s
+# for the socket of the host of the project `$2`, which the test serves after it sees the log, as `sh` cannot bind a
+# Unix socket.
+
+for arg in "$@"; do
+	printf '%s\n' "$arg"
+done >>"$HOME/harness.log"
+echo >>"$HOME/harness.log"
+
+if [ -e "$HOME/harness.fail" ]; then
+	cat "$HOME/harness.fail" >&2
+	exit 1
+fi
+
+socket="$XDG_STATE_HOME/harness/$2/host.sock"
+tries=0
+
+while [ ! -S "$socket" ] && [ "$tries" -lt 100 ]; do
+	sleep 0.1
+	tries=$((tries + 1))
+done

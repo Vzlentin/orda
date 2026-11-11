@@ -12,6 +12,7 @@ mod levels;
 mod library;
 mod map;
 mod model;
+mod new;
 mod parley;
 mod pi;
 mod projects;

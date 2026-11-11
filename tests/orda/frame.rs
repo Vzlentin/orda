@@ -14,6 +14,7 @@ fn start(sandbox: &Sandbox) -> App {
 
 /// The frame of a terminal of the size of the screen `keys`: the top line of row 0 of the home screen `top` up to the
 /// branch, empty rows, and the keys of home with `no host` and the margin of the key line of `keys`, cut to the width.
+/// Below 60 columns, the keys of home have their short form.
 fn expected(top: &str, keys: &str) -> Vec<String> {
     let home = &screen(top)[0];
     let top = &home[..home.find("main").unwrap() + "main".len()];
@@ -24,9 +25,14 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
 
     let mut frame = vec![format!("{top:width$}")];
     frame.resize(reference.len() - 1, " ".repeat(width));
+    let keys = if width < 60 {
+        "enter open · n new · tab library"
+    } else {
+        "enter open · n new · t answer · o in Pi · tab library · q quit"
+    };
     frame.push(format!(
         "{:width$.width$}",
-        format!("{margin}enter open · t answer · o in Pi · tab library · q quit · no host")
+        format!("{margin}{keys} · no host")
     ));
     frame
 }

@@ -335,6 +335,7 @@ fn home() -> Model {
             answer: None,
         }],
         classifier: Classifier::Working,
+        parleys: Vec::new(),
     }));
     model
 }

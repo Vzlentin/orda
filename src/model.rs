@@ -1,7 +1,9 @@
 //! The state of the app.
 
 pub mod agent;
+pub mod library;
 pub mod map;
+pub mod new;
 pub mod parley;
 pub mod reply;
 
@@ -10,7 +12,9 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use agent::{AgentView, Note, Target, Task};
+use library::Library;
 use map::{Map, Move, Origin, State};
+use new::{NewView, Start};
 use parley::{ParleyState, ParleyView};
 use reply::Draft;
 
@@ -210,6 +214,7 @@ pub enum View {
     Map(Box<Map>),
     Agent(Box<AgentView>),
     Parley(Box<ParleyView>),
+    New(Box<NewView>),
 }
 
 /// What `enter` opens, for the app to read.
@@ -221,6 +226,8 @@ pub enum Open {
     Agent(Target),
     /// The parley view of the parley with this handle.
     Parley(String),
+    /// The spawn of an agent on a work item of the new screen.
+    Start(Start),
 }
 
 /// What the keys do.
@@ -228,80 +235,12 @@ pub enum Open {
 pub enum Mode {
     /// Each key is a command.
     Commands,
-    /// The filter line of the library is open: a character types in it.
-    Filter,
+    /// A line where a character types: the open filter line of the library, or the work item line of the new screen.
+    Line,
     /// The draft line is open: a character types in it, and `enter` sends it.
     Draft,
     /// The parley view: a letter or `?` answers the parley.
     Letters,
-}
-
-/// The library: the run ID of its cursor, and the text of its filter line while the line is open.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Library {
-    cursor: Option<String>,
-    filter: Option<String>,
-}
-
-impl Library {
-    /// The text of the filter line, while the line is open.
-    pub fn filter(&self) -> Option<&str> {
-        self.filter.as_deref()
-    }
-
-    /// The lines of the library of the runs that ended `ended`: the runs that have a line in the library and have each
-    /// word of the filter in the texts of their line, in any case.
-    pub fn lines<'a>(&self, ended: &'a [Ended]) -> Vec<&'a Ended> {
-        let filter = self.filter().unwrap_or_default().to_lowercase();
-        let words: Vec<&str> = filter.split_whitespace().collect();
-
-        library(ended)
-            .filter(|run| {
-                let text = run.texts().join(" ").to_lowercase();
-
-                words.iter().all(|word| text.contains(word))
-            })
-            .collect()
-    }
-
-    /// The index of the cursor in `lines`: the line of its run, else the first line.
-    pub fn cursor(&self, lines: &[&Ended]) -> usize {
-        self.cursor
-            .as_ref()
-            .and_then(|id| lines.iter().position(|run| run.id == *id))
-            .unwrap_or(0)
-    }
-
-    /// Moves the cursor to the line above or below in `lines`, if there is one.
-    fn go(&mut self, lines: &[&Ended], to: Move) {
-        if let Some(run) = step(self.cursor(lines), to).and_then(|index| lines.get(index)) {
-            self.cursor = Some(run.id.clone());
-        }
-    }
-
-    /// Opens the empty filter line, or keeps the open one.
-    fn open_filter(&mut self) {
-        self.filter.get_or_insert_default();
-    }
-
-    /// Clears the filter, and closes its line.
-    fn clear_filter(&mut self) {
-        self.filter = None;
-    }
-
-    /// Types `char` at the end of the open filter line.
-    fn type_char(&mut self, char: char) {
-        if let Some(filter) = &mut self.filter {
-            filter.push(char);
-        }
-    }
-
-    /// Erases the last character of the open filter line.
-    fn erase(&mut self) {
-        if let Some(filter) = &mut self.filter {
-            filter.pop();
-        }
-    }
 }
 
 /// The index after `index` for `↓`, the index before it for `↑`, if there is one. `←` and `→` give none.
@@ -570,6 +509,8 @@ pub struct Watch {
     /// The open todos of the list of the project, in ID order.
     pub todos: Vec<Todo>,
     pub classifier: Classifier,
+    /// The slugs of the parley nodes under the project agent, in any state.
+    pub parleys: Vec<String>,
 }
 
 /// The watch of the tree of the host.
@@ -650,6 +591,8 @@ pub struct Model {
     cursor: Option<HomeKey>,
     note: Option<Note>,
     draft: Option<Draft>,
+    /// What the start that runs spawns, until it ends.
+    starting: Option<Start>,
 }
 
 impl Model {
@@ -673,6 +616,7 @@ impl Model {
             cursor: None,
             note: None,
             draft: None,
+            starting: None,
         }
     }
 
@@ -698,17 +642,19 @@ impl Model {
 
     /// The agents of home, in tree order.
     pub fn agents(&self) -> &[Agent] {
-        match &self.host {
-            Host::Watched(watch) => &watch.agents,
-            Host::Absent | Host::Error(_) => &[],
-        }
+        self.watch().map_or(&[], |watch| &watch.agents)
     }
 
     /// The open todos of the list of the project, in ID order.
     pub fn todos(&self) -> &[Todo] {
+        self.watch().map_or(&[], |watch| &watch.todos)
+    }
+
+    /// The watch of the tree, while the host is watched.
+    fn watch(&self) -> Option<&Watch> {
         match &self.host {
-            Host::Watched(watch) => &watch.todos,
-            Host::Absent | Host::Error(_) => &[],
+            Host::Watched(watch) => Some(watch),
+            Host::Absent | Host::Error(_) => None,
         }
     }
 
@@ -747,22 +693,24 @@ impl Model {
         library(&self.runs.ended)
     }
 
-    /// What the keys do: the draft line first, then the filter line, then the parley view.
+    /// What the keys do: the draft line first, then the filter line and the new screen, then the parley view.
     pub fn mode(&self) -> Mode {
         match &self.view {
             _ if self.draft.is_some() => Mode::Draft,
-            View::Library(library) if library.filter().is_some() => Mode::Filter,
+            View::Library(library) if library.filter().is_some() => Mode::Line,
+            View::New(_) => Mode::Line,
             View::Parley(_) => Mode::Letters,
             View::Home | View::Library(_) | View::Map(_) | View::Agent(_) => Mode::Commands,
         }
     }
 
-    /// Opens the library on its first line with no filter, or goes back to home from the library. It does nothing on a
-    /// map, on an agent and on a parley.
+    /// Opens the library on its first line with no filter, or goes back to home from the library. On the new screen, it
+    /// moves the focus to the other section. It does nothing on a map, on an agent and on a parley.
     pub fn tab(&mut self) {
-        match self.view {
+        match &mut self.view {
             View::Home => self.view = View::Library(Library::default()),
             View::Library(_) => self.view = View::Home,
+            View::New(view) => view.switch(),
             View::Map(_) | View::Agent(_) | View::Parley(_) => {}
         }
     }
@@ -774,8 +722,8 @@ impl Model {
         }
     }
 
-    /// Applies `edit` to the draft line while it is open, else to the filter line of the library. It does nothing in
-    /// another view.
+    /// Applies `edit` to the draft line while it is open, else to the filter line of the library, or to the work item
+    /// line of the new screen. It does nothing in another view.
     pub fn edit(&mut self, edit: Edit) {
         if let Some(draft) = &mut self.draft {
             match edit {
@@ -787,13 +735,13 @@ impl Model {
             return;
         }
 
-        let View::Library(library) = &mut self.view else {
-            return;
-        };
-
-        match edit {
-            Edit::Type(char) => library.type_char(char),
-            Edit::Erase => library.erase(),
+        match &mut self.view {
+            View::Library(library) => match edit {
+                Edit::Type(char) => library.type_char(char),
+                Edit::Erase => library.erase(),
+            },
+            View::New(view) => view.edit(edit),
+            View::Home | View::Map(_) | View::Agent(_) | View::Parley(_) => {}
         }
     }
 
@@ -807,10 +755,12 @@ impl Model {
             .unwrap_or(0)
     }
 
-    /// Moves the cursor of the view: of home and the library with `↑` and `↓`, and of the map with the four arrows.
+    /// Moves the cursor of the view: of home, the library and the new screen with `↑` and `↓`, and of the map with the
+    /// four arrows.
     pub fn move_cursor(&mut self, to: Move) {
         match &mut self.view {
             View::Agent(_) | View::Parley(_) => {}
+            View::New(_) => self.move_new(to),
             View::Map(map) => {
                 if let State::Ready(walk) = &mut map.state {
                     walk.go(to);
@@ -832,7 +782,8 @@ impl Model {
 
     /// Opens the map of the run of the cursor of home or of the library, the view of khan or the parley view on home, and
     /// gives what to read for it. On a map, it goes down to the level under the selected try, or opens the agent under
-    /// it. It gives nothing on a todo of home, on an agent and on a parley.
+    /// it. On the new screen, it gives the start of the work item. It gives nothing on a todo of home, on an agent and on
+    /// a parley.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &mut self.view {
             View::Home => match self.home().get(self.home_cursor())? {
@@ -864,6 +815,7 @@ impl Model {
                 )
             }
             View::Map(_) => return self.descend(),
+            View::New(_) => return self.start(),
             View::Agent(_) | View::Parley(_) => return None,
         };
 
@@ -880,7 +832,7 @@ impl Model {
 
     /// Goes back: it closes the draft line first. In the library, it clears the filter and closes its line. On a map,
     /// it goes up a level, and from the root level back to the view that opened the map. From an agent, it goes back to
-    /// the view above it, and from a parley to home. It does nothing on home.
+    /// the view above it, and from a parley and the new screen to home. It does nothing on home.
     pub fn back(&mut self) {
         if self.draft.take().is_some() {
             return;
@@ -888,6 +840,7 @@ impl Model {
 
         match &mut self.view {
             View::Home => {}
+            View::New(_) => self.view = View::Home,
             View::Agent(_) => self.close_agent(),
             View::Parley(_) => self.close_parley(),
             View::Library(library) => library.clear_filter(),
@@ -921,7 +874,7 @@ impl Model {
                 ParleyState::Ended(error) => Some(error.as_str()),
                 ParleyState::Opening | ParleyState::Idle | ParleyState::Busy => None,
             },
-            View::Home | View::Library(_) | View::Agent(_) => None,
+            View::Home | View::Library(_) | View::Agent(_) | View::New(_) => None,
         };
 
         map.or(self.error()).or(match (&self.view, &self.host) {

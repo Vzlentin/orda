@@ -171,7 +171,7 @@ fn a_parley_file_that_does_not_parse_or_has_an_invalid_slug_counts_as_missing() 
 
 /// A view with `entries` and `before`.
 fn view(entries: serde_json::Value, before: Option<&str>) -> View {
-    let mut view = json!({ "conversation": {}, "entries": entries, "docs": {} });
+    let mut view = json!({ "conversation": { "id": 1 }, "entries": entries, "docs": {} });
 
     if let Some(before) = before {
         view["before"] = json!(before);
@@ -237,7 +237,7 @@ fn expected_100() -> Vec<String> {
     rows.extend([" ".repeat(100), " ".repeat(100), " ".repeat(100)]);
     rows.push(format!(
         "{:100}",
-        " enter open · t answer · o in Pi · tab library · q quit"
+        " enter open · n new · t answer · o in Pi · tab library · q quit"
     ));
     rows
 }
@@ -288,7 +288,7 @@ fn home_shows_the_parley_and_khan_of_the_host_at_40_columns() {
         "? parley  Decide the levels and…  3 of 4",
         "◉ khan    orda: agents…  campaign · ite…",
         "",
-        "enter open · t answer · o in Pi · tab li",
+        "enter open · n new · tab library        ",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -406,7 +406,7 @@ fn no_host_shows_on_the_key_line_and_orda_tries_again() {
         screen_of(&app, 100, 8)[7],
         format!(
             "{:100}",
-            " enter open · t answer · o in Pi · tab library · q quit · no host"
+            " enter open · n new · t answer · o in Pi · tab library · q quit · no host"
         )
     );
 

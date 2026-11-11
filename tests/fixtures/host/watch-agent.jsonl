@@ -1,0 +1,1 @@
+{"ok":true,"value":{"view":{"conversation":{"id":512,"key":"agent"},"entries":[],"docs":{}},"child":{"handle":"agent","name":"orda agent","state":"idle","provider":"anthropic","model":"claude-opus-4-5","thinking":"high","cwd":"/home/vzl/Dev/orda"}}}

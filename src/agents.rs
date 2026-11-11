@@ -9,19 +9,17 @@ use std::time::Duration;
 
 use crate::env::Env;
 use crate::follow::{self, Handle, Post};
-use crate::host::{
-    self, ChildState, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View,
-};
+use crate::host::{self, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View};
 use crate::model::agent::Target;
 use crate::model::{Agent, AgentPlace, AgentState, Host, Role, Watch};
 use crate::parley::{self, CONTRACT};
 use crate::todos::{self, Sorter};
 
 /// The name of the khan child.
-const KHAN: &str = "khan";
+pub const KHAN: &str = "khan";
 
 /// The start of the name of a parley child, before its slug.
-const PARLEY: &str = "parley: ";
+pub const PARLEY: &str = "parley: ";
 
 /// The start of the ID of the node of a workflow run.
 const RUN: &str = "task:wf:";
@@ -38,19 +36,8 @@ const TASK: &str = "Task:";
 /// The state of `node` as an agent of home, or nothing for a run node and a closed agent.
 fn state(node: &Node) -> Option<AgentState> {
     match node.kind {
-        Kind::Agent {
-            state: ChildState::Busy,
-        } => Some(AgentState::Busy),
-        Kind::Agent {
-            state: ChildState::Idle,
-        } => Some(AgentState::Idle),
-        Kind::Agent {
-            state: ChildState::Error,
-        } => Some(AgentState::Error),
-        Kind::Agent {
-            state: ChildState::Closed,
-        }
-        | Kind::Run { .. } => None,
+        Kind::Agent { state } => state.agent(),
+        Kind::Run { .. } => None,
     }
 }
 
@@ -164,6 +151,16 @@ pub fn lines(env: &Env, tree: &Tree, tasks: &HashMap<String, Option<String>>) ->
 
             parley(node, slug, parley::read(env, slug).as_ref())
         })
+        .collect()
+}
+
+/// The slugs of the parley nodes under the project agent of `tree`, in any state.
+fn parleys(tree: &Tree) -> Vec<String> {
+    tree.nodes()
+        .iter()
+        .filter(|node| node.parent.as_deref() == Some(PROJECT_AGENT))
+        .filter_map(|node| node.name.strip_prefix(PARLEY))
+        .map(String::from)
         .collect()
 }
 
@@ -307,11 +304,13 @@ fn follow<M: From<Report>>(
 
         let agents = lines(env, &tree, tasks);
         let open = todos::open(&tree);
+        let parleys = parleys(&tree);
         let watched = |sorter: &Sorter| {
             Update::Host(Host::Watched(Watch {
                 agents: agents.clone(),
                 todos: sorter.todos(&open),
                 classifier: sorter.classifier(),
+                parleys: parleys.clone(),
             }))
         };
 

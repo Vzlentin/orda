@@ -4,7 +4,7 @@
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -13,9 +13,10 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use crate::env::Env;
-use crate::model::Mark;
 use crate::model::agent::{Seen, Target, Task};
 use crate::model::parley::Said;
+use crate::model::{AgentState, Mark};
+use crate::workflows::Id;
 
 /// The version of the protocol of the host.
 pub const VERSION: u64 = 15;
@@ -188,10 +189,16 @@ impl Connection {
     }
 }
 
+/// The conversation of a view, of which Orda uses the ID.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Conversation {
+    pub id: Id,
+}
+
 /// The view of the reply of a `watch`.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct View {
-    pub conversation: Value,
+    pub conversation: Conversation,
     /// A window over the transcript, in entry order.
     pub entries: Vec<Entry>,
     /// The entry just before the window: absent when the window starts the transcript.
@@ -442,6 +449,64 @@ pub fn input(env: &Env, project: &str, target: &Target, message: &str) -> Result
         .map(|sent| sent.verb)
 }
 
+/// The project agent as the caller of a spawn: the ID of its conversation, and its model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Caller {
+    pub id: String,
+    pub provider: String,
+    pub model: String,
+    pub thinking: String,
+}
+
+/// The project agent of `project` as a caller, from a `watch` of the handle `agent` that closes after its reply: no
+/// other request gives the ID of its conversation and its model.
+pub fn project_agent(env: &Env, project: &str) -> Result<Caller, Error> {
+    let Watched { view, child } = watch(env, project, &Target::Handle(PROJECT_AGENT.to_owned()))?;
+
+    Ok(Caller {
+        id: view.conversation.id.text(),
+        provider: child.provider,
+        model: child.model,
+        thinking: child.thinking,
+    })
+}
+
+/// Spawns the child `name` of `caller` in `cwd` with the first message `prompt`, from a `spawn` that closes after its
+/// reply, and gives the child. The host pushes its answers to the caller.
+pub fn spawn(
+    env: &Env,
+    project: &str,
+    caller: &Caller,
+    name: &str,
+    cwd: &Path,
+    prompt: &str,
+) -> Result<Child, Error> {
+    Connection::open(env, project)?.request(&json!({
+        "type": "spawn",
+        "requestId": request_id(),
+        "caller": caller.id,
+        "notify": true,
+        "name": name,
+        "provider": caller.provider,
+        "model": caller.model,
+        "callerThinking": caller.thinking,
+        "cwd": cwd.to_string_lossy(),
+        "prompt": prompt,
+    }))
+}
+
+/// Adds the todo `text` to the list of the project as `caller`, from a `todo` that closes after its reply, and gives the
+/// todo.
+pub fn add_todo(env: &Env, project: &str, caller: &Caller, text: &str) -> Result<Todo, Error> {
+    Connection::open(env, project)?.request(&json!({
+        "type": "todo",
+        "caller": caller.id,
+        "action": "add",
+        "text": text,
+        "handle": PROJECT_AGENT,
+    }))
+}
+
 /// The state of a todo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -530,6 +595,18 @@ pub enum ChildState {
     Idle,
     Error,
     Closed,
+}
+
+impl ChildState {
+    /// The state of an agent of home in this state: none for a closed child.
+    pub fn agent(self) -> Option<AgentState> {
+        match self {
+            ChildState::Busy => Some(AgentState::Busy),
+            ChildState::Idle => Some(AgentState::Idle),
+            ChildState::Error => Some(AgentState::Error),
+            ChildState::Closed => None,
+        }
+    }
 }
 
 /// The state of a run node: the status of its task.

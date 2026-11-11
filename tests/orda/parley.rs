@@ -308,7 +308,7 @@ fn entry(id: &str, kind: &str, role: &str, text: &str) -> Value {
 #[test]
 fn a_change_replaces_the_entries_from_its_index_and_the_docs_it_names() {
     let mut view: HostView = serde_json::from_value(json!({
-        "conversation": {},
+        "conversation": { "id": 1 },
         "entries": [
             entry("1", "pi.user", "user", "go"),
             entry("2", "pi.assistant", "assistant", "first"),
@@ -344,7 +344,7 @@ fn a_change_replaces_the_entries_from_its_index_and_the_docs_it_names() {
     view.apply(serde_json::from_value::<ViewChange>(change).unwrap());
     assert_eq!(view.said().unwrap().entry, "5");
 
-    let whole = json!({ "view": { "conversation": {}, "entries": [], "docs": {} } });
+    let whole = json!({ "view": { "conversation": { "id": 1 }, "entries": [], "docs": {} } });
     view.apply(serde_json::from_value::<ViewChange>(whole).unwrap());
     assert_eq!(view.entries, []);
     assert_eq!(view.said(), None);

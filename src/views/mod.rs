@@ -4,6 +4,7 @@ mod agent;
 mod home;
 mod library;
 mod map;
+mod new;
 mod parley;
 
 use ratatui::Frame;
@@ -56,7 +57,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         View::Home => (
             orda(model, wide),
             home::counts(model),
-            home::KEYS.to_owned(),
+            home::keys(short).to_owned(),
         ),
         View::Library(_) => (
             orda(model, wide),
@@ -77,6 +78,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             let (path, place) = parley::top(view, usize::from(width), short);
             (path, place, parley::keys(view))
         }
+        View::New(_) => (new::top(), Vec::new(), new::KEYS.to_owned()),
     };
     let right = right_part(top.width(), parts, usize::from(width));
 
@@ -116,6 +118,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             View::Map(map) => map::draw(frame, body, map, short),
             View::Agent(view) => agent::draw(frame, body, view),
             View::Parley(view) => parley::draw(frame, body, view),
+            View::New(view) => new::draw(frame, body, model, view, wide),
         }
     }
 }
@@ -124,30 +127,34 @@ pub fn draw(frame: &mut Frame, model: &Model) {
 /// shows its end after `…`.
 fn draft_line(draft: &Draft, width: usize) -> Line<'static> {
     let prompt = cut(&draft.prompt, width, true);
-    let room = width.saturating_sub(prompt.width() + 2);
-    let text = if draft.text.width() <= room {
-        draft.text.clone()
-    } else {
-        let mut used = 1;
-        let mut start = draft.text.len();
-
-        for (at, char) in draft.text.char_indices().rev() {
-            used += char.width().unwrap_or(0);
-
-            if used > room {
-                break;
-            }
-            start = at;
-        }
-
-        format!("…{}", &draft.text[start..])
-    };
+    let text = tail(&draft.text, width.saturating_sub(prompt.width() + 2));
 
     Line::from(vec![
         Span::styled(prompt, Style::new().fg(MUTED)),
         Span::raw("  "),
         Span::styled(text, Style::new().fg(TEXT)),
     ])
+}
+
+/// `text` in at most `width` columns: the whole text when it fits, else its end after `…`.
+fn tail(text: &str, width: usize) -> String {
+    if text.width() <= width {
+        return text.to_owned();
+    }
+
+    let mut used = 1;
+    let mut start = text.len();
+
+    for (at, char) in text.char_indices().rev() {
+        used += char.width().unwrap_or(0);
+
+        if used > width {
+            break;
+        }
+        start = at;
+    }
+
+    format!("…{}", &text[start..])
 }
 
 /// The left part of the top line of home and the library: `Orda`, the project, and its branch.

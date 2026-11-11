@@ -13,10 +13,11 @@
   - `src/env.rs`: the process environment, read once into an `Env`. `Env::command` gives a child process the `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH` of the `Env`, and finds its program on that `PATH`.
   - `src/projects.rs`: the harness projects: `projects.json`, the project of `orda [<project>]`, and the branch of a project directory.
   - `src/app.rs`: the start of the app, and the update of the model by an event.
-  - `src/host.rs`: the socket client: hello, requests, the watch of the tree, the watch of a conversation and its changes, and `input`.
+  - `src/host.rs`: the socket client: hello, requests, the watch of the tree, the watch of a conversation and its changes, `input`, and the `todo` add and the `spawn` of a start.
   - `src/follow.rs`: the stop of a thread that follows a socket of the host: the app keeps a `Handle`, whose drop shuts the socket, and the thread sends with a `Post`.
   - `src/agents.rs`: the khan and parley lines of home from the tree, and the thread that watches the tree, so that a watch blocks no key and no draw.
-  - `src/parley.rs`: the parley files, read only, parsed with serde at the boundary.
+  - `src/parley.rs`: the parley files, read only, parsed with serde at the boundary, and the contracts of the new screen.
+  - `src/start.rs`: the start of an agent from the new screen on a thread of its own: the start of the host, the `todo` add and the `spawn`, with the prompt files built into the binary.
   - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
   - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw. Also the read of the map of a run, on a thread of its own.
   - `src/todos.rs`: the open todos of the project, and the answers of the classifier that sort them.
@@ -27,6 +28,8 @@
   - `src/model/agent.rs`: the agent view, what `o` opens in Pi, and the note of the key line.
   - `src/model/parley.rs`: the parley view: the question parsed from the last answer, and the keys that answer it.
   - `src/model/reply.rs`: the draft line, and the answers to send to an agent or to a waiting run.
+  - `src/model/library.rs`: the library: its cursor and its filter line.
+  - `src/model/new.rs`: the new screen: the work items, `with`, the slug of a work item, and the start that `enter` gives.
   - `src/views/`: home, map, agent, library, new, parley. Each view is a pure function of the model to ratatui widgets.
   - `src/keys.rs`: keys to actions.
 - Views do no I/O. Outside data is parsed with serde at the boundary.

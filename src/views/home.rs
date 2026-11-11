@@ -11,7 +11,15 @@ use super::{BACKGROUND, MUTED, SHORT, TEXT, color, cut};
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
 
 /// The key line of home.
-pub const KEYS: &str = "enter open · t answer · o in Pi · tab library · q quit";
+const KEYS: &str = "enter open · n new · t answer · o in Pi · tab library · q quit";
+
+/// The key line of home below `SHORT` columns.
+const SHORT_KEYS: &str = "enter open · n new · tab library";
+
+/// The key line of home, in its short form when `short`.
+pub fn keys(short: bool) -> &'static str {
+    if short { SHORT_KEYS } else { KEYS }
+}
 
 /// The counts of the top line: what needs you, then what is at work. A count of 0 is left out.
 pub fn counts(model: &Model) -> Vec<Span<'static>> {
@@ -33,7 +41,7 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
 /// the cursor has the selected background, and keeps its colors.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     let lines = model.home();
-    let columns = Columns::new(area.width, wide, &lines);
+    let columns = Columns::new(area.width, wide, lines.iter().map(HomeLine::what));
     let cursor = model.home_cursor();
     let first = (cursor + 1).saturating_sub(usize::from(area.height));
     let shown = lines.into_iter().enumerate().skip(first);
@@ -50,8 +58,8 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     }
 }
 
-/// The columns of the lines of home.
-struct Columns {
+/// The columns of the lines of home, and of the work items of the new screen.
+pub(super) struct Columns {
     /// The spaces between the mark and what runs it.
     gap: usize,
     /// The columns of what runs it, with the spaces after it.
@@ -62,11 +70,11 @@ struct Columns {
 }
 
 impl Columns {
-    /// The columns of `lines` in `width` columns, with the short places below `SHORT`: the field of what runs it has 10
-    /// columns when `wide`, else 8, or more for a longer one, with 2 spaces after it.
-    fn new(width: u16, wide: bool, lines: &[HomeLine]) -> Columns {
+    /// The columns of lines with what runs them `whats` in `width` columns, with the short places below `SHORT`: the
+    /// field of what runs it has 10 columns when `wide`, else 8, or more for a longer one, with 2 spaces after it.
+    pub(super) fn new<'a>(width: u16, wide: bool, whats: impl Iterator<Item = &'a str>) -> Columns {
         let gap = if wide { 2 } else { 1 };
-        let longest = lines.iter().map(|line| line.what().width() + 2).max();
+        let longest = whats.map(|what| what.width() + 2).max();
         let field = longest.unwrap_or(0).max(if wide { 10 } else { 8 });
 
         Columns {
@@ -77,15 +85,34 @@ impl Columns {
         }
     }
 
-    /// The line of `line`, with 2 spaces between the work item and where it is, when it is somewhere. From 60 columns,
-    /// the work item comes first, and where it is gets the rest. Below 60, where it is keeps up to half of the room, and
-    /// the work item gets the rest. Where it is ends at the last column.
+    /// The columns before the work item: the mark, the gap and the field of what runs it.
+    pub(super) fn before(&self) -> usize {
+        1 + self.gap + self.field
+    }
+
+    /// The line of `line`.
     fn line(&self, line: HomeLine) -> Line<'static> {
-        let mark = line.mark();
-        let what = line.what();
-        let title = line.title();
+        self.row(
+            line.mark(),
+            line.what(),
+            line.title(),
+            place(line, self.short),
+        )
+    }
+
+    /// The line of a work item with `mark`, what runs it `what`, and `title`, with 2 spaces between the work item and
+    /// where it is, `place`, with its color, when it is somewhere. From 60 columns, the work item comes first, and where
+    /// it is gets the rest. Below 60, where it is keeps up to half of the room, and the work item gets the rest. Where it
+    /// is ends at the last column.
+    pub(super) fn row(
+        &self,
+        mark: Mark,
+        what: &str,
+        title: &str,
+        place: Option<(String, Color)>,
+    ) -> Line<'static> {
         // A line that is nowhere, such as a todo, needs no spaces before where it is.
-        let (title_width, place) = match place(line, self.short) {
+        let (title_width, place) = match place {
             Some((place, place_color)) => {
                 let keep = if self.short {
                     place.width().min(self.room / 2)

@@ -1,10 +1,11 @@
 //! The parley files: `<state>/parley/<slug>.json`, read only, and parsed with serde into the fields that Orda uses.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
 use crate::env::Env;
+use crate::model::new::{Contract, Parleys};
 
 /// The status of a parley that ended with its contract.
 pub const CONTRACT: &str = "contract";
@@ -45,7 +46,46 @@ pub fn path(env: &Env, slug: &str) -> Option<PathBuf> {
 
 /// The parley file of `slug`, or nothing when the slug is not valid, or the file does not read or does not parse.
 pub fn read(env: &Env, slug: &str) -> Option<File> {
-    let text = std::fs::read_to_string(path(env, slug)?).ok()?;
+    parse(&path(env, slug)?)
+}
+
+/// The parley file at `path`, or nothing when it does not read or does not parse.
+fn parse(path: &Path) -> Option<File> {
+    let text = std::fs::read_to_string(path).ok()?;
 
     serde_json::from_str(&text).ok()
+}
+
+/// The parley files of the parley folder, in slug order: the slug of each file with a valid slug, and the contracts.
+/// A folder that does not read has none.
+pub fn shelf(env: &Env) -> Parleys {
+    let dir = env.state().join("parley");
+    let mut files: Vec<(String, PathBuf)> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name().into_string().ok()?;
+            let slug = name.strip_suffix(".json")?;
+
+            valid(slug).then(|| (slug.to_owned(), entry.path()))
+        })
+        .collect();
+    files.sort();
+
+    let contracts = files
+        .iter()
+        .filter_map(|(slug, path)| {
+            let file = parse(path)?;
+
+            (file.status.as_deref() == Some(CONTRACT)).then(|| Contract {
+                slug: slug.clone(),
+                title: file.title.unwrap_or_else(|| slug.clone()),
+                path: path.display().to_string(),
+            })
+        })
+        .collect();
+    let slugs = files.into_iter().map(|(slug, _)| slug).collect();
+
+    Parleys { slugs, contracts }
 }

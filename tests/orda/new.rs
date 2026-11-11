@@ -1,0 +1,543 @@
+use std::fs;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use orda::app::App;
+use orda::env::{Env, Program};
+use orda::model::agent::Note;
+use orda::model::new::{self, Begun, Khan, Parleys, Start};
+use orda::model::parley::ParleyState;
+use orda::model::{AgentState, Model, Open, Project, View};
+use ratatui::crossterm::event::KeyCode;
+use ratatui::style::{Color, Modifier};
+use serde_json::{Value, json};
+
+use crate::support::{
+    Host, READ, Sandbox, copy, draw, fixture, press, presses, screen, screen_of, terminal,
+    wait_until, write_parley,
+};
+
+const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
+const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
+const ACCENT: Color = Color::Rgb(0xc0, 0xa1, 0x72);
+const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
+
+/// The typed work item of the new screen of `docs/screens.md`.
+const TYPED: &str = "Decide the levels and shades of the map";
+
+/// The fixtures of the host with a tree of the project agent and a closed parley `fix-the-map`. The list of the project
+/// has two open todos, a todo whose slug is that of the parley file `levels-and-shades`, a todo whose slug is that of
+/// the parley node, and a done todo.
+fn fixtures(sandbox: &Sandbox) -> PathBuf {
+    let fixtures = copy(sandbox, "host");
+    let todos = json!([
+        { "id": 1, "text": "Give workflows the todo verbs", "state": "open" },
+        { "id": 2, "text": "Levels and shades", "state": "open" },
+        { "id": 3, "text": "Archive librlm and pi-rlm", "state": "open" },
+        { "id": 4, "text": "Fix the map!", "state": "open" },
+        { "id": 5, "text": "Move the config", "state": "done" }
+    ]);
+    let tree = json!({
+        "ok": true,
+        "value": {
+            "nodes": [
+                { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": todos },
+                { "id": "0dd0dd01", "parent": "agent", "name": "parley: fix-the-map", "kind": "agent", "state": "closed", "todos": [] }
+            ]
+        }
+    });
+    fs::write(fixtures.join("watch-tree.jsonl"), format!("{tree}\n")).unwrap();
+
+    fixtures
+}
+
+/// The env of the app of `start`, with the fake `harness`.
+fn env(sandbox: &Sandbox, repo: &std::path::Path) -> Env {
+    Env {
+        harness: Program {
+            name: "sh".to_owned(),
+            args: vec![fixture("bin/harness").display().to_string()],
+        },
+        ..sandbox.env(repo)
+    }
+}
+
+/// The app on the project `orda`, with the parley file `levels-and-shades` and the contract of the fixtures, and the
+/// fake `harness`.
+fn start(sandbox: &Sandbox) -> App {
+    let repo = sandbox.dir("orda");
+    sandbox.repo(&repo, "main");
+    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    write_parley(sandbox, "levels-and-shades");
+    write_parley(sandbox, "orda-agents-a-todo-and-a-view");
+
+    App::start(env(sandbox, &repo), None).unwrap()
+}
+
+/// The app with the fake host of `fixtures`, its todos taken, and `n` pressed.
+fn open(sandbox: &Sandbox) -> (Host, App) {
+    let host = Host::serve(sandbox, "orda", &fixtures(sandbox));
+    let mut app = start(sandbox);
+    wait_until(&mut app, "the todos", |model| model.todos().len() == 4);
+    press(&mut app, KeyCode::Char('n'));
+
+    (host, app)
+}
+
+/// Types `text` in `app`.
+fn type_text(app: &mut App, text: &str) {
+    for char in text.chars() {
+        press(app, KeyCode::Char(char));
+    }
+}
+
+/// The requests of `types` that the host got, in order.
+fn requests(host: &Host, types: &[&str]) -> Vec<Value> {
+    host.requests()
+        .into_iter()
+        .filter(|request| types.contains(&request["type"].as_str().unwrap_or_default()))
+        .collect()
+}
+
+/// The spawn request that the host got, once it came.
+fn spawned(host: &Host, app: &mut App) -> Value {
+    let deadline = Instant::now() + READ;
+
+    loop {
+        if let Some(spawn) = requests(host, &["spawn"]).pop() {
+            return spawn;
+        }
+        assert!(Instant::now() < deadline, "no spawn");
+        app.receive(Duration::from_millis(50));
+    }
+}
+
+/// Checks the fields of `spawn` that come from the project agent and the project, and that its prompt is the prompt
+/// file of `role` in a `<file>` block, then `Task:` and `item`.
+fn check_spawn(spawn: &Value, sandbox: &Sandbox, name: &str, role: &str, item: &str) {
+    let path = format!(
+        "{}/.workflows/prompts/{role}.md",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = fs::read_to_string(&path).unwrap();
+
+    assert_eq!(spawn["name"], name);
+    assert_eq!(spawn["caller"], "512");
+    assert_eq!(spawn["notify"], true);
+    assert_eq!(spawn["provider"], "anthropic");
+    assert_eq!(spawn["model"], "claude-opus-4-5");
+    assert_eq!(spawn["callerThinking"], "high");
+    assert_eq!(
+        spawn["cwd"],
+        sandbox.home.join("orda").display().to_string()
+    );
+    assert!(spawn["requestId"].as_str().unwrap().starts_with("orda-"));
+    assert_eq!(
+        spawn["prompt"],
+        format!("<file name=\"{path}\">\n{text}\n</file>\nTask:\n{item}")
+    );
+}
+
+#[test]
+fn the_slug_is_the_lowercase_words_with_the_whole_words_that_fit_in_40_characters() {
+    assert_eq!(new::slug(TYPED), "decide-the-levels-and-shades-of-the-map");
+    assert_eq!(
+        new::slug("  Fix: the MAP's 2 bugs! "),
+        "fix-the-map-s-2-bugs"
+    );
+    assert_eq!(new::slug("Écrire l'été"), "crire-l-t");
+    assert_eq!(new::slug("!?"), "");
+    assert_eq!(new::slug(&"a".repeat(50)), "a".repeat(40));
+    assert_eq!(
+        new::slug("one two three four five six seven eight nine"),
+        "one-two-three-four-five-six-seven-eight"
+    );
+}
+
+#[test]
+fn n_opens_the_new_screen_at_100_columns() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open(&sandbox);
+    type_text(&mut app, TYPED);
+
+    // The `with` entries that the next items add are not there yet.
+    let mut rows = screen("New (100 columns)");
+    for row in &mut rows[11..16] {
+        *row = " ".repeat(100);
+    }
+
+    assert_eq!(screen_of(&app, 100, 18), rows);
+}
+
+#[test]
+fn the_new_screen_at_40_and_160_columns() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open(&sandbox);
+    type_text(&mut app, TYPED);
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Down]);
+
+    let mut rows = [
+        "new",
+        "",
+        "work item",
+        "› …ide the levels and shades of the map▏",
+        "  ○ todo    Give workflows the todo ver…",
+        "  ○ todo    Archive librlm and pi-rlm",
+        "  ✓ parley  orda: agents, a t…  contract",
+        "",
+        "with",
+        "  parley    the questions first",
+        "  khan      it picks the workflows, and…",
+    ]
+    .map(|row| format!("{row:40}"))
+    .to_vec();
+    rows.resize(13, " ".repeat(40));
+    rows.push(format!("{:40}", "type, or ↑↓ · tab · enter"));
+    assert_eq!(screen_of(&app, 40, 14), rows);
+
+    let mut rows: Vec<String> = [
+        "new",
+        "",
+        "work item",
+        &format!("› {TYPED}▏"),
+        "  ○  todo      Give workflows the todo verbs",
+        "  ○  todo      Archive librlm and pi-rlm",
+    ]
+    .map(|row| format!(" {row:158} "))
+    .to_vec();
+    rows.push(format!(
+        "   ✓  parley    orda: agents, a todo and a view{}contract ",
+        " ".repeat(104)
+    ));
+    rows.extend(
+        [
+            "",
+            "with",
+            "  parley       the questions first",
+            "  khan         it picks the workflows, and it lands",
+            "",
+            "type, or ↑↓ · tab · enter",
+        ]
+        .map(|row| format!(" {row:158} ")),
+    );
+    assert_eq!(screen_of(&app, 160, 13), rows);
+}
+
+#[test]
+fn the_entries_scroll_and_with_keeps_its_rows() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open(&sandbox);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Down]);
+
+    // Two rows for the entries: the contract and the todo above it.
+    let rows = screen_of(&app, 40, 11);
+    assert_eq!(rows[3].trim_end(), "› ▏");
+    assert_eq!(rows[4].trim_end(), "  ○ todo    Archive librlm and pi-rlm");
+    assert_eq!(
+        rows[5].trim_end(),
+        "  ✓ parley  orda: agents, a t…  contract"
+    );
+    assert_eq!(rows[7].trim_end(), "with");
+
+    // The arrows stop at the ends; a typed character selects the typed line again.
+    press(&mut app, KeyCode::Down);
+    assert_eq!(screen_of(&app, 40, 11), rows);
+    press(&mut app, KeyCode::Char('q'));
+    assert_eq!(screen_of(&app, 40, 11)[3].trim_end(), "› q▏");
+    assert_eq!(
+        screen_of(&app, 40, 11)[4].trim_end(),
+        "  ○ todo    Give workflows the todo ver…"
+    );
+
+    // Every character types, and esc goes back to home.
+    presses(&mut app, &[KeyCode::Char('1'), KeyCode::Char('t')]);
+    assert!(matches!(app.model().view(), View::New(view) if view.text == "q1t"));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(*app.model().view(), View::Home);
+}
+
+#[test]
+fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox);
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+
+    let spawn = spawned(&host, &mut app);
+    check_spawn(
+        &spawn,
+        &sandbox,
+        "parley: decide-the-levels-and-shades-of-the-map",
+        "parley",
+        &format!("slug: decide-the-levels-and-shades-of-the-map\nquestion: {TYPED}"),
+    );
+    assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
+
+    wait_until(
+        &mut app,
+        "the question",
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask.is_some()),
+    );
+    let View::Parley(view) = app.model().view() else {
+        unreachable!()
+    };
+    assert_eq!(view.agent.id, "c0ffee02");
+}
+
+#[test]
+fn a_parley_on_a_todo_has_the_slug_and_the_text_of_the_todo() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+
+    check_spawn(
+        &spawned(&host, &mut app),
+        &sandbox,
+        "parley: give-workflows-the-todo-verbs",
+        "parley",
+        "slug: give-workflows-the-todo-verbs\nquestion: Give workflows the todo verbs",
+    );
+}
+
+#[test]
+fn enter_with_khan_adds_a_typed_work_item_to_the_list_then_spawns_khan() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox);
+    type_text(&mut app, &format!("  {TYPED} "));
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Down, KeyCode::Enter]);
+
+    let spawn = spawned(&host, &mut app);
+    check_spawn(
+        &spawn,
+        &sandbox,
+        "khan",
+        "khan",
+        &format!("todo 7: {TYPED}"),
+    );
+
+    let sent = requests(&host, &["todo", "spawn"]);
+    assert_eq!(sent.len(), 2);
+    assert_eq!(
+        sent[0],
+        json!({ "type": "todo", "caller": "512", "action": "add", "text": TYPED, "handle": "agent" })
+    );
+
+    wait_until(&mut app, "home", |model| *model.view() == View::Home);
+}
+
+#[test]
+fn khan_on_a_contract_gets_the_path_of_the_contract() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox);
+    presses(
+        &mut app,
+        &[
+            KeyCode::Down,
+            KeyCode::Down,
+            KeyCode::Down,
+            KeyCode::Tab,
+            KeyCode::Down,
+            KeyCode::Enter,
+        ],
+    );
+
+    let path = sandbox
+        .state
+        .join("parley/orda-agents-a-todo-and-a-view.json");
+    check_spawn(
+        &spawned(&host, &mut app),
+        &sandbox,
+        "khan",
+        "khan",
+        &path.display().to_string(),
+    );
+    assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
+}
+
+/// The calls of the fake `harness`, each one with its arguments, once one came. It fails after `READ`.
+fn harness_calls(sandbox: &Sandbox, app: &mut App) -> Vec<Vec<String>> {
+    let deadline = Instant::now() + READ;
+
+    loop {
+        let log = fs::read_to_string(sandbox.home.join("harness.log")).unwrap_or_default();
+
+        if !log.is_empty() {
+            return log
+                .split_terminator("\n\n")
+                .map(|call| call.lines().map(String::from).collect())
+                .collect();
+        }
+        assert!(Instant::now() < deadline, "no harness call");
+        app.receive(Duration::from_millis(50));
+    }
+}
+
+#[test]
+fn with_no_host_enter_starts_the_host_with_harness_tree() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox);
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+
+    assert_eq!(
+        harness_calls(&sandbox, &mut app),
+        [["--project", "orda", "tree", "--json"]]
+    );
+    let host = Host::serve(&sandbox, "orda", &fixtures(&sandbox));
+
+    assert_eq!(
+        spawned(&host, &mut app)["name"],
+        "parley: decide-the-levels-and-shades-of-the-map"
+    );
+    wait_until(&mut app, "the parley view", |model| {
+        matches!(model.view(), View::Parley(_))
+    });
+}
+
+#[test]
+fn a_start_that_fails_shows_its_error_and_stays_on_the_new_screen() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox);
+    fs::write(sandbox.home.join("harness.fail"), "no harness here\n").unwrap();
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed("no harness here".to_owned()))
+    );
+    assert!(matches!(app.model().view(), View::New(_)));
+    assert!(!app.model().starting());
+    assert_eq!(
+        screen_of(&app, 40, 14)[13],
+        format!("{:40}", "no harness here")
+    );
+}
+
+/// A model on the project `orda` with the new screen open, and the contract `c`.
+fn model() -> Model {
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: PathBuf::from("/orda"),
+    };
+    let mut model = Model::new(vec![project], 0, None);
+    model.open_new(Parleys {
+        slugs: vec!["c".to_owned()],
+        contracts: vec![new::Contract {
+            slug: "c".to_owned(),
+            title: "The c".to_owned(),
+            path: "/state/parley/c.json".to_owned(),
+        }],
+    });
+    model
+}
+
+#[test]
+fn enter_starts_once_until_the_start_ends() {
+    let mut model = model();
+    // A typed text with no letter or digit starts nothing.
+    model.edit(orda::model::Edit::Type('-'));
+    assert_eq!(model.open(), None);
+
+    model.edit(orda::model::Edit::Type('x'));
+    let start = Start::Parley {
+        slug: "x".to_owned(),
+        question: "-x".to_owned(),
+        title: "x".to_owned(),
+    };
+    assert_eq!(model.open(), Some(Open::Start(start)));
+    assert!(model.starting());
+    assert_eq!(model.open(), None);
+
+    // The end of a start of another project ends the start too.
+    assert_eq!(model.started("other", Err("no".to_owned())), None);
+    assert!(!model.starting());
+    assert_eq!(model.note(), None);
+
+    model.tab();
+    model.move_cursor(orda::model::map::Move::Down);
+    assert_eq!(
+        model.open(),
+        Some(Open::Start(Start::Khan(Khan::Typed("-x".to_owned()))))
+    );
+    let begun = Begun {
+        handle: "k".to_owned(),
+        state: AgentState::Busy,
+    };
+    assert_eq!(model.started("orda", Ok(begun)), None);
+    assert_eq!(*model.view(), View::Home);
+}
+
+#[test]
+fn a_parley_that_starts_opens_with_the_title_of_its_contract() {
+    let mut model = model();
+    model.move_cursor(orda::model::map::Move::Down);
+    let Some(Open::Start(start)) = model.open() else {
+        panic!("no start")
+    };
+    assert_eq!(
+        start,
+        Start::Parley {
+            slug: "c".to_owned(),
+            question: "/state/parley/c.json".to_owned(),
+            title: "The c".to_owned(),
+        }
+    );
+
+    let begun = Begun {
+        handle: "p".to_owned(),
+        state: AgentState::Busy,
+    };
+    assert_eq!(
+        model.started("orda", Ok(begun)),
+        Some(Open::Parley("p".to_owned()))
+    );
+    let View::Parley(view) = model.view() else {
+        panic!("no parley view")
+    };
+    assert_eq!(
+        (view.agent.title.as_str(), view.agent.state),
+        ("The c", AgentState::Busy)
+    );
+}
+
+#[test]
+fn draws_the_styles_of_the_new_screen() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open(&sandbox);
+    type_text(&mut app, "ab");
+    let mut terminal = terminal(100, 18);
+    draw(&mut terminal, &app);
+    let buffer = terminal.backend().buffer();
+    let bold = |x: u16, y: u16| buffer[(x, y)].modifier.contains(Modifier::BOLD);
+
+    // The top line and the heading of the focus are bold white; the other heading is muted.
+    assert!(bold(1, 0) && buffer[(1, 0)].fg == TEXT);
+    assert!(bold(1, 2) && buffer[(1, 2)].fg == TEXT);
+    assert_eq!(buffer[(1, 8)].fg, MUTED);
+
+    // The typed line and `parley` are selected across the view; `›` is muted and the caret has the accent color.
+    for (x, y) in [(1, 3), (98, 3), (1, 9), (98, 9)] {
+        assert_eq!(buffer[(x, y)].bg, BACKGROUND, "{x} {y}");
+    }
+    assert_eq!(buffer[(1, 4)].bg, Color::Reset);
+    assert_eq!(buffer[(1, 3)].fg, MUTED);
+    assert_eq!(buffer[(5, 3)].symbol(), "▏");
+    assert_eq!(buffer[(5, 3)].fg, ACCENT);
+
+    // The mark of a contract is green, and `contract` and the descriptions are muted.
+    assert_eq!(buffer[(3, 6)].fg, Color::Rgb(0xa2, 0xaf, 0x5f));
+    assert_eq!(buffer[(91, 6)].fg, MUTED);
+    assert_eq!(buffer[(16, 9)].fg, MUTED);
+
+    // tab moves the focus: the heading of `with` is bold white, and the selections stay.
+    press(&mut app, KeyCode::Tab);
+    draw(&mut terminal, &app);
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(1, 2)].fg, MUTED);
+    assert_eq!(buffer[(1, 8)].fg, TEXT);
+    assert_eq!(buffer[(1, 3)].bg, BACKGROUND);
+}

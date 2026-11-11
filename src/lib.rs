@@ -12,6 +12,7 @@ pub mod parley;
 pub mod pi;
 pub mod projects;
 pub mod runs;
+pub mod start;
 pub mod todos;
 pub mod views;
 pub mod workflows;
