@@ -217,7 +217,7 @@ fn expected_100() -> Vec<String> {
     )];
     rows.extend(screen[1..4].iter().cloned());
     rows.extend([" ".repeat(100), " ".repeat(100), " ".repeat(100)]);
-    rows.push(format!("{:100}", " tab library · q quit"));
+    rows.push(format!("{:100}", " enter open · tab library · q quit"));
     rows
 }
 
@@ -267,7 +267,7 @@ fn home_shows_the_parley_and_khan_of_the_host_at_40_columns() {
         "? parley  Decide the levels and…  3 of 4",
         "◉ khan    orda: agents…  campaign · ite…",
         "",
-        "tab library · q quit",
+        "enter open · tab library · q quit",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -383,7 +383,7 @@ fn no_host_shows_on_the_key_line_and_orda_tries_again() {
     assert_eq!(*app.model().host(), HostState::Absent);
     assert_eq!(
         screen_of(&app, 100, 8)[7],
-        format!("{:100}", " tab library · q quit · no host")
+        format!("{:100}", " enter open · tab library · q quit · no host")
     );
 
     let host = Host::serve(&sandbox, "orda", &fixture("host"));

@@ -66,7 +66,7 @@ fn type_text(app: &mut App, text: &str) {
 fn expected_100() -> Vec<String> {
     let mut rows = screen("Library (100 columns)");
     rows[0] = rows[0].replacen("orda   main", "orda  main ", 1);
-    rows[14] = format!("{:100}", " / filter · tab runs");
+    rows[14] = format!("{:100}", " enter open · / filter · tab runs");
     rows
 }
 
@@ -130,7 +130,7 @@ fn draws_the_library_at_40_columns_with_cut_titles_and_fields_so_that_each_line_
         "11-09 07:46 campa… done   orda   Orda: …",
         "and 7 runs of a script from stdin",
         "",
-        "/ filter · tab runs",
+        "enter open · / filter · tab runs",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -155,7 +155,7 @@ fn draws_the_library_at_40_columns_with_whole_fields_when_the_title_keeps_its_he
         "11-10 10:00 ship     shipped orda Add t…",
         "",
         "",
-        "/ filter · tab runs",
+        "enter open · / filter · tab runs",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -256,7 +256,7 @@ fn tab_opens_the_library_and_goes_back_to_home() {
     );
     assert_eq!(
         home[7],
-        format!("{:100}", " tab library · q quit · no host")
+        format!("{:100}", " enter open · tab library · q quit · no host")
     );
 
     press(&mut app, KeyCode::Tab);
@@ -267,7 +267,10 @@ fn tab_opens_the_library_and_goes_back_to_home() {
         library[0]
     );
     assert_eq!(&library[3][..13], " 11-10 10:00 ");
-    assert_eq!(library[7], format!("{:100}", " / filter · tab runs"));
+    assert_eq!(
+        library[7],
+        format!("{:100}", " enter open · / filter · tab runs")
+    );
 
     // `tab` drops the filter: the next library has none.
     press(&mut app, KeyCode::Char('/'));

@@ -8,7 +8,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::env::Env;
-use crate::model::{Project, Status};
+use crate::host::Todo;
+use crate::model::{Mark, Project, Status};
 
 /// A run of `workflows list --json`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -33,6 +34,133 @@ pub struct Shown {
     pub steps: Vec<String>,
 }
 
+/// A run of `workflows show <run> --json`, with its todos and its calls, for its map.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Detail {
+    pub run_id: String,
+    pub workflow: String,
+    pub title: String,
+    pub status: Status,
+    #[serde(default)]
+    pub report: Vec<String>,
+    /// The todos of the run, in ID order.
+    pub todos: Vec<Todo>,
+    /// The step and log lines of the progress of the run.
+    pub steps: Vec<String>,
+    pub calls: Vec<Call>,
+}
+
+/// A call of a run.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Call {
+    /// What it is, such as `run`, `todo`, `session` or `sh`.
+    pub kind: String,
+    /// For `run`, the workflow and the child run ID. For `todo`, such as `set <id> doing`.
+    pub label: String,
+    pub started_at: Time,
+    pub ended_at: Option<Time>,
+    /// The todos of the child run of a `run` call.
+    #[serde(default)]
+    pub todos: Vec<Todo>,
+    /// The calls of the child run of a `run` call.
+    #[serde(default)]
+    pub calls: Vec<Call>,
+}
+
+/// The agents of a run, from `workflows show <run> --agents --json`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Agents {
+    pub run_id: String,
+    pub workflow: String,
+    pub title: String,
+    pub status: Status,
+    pub ended: bool,
+    /// The lines of the tree of the agents, in order.
+    pub agents: Vec<Entry>,
+}
+
+/// A line of the tree of the agents of a run.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Entry {
+    /// A phase line, with the whole text of its step.
+    Phase { depth: usize, text: String },
+    /// A child run: `run <workflow> <child run-id>`.
+    Run {
+        depth: usize,
+        mark: Mark,
+        text: String,
+    },
+    /// An agent: a session that opened a conversation.
+    Agent {
+        depth: usize,
+        mark: Mark,
+        text: String,
+        /// The phase of its call, cut at 80 characters, or none before the first phase.
+        phase: Option<String>,
+        model: String,
+        asks: u64,
+        conversation: Option<u64>,
+        started_at: Time,
+        ended_at: Option<Time>,
+        facts: String,
+    },
+}
+
+/// A time of a call, in whole seconds from 1970-01-01 UTC, from an ISO time with `Z`. The fraction is dropped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Time(pub i64);
+
+impl TryFrom<String> for Time {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Time, String> {
+        time(&text).ok_or_else(|| format!("not an ISO time with Z: {text}"))
+    }
+}
+
+/// The time `YYYY-MM-DDTHH:MM:SS[.fff]Z`.
+fn time(text: &str) -> Option<Time> {
+    let (date, clock) = text.strip_suffix('Z')?.split_once('T')?;
+    let clock = clock.split_once('.').map_or(clock, |(whole, _)| whole);
+    let numbers = |text: &str, separator: char| -> Option<Vec<i64>> {
+        text.split(separator)
+            .map(|part| {
+                (!part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+                    .then(|| part.parse().ok())
+                    .flatten()
+            })
+            .collect()
+    };
+    let [year, month, day] = numbers(date, '-')?[..] else {
+        return None;
+    };
+    let [hour, minute, second] = numbers(clock, ':')?[..] else {
+        return None;
+    };
+
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+
+    // The days from 1970-01-01 of the civil date, from the algorithm of Howard Hinnant.
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let of_era = year - era * 400;
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let days = era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468;
+
+    Some(Time(days * 86_400 + hour * 3_600 + minute * 60 + second))
+}
+
 /// The error of a `workflows` command, on one line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Error(pub String);
@@ -53,6 +181,16 @@ pub fn list(env: &Env, project: &Project) -> Result<Vec<Listed>, Error> {
 /// The run `id`.
 pub fn show(env: &Env, project: &Project, id: &str) -> Result<Shown, Error> {
     run(env, project, &["show", id, "--json"])
+}
+
+/// The run `id`, with its todos and its calls.
+pub fn detail(env: &Env, project: &Project, id: &str) -> Result<Detail, Error> {
+    run(env, project, &["show", id, "--json"])
+}
+
+/// The agents of the run `id`.
+pub fn agents(env: &Env, project: &Project, id: &str) -> Result<Agents, Error> {
+    run(env, project, &["show", id, "--agents", "--json"])
 }
 
 /// The JSON output of `workflows <args>` in the directory of `project`, with `HARNESS_PROJECT=<project>`. A command

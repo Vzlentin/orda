@@ -1,5 +1,6 @@
-# The fake `workflows` command of the tests: `sh workflows.sh <dir> list --json` prints `<dir>/list.json`, and
-# `sh workflows.sh <dir> show <run> --json` prints `<dir>/show-<run>.json`, with `@HOME@` replaced by `$HOME`.
+# The fake `workflows` command of the tests: `sh workflows.sh <dir> list --json` prints `<dir>/list.json`,
+# `sh workflows.sh <dir> show <run> --json` prints `<dir>/show-<run>.json`, and
+# `sh workflows.sh <dir> show <run> --agents --json` prints `<dir>/agents-<run>.json`, with `@HOME@` replaced by `$HOME`.
 #
 # Each call appends one line to `$HOME/workflows.log`: the directory, `HARNESS_PROJECT`, `XDG_STATE_HOME`,
 # `XDG_CONFIG_HOME` and the arguments. A call waits while `$HOME/workflows.wait` exists, and prints
@@ -21,7 +22,13 @@ fi
 
 case $1 in
 list) file=$dir/list.json ;;
-show) file=$dir/show-$2.json ;;
+show)
+	if [ "${3-}" = --agents ]; then
+		file=$dir/agents-$2.json
+	else
+		file=$dir/show-$2.json
+	fi
+	;;
 *) file= ;;
 esac
 

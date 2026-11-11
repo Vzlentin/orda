@@ -10,7 +10,7 @@ use crate::env::Env;
 use crate::keys::{self, Action};
 use crate::model::{Host, Model};
 use crate::projects::{self, Error};
-use crate::runs::{Ask, Read, Reader};
+use crate::runs::{self, Ask, Opened, Read, Reader};
 
 /// What the loop does after an update.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,11 +26,19 @@ pub enum Message {
     Read(Read),
     /// An update of the watch of the tree.
     Agents(Report),
+    /// A read of the map of a run.
+    Map(Opened),
 }
 
 impl From<Read> for Message {
     fn from(read: Read) -> Message {
         Message::Read(read)
+    }
+}
+
+impl From<Opened> for Message {
+    fn from(opened: Opened) -> Message {
+        Message::Map(opened)
     }
 }
 
@@ -80,6 +88,7 @@ impl App {
 
     /// Applies the action of `event`. A digit selects the project at its place and reads its branch, and does nothing
     /// when no project is there. A digit that changes the project asks for a read of its runs, and watches its tree.
+    /// `enter` on a run reads its map on a thread.
     pub fn update(&mut self, event: &Event) -> Flow {
         let Event::Key(key) = event else {
             return Flow::Continue;
@@ -101,6 +110,14 @@ impl App {
                 }
             }
             Some(Action::Tab) => self.model.tab(),
+            Some(Action::Open) => {
+                if let Some(id) = self.model.open() {
+                    let project = self.model.project().clone();
+                    runs::open(self.env.clone(), project, id, self.sender.clone());
+                }
+            }
+            Some(Action::Back) => self.model.back(),
+            Some(Action::Move(to)) => self.model.move_cursor(to),
             Some(Action::Library(edit)) => self.model.edit(edit),
             None => {}
         }
@@ -129,6 +146,7 @@ impl App {
             taken |= match message {
                 Message::Read(read) => self.model.read(&read.project, read.runs),
                 Message::Agents(report) => self.take(report),
+                Message::Map(opened) => self.model.opened(&opened.project, &opened.id, opened.tree),
             };
         }
     }

@@ -11,7 +11,7 @@ use super::{MUTED, SELECTED, TEXT, color, cut};
 use crate::model::{Ended, Library, Model};
 
 /// The key line of the library.
-pub const KEYS: &str = "/ filter · tab runs";
+pub const KEYS: &str = "enter open · / filter · tab runs";
 
 /// The columns of when a run started: `MM-DD HH:MM`.
 const WHEN: usize = 11;

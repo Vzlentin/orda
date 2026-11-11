@@ -1,0 +1,340 @@
+use std::fs;
+
+use orda::app::{App, Flow};
+use orda::model::map::State;
+use orda::model::{Model, View};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use ratatui::style::Color;
+
+use crate::support::{
+    READ, Sandbox, copy, draw, fixture, rows, screen, screen_of, terminal, wait_until,
+};
+
+const SELECTED: Color = Color::Rgb(0x54, 0x37, 0x1d);
+const ERROR: Color = Color::Rgb(0xe9, 0x87, 0x7f);
+
+fn press(app: &mut App, code: KeyCode) -> Flow {
+    app.update(&Event::Key(KeyEvent::new(code, KeyModifiers::NONE)))
+}
+
+fn presses(app: &mut App, codes: &[KeyCode]) {
+    for code in codes {
+        press(app, *code);
+    }
+}
+
+/// Whether the model shows a map that ended its read.
+fn read(model: &Model) -> bool {
+    matches!(model.view(), View::Map(map) if map.state != State::Reading)
+}
+
+/// The app on home, on the project `orda` of `Sandbox::home_project`, with the campaign of the fixtures of `map` and
+/// its first read taken.
+fn home(sandbox: &Sandbox) -> App {
+    let repo = sandbox.home_project();
+    let mut app = App::start(sandbox.fake(&repo, &fixture("map")), None).unwrap();
+
+    assert!(app.receive(READ));
+    assert_eq!(app.model().runs().len(), 1);
+    app
+}
+
+/// Opens the map of the line of the cursor, and waits for its read.
+fn open(app: &mut App) {
+    press(app, KeyCode::Enter);
+    wait_until(app, "read of the map", read);
+}
+
+/// The app with the map of the campaign open, on `item 1`.
+fn campaign(sandbox: &Sandbox) -> App {
+    let mut app = home(sandbox);
+    open(&mut app);
+    press(&mut app, KeyCode::Right);
+    app
+}
+
+/// The app with the map of the ship of try 1 of `item 1` open, on `implement`.
+fn ship(sandbox: &Sandbox) -> App {
+    let mut app = campaign(sandbox);
+    presses(&mut app, &[KeyCode::Enter, KeyCode::Right, KeyCode::Right]);
+    app
+}
+
+fn padded(rows: &[&str], width: usize) -> Vec<String> {
+    rows.iter().map(|row| format!("{row:width$}")).collect()
+}
+
+#[test]
+fn draws_the_campaign_map_at_100_columns() {
+    let sandbox = Sandbox::new();
+    let app = campaign(&sandbox);
+
+    assert_eq!(
+        screen_of(&app, 100, 15),
+        screen("Campaign map (100 columns)")
+    );
+}
+
+#[test]
+fn draws_the_ship_map_at_100_columns() {
+    let sandbox = Sandbox::new();
+    let app = ship(&sandbox);
+
+    assert_eq!(screen_of(&app, 100, 15), screen("Ship map (100 columns)"));
+}
+
+#[test]
+fn draws_the_ship_map_at_40_columns() {
+    let sandbox = Sandbox::new();
+    let app = ship(&sandbox);
+
+    assert_eq!(screen_of(&app, 40, 10), screen("Ship map (40 columns)"));
+}
+
+#[test]
+fn draws_the_campaign_map_at_40_columns_with_the_tries_under_their_items() {
+    let sandbox = Sandbox::new();
+    let app = campaign(&sandbox);
+
+    let expected = padded(
+        &[
+            "campaign  Orda: move to Vite+ and build…",
+            "",
+            "✓ split                              59s",
+            "✓ item 1                toolchain, shell",
+            "   ✗ try 1                      0.00 39m",
+            "   ✗ try 2                      0.00 12m",
+            "   ✓ try 3                      1.00 10m",
+            "✓ item 2                     board, keys",
+            "   ✓ try 1                      0.83 30m",
+            "✓ item 3                     detail pane",
+            "   ✓ try 1                      1.00 25m",
+            "✓ judge                             1.00",
+            "",
+            "enter down · esc up",
+        ],
+        40,
+    );
+
+    assert_eq!(screen_of(&app, 40, 14), expected);
+
+    let mut terminal = terminal(40, 14);
+    draw(&mut terminal, &app);
+    let buffer = terminal.backend().buffer();
+    let selected: Vec<u16> = (0..14).filter(|&y| buffer[(0, y)].bg == SELECTED).collect();
+    assert_eq!(selected, [3, 4]);
+}
+
+#[test]
+fn draws_the_campaign_map_at_160_columns_with_wider_boxes() {
+    let sandbox = Sandbox::new();
+    let app = campaign(&sandbox);
+    let design = screen("Campaign map (160 columns)");
+    let rows = screen_of(&app, 160, 13);
+
+    assert_eq!(rows[0], design[0]);
+    assert_eq!(rows[12], design[12]);
+    assert_eq!(
+        rows[1..12],
+        padded(
+            &[
+                "",
+                "   ╭───────────────╮   ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓   ╭──────────────────────────────╮   ╭──────────────────────────────╮   ╭───────────────╮",
+                "   │ ✓ split       │───┃ ✓ item 1                     ┃───│ ✓ item 2                     │───│ ✓ item 3                     │───│ ✓ judge       │",
+                "   │   59s         │   ┃ toolchain, shell             ┃   │ board, keys                  │   │ detail pane                  │   │   1.00        │",
+                "   ╰───────────────╯   ┃                              ┃   │                              │   │                              │   ╰───────────────╯",
+                "                       ┃ ✗ try 1 0.00 39m             ┃   │ ✓ try 1 0.83 30m             │   │ ✓ try 1 1.00 25m             │",
+                "                       ┃ ✗ try 2 0.00 12m             ┃   ╰──────────────────────────────╯   ╰──────────────────────────────╯",
+                "                       ┃ ✓ try 3 1.00 10m             ┃",
+                "                       ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛",
+                "",
+                "",
+            ],
+            160
+        )
+    );
+}
+
+#[test]
+fn the_selected_try_has_the_selected_background_inside_its_box() {
+    let sandbox = Sandbox::new();
+    let mut app = campaign(&sandbox);
+    press(&mut app, KeyCode::Down);
+
+    let mut terminal = terminal(100, 15);
+    draw(&mut terminal, &app);
+    let buffer = terminal.backend().buffer();
+    let selected = |y: u16| -> Vec<u16> {
+        (0..100)
+            .filter(|&x| buffer[(x, y)].bg == SELECTED)
+            .collect()
+    };
+
+    assert_eq!(selected(6), Vec::<u16>::new());
+    assert_eq!(selected(7), (18..36).collect::<Vec<u16>>());
+}
+
+#[test]
+fn walks_down_and_up_the_levels() {
+    let sandbox = Sandbox::new();
+    let mut app = campaign(&sandbox);
+
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        screen_of(&app, 100, 15)[0],
+        format!(
+            " campaign › item 1 › try 2 › ship{}✗ 0.00 · 12m 25s · 492063a ",
+            " ".repeat(40)
+        )
+    );
+
+    press(&mut app, KeyCode::Esc);
+    presses(&mut app, &[KeyCode::Up, KeyCode::Enter]);
+    let ship = screen_of(&app, 100, 15);
+    assert!(ship[0].starts_with(" campaign › item 1 › try 1 › ship "));
+
+    // research has no level under it.
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(screen_of(&app, 100, 15), ship);
+
+    presses(
+        &mut app,
+        &[
+            KeyCode::Right,
+            KeyCode::Right,
+            KeyCode::Right,
+            KeyCode::Down,
+        ],
+    );
+    let round = screen_of(&app, 100, 15);
+    assert_eq!(
+        round[8].chars().skip(56).collect::<String>(),
+        "┏━━━━━━━━━━━━━┓   ╭────────────╮            "
+    );
+
+    press(&mut app, KeyCode::Up);
+    assert!(screen_of(&app, 100, 15)[2].contains("┏━━━━━━━━━━━━┓"));
+
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(
+        screen_of(&app, 100, 15)[0],
+        screen("Campaign map (100 columns)")[0]
+    );
+    assert!(screen_of(&app, 100, 15)[2].contains("┏━━━━━━━━━━━━━━━━━━┓"));
+
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(*app.model().view(), View::Home);
+    assert_eq!(app.model().home_cursor(), 0);
+}
+
+#[test]
+fn a_digit_that_changes_the_project_goes_back_to_the_view_that_opened_the_map() {
+    let sandbox = Sandbox::new();
+    let mut app = campaign(&sandbox);
+
+    press(&mut app, KeyCode::Char('2'));
+    assert_eq!(app.model().project().name, "main");
+    assert_eq!(*app.model().view(), View::Home);
+}
+
+#[test]
+fn tab_does_nothing_on_the_map() {
+    let sandbox = Sandbox::new();
+    let mut app = campaign(&sandbox);
+    let before = screen_of(&app, 100, 15);
+
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(screen_of(&app, 100, 15), before);
+}
+
+#[test]
+fn esc_from_the_map_goes_back_to_the_library_with_its_filter_and_cursor() {
+    let sandbox = Sandbox::new();
+    let mut app = home(&sandbox);
+    press(&mut app, KeyCode::Tab);
+    presses(
+        &mut app,
+        &[
+            KeyCode::Char('/'),
+            KeyCode::Char('c'),
+            KeyCode::Char('a'),
+            KeyCode::Char('m'),
+        ],
+    );
+    let library = app.model().view().clone();
+
+    open(&mut app);
+    assert!(screen_of(&app, 100, 15)[0].starts_with(" campaign  Orda: move to Vite+"));
+
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(*app.model().view(), library);
+    assert_eq!(screen_of(&app, 100, 15)[13], format!("{:100}", " / cam"));
+}
+
+#[test]
+fn a_read_that_fails_shows_its_error_on_the_key_line() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "map");
+    fs::remove_file(fixtures.join("agents-20261109T074611-83f4987b.json")).unwrap();
+    let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
+    assert!(app.receive(READ));
+
+    open(&mut app);
+
+    let mut terminal = terminal(100, 15);
+    draw(&mut terminal, &app);
+    let rows = rows(&terminal);
+    assert!(rows[0].starts_with(" campaign  Orda: move to Vite+ and build the page on Vite "));
+    assert_eq!(
+        rows[14],
+        format!("{:100}", " workflows: no run 20261109T074611-83f4987b")
+    );
+    assert_eq!(terminal.backend().buffer()[(1, 14)].fg, ERROR);
+    assert!(
+        sandbox
+            .log()
+            .iter()
+            .any(|line| line.ends_with("show 20261109T074611-83f4987b --agents --json"))
+    );
+}
+
+#[test]
+fn the_map_draws_at_any_size() {
+    let sandbox = Sandbox::new();
+    let mut app = campaign(&sandbox);
+
+    for _ in 0..2 {
+        for (width, height) in [
+            (0, 0),
+            (0, 4),
+            (1, 1),
+            (1, 8),
+            (5, 3),
+            (12, 4),
+            (30, 8),
+            (59, 5),
+            (60, 5),
+            (61, 30),
+            (99, 3),
+            (100, 1),
+            (100, 4),
+            (100, 9),
+            (160, 6),
+        ] {
+            screen_of(&app, width, height);
+        }
+
+        presses(
+            &mut app,
+            &[
+                KeyCode::Enter,
+                KeyCode::Right,
+                KeyCode::Right,
+                KeyCode::Right,
+                KeyCode::Down,
+            ],
+        );
+    }
+}

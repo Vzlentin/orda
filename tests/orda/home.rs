@@ -35,12 +35,12 @@ fn split(row: &str) -> (&str, &str) {
 }
 
 /// The home screen of 100 columns, with the data of the fixtures: the steps of the running runs, and only the keys
-/// `tab library · q quit` with `no host`.
+/// `enter open · tab library · q quit` with `no host`.
 fn expected_100() -> Vec<String> {
     let mut rows = screen("Home (100 columns)");
     rows[3] = with_right(&rows[3], "item 2/2: Add the view › implement");
     rows[4] = with_right(&rows[4], "research");
-    rows[7] = format!("{:100}", " tab library · q quit · no host");
+    rows[7] = format!("{:100}", " enter open · tab library · q quit · no host");
     rows
 }
 
@@ -87,7 +87,7 @@ fn draws_home_at_40_columns_with_cut_titles_and_short_places() {
         "",
         "",
         "",
-        "tab library · q quit · no host",
+        "enter open · tab library · q quit · no h",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -256,4 +256,31 @@ fn draws_the_runs_at_any_size() {
     ] {
         screen_of(&app, width, height);
     }
+}
+
+#[test]
+fn the_cursor_has_the_selected_background_and_the_lines_scroll_to_keep_it_in_view() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox);
+    let full = screen_of(&app, 100, 8);
+    let selected = Color::Rgb(0x54, 0x37, 0x1d);
+
+    let mut full_terminal = terminal(100, 8);
+    draw(&mut full_terminal, &app);
+    let buffer = full_terminal.backend().buffer();
+    assert_eq!(buffer[(1, 2)].bg, selected);
+    assert_eq!(buffer[(98, 2)].bg, selected);
+    assert_eq!(buffer[(1, 2)].fg, Color::Rgb(0xb3, 0xa9, 0x50));
+    assert_eq!(buffer[(1, 3)].bg, Color::Reset);
+
+    let down = Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    for _ in 0..4 {
+        app.update(&down);
+    }
+    assert_eq!(app.model().home_cursor(), 3);
+
+    let mut short = terminal(100, 6);
+    draw(&mut short, &app);
+    assert_eq!(rows(&short)[2..5], full[3..6]);
+    assert_eq!(short.backend().buffer()[(1, 4)].bg, selected);
 }

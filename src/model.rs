@@ -1,8 +1,12 @@
 //! The state of the app.
 
+pub mod map;
+
 use std::path::PathBuf;
 
 use serde::Deserialize;
+
+use map::{Map, Move, Origin, State, Tree, Walk};
 
 /// A harness project.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,14 +92,27 @@ impl Status {
 }
 
 /// The mark of a line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "String")]
 pub enum Mark {
     AtWork,
     NeedsYou,
     EndedWell,
     Failed,
     Open,
+    /// A step of a run that was stopped.
+    Stopped,
 }
+
+/// Every mark.
+const ALL: [Mark; 6] = [
+    Mark::AtWork,
+    Mark::NeedsYou,
+    Mark::EndedWell,
+    Mark::Failed,
+    Mark::Open,
+    Mark::Stopped,
+];
 
 impl Mark {
     pub fn symbol(self) -> &'static str {
@@ -105,7 +122,21 @@ impl Mark {
             Mark::EndedWell => "✓",
             Mark::Failed => "✗",
             Mark::Open => "○",
+            Mark::Stopped => "·",
         }
+    }
+
+    /// The mark of `symbol`.
+    pub fn from_symbol(symbol: &str) -> Option<Mark> {
+        ALL.into_iter().find(|mark| mark.symbol() == symbol)
+    }
+}
+
+impl TryFrom<String> for Mark {
+    type Error = String;
+
+    fn try_from(symbol: String) -> Result<Mark, String> {
+        Mark::from_symbol(&symbol).ok_or_else(|| format!("not a mark: {symbol}"))
     }
 }
 
@@ -170,6 +201,7 @@ pub struct Runs {
 pub enum View {
     Home,
     Library(Library),
+    Map(Box<Map>),
 }
 
 /// The library: the run ID of its cursor, and the text of its filter line while the line is open.
@@ -208,21 +240,9 @@ impl Library {
             .unwrap_or(0)
     }
 
-    /// Moves the cursor to the line above in `lines`, if there is one.
-    fn up(&mut self, lines: &[&Ended]) {
-        if let Some(above) = self.cursor(lines).checked_sub(1) {
-            self.point(lines, above);
-        }
-    }
-
-    /// Moves the cursor to the line below in `lines`, if there is one.
-    fn down(&mut self, lines: &[&Ended]) {
-        self.point(lines, self.cursor(lines) + 1);
-    }
-
-    /// Puts the cursor on the line at `index` of `lines`, when there is one.
-    fn point(&mut self, lines: &[&Ended], index: usize) {
-        if let Some(run) = lines.get(index) {
+    /// Moves the cursor to the line above or below in `lines`, if there is one.
+    fn go(&mut self, lines: &[&Ended], to: Move) {
+        if let Some(run) = step(self.cursor(lines), to).and_then(|index| lines.get(index)) {
             self.cursor = Some(run.id.clone());
         }
     }
@@ -252,17 +272,20 @@ impl Library {
     }
 }
 
-/// A change of the library.
+/// The index after `index` for `↓`, the index before it for `↑`, if there is one. `←` and `→` give none.
+fn step(index: usize, to: Move) -> Option<usize> {
+    match to {
+        Move::Down => index.checked_add(1),
+        Move::Up => index.checked_sub(1),
+        Move::Left | Move::Right => None,
+    }
+}
+
+/// A change of the filter line of the library.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edit {
-    /// Move the cursor to the line above.
-    Up,
-    /// Move the cursor to the line below.
-    Down,
     /// Open the filter line.
     Filter,
-    /// Clear the filter, and close its line.
-    Clear,
     /// Type this character in the open filter line.
     Type(char),
     /// Erase the last character of the open filter line.
@@ -536,7 +559,24 @@ pub enum HomeLine<'a> {
     Todo(&'a Todo),
 }
 
+/// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
+/// run, or the ID of a todo.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HomeKey {
+    Agent(String),
+    Run(String),
+    Todo(u64),
+}
+
 impl HomeLine<'_> {
+    pub fn key(self) -> HomeKey {
+        match self {
+            HomeLine::Agent(agent) => HomeKey::Agent(agent.id.clone()),
+            HomeLine::Run(run) => HomeKey::Run(run.id.clone()),
+            HomeLine::Todo(todo) => HomeKey::Todo(todo.id),
+        }
+    }
+
     pub fn mark(self) -> Mark {
         match self {
             HomeLine::Agent(agent) => agent.state.mark(),
@@ -574,6 +614,8 @@ pub struct Model {
     error: Option<String>,
     host: Host,
     view: View,
+    /// The line of the cursor of home, until it moves.
+    cursor: Option<HomeKey>,
 }
 
 impl Model {
@@ -594,6 +636,7 @@ impl Model {
             error: None,
             host: Host::Absent,
             view: View::Home,
+            cursor: None,
         }
     }
 
@@ -673,28 +716,155 @@ impl Model {
         matches!(&self.view, View::Library(library) if library.filter().is_some())
     }
 
-    /// Opens the library on its first line with no filter, or goes back to home from the library.
+    /// Opens the library on its first line with no filter, or goes back to home from the library. It does nothing on a
+    /// map.
     pub fn tab(&mut self) {
-        self.view = match self.view {
-            View::Home => View::Library(Library::default()),
-            View::Library(_) => View::Home,
-        };
+        match self.view {
+            View::Home => self.view = View::Library(Library::default()),
+            View::Library(_) => self.view = View::Home,
+            View::Map(_) => {}
+        }
     }
 
-    /// Applies `edit` to the library. It does nothing on home.
+    /// Applies `edit` to the filter line of the library. It does nothing in another view.
     pub fn edit(&mut self, edit: Edit) {
         let View::Library(library) = &mut self.view else {
             return;
         };
 
         match edit {
-            Edit::Up => library.up(&library.lines(&self.runs.ended)),
-            Edit::Down => library.down(&library.lines(&self.runs.ended)),
             Edit::Filter => library.open_filter(),
-            Edit::Clear => library.clear_filter(),
             Edit::Type(char) => library.type_char(char),
             Edit::Erase => library.erase(),
         }
+    }
+
+    /// The index of the cursor of home in `home()`: the line of its key, else the first line.
+    pub fn home_cursor(&self) -> usize {
+        let lines = self.home();
+
+        self.cursor
+            .as_ref()
+            .and_then(|key| lines.iter().position(|line| line.key() == *key))
+            .unwrap_or(0)
+    }
+
+    /// Moves the cursor of the view: of home and the library with `↑` and `↓`, and of the map with the four arrows.
+    pub fn move_cursor(&mut self, to: Move) {
+        match &mut self.view {
+            View::Map(map) => {
+                if let State::Ready(walk) = &mut map.state {
+                    walk.go(to);
+                }
+            }
+            View::Library(library) => {
+                library.go(&library.lines(&self.runs.ended), to);
+            }
+            View::Home => {
+                let lines = self.home();
+                let line = step(self.home_cursor(), to).and_then(|index| lines.get(index));
+
+                if let Some(key) = line.map(|line| line.key()) {
+                    self.cursor = Some(key);
+                }
+            }
+        }
+    }
+
+    /// Opens the map of the run of the cursor of home or of the library, and gives the run to read for it. On a map, it
+    /// goes down to the level under the selected try. It gives nothing on an agent or a todo of home, and on a map.
+    pub fn open(&mut self) -> Option<String> {
+        let (origin, id, workflow, title) = match &mut self.view {
+            View::Home => {
+                let lines = self.home();
+                let HomeLine::Run(run) = lines.get(self.home_cursor())? else {
+                    return None;
+                };
+                (
+                    Origin::Home,
+                    run.id.clone(),
+                    run.workflow.clone(),
+                    run.title.clone(),
+                )
+            }
+            View::Library(library) => {
+                let lines = library.lines(&self.runs.ended);
+                let run = lines.get(library.cursor(&lines))?;
+                (
+                    Origin::Library(library.clone()),
+                    run.id.clone(),
+                    run.workflow.clone(),
+                    run.title.clone(),
+                )
+            }
+            View::Map(map) => {
+                if let State::Ready(walk) = &mut map.state {
+                    walk.down();
+                }
+                return None;
+            }
+        };
+
+        self.view = View::Map(Box::new(Map {
+            origin,
+            id: id.clone(),
+            workflow,
+            title,
+            state: State::Reading,
+        }));
+
+        Some(id)
+    }
+
+    /// Goes back: in the library, it clears the filter and closes its line. On a map, it goes up a level, and from the
+    /// root level back to the view that opened the map. It does nothing on home.
+    pub fn back(&mut self) {
+        match &mut self.view {
+            View::Home => {}
+            View::Library(library) => library.clear_filter(),
+            View::Map(map) => {
+                let up = match &mut map.state {
+                    State::Ready(walk) => walk.up(),
+                    State::Reading | State::Failed(_) => false,
+                };
+
+                if !up {
+                    self.close_map();
+                }
+            }
+        }
+    }
+
+    /// Goes back from a map to the view that opened it.
+    fn close_map(&mut self) {
+        if let View::Map(map) = &self.view {
+            self.view = match &map.origin {
+                Origin::Home => View::Home,
+                Origin::Library(library) => View::Library(library.clone()),
+            };
+        }
+    }
+
+    /// Takes the read of the map of the run `id` of `project`: its levels, or its error. It takes it only while that map
+    /// shows and reads, and gives whether it took it.
+    pub fn opened(&mut self, project: &str, id: &str, tree: Result<Tree, String>) -> bool {
+        if project != self.project().name {
+            return false;
+        }
+        let View::Map(map) = &mut self.view else {
+            return false;
+        };
+
+        if map.id != id || map.state != State::Reading {
+            return false;
+        }
+
+        map.state = match tree {
+            Ok(tree) => State::Ready(Box::new(Walk::new(tree))),
+            Err(error) => State::Failed(error),
+        };
+
+        true
     }
 
     /// The error of the last read, until a read succeeds.
@@ -702,17 +872,26 @@ impl Model {
         self.error.as_deref()
     }
 
-    /// The alert of the view: the error of the last read, else on home the error that ended the watch of the tree.
+    /// The alert of the view: on a map, the error of its read first. Then the error of the last read of the runs, else
+    /// on home the error that ended the watch of the tree.
     pub fn alert(&self) -> Option<&str> {
-        self.error().or(match (&self.view, &self.host) {
+        let map = match &self.view {
+            View::Map(map) => match &map.state {
+                State::Failed(error) => Some(error.as_str()),
+                State::Reading | State::Ready(_) => None,
+            },
+            View::Home | View::Library(_) => None,
+        };
+
+        map.or(self.error()).or(match (&self.view, &self.host) {
             (View::Home, Host::Error(error)) => Some(error),
             _ => None,
         })
     }
 
     /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change empties home, the
-    /// library and the error, which are of the other project, and has no host until a watch of the tree. It does
-    /// nothing when no project is there.
+    /// library and the error, which are of the other project, has no host until a watch of the tree, and goes back from
+    /// a map to the view that opened it. It does nothing when no project is there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
         if index >= self.projects.len() {
             return false;
@@ -725,6 +904,7 @@ impl Model {
             self.runs = Runs::default();
             self.error = None;
             self.host = Host::Absent;
+            self.close_map();
         }
 
         changed

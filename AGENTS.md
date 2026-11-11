@@ -17,9 +17,10 @@
   - `src/agents.rs`: the khan and parley lines of home from the tree, and the thread that watches the tree, so that a watch blocks no key and no draw.
   - `src/parley.rs`: the parley files, read only, parsed with serde at the boundary.
   - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
-  - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw.
+  - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw. Also the read of the map of a run, on a thread of its own.
   - `src/todos.rs`: the open todos of the project, and the answers of the classifier that sort them.
   - `src/model.rs`: the state of the app as types. A status or a mark is an enum computed in one place.
+  - `src/model/map.rs`: the levels of the map of a run, built from its steps and its phases, and the walk of the levels.
   - `src/views/`: home, map, library, new, parley. Each view is a pure function of the model to ratatui widgets.
   - `src/keys.rs`: keys to actions.
 - Views do no I/O. Outside data is parsed with serde at the boundary.

@@ -7,15 +7,11 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::{MUTED, TEXT, color, cut};
+use super::{BACKGROUND, MUTED, SHORT, TEXT, color, cut};
 use crate::model::{AgentPlace, HomeLine, Mark, Model, Place};
 
 /// The key line of home.
-pub const KEYS: &str = "tab library · q quit";
-
-/// Below this width, a line shows where a run is in its short form, with up to half of the room for it. From this
-/// width, a line shows the full work item when the room holds it.
-const SHORT: u16 = 60;
+pub const KEYS: &str = "enter open · tab library · q quit";
 
 /// The counts of the top line: what needs you, then what is at work. A count of 0 is left out.
 pub fn counts(model: &Model) -> Vec<Span<'static>> {
@@ -33,13 +29,24 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
         .collect()
 }
 
-/// Draws one line for each line of home of `model` in `area`, from its top row, while rows remain.
+/// Draws one line for each line of home of `model` in `area`, from the line that keeps the cursor in view. The line of
+/// the cursor has the selected background, and keeps its colors.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     let lines = model.home();
     let columns = Columns::new(area.width, wide, &lines);
+    let cursor = model.home_cursor();
+    let first = (cursor + 1).saturating_sub(usize::from(area.height));
+    let shown = lines.into_iter().enumerate().skip(first);
 
-    for (line, y) in lines.into_iter().zip(area.top()..area.bottom()) {
-        frame.render_widget(columns.line(line), Rect::new(area.x, y, area.width, 1));
+    for ((index, line), y) in shown.zip(area.top()..area.bottom()) {
+        let row = Rect::new(area.x, y, area.width, 1);
+        frame.render_widget(columns.line(line), row);
+
+        if index == cursor {
+            frame
+                .buffer_mut()
+                .set_style(row, Style::new().bg(BACKGROUND));
+        }
     }
 }
 
@@ -55,8 +62,8 @@ struct Columns {
 }
 
 impl Columns {
-    /// The columns of `lines` in `width` columns: the field of what runs it has 10 columns when `wide`, else 8, or more
-    /// for a longer one, with 2 spaces after it.
+    /// The columns of `lines` in `width` columns, with the short places below `SHORT`: the field of what runs it has 10
+    /// columns when `wide`, else 8, or more for a longer one, with 2 spaces after it.
     fn new(width: u16, wide: bool, lines: &[HomeLine]) -> Columns {
         let gap = if wide { 2 } else { 1 };
         let longest = lines.iter().map(|line| line.what().width() + 2).max();

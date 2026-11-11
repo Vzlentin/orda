@@ -1,5 +1,6 @@
 //! The runs of home and the library: one read of `workflows list` and `workflows show` with the Git checks of the runs
-//! that ended, and the thread that reads them, so that a read blocks no key and no draw.
+//! that ended, and the thread that reads them, so that a read blocks no key and no draw. Also the read of the map of a
+//! run, on a thread of its own.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -10,8 +11,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::env::Env;
+use crate::host::Todo;
+use crate::model::map::{self, Child, Phase, Source, Took, Tree};
 use crate::model::{self, Ended, Mark, Project, Run, Runs, Status};
-use crate::workflows::{self, Listed, Shown};
+use crate::workflows::{self, Call, Entry, Listed, Shown};
 
 /// The time from the end of a read to the start of the next one.
 const PERIOD: Duration = Duration::from_secs(5);
@@ -267,4 +270,148 @@ fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, r
             }
         }
     }
+}
+
+/// The levels of the run `id` of `project`, from `workflows show <run> --json` and `workflows show <run> --agents
+/// --json`.
+pub fn tree(env: &Env, project: &Project, id: &str) -> Result<Tree, workflows::Error> {
+    let detail = workflows::detail(env, project, id)?;
+    let agents = workflows::agents(env, project, id)?;
+
+    let mut items = HashMap::from([(detail.run_id.clone(), doing(&detail.todos, &detail.calls))]);
+    child_items(&detail.calls, &mut items);
+
+    let source = Source {
+        took: if detail.status.ended() {
+            span(&detail.calls)
+        } else {
+            None
+        },
+        id: detail.run_id,
+        workflow: detail.workflow,
+        status: detail.status,
+        steps: detail.steps,
+        phases: phases(&agents.agents),
+        items,
+    };
+
+    Ok(map::tree(&source))
+}
+
+/// The texts of the todos of `todos` that the calls `calls` set to `doing` (`set <id> doing`), in call order.
+fn doing(todos: &[Todo], calls: &[Call]) -> Vec<String> {
+    calls
+        .iter()
+        .filter(|call| call.kind == "todo")
+        .filter_map(|call| {
+            let id: u64 = call
+                .label
+                .strip_prefix("set ")?
+                .strip_suffix(" doing")?
+                .parse()
+                .ok()?;
+            todos
+                .iter()
+                .find(|todo| todo.id == id)
+                .map(|todo| todo.text.clone())
+        })
+        .collect()
+}
+
+/// Adds the items of each child run of the `run` calls of `calls`, and of their child runs, by child run ID: the last
+/// word of the label.
+fn child_items(calls: &[Call], items: &mut HashMap<String, Vec<String>>) {
+    for call in calls.iter().filter(|call| call.kind == "run") {
+        if let Some(run) = call.label.rsplit(' ').next() {
+            items.insert(run.to_owned(), doing(&call.todos, &call.calls));
+        }
+        child_items(&call.calls, items);
+    }
+}
+
+/// The time from the first start to the last end of `calls`.
+fn span(calls: &[Call]) -> Option<Took> {
+    let start = calls.iter().map(|call| call.started_at).min()?;
+    let end = calls.iter().filter_map(|call| call.ended_at).max()?;
+
+    u64::try_from(end.0 - start.0).ok().map(Took)
+}
+
+/// The phases of the tree of the agents `entries`, each with its child run: the `run` line at its depth that comes
+/// after it, before any other line at that depth or less.
+fn phases(entries: &[Entry]) -> Vec<Phase> {
+    entries
+        .iter()
+        .enumerate()
+        .filter_map(|(index, entry)| {
+            let Entry::Phase { depth, text } = entry else {
+                return None;
+            };
+            let next = entries[index + 1..]
+                .iter()
+                .find(|entry| depth_of(entry) <= *depth);
+            let child = match next {
+                Some(Entry::Run {
+                    depth: run_depth,
+                    text,
+                    ..
+                }) if run_depth == depth => child(text),
+                _ => None,
+            };
+
+            Some(Phase {
+                text: text.clone(),
+                child,
+            })
+        })
+        .collect()
+}
+
+fn depth_of(entry: &Entry) -> usize {
+    match entry {
+        Entry::Phase { depth, .. } | Entry::Run { depth, .. } | Entry::Agent { depth, .. } => {
+            *depth
+        }
+    }
+}
+
+/// The child run of the text `run <workflow> <child run-id>`.
+fn child(text: &str) -> Option<Child> {
+    let mut words = text.split(' ');
+    let (Some("run"), Some(workflow), Some(run), None) =
+        (words.next(), words.next(), words.next(), words.next())
+    else {
+        return None;
+    };
+
+    Some(Child {
+        workflow: workflow.to_owned(),
+        run: run.to_owned(),
+    })
+}
+
+/// A read of the map of the run `id` of the project `project`: its levels, or the error line of the read.
+#[derive(Debug)]
+pub struct Opened {
+    pub project: String,
+    pub id: String,
+    pub tree: Result<Tree, String>,
+}
+
+/// Reads the map of the run `id` of `project` on a thread of its own, and sends the read to `sender`.
+pub fn open<M: From<Opened> + Send + 'static>(
+    env: Env,
+    project: Project,
+    id: String,
+    sender: Sender<M>,
+) {
+    thread::spawn(move || {
+        let tree = tree(&env, &project, &id).map_err(|error| error.to_string());
+        // The send fails only when the app ended, and then no one waits for the read.
+        let _ = sender.send(M::from(Opened {
+            project: project.name,
+            id,
+            tree,
+        }));
+    });
 }

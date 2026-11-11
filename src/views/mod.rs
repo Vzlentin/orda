@@ -2,17 +2,21 @@
 
 mod home;
 mod library;
+mod map;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthChar;
 
 use crate::model::{Classifier, Host, Mark, Model, View};
 
 /// From this width, the frame has a margin of one column on each side, as the screens of 100 and 160 columns.
 pub const WIDE: u16 = 100;
+
+/// Below this width, the views have their short forms: the short places of home, and the map as a list.
+const SHORT: u16 = 60;
 
 /// What the key line of home adds after the keys when no host runs.
 const NO_HOST: &str = "no host";
@@ -26,7 +30,9 @@ const WARNING: Color = Color::Rgb(0xb3, 0xa9, 0x50);
 const SUCCESS: Color = Color::Rgb(0xa2, 0xaf, 0x5f);
 const ERROR: Color = Color::Rgb(0xe9, 0x87, 0x7f);
 const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
-const SELECTED: Style = Style::new().fg(TEXT).bg(Color::Rgb(0x54, 0x37, 0x1d));
+/// The background of the cursor.
+const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
+const SELECTED: Style = Style::new().fg(TEXT).bg(BACKGROUND);
 
 /// Draws the frame of `model` on the whole terminal, with its view.
 pub fn draw(frame: &mut Frame, model: &Model) {
@@ -41,21 +47,16 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     let width = area.width.saturating_sub(2 * margin);
     let x = area.x + margin;
 
-    let mut top = vec![
-        Span::styled("Orda", Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
-        Span::raw(if wide { "  " } else { " " }),
-        Span::styled(format!(" {} ", model.project().name), SELECTED),
-    ];
-
-    if let Some(branch) = model.branch() {
-        top.extend([Span::raw(" "), Span::raw(branch)]);
-    }
-
-    let (parts, keys) = match model.view() {
-        View::Home => (home::counts(model), home::KEYS),
-        View::Library(_) => (library::counts(model), library::KEYS),
+    let short = width < SHORT;
+    let (top, parts, keys) = match model.view() {
+        View::Home => (orda(model, wide), home::counts(model), home::KEYS),
+        View::Library(_) => (orda(model, wide), library::counts(model), library::KEYS),
+        View::Map(map) => (
+            map::path(map, usize::from(width)),
+            map::outcome(map, short),
+            map::keys(short),
+        ),
     };
-    let top = Line::from(top);
     let right = right_part(top.width(), parts, usize::from(width));
 
     frame.render_widget(top, Rect::new(x, area.y, width, 1));
@@ -85,8 +86,24 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         match model.view() {
             View::Home => home::draw(frame, body, model, wide),
             View::Library(library) => library::draw(frame, body, model, library, wide),
+            View::Map(map) => map::draw(frame, body, map, short),
         }
     }
+}
+
+/// The left part of the top line of home and the library: `Orda`, the project, and its branch.
+fn orda(model: &Model, wide: bool) -> Line<'static> {
+    let mut top = vec![
+        Span::styled("Orda", Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
+        Span::raw(if wide { "  " } else { " " }),
+        Span::styled(format!(" {} ", model.project().name), SELECTED),
+    ];
+
+    if let Some(branch) = model.branch() {
+        top.extend([Span::raw(" "), Span::raw(branch.to_owned())]);
+    }
+
+    Line::from(top)
 }
 
 /// The parts of the right of the top line, joined with ` · `. It drops parts from the end while they do not fit in
@@ -112,32 +129,54 @@ fn right_part(left: usize, mut parts: Vec<Span<'static>>, width: usize) -> Line<
     Line::from(spans)
 }
 
-/// `text` in at most `width` columns. A text that is wider keeps the start that fits before `…`, then `…`. When `trim`,
-/// that start also loses its trailing spaces.
+/// `text` in at most `width` columns, as `cut_spans` cuts it.
 fn cut(text: &str, width: usize, trim: bool) -> String {
-    if text.width() <= width {
-        return text.to_owned();
+    cut_spans(vec![Span::raw(text.to_owned())], width, trim)
+        .iter()
+        .map(|span| span.content.as_ref())
+        .collect()
+}
+
+/// `spans` in at most `width` columns. Wider spans keep the start that fits before `…`, then `…` in the style of the
+/// span that it cuts. When `trim`, the cut span also loses its trailing spaces.
+fn cut_spans(spans: Vec<Span<'static>>, width: usize, trim: bool) -> Vec<Span<'static>> {
+    if spans.iter().map(Span::width).sum::<usize>() <= width {
+        return spans;
     }
 
     // The ellipsis takes one column.
     let Some(room) = width.checked_sub(1) else {
-        return String::new();
+        return Vec::new();
     };
-    let mut kept = String::new();
+    let mut kept = Vec::new();
     let mut used = 0;
 
-    for char in text.chars() {
-        used += char.width().unwrap_or(0);
-
-        if used > room {
-            break;
+    for span in spans {
+        if used + span.width() <= room {
+            used += span.width();
+            kept.push(span);
+            continue;
         }
-        kept.push(char);
+
+        let mut text = String::new();
+
+        for char in span.content.chars() {
+            used += char.width().unwrap_or(0);
+
+            if used > room {
+                break;
+            }
+            text.push(char);
+        }
+
+        let text = if trim { text.trim_end() } else { &text };
+
+        kept.push(Span::styled(text.to_owned(), span.style));
+        kept.push(Span::styled("…", span.style));
+        break;
     }
 
-    let kept = if trim { kept.trim_end() } else { &kept };
-
-    format!("{kept}…")
+    kept
 }
 
 fn color(mark: Mark) -> Color {
@@ -146,6 +185,6 @@ fn color(mark: Mark) -> Color {
         Mark::NeedsYou => WARNING,
         Mark::EndedWell => SUCCESS,
         Mark::Failed => ERROR,
-        Mark::Open => MUTED,
+        Mark::Open | Mark::Stopped => MUTED,
     }
 }

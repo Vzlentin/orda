@@ -3,6 +3,7 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::model::Edit;
+use crate::model::map::Move;
 
 /// What a key asks the app to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,13 +13,19 @@ pub enum Action {
     Project(usize),
     /// Open the library from home, or go back to home from the library.
     Tab,
-    /// Change the library.
+    /// Open the map of the run of the cursor, or go down a level of the map.
+    Open,
+    /// Clear the filter of the library, or go up a level of the map.
+    Back,
+    /// Move the cursor of the view.
+    Move(Move),
+    /// Change the filter line of the library.
     Library(Edit),
 }
 
-/// The action of a key press. `tab`, `↑`, `↓` and `esc` always give their action. While `typing`, a character types
-/// and `backspace` erases. Else `q` quits, `1` to `9` select a project, and `/` opens the filter line. A key with Ctrl
-/// or Alt has no action.
+/// The action of a key press. `tab`, `enter`, `esc` and the arrows always give their action. While `typing`, a
+/// character types and `backspace` erases. Else `q` quits, `1` to `9` select a project, and `/` opens the filter line.
+/// A key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, typing: bool) -> Option<Action> {
     if key.kind != KeyEventKind::Press
         || key
@@ -30,9 +37,12 @@ pub fn action(key: &KeyEvent, typing: bool) -> Option<Action> {
 
     match key.code {
         KeyCode::Tab => Some(Action::Tab),
-        KeyCode::Up => Some(Action::Library(Edit::Up)),
-        KeyCode::Down => Some(Action::Library(Edit::Down)),
-        KeyCode::Esc => Some(Action::Library(Edit::Clear)),
+        KeyCode::Enter => Some(Action::Open),
+        KeyCode::Esc => Some(Action::Back),
+        KeyCode::Up => Some(Action::Move(Move::Up)),
+        KeyCode::Down => Some(Action::Move(Move::Down)),
+        KeyCode::Left => Some(Action::Move(Move::Left)),
+        KeyCode::Right => Some(Action::Move(Move::Right)),
         KeyCode::Char(char) if typing => Some(Action::Library(Edit::Type(char))),
         KeyCode::Backspace if typing => Some(Action::Library(Edit::Erase)),
         KeyCode::Char('q') => Some(Action::Quit),

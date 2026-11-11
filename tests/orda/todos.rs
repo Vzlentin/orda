@@ -145,7 +145,7 @@ fn home_shows_the_open_todos_sorted_by_the_classifier_at_100_columns() {
         row("○  todo      Give workflows the todo verbs", 100),
         row("", 100),
         row("", 100),
-        row("tab library · q quit", 100),
+        row("enter open · tab library · q quit", 100),
     ];
 
     let mut terminal = terminal(100, 9);
@@ -181,7 +181,7 @@ fn home_shows_the_open_todos_at_40_and_160_columns() {
         "? todo    Archive librlm and pi-rlm",
         "◉ khan    orda: agents…  campaign · ite…",
         "○ todo    Give workflows the todo verbs",
-        "tab library · q quit",
+        "enter open · tab library · q quit",
     ]
     .iter()
     .map(|line| row(line, 40))
@@ -225,7 +225,10 @@ fn with_no_classifier_the_todos_stay_in_id_order_and_orda_asks_again_only_for_ne
         screen[4],
         row("○  todo      Give workflows the todo verbs", 100)
     );
-    assert_eq!(screen[8], row("tab library · q quit · no classifier", 100));
+    assert_eq!(
+        screen[8],
+        row("enter open · tab library · q quit · no classifier", 100)
+    );
 
     push_khan(&host, &mut app, "error");
     push_khan(&host, &mut app, "busy");
@@ -247,7 +250,10 @@ fn with_no_classifier_the_todos_stay_in_id_order_and_orda_asks_again_only_for_ne
     let requests = classifies(&host);
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[1]["ids"], json!([1, 2]));
-    assert_eq!(screen_of(&app, 100, 9)[8], row("tab library · q quit", 100));
+    assert_eq!(
+        screen_of(&app, 100, 9)[8],
+        row("enter open · tab library · q quit", 100)
+    );
 }
 
 #[test]

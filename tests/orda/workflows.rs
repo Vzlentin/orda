@@ -2,8 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use orda::env::{Env, Program};
-use orda::model::{self, Project, Status};
-use orda::workflows::{self, Listed};
+use orda::model::{self, Mark, Project, Status};
+use orda::runs;
+use orda::workflows::{self, Entry, Listed, Time};
 
 use crate::support::{Sandbox, fixture};
 
@@ -102,6 +103,128 @@ fn parses_the_recorded_shows() {
         model::branch(&done.report, "campaign", "20261109T074611-83f4987b"),
         "feat/move-orda-to-vite-and-build-the-page-on-vite"
     );
+}
+
+#[test]
+fn parses_the_recorded_detail_and_agents() {
+    let sandbox = Sandbox::new();
+    let env = sandbox.fake(&sandbox.home, &fixture("recorded"));
+    let orda = project("orda", &sandbox.dir("orda"));
+    let id = "20261109T074611-83f4987b";
+
+    let detail = workflows::detail(&env, &orda, id).unwrap();
+    assert_eq!(detail.run_id, id);
+    assert_eq!(detail.workflow, "campaign");
+    assert_eq!(detail.status, Status::Finished("done".to_owned()));
+    assert_eq!(detail.steps.len(), 71);
+    assert!(detail.todos.is_empty());
+    let ship = &detail.calls[5];
+    assert_eq!(ship.kind, "run");
+    assert_eq!(ship.label, "ship 20261109T074712-bc380d7d");
+    // 2026-11-09T08:11:06.258Z and 2026-11-09T08:33:39.496Z, with the fractions dropped.
+    assert_eq!(ship.started_at, Time(1_794_211_866));
+    assert_eq!(ship.ended_at, Some(Time(1_794_213_219)));
+    assert_eq!(ship.calls.len(), 5);
+
+    let agents = workflows::agents(&env, &orda, id).unwrap();
+    assert_eq!(agents.run_id, id);
+    assert!(agents.ended);
+    assert_eq!(
+        agents.agents[0],
+        Entry::Phase {
+            depth: 0,
+            text: "split".to_owned()
+        }
+    );
+    let Entry::Agent {
+        depth,
+        mark,
+        phase,
+        model,
+        asks,
+        conversation,
+        started_at,
+        ended_at,
+        facts,
+        ..
+    } = &agents.agents[1]
+    else {
+        panic!("no agent");
+    };
+    assert_eq!(*depth, 0);
+    assert_eq!(*mark, Mark::EndedWell);
+    assert_eq!(phase.as_deref(), Some("split"));
+    assert_eq!(model, "");
+    assert_eq!(*asks, 1);
+    assert_eq!(*conversation, Some(253));
+    assert_eq!(ended_at.unwrap().0 - started_at.0, 59);
+    assert_eq!(facts, "1 ask  59s");
+    assert_eq!(
+        agents.agents[3],
+        Entry::Run {
+            depth: 0,
+            mark: Mark::EndedWell,
+            text: "run ship 20261109T074712-bc380d7d".to_owned()
+        }
+    );
+
+    let ee = workflows::agents(&env, &orda, "20261111T035447-ee47717c").unwrap();
+    assert_eq!(ee.workflow, "campaign");
+}
+
+#[test]
+fn the_map_reads_both_shows_in_the_project_directory() {
+    let sandbox = Sandbox::new();
+    let dir = sandbox.dir("orda");
+    let env = sandbox.fake(&sandbox.state, &fixture("recorded"));
+
+    runs::tree(&env, &project("orda", &dir), "20261109T074611-83f4987b").unwrap();
+
+    let dirs = format!("{} {}", sandbox.state.display(), sandbox.config.display());
+    assert_eq!(
+        sandbox.log(),
+        [
+            format!(
+                "{} orda {dirs} show 20261109T074611-83f4987b --json",
+                dir.display()
+            ),
+            format!(
+                "{} orda {dirs} show 20261109T074611-83f4987b --agents --json",
+                dir.display()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_time_is_an_iso_time_with_z_in_whole_seconds() {
+    for text in [
+        "2026-11-09T07:46:13.298Z",
+        "1970-01-01T00:00:00Z",
+        "2024-02-29T23:59:59Z",
+    ] {
+        let time: Result<Time, String> = Time::try_from(text.to_owned());
+        assert!(time.is_ok(), "{text}");
+    }
+    assert_eq!(
+        Time::try_from("1970-01-01T00:00:00Z".to_owned()),
+        Ok(Time(0))
+    );
+    assert_eq!(
+        Time::try_from("2000-03-01T00:00:01Z".to_owned()),
+        Ok(Time(951_868_801))
+    );
+
+    for text in [
+        "2026-11-09T07:46:13.298",
+        "2026-11-09 07:46:13Z",
+        "2026-13-09T07:46:13Z",
+        "2026-11-09T07:46Z",
+        "2026-11-+9T07:46:13Z",
+        "",
+    ] {
+        assert!(Time::try_from(text.to_owned()).is_err(), "{text}");
+    }
 }
 
 #[test]

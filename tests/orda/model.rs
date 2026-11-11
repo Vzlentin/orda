@@ -1,6 +1,10 @@
 use std::path::Path;
 
-use orda::model::{self, Edit, Ended, Mark, Model, Place, Project, Run, Runs, Status, View};
+use orda::model::map::{Move, Origin, State};
+use orda::model::{
+    self, Classifier, Ended, Host, Mark, Model, Place, Project, Run, Runs, Status, Todo, View,
+    Watch,
+};
 
 fn lines(lines: &[&str]) -> Vec<String> {
     lines.iter().map(|line| line.to_string()).collect()
@@ -301,7 +305,7 @@ fn a_read_keeps_the_cursor_on_its_run() {
     let mut model = model();
     model.read("orda", Ok(library(&["3", "2", "1"])));
     model.tab();
-    model.edit(Edit::Down);
+    model.move_cursor(Move::Down);
     assert_eq!(cursor(&model).1, "2");
 
     model.read("orda", Ok(library(&["5", "4", "3", "2", "1"])));
@@ -310,6 +314,83 @@ fn a_read_keeps_the_cursor_on_its_run() {
 
     model.read("orda", Ok(library(&["5", "4", "3", "1"])));
     assert_eq!(cursor(&model).0, 0);
+}
+
+/// The model with the runs `1` and `2` on home, and an open todo after them.
+fn home() -> Model {
+    let mut model = model();
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: vec![run("2"), run("1")],
+            ended: Vec::new(),
+        }),
+    );
+    model.set_host(Host::Watched(Watch {
+        agents: Vec::new(),
+        todos: vec![Todo {
+            id: 7,
+            text: "Give workflows the todo verbs".to_owned(),
+            answer: None,
+        }],
+        classifier: Classifier::Working,
+    }));
+    model
+}
+
+#[test]
+fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
+    let mut model = home();
+    assert_eq!(model.home_cursor(), 0);
+
+    model.move_cursor(Move::Up);
+    assert_eq!(model.home_cursor(), 0);
+
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Down);
+    assert_eq!(model.home_cursor(), 2);
+
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: vec![run("3"), run("2"), run("1")],
+            ended: Vec::new(),
+        }),
+    );
+    assert_eq!(model.home_cursor(), 3);
+
+    model.set_host(Host::Absent);
+    assert_eq!(model.home_cursor(), 0);
+}
+
+#[test]
+fn enter_opens_the_map_of_a_run_of_home_and_does_nothing_on_a_todo() {
+    let mut model = home();
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Down);
+
+    assert_eq!(model.open(), None);
+    assert_eq!(*model.view(), View::Home);
+
+    model.move_cursor(Move::Up);
+    assert_eq!(model.open().as_deref(), Some("1"));
+    let View::Map(map) = model.view() else {
+        panic!("no map");
+    };
+    assert_eq!(map.origin, Origin::Home);
+    assert_eq!(map.state, State::Reading);
+
+    // A read of another run, or of another project, does not go to the map.
+    assert!(!model.opened("orda", "2", Err("no".to_owned())));
+    assert!(!model.opened("other", "1", Err("no".to_owned())));
+    assert!(model.opened("orda", "1", Err("workflows: no run 1".to_owned())));
+    assert_eq!(model.alert(), Some("workflows: no run 1"));
+    assert!(!model.opened("orda", "1", Err("again".to_owned())));
+
+    model.back();
+    assert_eq!(*model.view(), View::Home);
+    assert_eq!(model.home_cursor(), 1);
 }
 
 #[test]

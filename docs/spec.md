@@ -274,9 +274,9 @@ The branch of a project is the output of `git rev-parse --abbrev-ref HEAD` in it
 
 Orda puts the terminal in raw mode on the alternate screen, and restores it at exit and on a panic. A resize draws the frame again at the new size. The frame shows one view at a time, in three parts:
 
-- The top line, on the first row: `Orda` in bold and the accent color `#c0a172`, the project with one space on each side in `#ffffff` on the selected background `#54371d`, then one space and the branch. The view gives the right part of the top line, which ends at the last column of the frame.
-- The view, from the third row to the row above the key line: home or the library.
-- The key line, on the last row, in the muted color `#b2a492`: the keys of the view, `tab library · q quit` on home and `/ filter · tab runs` in the library. On home with no host, ` · no host` follows the keys, and while the watch runs, ` · no classifier` follows them when the last request to the classifier of the todos failed. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds. On home, the error that ended the watch of the tree, such as a version mismatch, shows the same way while no watch runs. The error of the read wins.
+- The top line, on the first row. On home and in the library, its left part is `Orda` in bold and the accent color `#c0a172`, the project with one space on each side in `#ffffff` on the selected background `#54371d`, then one space and the branch. On a map, its left part is the place in the run (see [Map](#map)). The view gives the right part of the top line, which ends at the last column of the frame.
+- The view, from the third row to the row above the key line: home, the library or a map.
+- The key line, on the last row, in the muted color `#b2a492`: the keys of the view, `enter open · tab library · q quit` on home, `enter open · / filter · tab runs` in the library, and `←→ ↑↓ move · enter down · esc up` on a map (`enter down · esc up` below 60 columns). On home with no host, ` · no host` follows the keys, and while the watch runs, ` · no classifier` follows them when the last request to the classifier of the todos failed. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds. On a map, the error of the read of the map comes first. On home, the error that ended the watch of the tree, such as a version mismatch, shows the same way while no watch runs. The error of the read wins.
 
 Below 100 columns, the frame has no margin, and one space follows `Orda`: `Orda  orda  main`. From 100 columns, the frame has a margin of one column on each side, and two spaces follow `Orda`: ` Orda   orda  main`.
 
@@ -286,6 +286,7 @@ Orda reads the runs of the selected project with the `workflows` command: the wo
 
 - `workflows list --json` gives the root runs of the project, the newest first. Orda uses `runId`, `workflow`, `title`, `status` and `repository`.
 - `workflows show <run> --json` gives one run. Orda uses `status`, `report` and `steps`. It reads the show only of a run whose place needs it: at each read for a run that runs or waits, and once for a run that ended with a repository. Orda keeps the last show of each run until it exits, also after a project change. It reuses that show only for a run that ended, while the list gives the status of the show. So it reads the show of a run that ended again when the list gives it another status, and after a resume when the run ends again. Up to 4 shows run at the same time.
+- The map of a run reads `workflows show <run> --json` and `workflows show <run> --agents --json` once, when `enter` opens it, on a thread of its own. From the first one, Orda uses `runId`, `workflow`, `title`, `status`, `todos`, `steps` and `calls`, and of each call `kind`, `label`, `startedAt`, `endedAt`, and the `todos` and `calls` of a `run` call. From the second one, Orda uses the phase lines `{ kind, depth, text }` and the run lines `{ kind, depth, mark, text }` of `agents`, and parses the agent lines with all their fields. Orda does not read the map again while its run runs: `esc` then `enter` reads it again.
 - A command that fails gives one error line: its stderr lines joined with a space, else `workflows <args> exited with <code>`. Output that does not parse gives `workflows <args>: <error>`. One error fails the whole read, and Orda keeps the runs of the last read that succeeded.
 
 Orda reads the runs at the start, after a digit that changes the project, and 5 s after the end of each read while no watch of the tree runs. While the watch runs, Orda reads them after an event of a run node instead (see [Host](#host)). When the watch ends, the timer starts again: the next read is 5 s later. A thread reads them, so a read blocks no key and no draw. One read serves home and the library. A project change empties home and the library, and Orda drops a read of another project.
@@ -336,7 +337,9 @@ The right part of the top line has the counts of the lines `<n> needs you · <m>
 
 From 100 columns, a line has the mark, 2 spaces, and a field of 10 columns for what runs it. Below 100, it has the mark, 1 space, and a field of 8 columns. The field is wider for a longer text: the longest one and 2 spaces. The rest of the line is the room of the title and the place, with 2 spaces between them. From 60 columns, the title comes first: it is cut only when it is wider than the room less 2 columns, and the place gets what the title leaves. Below 60 columns, the place keeps up to half of the room, the title gets the rest, and the place gets what the title leaves. Below 60 columns, the place also has its short form: the innermost step that runs, the question line, `not on main`, `<n> of <m>` for a parley, or the status. The place of khan has no short form. A text that is cut loses its trailing spaces and ends with `…`. So more columns give more room, not more data.
 
-The colors of the marks are `#b3a950` for `?`, the accent color for `◉`, `#a2af5f` for `✓`, `#e9877f` for `✗`, and the muted color for `○`. The place has the color of the mark, and the muted color for a run that ended. What runs it is bold `#ffffff`. In the counts, `needs you` has the color of `?`, `at work` the color of `◉`, and `·` is muted.
+The cursor is on one line, the first line at the start. `↑` and `↓` move it, and it stops at the first and the last line. It stays on its line after a read and after an event of the tree, and is on the first line while its line is not there. Its row has the selected background `#54371d`, and keeps the colors of its texts. The lines scroll to keep the cursor in view. `enter` on the line of a run opens the map of the run. `enter` on the line of an agent or of a todo does nothing.
+
+The colors of the marks are `#b3a950` for `?`, the accent color for `◉`, `#a2af5f` for `✓`, `#e9877f` for `✗`, and the muted color for `○` and `·`. The place has the color of the mark, and the muted color for a run that ended. What runs it is bold `#ffffff`. In the counts, `needs you` has the color of `?`, `at work` the color of `◉`, and `·` is muted.
 
 ### Library
 
@@ -356,15 +359,46 @@ After the last line that shows, the line `and <n> runs of a script from stdin` (
 
 The cursor is on one line, the first line when `tab` opens the library. `↑` and `↓` move it, and it stops at the first and the last line. It stays on its run after a read and after a change of the filter, and is on the first line while its run has no line. The lines scroll to keep the cursor in view.
 
+`enter` opens the map of the run of the cursor. `esc` from the root level of the map goes back to the library, with its cursor and its filter.
+
 `/` opens the filter line on the last row of the view: `/`, a space and the typed text. A line stays when it has each word of the text in its when, workflow, result, in or title, in any case. While the filter line is open, every character types in it, also `q` and the digits, and `backspace` erases the last character. `esc` clears the filter and closes its line. `tab` drops the filter: the library opens again with no filter.
 
 The header, `when`, `in`, the stdin line and the count are in the muted color. `library` is bold `#ffffff`. The result has the color of its mark, as on home. The workflow and the title have the default color. The line of the cursor has `#ffffff` on the selected background `#54371d` across the width of the view, and no other color.
+
+### Map
+
+The map shows one level of a run at a time: the steps of the level as boxes in rows. It opens on the first box of the root level, and shows nothing in the view until its read ends.
+
+The steps come from the `steps` of the show. A step line is its indent of 2 spaces for each level, its mark and a space, then its text: `◉` at work, `✓` ended well, `✗` failed, and `·` stopped, in the muted color. When the text has two spaces and a duration after them, such as `12s`, `3m05s` or `1h02m`, the duration is not part of the text. Any other line is a log line. A log line at indent k belongs to the step above it at indent k - 1, and at indent 0 to the run. The steps under a step are the level under it.
+
+- `item k/n: t` is the box `item k`. Its title is the text of the todo that the run of the level set to `doing` (the call `todo set <id> doing`) for the same item step, in order, else `t`.
+- `round r/n: l` is the box `l` in the row of round r. The main row has the steps in no round and the steps of the lowest round. Each higher round has a row of its own. The round anchor is the first box of the lowest round in the main row.
+- Any other step is the box of its text in the main row.
+
+Each step is one try of its box, so a step that ran again adds a try. A box is at the place of its first try. A box shows its tries when it has more than one, or when a try has a level under it. The workflow of a level under a step comes from the agents: Orda pairs the steps, in the order of a walk of the tree, with the phase lines of the same text, in order, and the workflow is that of the first `run` line at the depth of the phase, before another line at that depth or less.
+
+A box has its mark (the mark of its last try) and its label, its title, then its facts when it shows no tries, from its last try: the verdict `SHIP` or `FIX` of its own log lines, else its judge score (`judge 1.00` gives `1.00`), else its duration; then its diff (`+i -d in n files` gives `+i −d`). A box that shows its tries has a blank line, then one line for each try: its mark, `try <n>`, the last judge score of the lines of its step and the steps under it, and its duration in short form. A duration has the long form `59s`, `5m 24s` or, from one hour, the minutes rounded half up, `2h 14m`. The short form of a try rounds to the minute below one hour, such as `30m`.
+
+The top line is the workflow in bold `#ffffff`, two spaces and the title at the root level. On a level under it, it is the workflow, then for each level down `round <r>` when the box is in the row of a round, the label of the box, `try <n>`, and the workflow of the level under it, joined with a space, `›` in the muted color and a space. The right part of the top line is the outcome: at the root, the mark of the status of the run with its last judge score, how long the run took (from the first start to the last end of its calls, when it ended) and its last commit (`commit <sha>`). On a level under it, the same parts of the try above it. The first part has the color of its mark, and the others are muted. A part that does not fit drops from the end, and the left part is cut with `…`.
+
+From 60 columns, the boxes of the main row start 2 columns into the view, with 3 columns between two boxes and `───` between them on the row of their labels. A box is 4 columns wider than its widest line, and than one more column than the widest first fact, with its two spaces, of the boxes of the level that show no tries. When the view is wider than 98 columns, each box gets `width × view / 98` columns while the main row fits. The row of a round has `round <r>` in the muted color, 2 columns after the left of the round anchor, on the row after the lowest bottom border above it, and its boxes from the left of the round anchor on the next row. The box of the cursor has thick borders, and the other boxes have round ones. The line of the selected try has `#ffffff` on the selected background inside its box. The boxes shift left and up to keep the box of the cursor in view.
+
+Below 60 columns, the map is a list: one line for each box of the main row, with its mark and its label, and its first fact (or the title of a box that shows tries) at the end of the line. Each try of a box has a line under it, indented by 3, with its facts at the end. The boxes of the higher rounds come after the round anchor and its tries, indented by 3, with no `round` line. The top line has no right part. The line of the box of the cursor and the line of its selected try have the selected background. The lines scroll to keep the cursor in view.
+
+- `←` and `→` move the cursor to the box before or after it in its row, and stop at the ends. They select the first try.
+- `↓` selects the next try. From the last try of the round anchor or of a box in the row of a round, it goes to the first box of the next round row.
+- `↑` selects the try before. From the first try, it goes to the last try of the first box of the round row above, or of the round anchor from the first round row.
+- `enter` goes down to the level under the selected try, on its first box. It does nothing when the try has no level under it.
+- `esc` goes up a level, back to the box and the try that it went down from. From the root level, it goes back to home or to the library.
+- `tab` does nothing on a map. A digit that changes the project goes back to home or to the library.
 
 ### Keys
 
 - `1` to `9` select the project at that place in the list of `harness projects`: the projects in creation order, then `main`. The top line and the view follow. A digit with no project does nothing.
 - `q` quits.
 - `tab` opens the library from home, and goes back to home from the library.
-- In the library: `↑` and `↓` move the cursor, `/` opens the filter line, and `esc` clears the filter.
-- While the filter line is open, a character types in it, also `q` and the digits, and `backspace` erases. `tab`, `↑`, `↓` and `esc` keep their action.
+- On home and in the library: `↑` and `↓` move the cursor, and `enter` opens the map of the run of the cursor.
+- In the library: `/` opens the filter line, and `esc` clears the filter.
+- On a map: the arrows move the cursor, `enter` goes down a level, and `esc` goes up a level (see [Map](#map)).
+- While the filter line is open, a character types in it, also `q` and the digits, and `backspace` erases. `tab`, `enter`, `esc` and the arrows keep their action.
 - A key with `Ctrl` or `Alt` does nothing, so `Ctrl-C` does not quit. The other keys do nothing.

@@ -1,0 +1,276 @@
+use std::collections::HashMap;
+use std::fs;
+
+use orda::model::map::{self, Child, Level, Phase, Source, Stage, Took, Tree};
+use orda::model::{Mark, Project, Status};
+use orda::runs;
+
+use crate::support::{Sandbox, fixture};
+
+/// The levels of the run `id` of the fixtures of `dir`, read with the fake `workflows`.
+fn read(dir: &str, id: &str) -> Tree {
+    let sandbox = Sandbox::new();
+    let env = sandbox.fake(&sandbox.home, &fixture(dir));
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: sandbox.dir("orda"),
+    };
+
+    runs::tree(&env, &project, id).unwrap()
+}
+
+fn labels(stages: &[Stage]) -> Vec<&str> {
+    stages.iter().map(|stage| stage.label.as_str()).collect()
+}
+
+/// The level under the try `attempt` of the box `label` of the main row of `level`.
+fn under<'a>(level: &'a Level, label: &str, attempt: usize) -> &'a Level {
+    let stage = level.row.iter().find(|stage| stage.label == label).unwrap();
+    stage.tries[attempt].level.as_ref().unwrap()
+}
+
+fn facts(level: &Level, label: &str) -> Vec<String> {
+    level
+        .row
+        .iter()
+        .find(|stage| stage.label == label)
+        .unwrap()
+        .facts()
+}
+
+/// The right part of the top line of an outcome.
+fn outcome(outcome: &map::Outcome) -> String {
+    [
+        Some(format!(
+            "{} {}",
+            outcome.mark.symbol(),
+            outcome.score.as_deref().unwrap_or_default()
+        )),
+        outcome.took.map(Took::long),
+        outcome.head.clone(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ")
+}
+
+#[test]
+fn the_levels_of_the_recorded_campaign() {
+    let tree = read("recorded", "20261109T074611-83f4987b");
+    let level = &tree.level;
+
+    assert_eq!(level.workflow.as_deref(), Some("campaign"));
+    assert_eq!(
+        labels(&level.row),
+        [
+            "split",
+            "item 1",
+            "item 2",
+            "item 3",
+            "item 4",
+            "item 5",
+            "all 3 items"
+        ]
+    );
+    assert!(level.rounds.is_empty());
+
+    let split: Vec<String> = level.row[0]
+        .tries
+        .iter()
+        .map(|attempt| attempt.took.unwrap().long())
+        .collect();
+    assert_eq!(split, ["59s", "50s", "52s"]);
+    assert!(level.row[0].shows_tries());
+    assert_eq!(
+        level.row[1].title.as_deref(),
+        Some(
+            "Move the toolchain to Vite+, and add the Vite app of the page with its top bar and task list"
+        )
+    );
+
+    let ship = under(level, "item 1", 0);
+    assert_eq!(ship.workflow.as_deref(), Some("ship"));
+    assert_eq!(
+        labels(&ship.row),
+        ["research", "plan", "implement", "review", "judge"]
+    );
+    assert_eq!(ship.rounds.len(), 1);
+    assert_eq!(ship.rounds[0].number, 2);
+    assert_eq!(labels(&ship.rounds[0].stages), ["implement", "review"]);
+    assert_eq!(ship.anchor, 3);
+    assert_eq!(level.row[1].tries[0].head.as_deref(), Some("577d120"));
+    assert_eq!(facts(ship, "implement"), ["10m 29s", "+3115 \u{2212}736"]);
+    assert_eq!(facts(ship, "review"), ["FIX"]);
+    assert_eq!(facts(ship, "judge"), ["0.00"]);
+    assert!(!ship.row[2].shows_tries());
+
+    assert!(under(level, "item 2", 0).rounds.is_empty());
+    assert_eq!(
+        under(level, "all 3 items", 0).workflow.as_deref(),
+        Some("judge")
+    );
+    assert_eq!(outcome(&tree.outcome), "✓ 1.00 · 2h 14m · 9e03423");
+}
+
+#[test]
+fn the_levels_of_a_recorded_campaign_with_rounds_in_some_items() {
+    let tree = read("recorded", "20261111T035447-ee47717c");
+    let rounds: Vec<bool> = (1..=6)
+        .map(|item| {
+            !under(&tree.level, &format!("item {item}"), 0)
+                .rounds
+                .is_empty()
+        })
+        .collect();
+
+    assert_eq!(rounds, [false, true, true, true, false, false]);
+    assert_eq!(outcome(&tree.outcome), "✓ 1.00 · 4h 13m · 91d05e7");
+}
+
+#[test]
+fn the_tries_of_an_item_and_the_titles_of_its_todos() {
+    let tree = read("map", "20261109T074611-83f4987b");
+    let level = &tree.level;
+
+    assert_eq!(
+        labels(&level.row),
+        ["split", "item 1", "item 2", "item 3", "judge"]
+    );
+    let marks: Vec<Mark> = level.row[1]
+        .tries
+        .iter()
+        .map(|attempt| attempt.mark)
+        .collect();
+    assert_eq!(marks, [Mark::Failed, Mark::Failed, Mark::EndedWell]);
+    assert_eq!(level.row[1].mark(), Mark::EndedWell);
+
+    let titles: Vec<Option<&str>> = level
+        .row
+        .iter()
+        .map(|stage| stage.title.as_deref())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            None,
+            Some("toolchain, shell"),
+            Some("board, keys"),
+            Some("detail pane"),
+            None
+        ]
+    );
+    assert_eq!(level.row[1].tries[1].facts(), ["0.00", "12m"]);
+    assert_eq!(facts(level, "split"), ["59s"]);
+    assert_eq!(facts(level, "judge"), ["1.00"]);
+}
+
+#[test]
+fn steps_with_no_phases_have_rounds_and_the_head_of_the_root_commit() {
+    let text = fs::read_to_string(fixture("recorded/show-20261111T013051-f7407333.json")).unwrap();
+    let show: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let steps = show["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|line| line.as_str().unwrap().to_owned())
+        .collect();
+
+    let tree = map::tree(&Source {
+        id: "20261111T013051-f7407333".to_owned(),
+        workflow: "ship".to_owned(),
+        status: Status::Finished("shipped".to_owned()),
+        steps,
+        took: None,
+        phases: Vec::new(),
+        items: HashMap::new(),
+    });
+    let level = &tree.level;
+
+    assert_eq!(
+        labels(&level.row),
+        ["research", "plan", "implement", "review", "judge"]
+    );
+    let rounds: Vec<u32> = level.rounds.iter().map(|round| round.number).collect();
+    assert_eq!(rounds, [2, 3]);
+    assert_eq!(level.anchor, 3);
+    assert_eq!(level.workflow.as_deref(), Some("ship"));
+    assert_eq!(outcome(&tree.outcome), "✓ 0.00 · 8aabe63");
+}
+
+#[test]
+fn the_items_of_a_child_run_take_the_texts_of_its_todos() {
+    let tree = map::tree(&Source {
+        id: "root".to_owned(),
+        workflow: "chain".to_owned(),
+        status: Status::Running,
+        steps: [
+            "✓ campaign  3m05s",
+            "  ✓ item 1/2: the first subject  1m",
+            "  ◉ item 2/2: the second subject",
+            "· stopped",
+        ]
+        .map(String::from)
+        .to_vec(),
+        took: None,
+        phases: vec![
+            Phase {
+                text: "campaign".to_owned(),
+                child: Some(Child {
+                    workflow: "campaign".to_owned(),
+                    run: "child".to_owned(),
+                }),
+            },
+            Phase {
+                text: "item 1/2: the first subject".to_owned(),
+                child: None,
+            },
+        ],
+        items: HashMap::from([("child".to_owned(), vec!["first todo".to_owned()])]),
+    });
+
+    let child = under(&tree.level, "campaign", 0);
+    assert_eq!(child.workflow.as_deref(), Some("campaign"));
+    let titles: Vec<Option<&str>> = child
+        .row
+        .iter()
+        .map(|stage| stage.title.as_deref())
+        .collect();
+    assert_eq!(titles, [Some("first todo"), Some("the second subject")]);
+    assert_eq!(child.row[1].mark(), Mark::AtWork);
+    assert_eq!(child.row[0].tries[0].took, Some(Took(60)));
+    assert_eq!(tree.level.row[1].mark(), Mark::Stopped);
+    assert_eq!(tree.level.row[0].tries[0].took, Some(Took(185)));
+    assert_eq!(tree.outcome.took, None);
+}
+
+#[test]
+fn a_duration_parses_in_order_and_has_a_long_and_a_short_form() {
+    for (text, seconds) in [
+        ("12s", 12),
+        ("3m05s", 185),
+        ("1h02m", 3_720),
+        ("1h", 3_600),
+        ("2h3s", 7_203),
+    ] {
+        assert_eq!(Took::parse(text), Some(Took(seconds)), "{text}");
+    }
+
+    for text in ["", "12", "s", "5s3m", "1m1m", "1d", "1.5s", " 1s", "-1s"] {
+        assert_eq!(Took::parse(text), None, "{text}");
+    }
+
+    for (seconds, long, short) in [
+        (59, "59s", "59s"),
+        (60, "1m 00s", "1m"),
+        (324, "5m 24s", "5m"),
+        (1_774, "29m 34s", "30m"),
+        (3_599, "59m 59s", "60m"),
+        (3_629, "1h 00m", "1h 00m"),
+        (3_630, "1h 01m", "1h 01m"),
+        (8_029, "2h 14m", "2h 14m"),
+    ] {
+        assert_eq!(Took(seconds).long(), long, "{seconds}");
+        assert_eq!(Took(seconds).short(), short, "{seconds}");
+    }
+}
