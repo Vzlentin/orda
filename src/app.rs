@@ -11,7 +11,7 @@ use crate::agents::{Report, Update, Watcher};
 use crate::answer::{self, Heard, Listener};
 use crate::env::Env;
 use crate::keys::{self, Action};
-use crate::model::agent::Noted;
+use crate::model::agent::{Note, Noted};
 use crate::model::reply::Reply;
 use crate::model::{Host, Model, Open, View};
 use crate::parley;
@@ -167,7 +167,7 @@ impl App {
     /// thread, and `enter` or `t` on a parley watches it on a thread until its view closes. `o` opens an agent in Pi on
     /// a thread, and an answer is sent on a thread. `n` reads the parley files for the new screen, and its workflows on a
     /// thread. `enter` there starts its agent, or reads the map before a run of its workflow, on a thread. `R` on that
-    /// map starts the run on a thread.
+    /// map starts the run on a thread, and `enter` in its list of `+` and `-` write the script of its chain.
     pub fn update(&mut self, event: &Event) -> Flow {
         let Event::Key(key) = event else {
             return Flow::Continue;
@@ -223,6 +223,11 @@ impl App {
                     pi::launch(self.env.clone(), project, pick, self.sender.clone());
                 }
             }
+            Some(Action::Add) => self.model.open_adding(),
+            Some(Action::Remove) => {
+                let open = self.model.remove_from_chain();
+                self.read(open);
+            }
             Some(Action::Back) => self.model.back(),
             Some(Action::Move(to)) => self.model.move_cursor(to),
             Some(Action::Filter) => self.model.open_filter(),
@@ -250,7 +255,8 @@ impl App {
     }
 
     /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a parley, or the start
-    /// of an agent, which first starts the host when none runs.
+    /// of an agent, which first starts the host when none runs. The script of a chain goes into the folder of its map at
+    /// once, as the new screen reads the parley files.
     fn read(&mut self, open: Option<Open>) {
         let project = self.model.project().clone();
 
@@ -276,6 +282,13 @@ impl App {
                 let thread =
                     preview::read(self.env.clone(), project, id, workflow, self.sender.clone());
                 self.keep(thread);
+            }
+            Some(Open::Chain { id, script }) => {
+                if let Some((_, folder)) = self.folder.as_ref().filter(|(folder, _)| *folder == id)
+                    && let Err(error) = preview::write_chain(folder, script.as_deref())
+                {
+                    self.model.noted(&project.name, Note::Failed(error));
+                }
             }
             Some(Open::Run(launch)) => {
                 if let Some((_, folder)) = self.folder.as_ref().filter(|(id, _)| *id == launch.id) {

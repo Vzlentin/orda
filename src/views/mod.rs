@@ -83,7 +83,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         View::New(_) => (new::top(), Vec::new(), new::KEYS.to_owned()),
         View::Preview(preview) => {
             let (path, repo) = preview::top(preview, usize::from(width), short);
-            (path, repo, preview::KEYS.to_owned())
+            (path, repo, preview::keys(preview).to_owned())
         }
     };
     let right = right_part(top.width(), parts, usize::from(width));

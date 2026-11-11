@@ -1,6 +1,7 @@
 //! The state of the app.
 
 pub mod agent;
+pub mod chain;
 pub mod library;
 pub mod map;
 pub mod new;
@@ -234,8 +235,10 @@ pub enum Open {
     Parley(String),
     /// The spawn of an agent on a work item of the new screen.
     Start(Start),
-    /// The read of the map before a run of a workflow.
-    Preview { id: u64, workflow: String },
+    /// The read of the map before a run of a workflow, or of the empty map of `custom`.
+    Preview { id: u64, workflow: Option<String> },
+    /// The script of the chain of the map before a run `id`, which its folder gets, or none to remove it.
+    Chain { id: u64, script: Option<String> },
     /// The start of a run from a map before the run.
     Run(Launch),
 }
@@ -799,7 +802,8 @@ impl Model {
     /// Opens the map of the run of the cursor of home or of the library, the view of khan or the parley view on home, and
     /// gives what to read for it. On a map, it goes down to the level under the selected try, or opens the agent under
     /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
-    /// a run, it goes down into the workflow of the box of the cursor. It gives nothing on a todo of home, on an agent
+    /// a run, it goes down into the workflow of the box of the cursor, or adds the workflow of the list of `+` to the
+    /// chain and gives the change of its script. It gives nothing on a todo of home, on an agent
     /// and on a parley.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &mut self.view {
@@ -833,10 +837,7 @@ impl Model {
             }
             View::Map(_) => return self.descend(),
             View::New(_) => return self.start(),
-            View::Preview(_) => {
-                self.descend_preview();
-                return None;
-            }
+            View::Preview(_) => return self.descend_preview(),
             View::Agent(_) | View::Parley(_) => return None,
         };
 
@@ -853,8 +854,8 @@ impl Model {
 
     /// Goes back: it closes the draft line first. In the library, it clears the filter and closes its line. On a map,
     /// it goes up a level, and from the root level back to the view that opened the map. From an agent, it goes back to
-    /// the view above it, and from a parley and the new screen to home. On a map before a run, it goes up a level, and
-    /// from the chain back to the new screen. It does nothing on home.
+    /// the view above it, and from a parley and the new screen to home. On a map before a run, it closes the list of `+`, else
+    /// goes up a level, and from the chain back to the new screen. It does nothing on home.
     pub fn back(&mut self) {
         if self.draft.take().is_some() {
             return;

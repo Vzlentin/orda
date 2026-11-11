@@ -7,6 +7,7 @@ pub mod env;
 pub mod follow;
 pub mod host;
 pub mod keys;
+pub mod meta;
 pub mod model;
 pub mod parley;
 pub mod pi;

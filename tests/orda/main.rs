@@ -5,6 +5,7 @@ mod agents;
 mod answer;
 mod app;
 mod binary;
+mod chain;
 mod frame;
 mod home;
 mod host;

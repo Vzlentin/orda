@@ -175,14 +175,12 @@ fn n_opens_the_new_screen_at_100_columns() {
     wait_until(
         &mut app,
         "the workflows",
-        |model| matches!(model.view(), View::New(view) if view.rows().len() == 6),
+        |model| matches!(model.view(), View::New(view) if view.rows().len() == 7),
     );
 
-    // `custom` comes in a later item, and the other workflows are in the order of `outline`.
+    // The other workflows are in the order of `outline`.
     let mut rows = screen("New (100 columns)");
-    rows.remove(14);
-    rows[14] = format!("{:100}", "   fix · implement · judge · optimize · rpi");
-    rows.insert(15, " ".repeat(100));
+    rows[15] = format!("{:100}", "   fix · implement · judge · optimize · rpi");
 
     assert_eq!(screen_of(&app, 100, 18), rows);
 }
@@ -565,6 +563,7 @@ fn one_other_workflow_draws_as_the_row_of_the_other_workflows() {
     let mut model = model();
     assert!(model.outlined("orda", Ok(vec!["fix".to_owned()])));
     model.tab();
+    model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);
     model.move_cursor(Move::Right);

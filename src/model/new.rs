@@ -32,12 +32,13 @@ pub enum Section {
     With,
 }
 
-/// What starts on the work item: an agent, or a workflow, whose map before the run opens.
+/// What starts on the work item: an agent, or a workflow, whose map before the run opens, or the empty map of `custom`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum With {
     Parley,
     Khan,
     Workflow(String),
+    Custom,
 }
 
 /// The workflows of `with` that have a row of their own, in order, with what they do. Orda holds these texts, as
@@ -54,6 +55,7 @@ impl With {
             With::Parley => Role::Parley.name(),
             With::Khan => Role::Khan.name(),
             With::Workflow(workflow) => workflow,
+            With::Custom => "custom",
         }
     }
 }
@@ -162,8 +164,8 @@ impl NewView {
         items.iter().position(|item| item.key() == *key)
     }
 
-    /// The rows of `with`: `parley`, `khan`, the workflows with a row of their own that `outline` gives, then one row of
-    /// the other workflows of `outline`, when it has any.
+    /// The rows of `with`: `parley`, `khan`, the workflows with a row of their own that `outline` gives, `custom` when it
+    /// gives a workflow, then one row of the other workflows of `outline`, when it has any.
     pub fn rows(&self) -> Vec<Row> {
         let described = |workflow: &String| DESCRIBED.iter().any(|(name, _)| name == workflow);
         let others: Vec<String> = self
@@ -185,6 +187,7 @@ impl NewView {
                     .filter(|(name, _)| self.workflows.iter().any(|workflow| workflow == name))
                     .map(|(name, about)| (With::Workflow((*name).to_owned()), *about)),
             )
+            .chain((!self.workflows.is_empty()).then_some((With::Custom, "an empty map")))
             .map(|(with, about)| Row::One { with, about })
             .chain((!others.is_empty()).then_some(Row::Others(others)))
             .collect()
@@ -375,8 +378,8 @@ impl Model {
     }
 
     /// `enter` on the new screen: the start of the selected work item with the selected agent, whatever the focus, or the
-    /// map before the run of the selected workflow. It gives nothing while a start runs, for a typed text with no letter
-    /// or digit, and for a parley with no slug.
+    /// map before the run of the selected workflow, or the empty map of `custom`. It gives nothing while a start runs,
+    /// for a typed text with no letter or digit, and for a parley with no slug.
     pub(super) fn start(&mut self) -> Option<Open> {
         if self.starting.is_some() {
             return None;
@@ -388,13 +391,18 @@ impl Model {
         let item = view.cursor(&items).map(|index| items[index]);
         let text = view.text.trim();
 
-        if let With::Workflow(workflow) = &view.with {
+        let map = match &view.with {
+            With::Workflow(workflow) => Some(Some(workflow.clone())),
+            With::Custom => Some(None),
+            With::Parley | With::Khan => None,
+        };
+
+        if let Some(workflow) = map {
             let (title, work) = match item {
                 Some(Item::Contract(contract)) => (contract.title.clone(), contract.path.clone()),
                 Some(item) => (item.title().to_owned(), item.title().to_owned()),
                 None => (text.to_owned(), text.to_owned()),
             };
-            let workflow = workflow.clone();
 
             return self.open_preview(workflow, title, work);
         }
@@ -427,7 +435,7 @@ impl Model {
             (With::Khan, None) if text.chars().any(char::is_alphanumeric) => {
                 Start::Khan(Khan::Typed(text.to_owned()))
             }
-            (With::Khan, None) | (With::Workflow(_), _) => return None,
+            (With::Khan, None) | (With::Workflow(_) | With::Custom, _) => return None,
         };
         self.starting = Some(start.clone());
 

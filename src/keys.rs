@@ -35,13 +35,18 @@ pub enum Action {
     Parley(char),
     /// Run the workflow of the map before a run.
     Run,
+    /// Open the list of the workflows to add to the chain of the map before a run.
+    Add,
+    /// Remove the last workflow from the chain of the map before a run.
+    Remove,
 }
 
 /// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, a character types and
 /// `backspace` erases. In the other modes, `tab`, `enter`, `esc` and the arrows always give their action. On the filter
 /// line and the work item line, a character types and `backspace` erases. In the parley view, a letter and `?` answer,
 /// and `1` to `9` select a project. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an
-/// agent in Pi, `t` answers, `n` opens the new screen, and `R` runs the workflow of the map before a run. A key with Ctrl or Alt has no action.
+/// agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow of the map before a run, and `+` and `-`
+/// add a workflow to its chain and remove its last one. A key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press
         || key
@@ -87,6 +92,8 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('t'), Mode::Commands) => Some(Action::Answer),
         (KeyCode::Char('n'), Mode::Commands) => Some(Action::New),
         (KeyCode::Char('R'), Mode::Commands) => Some(Action::Run),
+        (KeyCode::Char('+'), Mode::Commands) => Some(Action::Add),
+        (KeyCode::Char('-'), Mode::Commands) => Some(Action::Remove),
         _ => None,
     }
 }

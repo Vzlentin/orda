@@ -9,8 +9,10 @@ use std::sync::mpsc::Sender;
 use std::thread::{self, JoinHandle};
 
 use crate::env::{self, Env};
+use crate::meta;
 use crate::model::Project;
-use crate::model::preview::{Plan, Roles, Table};
+use crate::model::chain::CHAIN;
+use crate::model::preview::{Help, Plan, Roles, Table};
 use crate::projects::MAIN;
 use crate::workflows;
 
@@ -108,17 +110,18 @@ pub fn list<M: From<Outlined> + Send + 'static>(env: Env, project: Project, send
     });
 }
 
-/// Reads the map before a run `id` of `workflow` on a thread: it makes its folder, and reads `outline` and the usage of
-/// the workflow in it, and the tables of the models of the roles. It sends the read to `sender`.
+/// Reads the map before a run `id` of `workflow`, or the empty map of `custom`, on a thread: it makes its folder, and
+/// reads `outline` and the usage of the workflow in it, the meta of the workflows, and the tables of the models of the
+/// roles. It sends the read to `sender`.
 pub fn read<M: From<Previewed> + Send + 'static>(
     env: Env,
     project: Project,
     id: u64,
-    workflow: String,
+    workflow: Option<String>,
     sender: Sender<M>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
-        let read = plan(&env, &project, &workflow);
+        let read = plan(&env, &project, workflow);
         // The send fails only when the app ended, and then the folder goes with the message.
         let _ = sender.send(M::from(Previewed {
             project: project.name,
@@ -128,31 +131,46 @@ pub fn read<M: From<Previewed> + Send + 'static>(
     })
 }
 
-/// The folder of a map before a run of `workflow`, and what the map shows.
-fn plan(env: &Env, project: &Project, workflow: &str) -> Result<(Arc<Folder>, Plan), String> {
+/// The folder of a map before a run of `workflow`, or of the empty map of `custom`, and what the map shows. The read of
+/// the meta of a workflow that fails keeps its error, which shows only when the chain needs that meta.
+fn plan(
+    env: &Env,
+    project: &Project,
+    workflow: Option<String>,
+) -> Result<(Arc<Folder>, Plan), String> {
     let folder = Folder::make(env)?;
     let outlines =
         workflows::outline(env, project, &folder.path).map_err(|error| error.to_string())?;
-    let usage = workflows::usage(env, project, &folder.path, workflow)
-        .map_err(|error| error.to_string())?;
+    let help = match workflow {
+        Some(workflow) => Some(Help {
+            usage: workflows::usage(env, project, &folder.path, &workflow)
+                .map_err(|error| error.to_string())?,
+            workflow,
+        }),
+        None => None,
+    };
+    let metas = outlines
+        .iter()
+        .map(|outline| outline.workflow.as_str())
+        .chain(help.as_ref().map(|help| help.workflow.as_str()))
+        .map(|workflow| (workflow.to_owned(), meta::read(env, &folder.path, workflow)))
+        .collect();
     let roles = Roles(vec![
         table(&folder.path.join(WORKFLOWS).join("agents.json"))?,
         table(&env.config().join("workflows").join("agents.json"))?,
     ]);
     let dir = (project.name != MAIN).then(|| project.dir.clone());
-    let repo = dir
-        .as_deref()
-        .filter(|_| usage.repo)
-        .map(|dir| shown(env, dir));
+    let shown = dir.as_deref().map(|dir| shown(env, dir));
 
     Ok((
         Arc::new(folder),
         Plan {
             outlines,
-            usage,
+            help,
+            metas,
             roles,
             dir,
-            repo,
+            shown,
         },
     ))
 }
@@ -175,6 +193,22 @@ fn shown(env: &Env, dir: &Path) -> String {
         Ok(rest) => format!("~/{}", rest.display()),
         Err(_) => dir.display().to_string(),
     }
+}
+
+/// Writes `script` as the script of the chain of `folder`, `.workflows/scripts/chain.js`, or removes that file when
+/// `script` is none.
+pub fn write_chain(folder: &Folder, script: Option<&str>) -> Result<(), String> {
+    let scripts = folder.path.join(WORKFLOWS).join("scripts");
+    let path = scripts.join(format!("{CHAIN}.js"));
+    let done = match script {
+        Some(script) => fs::create_dir_all(&scripts).and_then(|()| fs::write(&path, script)),
+        None => match fs::remove_file(&path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            done => done,
+        },
+    };
+
+    done.map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// Starts `workflows <args>` in `folder` on a thread, and sends its end to `sender`. The thread holds the folder until

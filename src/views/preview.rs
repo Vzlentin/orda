@@ -12,8 +12,23 @@ use super::{MUTED, TEXT, cut_spans};
 use crate::model::map::Cursor;
 use crate::model::preview::{Node, Preview};
 
-/// The key line of the map before a run.
-pub const KEYS: &str = "enter down · esc up · R run";
+/// The key line of the chain of a map before a run, of the list of `+`, and of a level under the chain.
+const CHAIN_KEYS: &str = "+ add · - remove · enter down · R run";
+const LIST_KEYS: &str = "↑↓ select · enter add · esc back";
+const LEVEL_KEYS: &str = "enter down · esc up · R run";
+
+/// What ends the chain from 60 columns: `+` after the last box, or alone for an empty chain.
+const ADD: &str = "+";
+const LINK: &str = "───";
+
+/// The key line of `preview`: of the list of `+` while it is open, else of the level that shows.
+pub fn keys(preview: &Preview) -> &'static str {
+    match preview.state.ready() {
+        Some(chain) if chain.adding().is_some() => LIST_KEYS,
+        Some(chain) if !chain.on_chain() => LEVEL_KEYS,
+        _ => CHAIN_KEYS,
+    }
+}
 
 /// The word of the new screen, first on the top line.
 const NEW: &str = "new";
@@ -23,7 +38,7 @@ const NEW: &str = "new";
 /// that level, joined with ` › `.
 pub fn top(preview: &Preview, width: usize, short: bool) -> (Line<'static>, Vec<Span<'static>>) {
     let (path, repo) = preview.state.ready().map_or((Vec::new(), None), |chain| {
-        (chain.path(), chain.plan.repo.clone())
+        (chain.path(), chain.repo().map(String::from))
     });
 
     if !path.is_empty() {
@@ -45,8 +60,9 @@ pub fn top(preview: &Preview, width: usize, short: bool) -> (Line<'static>, Vec<
     )
 }
 
-/// Draws the level of `preview` that shows in `area`: as boxes, or as a list when `short`. A map that reads or failed
-/// draws nothing.
+/// Draws the level of `preview` that shows in `area`: as boxes, or as a list when `short`. The chain ends with `+` from
+/// 60 columns. The list of `+` shows the workflows of `outline`, with the labels of their steps. A map that reads or
+/// failed draws nothing.
 pub fn draw(frame: &mut Frame, area: Rect, preview: &Preview, short: bool) {
     let Some(chain) = preview.state.ready() else {
         return;
@@ -54,7 +70,22 @@ pub fn draw(frame: &mut Frame, area: Rect, preview: &Preview, short: bool) {
     let nodes = chain.level();
     let cursor = chain.cursor();
 
-    if short {
+    if let Some(adding) = chain.adding() {
+        let entries = chain
+            .plan
+            .outlines
+            .iter()
+            .enumerate()
+            .map(|(index, outline)| {
+                (
+                    vec![Span::raw(outline.workflow.clone())],
+                    outline.labels(),
+                    index == adding,
+                )
+            })
+            .collect();
+        boxes::list(frame, area, entries);
+    } else if short {
         let entries = nodes
             .iter()
             .enumerate()
@@ -73,7 +104,16 @@ pub fn draw(frame: &mut Frame, area: Rect, preview: &Preview, short: bool) {
             column: cursor,
             attempt: 0,
         };
-        boxes::paint(frame, area, &placed, &[], cursor);
+        let labels = match placed.last() {
+            Some(last) if chain.on_chain() => vec![(last.rect.right(), 1, format!("{LINK}{ADD}"))],
+            None if chain.on_chain() => {
+                let add = Rect::new(area.x + PAD, area.y + 1, 1, 1).intersection(area);
+                frame.render_widget(Span::styled(ADD, Style::new().fg(MUTED)), add);
+                return;
+            }
+            _ => Vec::new(),
+        };
+        boxes::paint(frame, area, &placed, &labels, cursor);
     }
 }
 

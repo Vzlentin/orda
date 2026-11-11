@@ -9,6 +9,7 @@ use orda::model::read::Read;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::json;
 
+use crate::chain::node_check;
 use crate::support::{
     Sandbox, copy, fixture, press, presses, replace, screen, screen_of, wait_until, write_parley,
 };
@@ -53,6 +54,41 @@ fn write_tables(sandbox: &Sandbox) {
     .unwrap();
 }
 
+/// The recorded scripts of the package, in the saved folder, which the temporary folder copies, so that Orda reads
+/// their meta.
+fn write_scripts(sandbox: &Sandbox) {
+    let scripts = sandbox
+        .state
+        .join("orda")
+        .join(".workflows")
+        .join("scripts");
+    fs::create_dir_all(&scripts).unwrap();
+
+    for entry in fs::read_dir(fixture("scripts")).unwrap() {
+        let path = entry.unwrap().path();
+        fs::copy(&path, scripts.join(path.file_name().unwrap())).unwrap();
+    }
+}
+
+/// Presses `+`, selects `workflow` in the list of the workflows of `outline`, and presses `enter`.
+fn add(app: &mut App, workflow: &str) {
+    press(app, KeyCode::Char('+'));
+    let View::Preview(preview) = app.model().view() else {
+        panic!("{:?}", app.model().view())
+    };
+    let Read::Ready(chain) = &preview.state else {
+        panic!("{:?}", preview.state)
+    };
+    let index = chain
+        .plan
+        .outlines
+        .iter()
+        .position(|outline| outline.workflow == workflow)
+        .unwrap();
+    presses(app, &vec![KeyCode::Down; index]);
+    press(app, KeyCode::Enter);
+}
+
 /// The app on the project `orda`, with the contract of the fixtures and the fake `workflows` of `fixtures`, on the new
 /// screen once its workflows came.
 fn start(sandbox: &Sandbox, fixtures: &Path) -> App {
@@ -72,7 +108,7 @@ fn open_new(app: &mut App) {
     wait_until(
         app,
         "the workflows",
-        |model| matches!(model.view(), View::New(view) if view.rows().len() == 6),
+        |model| matches!(model.view(), View::New(view) if view.rows().len() == 7),
     );
 }
 
@@ -140,6 +176,7 @@ fn the_with_list_has_the_workflows_of_outline_and_the_arrows_pick_one_of_the_oth
                 workflow("thermoloop"),
                 "review a change, and fix it in rounds"
             ),
+            one(With::Custom, "an empty map"),
             Row::Others(
                 ["fix", "implement", "judge", "optimize", "rpi"]
                     .map(String::from)
@@ -158,13 +195,14 @@ fn the_with_list_has_the_workflows_of_outline_and_the_arrows_pick_one_of_the_oth
         rows[9].trim_end(),
         "  campaign  split it into items, and sh…"
     );
+    assert_eq!(rows[12].trim_end(), "  custom    an empty map");
     assert_eq!(
-        rows[12].trim_end(),
+        rows[13].trim_end(),
         "  fix · implement · judge · optimize · …"
     );
 
     // ↓ onto the row of the others picks its first workflow, → and ← pick another one, and stop at the ends.
-    presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Down]);
+    presses(&mut app, &[KeyCode::Down; 4]);
     let picked = |app: &App| match app.model().view() {
         View::New(view) => view.with.clone(),
         view => panic!("{view:?}"),
@@ -175,33 +213,29 @@ fn the_with_list_has_the_workflows_of_outline_and_the_arrows_pick_one_of_the_oth
     presses(&mut app, &[KeyCode::Right, KeyCode::Right]);
     assert_eq!(picked(&app), workflow("rpi"));
     presses(&mut app, &[KeyCode::Up, KeyCode::Left]);
-    assert_eq!(picked(&app), workflow("thermoloop"));
+    assert_eq!(picked(&app), With::Custom);
 }
 
 #[test]
 fn the_chain_map_before_the_run_at_100_columns() {
     let sandbox = Sandbox::new();
+    write_scripts(&sandbox);
     let mut app = start(&sandbox, &fixture("new"));
     press(&mut app, KeyCode::Down);
-    pick(&mut app, 4);
+    pick(&mut app, 2);
+    add(&mut app, "thermoloop");
 
-    // The design has campaign before thermoloop, `+`, and the rounds, which later items add.
-    let design = screen("Chain map before the run (100 columns)");
-    let mut rows = design.clone();
+    // The design has another repository and the rounds, and `s save`, which later items add.
+    let mut rows = screen("Chain map before the run (100 columns)");
     let title = " new  orda: agents, a todo and a view";
     rows[0] = format!(
         "{title}{:>width$} ",
         "~/orda",
         width = 99 - title.chars().count()
     );
-    for row in &mut rows[2..6] {
-        let thermoloop: String = row.chars().skip(41).take(27).collect();
-        *row = format!("   {thermoloop:97}");
-    }
-    rows[7] = format!("{:100}", " enter down · esc up · R run");
+    rows[7] = format!("{:100}", " + add · - remove · enter down · R run");
 
     assert_eq!(screen_of(&app, 100, 8), rows);
-    assert!(design[2].contains("┏━━━━━━━━━━━━━━━━━━━━━━━━━┓"));
 }
 
 #[test]
@@ -246,7 +280,7 @@ fn the_map_before_the_run_at_40_and_160_columns() {
             "",
             "ship research ─ plan ─ implement ─ revi…",
             "",
-            "enter down · esc up · R run",
+            "+ add · - remove · enter down · R run",
         ]
         .map(|row| format!("{row:40}"))
     );
@@ -408,7 +442,7 @@ fn r_does_not_run_a_workflow_with_no_work_item_argument_nor_in_main() {
     let mut app = start(&sandbox, &fixture("new"));
     type_text(&mut app, TYPED);
     press(&mut app, KeyCode::Tab);
-    presses(&mut app, &[KeyCode::Down; 5]);
+    presses(&mut app, &[KeyCode::Down; 6]);
     presses(&mut app, &[KeyCode::Right; 3]);
     press(&mut app, KeyCode::Enter);
     wait_until(
@@ -458,4 +492,201 @@ fn a_map_that_does_not_read_shows_its_error_and_removes_its_folder() {
 
     assert_eq!(app.model().alert(), Some("workflows: no run --help"));
     assert_eq!(folders(&sandbox), 0);
+}
+
+/// The temporary folder of the map that shows.
+fn folder(sandbox: &Sandbox) -> PathBuf {
+    let mut folders: Vec<PathBuf> = fs::read_dir(&sandbox.temp)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(folders.len(), 1, "{folders:?}");
+    folders.remove(0)
+}
+
+/// The note of the key line.
+fn hint(app: &App) -> Option<&Note> {
+    app.model().note()
+}
+
+#[test]
+fn custom_opens_an_empty_chain_that_plus_and_minus_change_and_r_runs_its_script() {
+    let sandbox = Sandbox::new();
+    write_scripts(&sandbox);
+    let mut app = start(&sandbox, &fixture("new"));
+    type_text(&mut app, TYPED);
+    pick(&mut app, 5);
+
+    // An empty chain is a lone `+` from 60 columns, and has no repository.
+    let rows = screen_of(&app, 100, 8);
+    assert_eq!(
+        rows[0].trim_end(),
+        " new  Decide the levels and shades of the map"
+    );
+    assert_eq!(rows[3].trim_end(), "   +");
+    assert_eq!(rows[7].trim_end(), " + add · - remove · enter down · R run");
+    assert_eq!(screen_of(&app, 40, 8)[3].trim_end(), "");
+    press(&mut app, KeyCode::Char('R'));
+    assert_eq!(
+        hint(&app),
+        Some(&Note::Hint("add a workflow with +".to_owned()))
+    );
+
+    // `+` lists the workflows of outline, with their steps.
+    press(&mut app, KeyCode::Char('+'));
+    let rows = screen_of(&app, 40, 12);
+    assert_eq!(rows[2], "campaign split ─ each item: ship ─ judge");
+    assert_eq!(rows[3], "fix                          fix ─ judge");
+    assert_eq!(rows[11].trim_end(), "↑↓ select · enter add · esc back");
+
+    // A workflow with no work item is not added, and the list stays open; esc closes it.
+    press(&mut app, KeyCode::Esc);
+    add(&mut app, "optimize");
+    assert_eq!(
+        hint(&app),
+        Some(&Note::Hint("optimize takes no work item".to_owned()))
+    );
+    assert_eq!(
+        screen_of(&app, 40, 12)[11].trim_end(),
+        "optimize takes no work item"
+    );
+    assert_eq!(
+        screen_of(&app, 40, 12)[6].trim_end(),
+        "optimize each item: baseline ─ inv ─ do…"
+    );
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(
+        screen_of(&app, 40, 12)[11].trim_end(),
+        "+ add · - remove · enter down · R run"
+    );
+
+    // One workflow runs itself, so the folder has no chain.js, and its meta gives the repository.
+    add(&mut app, "ship");
+    let chain = folder(&sandbox).join(".workflows/scripts/chain.js");
+    assert!(!fs::exists(&chain).unwrap());
+    assert!(screen_of(&app, 100, 8)[0].ends_with("~/orda "));
+
+    // Two workflows run as chain.js, and `-` removes the last workflow.
+    add(&mut app, "thermoloop");
+    let script = r#"export const meta = {
+  args: { item: { type: "text", positional: true } },
+  worktree: true,
+}
+
+const { item, start } = args
+
+const step1 = await run("ship", { item, start })
+if (step1.status !== "shipped") return step1
+
+const step2 = await run("thermoloop", { item, start })
+return { ...step2, subject: subjectOf(item) }
+"#;
+    assert_eq!(fs::read_to_string(&chain).unwrap(), script);
+    press(&mut app, KeyCode::Char('-'));
+    assert!(!fs::exists(&chain).unwrap());
+    let rows = screen_of(&app, 100, 8);
+    assert!(rows[3].starts_with("   ┃ ship "), "{rows:#?}");
+    assert!(rows[3].trim_end().ends_with("┃───+"), "{rows:#?}");
+
+    add(&mut app, "thermoloop");
+    press(&mut app, KeyCode::Char('R'));
+    let repo = sandbox.home.join("orda").display().to_string();
+    assert_eq!(
+        start_args(&sandbox, &mut app),
+        ["chain", "--background", "--json", "--repo", &repo, TYPED]
+    );
+    let files = fs::read_to_string(sandbox.home.join("start.files")).unwrap();
+    assert!(
+        files.contains(&format!(".workflows/scripts/chain.js\n{script}")),
+        "{files}"
+    );
+    node_check(script, &sandbox.temp);
+}
+
+#[test]
+fn a_chain_needs_every_workflow_to_take_one_work_item() {
+    let sandbox = Sandbox::new();
+    write_scripts(&sandbox);
+    let mut app = start(&sandbox, &fixture("new"));
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Tab);
+    presses(&mut app, &[KeyCode::Down; 6]);
+    presses(&mut app, &[KeyCode::Right; 3]);
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the map",
+        |model| matches!(model.view(), View::Preview(preview) if matches!(preview.state, Read::Ready(_))),
+    );
+
+    add(&mut app, "campaign");
+    assert_eq!(
+        hint(&app),
+        Some(&Note::Hint("optimize takes no work item".to_owned()))
+    );
+
+    // `-` on optimize leaves campaign, which runs itself with the usage of its meta.
+    presses(&mut app, &[KeyCode::Esc, KeyCode::Char('-')]);
+    add(&mut app, "campaign");
+    press(&mut app, KeyCode::Char('R'));
+    let repo = sandbox.home.join("orda").display().to_string();
+    assert_eq!(
+        start_args(&sandbox, &mut app),
+        ["campaign", "--background", "--json", "--repo", &repo, TYPED]
+    );
+}
+
+/// The workflows of the chain, and the box of the cursor.
+fn chain_of(app: &App) -> (Vec<String>, usize) {
+    let View::Preview(preview) = app.model().view() else {
+        panic!("{:?}", app.model().view())
+    };
+    let Read::Ready(chain) = &preview.state else {
+        panic!("{:?}", preview.state)
+    };
+    let labels = chain.level().into_iter().map(|node| node.label).collect();
+
+    (labels, chain.cursor())
+}
+
+#[test]
+fn plus_adds_after_the_box_of_the_cursor_and_minus_removes_the_last_workflow() {
+    let sandbox = Sandbox::new();
+    write_scripts(&sandbox);
+    let mut app = start(&sandbox, &fixture("new"));
+    type_text(&mut app, TYPED);
+    pick(&mut app, 5);
+
+    add(&mut app, "ship");
+    add(&mut app, "thermoloop");
+    press(&mut app, KeyCode::Left);
+    add(&mut app, "campaign");
+    assert_eq!(
+        chain_of(&app),
+        (
+            ["ship", "campaign", "thermoloop"]
+                .map(String::from)
+                .to_vec(),
+            1
+        )
+    );
+    let script = fs::read_to_string(folder(&sandbox).join(".workflows/scripts/chain.js")).unwrap();
+    let ship = script.find(r#"run("ship""#).unwrap();
+    let campaign = script.find(r#"run("campaign""#).unwrap();
+    let thermoloop = script.find(r#"run("thermoloop""#).unwrap();
+    assert!(ship < campaign && campaign < thermoloop, "{script}");
+    node_check(&script, &sandbox.temp);
+
+    // On the first box, `-` keeps it and removes the last workflow.
+    press(&mut app, KeyCode::Left);
+    press(&mut app, KeyCode::Char('-'));
+    assert_eq!(
+        chain_of(&app),
+        (["ship", "campaign"].map(String::from).to_vec(), 0)
+    );
+
+    // On the last box, the cursor goes to the new last box.
+    press(&mut app, KeyCode::Right);
+    press(&mut app, KeyCode::Char('-'));
+    assert_eq!(chain_of(&app), (vec!["ship".to_owned()], 0));
 }

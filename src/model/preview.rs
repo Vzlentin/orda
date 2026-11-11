@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use super::agent::Note;
+use super::chain::{self, Link, Meta};
 use super::map::Move;
 use super::new::NewView;
 use super::read::Read;
@@ -17,6 +18,14 @@ use super::{Model, Open, View};
 pub struct Outline {
     pub workflow: String,
     pub steps: Vec<Step>,
+}
+
+impl Outline {
+    /// The labels of its top-level steps, joined with ` ─ `.
+    pub fn labels(&self) -> String {
+        let labels: Vec<&str> = self.steps.iter().map(Step::label).collect();
+        labels.join(" ─ ")
+    }
 }
 
 /// A step of an outline.
@@ -125,21 +134,39 @@ impl Roles {
     }
 }
 
+/// The workflow that the map opened on, and its usage from `--help`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Help {
+    pub workflow: String,
+    pub usage: Usage,
+}
+
 /// What the read of the map before a run gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan {
     /// The workflows of `outline` in the temporary folder.
     pub outlines: Vec<Outline>,
-    /// The usage of the workflow of the map.
-    pub usage: Usage,
+    /// The usage of the workflow of the map, none for the empty map of `custom`.
+    pub help: Option<Help>,
+    /// The meta of each workflow of `outline` and of the workflow of the map, or the error of its read.
+    pub metas: BTreeMap<String, Result<Meta, String>>,
     pub roles: Roles,
     /// The directory of the project, none for `main`.
     pub dir: Option<PathBuf>,
-    /// The right part of the top line: the directory of the project as the user reads it, when the run takes it.
-    pub repo: Option<String>,
+    /// The directory of the project as the user reads it, none for `main`.
+    pub shown: Option<String>,
 }
 
 impl Plan {
+    /// The meta of `workflow`, else the note of the error of its read.
+    fn meta(&self, workflow: &str) -> Result<&Meta, Note> {
+        match self.metas.get(workflow) {
+            Some(Ok(meta)) => Ok(meta),
+            Some(Err(error)) => Err(Note::Failed(error.clone())),
+            None => Err(Note::Failed(format!("{workflow}: no meta"))),
+        }
+    }
+
     fn outline(&self, workflow: &str) -> Option<&Outline> {
         self.outlines
             .iter()
@@ -190,7 +217,7 @@ impl Node {
 }
 
 /// The levels of a map before a run: the chain, then the workflows that `enter` went down into, with the cursor of
-/// each one.
+/// each one, and the list of the workflows that `+` opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chain {
     pub plan: Plan,
@@ -199,6 +226,8 @@ pub struct Chain {
     /// The cursor of the chain, then the workflow and the cursor of each level under it.
     cursor: usize,
     under: Vec<(String, usize)>,
+    /// The cursor of the list of the workflows of `outline` that `+` opens, while it is open.
+    adding: Option<usize>,
 }
 
 impl Chain {
@@ -210,10 +239,7 @@ impl Chain {
                 .iter()
                 .map(|workflow| Node {
                     label: workflow.clone(),
-                    about: self.plan.outline(workflow).map(|outline| {
-                        let labels: Vec<&str> = outline.steps.iter().map(Step::label).collect();
-                        labels.join(" ─ ")
-                    }),
+                    about: self.plan.outline(workflow).map(Outline::labels),
                     role: Vec::new(),
                 })
                 .collect(),
@@ -244,8 +270,47 @@ impl Chain {
             .collect()
     }
 
-    /// `←` and `→`: the box before or after the cursor, which stops at the ends.
+    /// Whether the chain shows, and not a level under it.
+    pub fn on_chain(&self) -> bool {
+        self.under.is_empty()
+    }
+
+    /// The cursor of the list of `+`, while it is open.
+    pub fn adding(&self) -> Option<usize> {
+        self.adding
+    }
+
+    /// The usage of `workflow`: from `--help` when the map opened on it, else from its meta.
+    fn usage(&self, workflow: &str) -> Result<Usage, Note> {
+        match &self.plan.help {
+            Some(help) if help.workflow == workflow => Ok(help.usage.clone()),
+            _ => self.plan.meta(workflow).map(Meta::usage),
+        }
+    }
+
+    /// The right part of the top line: the directory of the project, when the run takes it. The one workflow of a
+    /// chain takes it with `--repo`, and a chain of two or more workflows always takes it.
+    pub fn repo(&self) -> Option<&str> {
+        let takes = match &self.workflows[..] {
+            [] => false,
+            [workflow] => self.usage(workflow).is_ok_and(|usage| usage.repo),
+            _ => true,
+        };
+
+        self.plan.shown.as_deref().filter(|_| takes)
+    }
+
+    /// `←` and `→`: the box before or after the cursor, which stops at the ends. In the list of `+`, `↑` and `↓` select
+    /// the workflow above or below.
     fn go(&mut self, to: Move) {
+        if let Some(adding) = &mut self.adding {
+            *adding = match to {
+                Move::Up => adding.saturating_sub(1),
+                Move::Down => (*adding + 1).min(self.plan.outlines.len().saturating_sub(1)),
+                Move::Left | Move::Right => *adding,
+            };
+            return;
+        }
         let count = self.level().len();
         let cursor = match self.under.last_mut() {
             Some((_, cursor)) => cursor,
@@ -275,14 +340,78 @@ impl Chain {
             self.under.push((workflow, 0));
         }
     }
+
+    /// `+`: opens the list of the workflows on its first one, on the chain.
+    fn open_list(&mut self) {
+        if self.on_chain() && self.adding.is_none() {
+            self.adding = Some(0);
+        }
+    }
+
+    /// Changes the chain to `workflows`, with the cursor on the box `cursor`, when they can run as a chain, and gives
+    /// its script: `chain.js` for two or more workflows, none for fewer, which run the workflow itself. The workflow
+    /// `added` needs a link, and with two or more workflows, each workflow needs one.
+    fn change(
+        &mut self,
+        workflows: Vec<String>,
+        cursor: usize,
+        added: Option<&str>,
+    ) -> Result<Option<String>, Note> {
+        let chained = workflows.len() >= 2;
+        let links = workflows
+            .iter()
+            .filter(|workflow| chained || Some(workflow.as_str()) == added)
+            .map(|workflow| {
+                self.plan
+                    .meta(workflow)
+                    .and_then(|meta| chain::link(workflow, meta))
+            })
+            .collect::<Result<Vec<Link>, Note>>()?;
+        let script = chained.then(|| chain::script(&links));
+        self.cursor = cursor.min(workflows.len().saturating_sub(1));
+        self.workflows = workflows;
+
+        Ok(script)
+    }
+
+    /// `enter` in the list of `+`: adds its workflow after the box of the cursor, or first in an empty chain, with the
+    /// cursor on it, and closes the list. The workflow needs one work item and one status that exits 0.
+    fn add(&mut self) -> Option<Result<Option<String>, Note>> {
+        let workflow = self.plan.outlines.get(self.adding?)?.workflow.clone();
+        let cursor = if self.workflows.is_empty() {
+            0
+        } else {
+            self.cursor + 1
+        };
+        let mut workflows = self.workflows.clone();
+        workflows.insert(cursor, workflow.clone());
+        let changed = self.change(workflows, cursor, Some(&workflow));
+
+        if changed.is_ok() {
+            self.adding = None;
+        }
+        Some(changed)
+    }
+
+    /// `-`: removes the last workflow from the chain. The cursor stays at its place, or goes to the last box.
+    fn remove(&mut self) -> Option<Result<Option<String>, Note>> {
+        if !self.on_chain() || self.adding.is_some() || self.workflows.is_empty() {
+            return None;
+        }
+        let mut workflows = self.workflows.clone();
+        workflows.pop();
+
+        Some(self.change(workflows, self.cursor, None))
+    }
 }
 
-/// The map before a run of a workflow, on a work item of the new screen.
+/// The map before a run of a workflow, or of the empty chain of `custom`, on a work item of the new screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Preview {
     /// What tells this map from the maps that opened before it.
     pub id: u64,
-    pub workflow: String,
+    /// The workflow that the map opened on, none for `custom`.
+    pub workflow: Option<String>,
     /// The work item, as the top line shows it.
     pub title: String,
     /// The work item, as the run gets it: the typed text, the text of a todo, or the path of a contract.
@@ -302,11 +431,11 @@ pub struct Launch {
 }
 
 impl Model {
-    /// Opens the map before a run of `workflow` on the work item `item`, shown as `title`, from the new screen, and gives
-    /// it to read.
+    /// Opens the map before a run of `workflow`, or the empty map of `custom`, on the work item `item`, shown as `title`,
+    /// from the new screen, and gives it to read.
     pub(super) fn open_preview(
         &mut self,
-        workflow: String,
+        workflow: Option<String>,
         title: String,
         item: String,
     ) -> Option<Open> {
@@ -360,34 +489,82 @@ impl Model {
         preview.state = plan
             .map(|plan| Chain {
                 plan,
-                workflows: vec![preview.workflow.clone()],
+                workflows: preview.workflow.iter().cloned().collect(),
                 cursor: 0,
                 under: Vec::new(),
+                adding: None,
             })
             .into();
 
         true
     }
 
-    /// The arrows on a map before a run: `←` and `→` move the cursor.
+    /// The arrows on a map before a run: `←` and `→` move the cursor, and `↑` and `↓` the cursor of the list of `+`.
     pub(super) fn move_preview(&mut self, to: Move) {
         if let Some(chain) = self.chain_mut() {
             chain.go(to);
         }
     }
 
-    /// `enter` on a map before a run: goes down into the workflow of the box of the cursor.
-    pub(super) fn descend_preview(&mut self) {
-        if let Some(chain) = self.chain_mut() {
-            chain.down();
+    /// `enter` on a map before a run: in the list of `+`, adds its workflow to the chain, and gives the change of the
+    /// script of the chain. Else it goes down into the workflow of the box of the cursor.
+    pub(super) fn descend_preview(&mut self) -> Option<Open> {
+        let chain = self.chain_mut()?;
+
+        if chain.adding.is_some() {
+            let changed = chain.add()?;
+            return self.changed(changed);
+        }
+        chain.down();
+
+        None
+    }
+
+    /// `+` on the chain of a map before a run: opens the list of the workflows to add. It does nothing while a start of
+    /// `R` runs.
+    pub fn open_adding(&mut self) {
+        if let View::Preview(preview) = &mut self.view
+            && !preview.running
+            && let Some(chain) = preview.state.ready_mut()
+        {
+            chain.open_list();
         }
     }
 
-    /// `esc` on a map before a run: goes up a level, and from the chain back to the new screen.
+    /// `-` on the chain of a map before a run: removes the last workflow, and gives the change of the script of the
+    /// chain. It does nothing while the list of `+` is open, and while a start of `R` runs.
+    pub fn remove_from_chain(&mut self) -> Option<Open> {
+        let View::Preview(preview) = &mut self.view else {
+            return None;
+        };
+        if preview.running {
+            return None;
+        }
+        let changed = preview.state.ready_mut()?.remove()?;
+
+        self.changed(changed)
+    }
+
+    /// The change of the chain of the map before a run that shows: the script that its folder gets, else the note that
+    /// says why the chain did not change.
+    fn changed(&mut self, changed: Result<Option<String>, Note>) -> Option<Open> {
+        let id = self.preview_id()?;
+
+        match changed {
+            Ok(script) => Some(Open::Chain { id, script }),
+            Err(note) => {
+                self.note = Some(note);
+                None
+            }
+        }
+    }
+
+    /// `esc` on a map before a run: closes the list of `+`, else goes up a level, and from the chain back to the new
+    /// screen.
     pub(super) fn up_preview(&mut self) {
         if self
             .chain_mut()
-            .is_some_and(|chain| chain.under.pop().is_some())
+            .is_some_and(|chain| chain.adding.take().is_some() || chain.under.pop().is_some())
         {
             return;
         }
@@ -405,27 +582,42 @@ impl Model {
         }
     }
 
-    /// `R` on a map before a run: the command that runs its workflow on the work item, in the background. In `main`,
-    /// and for a workflow with no text argument, the key line says why it does not run. It gives nothing while a start
-    /// of `R` runs, before the read, and for a work item with no letter or digit.
+    /// `R` on a map before a run: the command that runs its workflow, or the script of its chain of two or more
+    /// workflows, on the work item, in the background. For an empty chain, in `main`, and for a workflow with no text
+    /// argument, the key line says why it does not run. It gives nothing while a start of `R` runs, while the list of
+    /// `+` is open, before the read, and for a work item with no letter or digit.
     pub fn run(&mut self) -> Option<Open> {
         let View::Preview(preview) = &mut self.view else {
             return None;
         };
         let chain = preview.state.ready()?;
 
-        if preview.running {
+        if preview.running || chain.adding.is_some() {
+            return None;
+        }
+        if chain.workflows.is_empty() {
+            self.note = Some(Note::Hint("add a workflow with +".to_owned()));
             return None;
         }
         let Some(dir) = &chain.plan.dir else {
             self.note = Some(Note::Hint("select a project".to_owned()));
             return None;
         };
-        let Some(text) = &chain.plan.usage.text else {
-            self.note = Some(Note::Hint(format!(
-                "{} takes no work item",
-                preview.workflow
-            )));
+        let checked = match &chain.workflows[..] {
+            [workflow] => chain
+                .usage(workflow)
+                .map(|usage| (workflow.as_str(), usage)),
+            _ => Ok((chain::CHAIN, chain::usage())),
+        };
+        let (workflow, usage) = match checked {
+            Ok(checked) => checked,
+            Err(note) => {
+                self.note = Some(note);
+                return None;
+            }
+        };
+        let Some(text) = &usage.text else {
+            self.note = Some(Note::Hint(format!("{workflow} takes no work item")));
             return None;
         };
         let item = preview.item.trim();
@@ -433,11 +625,11 @@ impl Model {
         if !item.chars().any(char::is_alphanumeric) {
             return None;
         }
-        let mut args: Vec<String> = [preview.workflow.as_str(), "--background", "--json"]
+        let mut args: Vec<String> = [workflow, "--background", "--json"]
             .map(String::from)
             .to_vec();
 
-        if chain.plan.usage.repo {
+        if usage.repo {
             args.extend(["--repo".to_owned(), dir.display().to_string()]);
         }
         match text {
