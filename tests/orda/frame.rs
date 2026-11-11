@@ -26,7 +26,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
     frame.resize(reference.len() - 1, " ".repeat(width));
     frame.push(format!(
         "{:width$.width$}",
-        format!("{margin}enter open · o in Pi · tab library · q quit · no host")
+        format!("{margin}enter open · t answer · o in Pi · tab library · q quit · no host")
     ));
     frame
 }

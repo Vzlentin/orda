@@ -223,8 +223,10 @@ fn enter_on_khan_opens_its_agent_with_the_todos_of_the_tree_and_its_last_answer(
     let mut app = crate::support::start(&sandbox);
     wait_until(&mut app, "khan", |model| model.agents().len() == 2);
 
-    // The parley comes first, as it needs you: enter on it does nothing.
+    // The parley comes first, as it needs you: enter on it opens the parley view, and esc goes back to home.
     press(&mut app, KeyCode::Enter);
+    assert!(matches!(app.model().view(), View::Parley(_)));
+    press(&mut app, KeyCode::Esc);
     assert_eq!(*app.model().view(), View::Home);
 
     presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);

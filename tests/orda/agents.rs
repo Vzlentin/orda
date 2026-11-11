@@ -180,7 +180,7 @@ fn view(entries: serde_json::Value, before: Option<&str>) -> View {
 }
 
 fn user(content: serde_json::Value) -> serde_json::Value {
-    json!({ "kind": "pi.user", "model": [{ "role": "user", "content": content }] })
+    json!({ "id": "e1", "kind": "pi.user", "model": [{ "role": "user", "content": content }] })
 }
 
 #[test]
@@ -237,7 +237,7 @@ fn expected_100() -> Vec<String> {
     rows.extend([" ".repeat(100), " ".repeat(100), " ".repeat(100)]);
     rows.push(format!(
         "{:100}",
-        " enter open · o in Pi · tab library · q quit"
+        " enter open · t answer · o in Pi · tab library · q quit"
     ));
     rows
 }
@@ -288,7 +288,7 @@ fn home_shows_the_parley_and_khan_of_the_host_at_40_columns() {
         "? parley  Decide the levels and…  3 of 4",
         "◉ khan    orda: agents…  campaign · ite…",
         "",
-        "enter open · o in Pi · tab library · q q",
+        "enter open · t answer · o in Pi · tab li",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -406,7 +406,7 @@ fn no_host_shows_on_the_key_line_and_orda_tries_again() {
         screen_of(&app, 100, 8)[7],
         format!(
             "{:100}",
-            " enter open · o in Pi · tab library · q quit · no host"
+            " enter open · t answer · o in Pi · tab library · q quit · no host"
         )
     );
 

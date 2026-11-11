@@ -4,14 +4,16 @@ mod agent;
 mod home;
 mod library;
 mod map;
+mod parley;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use unicode_width::UnicodeWidthChar;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::model::agent::Note;
+use crate::model::reply::Draft;
 use crate::model::{Classifier, Host, Mark, Model, View};
 
 /// From this width, the frame has a margin of one column on each side, as the screens of 100 and 160 columns.
@@ -51,18 +53,30 @@ pub fn draw(frame: &mut Frame, model: &Model) {
 
     let short = width < SHORT;
     let (top, parts, keys) = match model.view() {
-        View::Home => (orda(model, wide), home::counts(model), home::KEYS),
-        View::Library(_) => (orda(model, wide), library::counts(model), library::KEYS),
+        View::Home => (
+            orda(model, wide),
+            home::counts(model),
+            home::KEYS.to_owned(),
+        ),
+        View::Library(_) => (
+            orda(model, wide),
+            library::counts(model),
+            library::KEYS.to_owned(),
+        ),
         View::Map(map) => (
             map::path(map, usize::from(width)),
             map::outcome(map, short),
-            map::keys(short),
+            map::keys(short).to_owned(),
         ),
         View::Agent(view) => (
             agent::path(view, usize::from(width)),
             agent::status(view, short),
-            agent::KEYS,
+            agent::KEYS.to_owned(),
         ),
+        View::Parley(view) => {
+            let (path, place) = parley::top(view, usize::from(width), short);
+            (path, place, parley::keys(view))
+        }
     };
     let right = right_part(top.width(), parts, usize::from(width));
 
@@ -81,12 +95,13 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             Note::Failed(error) => (error.as_str(), ERROR),
         });
         let alert = note.or(model.alert().map(|alert| (alert, ERROR)));
-        let keys = match (alert, notice) {
-            (Some((text, color)), _) => Line::styled(text, Style::new().fg(color)),
-            (None, Some(notice)) => {
+        let keys = match (model.draft(), alert, notice) {
+            (Some(draft), ..) => draft_line(draft, usize::from(width)),
+            (None, Some((text, color)), _) => Line::styled(text, Style::new().fg(color)),
+            (None, None, Some(notice)) => {
                 Line::styled(format!("{keys} · {notice}"), Style::new().fg(MUTED))
             }
-            (None, None) => Line::styled(keys, Style::new().fg(MUTED)),
+            (None, None, None) => Line::styled(keys, Style::new().fg(MUTED)),
         };
 
         frame.render_widget(keys, Rect::new(x, area.bottom() - 1, width, 1));
@@ -100,8 +115,39 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             View::Library(library) => library::draw(frame, body, model, library, wide),
             View::Map(map) => map::draw(frame, body, map, short),
             View::Agent(view) => agent::draw(frame, body, view),
+            View::Parley(view) => parley::draw(frame, body, view),
         }
     }
+}
+
+/// The draft line in `width` columns: its prompt in the muted color, two spaces, and its text. A text that does not fit
+/// shows its end after `…`.
+fn draft_line(draft: &Draft, width: usize) -> Line<'static> {
+    let prompt = cut(&draft.prompt, width, true);
+    let room = width.saturating_sub(prompt.width() + 2);
+    let text = if draft.text.width() <= room {
+        draft.text.clone()
+    } else {
+        let mut used = 1;
+        let mut start = draft.text.len();
+
+        for (at, char) in draft.text.char_indices().rev() {
+            used += char.width().unwrap_or(0);
+
+            if used > room {
+                break;
+            }
+            start = at;
+        }
+
+        format!("…{}", &draft.text[start..])
+    };
+
+    Line::from(vec![
+        Span::styled(prompt, Style::new().fg(MUTED)),
+        Span::raw("  "),
+        Span::styled(text, Style::new().fg(TEXT)),
+    ])
 }
 
 /// The left part of the top line of home and the library: `Orda`, the project, and its branch.

@@ -1,0 +1,133 @@
+//! The answers of Orda: the watch of the parley of the parley view, on a thread that follows it until the view closes,
+//! and the send of an answer, on a thread of its own, so that no request blocks a key or a draw.
+
+use std::ops::ControlFlow;
+use std::sync::mpsc::Sender;
+use std::thread;
+
+use crate::env::Env;
+use crate::follow::{self, Handle, Post};
+use crate::host::{self, ChildState, WatchEvent, Watched};
+use crate::model::Project;
+use crate::model::agent::{Note, Noted, Target};
+use crate::model::parley::{ParleyState, Said};
+use crate::model::reply::{Recipient, Reply};
+use crate::workflows;
+
+/// The error of a parley whose child stopped or closed.
+const STOPPED: &str = "The parley stopped";
+
+/// What the watch of a parley says: the state of its agent, and its last answer.
+#[derive(Debug)]
+pub struct Heard {
+    /// The ID of its `Listener`.
+    pub listener: u64,
+    pub state: ParleyState,
+    pub said: Option<Said>,
+}
+
+/// The thread that watches a parley. Its drop ends the watch, which then sends nothing.
+#[derive(Debug)]
+pub struct Listener(Handle);
+
+impl Listener {
+    /// The ID that its messages carry.
+    pub fn id(&self) -> u64 {
+        self.0.id()
+    }
+}
+
+/// The state of the parley of a child in `state`.
+fn state(state: ChildState) -> ParleyState {
+    match state {
+        ChildState::Busy => ParleyState::Busy,
+        ChildState::Idle | ChildState::Error => ParleyState::Idle,
+        ChildState::Closed => ParleyState::Ended(STOPPED.to_owned()),
+    }
+}
+
+/// Watches the child `handle` on the host of `project` on a thread of its own. It sends what it hears to `sender`
+/// after the reply and after each change, and the error that ends the watch.
+pub fn listen<M: From<Heard> + Send + 'static>(
+    env: Env,
+    project: String,
+    handle: String,
+    sender: Sender<M>,
+) -> Listener {
+    let (stop, post) = follow::pair(sender);
+
+    thread::spawn(move || {
+        if let ControlFlow::Continue(error) = watch(&env, &project, handle, &post) {
+            // The watch ends after this send.
+            let _ = post.send(M::from(Heard {
+                listener: post.id(),
+                state: ParleyState::Ended(error),
+                said: None,
+            }));
+        }
+    });
+
+    Listener(stop)
+}
+
+/// One watch of a parley. It gives the error that ended it, and breaks after the drop of the `Listener`.
+fn watch<M: From<Heard>>(
+    env: &Env,
+    project: &str,
+    handle: String,
+    post: &Post<M>,
+) -> ControlFlow<(), String> {
+    let heard = |child_state: ChildState, said: Option<Said>| {
+        M::from(Heard {
+            listener: post.id(),
+            state: state(child_state),
+            said,
+        })
+    };
+    let (mut connection, Watched { mut view, child }) =
+        match host::watch_target(env, project, &Target::Handle(handle)) {
+            Ok(opened) => opened,
+            Err(error) => return ControlFlow::Continue(error.to_string()),
+        };
+
+    post.hold(connection.socket().ok())?;
+    post.send(heard(child.state, view.said()))?;
+
+    loop {
+        match connection.event::<WatchEvent>() {
+            Ok(WatchEvent::Change(changed)) => {
+                view.apply(changed.change);
+                post.send(heard(changed.child.state, view.said()))?;
+            }
+            Ok(WatchEvent::Stopped { .. }) => return ControlFlow::Continue(STOPPED.to_owned()),
+            Err(error) => return ControlFlow::Continue(error.to_string()),
+        }
+    }
+}
+
+/// Sends `reply` on a thread of its own: to an agent of the host of `project` with `input`, or to a waiting run with
+/// `workflows resume`. It sends the error to `sender` as a note when the send fails.
+pub fn send<M: From<Noted> + Send + 'static>(
+    env: Env,
+    project: Project,
+    reply: Reply,
+    sender: Sender<M>,
+) {
+    thread::spawn(move || {
+        let sent = match &reply.to {
+            Recipient::Agent(target) => host::input(&env, &project.name, target, &reply.text)
+                .map(|_| ())
+                .map_err(|error| error.to_string()),
+            Recipient::Run(id) => workflows::resume(&env, &project, id, &reply.text)
+                .map_err(|error| error.to_string()),
+        };
+
+        if let Err(error) = sent {
+            // The send fails only when the app ended, and then no one waits for the note.
+            let _ = sender.send(M::from(Noted {
+                project: project.name,
+                note: Note::Failed(error),
+            }));
+        }
+    });
+}

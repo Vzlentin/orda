@@ -1,8 +1,10 @@
 //! Orda, the terminal app of the harness stack. The binary is in `main.rs`.
 
 pub mod agents;
+pub mod answer;
 pub mod app;
 pub mod env;
+pub mod follow;
 pub mod host;
 pub mod keys;
 pub mod model;

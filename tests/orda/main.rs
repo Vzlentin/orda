@@ -2,6 +2,7 @@
 
 mod agent;
 mod agents;
+mod answer;
 mod app;
 mod binary;
 mod frame;
@@ -11,6 +12,7 @@ mod levels;
 mod library;
 mod map;
 mod model;
+mod parley;
 mod pi;
 mod projects;
 mod runs;

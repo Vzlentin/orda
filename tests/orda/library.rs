@@ -254,7 +254,7 @@ fn tab_opens_the_library_and_goes_back_to_home() {
         home[7],
         format!(
             "{:100}",
-            " enter open · o in Pi · tab library · q quit · no host"
+            " enter open · t answer · o in Pi · tab library · q quit · no host"
         )
     );
 

@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use crate::env::{self, Env};
 use crate::host;
-use crate::model::agent::{Note, Pick, Seen, Target};
+use crate::model::agent::{Note, Noted, Pick, Seen, Target};
 use crate::model::{Mark, Project};
 use crate::workflows::{self, Entry};
 
@@ -49,15 +49,8 @@ pub fn look<M: From<Looked> + Send + 'static>(
     });
 }
 
-/// The note of an `o` of the project `project`.
-#[derive(Debug)]
-pub struct Launched {
-    pub project: String,
-    pub note: Note,
-}
-
 /// Opens `pick` in Pi on a thread of its own, and sends the note of the open to `sender`, when it has one.
-pub fn launch<M: From<Launched> + Send + 'static>(
+pub fn launch<M: From<Noted> + Send + 'static>(
     env: Env,
     project: Project,
     pick: Pick,
@@ -70,7 +63,7 @@ pub fn launch<M: From<Launched> + Send + 'static>(
             Err(error) => Note::Failed(error),
         };
         // The send fails only when the app ended, and then no one waits for the note.
-        let _ = sender.send(M::from(Launched {
+        let _ = sender.send(M::from(Noted {
             project: project.name,
             note,
         }));

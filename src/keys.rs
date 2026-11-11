@@ -2,8 +2,8 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::model::Edit;
 use crate::model::map::Move;
+use crate::model::{Edit, Mode};
 
 /// What a key asks the app to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,21 +15,30 @@ pub enum Action {
     Tab,
     /// Open the map of the run of the cursor, or go down a level of the map.
     Open,
-    /// Clear the filter of the library, or go up a level of the map.
+    /// Close the draft line, clear the filter of the library, or go up a level of the map.
     Back,
     /// Move the cursor of the view.
     Move(Move),
-    /// Change the filter line of the library.
-    Library(Edit),
+    /// Open the filter line of the library.
+    Filter,
+    /// Change the open line: the draft line, or the filter line of the library.
+    Edit(Edit),
     /// Open the agent of the agent view, or of the line of the cursor of home, in Pi.
     Pi,
+    /// Answer the line of the cursor of home.
+    Answer,
+    /// Send the draft line.
+    Submit,
+    /// Answer the parley of the parley view with this letter, or `?`.
+    Parley(char),
 }
 
-/// The action of a key press. `tab`, `enter`, `esc` and the arrows always give their action. While `typing`, a
-/// character types and `backspace` erases. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, and
-/// `o` opens an agent in Pi.
-/// A key with Ctrl or Alt has no action.
-pub fn action(key: &KeyEvent, typing: bool) -> Option<Action> {
+/// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, a character types and
+/// `backspace` erases. In the other modes, `tab`, `enter`, `esc` and the arrows always give their action. On the filter
+/// line, a character types and `backspace` erases. In the parley view, a letter and `?` answer, and `1` to `9` select a
+/// project. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an agent in Pi, and `t`
+/// answers. A key with Ctrl or Alt has no action.
+pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press
         || key
             .modifiers
@@ -38,22 +47,40 @@ pub fn action(key: &KeyEvent, typing: bool) -> Option<Action> {
         return None;
     }
 
-    match key.code {
-        KeyCode::Tab => Some(Action::Tab),
-        KeyCode::Enter => Some(Action::Open),
-        KeyCode::Esc => Some(Action::Back),
-        KeyCode::Up => Some(Action::Move(Move::Up)),
-        KeyCode::Down => Some(Action::Move(Move::Down)),
-        KeyCode::Left => Some(Action::Move(Move::Left)),
-        KeyCode::Right => Some(Action::Move(Move::Right)),
-        KeyCode::Char(char) if typing => Some(Action::Library(Edit::Type(char))),
-        KeyCode::Backspace if typing => Some(Action::Library(Edit::Erase)),
-        KeyCode::Char('q') => Some(Action::Quit),
-        KeyCode::Char(digit @ '1'..='9') => digit
+    if mode == Mode::Draft {
+        return match key.code {
+            KeyCode::Enter => Some(Action::Submit),
+            KeyCode::Esc => Some(Action::Back),
+            KeyCode::Char(char) => Some(Action::Edit(Edit::Type(char))),
+            KeyCode::Backspace => Some(Action::Edit(Edit::Erase)),
+            _ => None,
+        };
+    }
+
+    let digit = |digit: char| {
+        digit
             .to_digit(10)
-            .map(|place| Action::Project(place as usize - 1)),
-        KeyCode::Char('/') => Some(Action::Library(Edit::Filter)),
-        KeyCode::Char('o') => Some(Action::Pi),
+            .map(|place| Action::Project(place as usize - 1))
+    };
+
+    match (key.code, mode) {
+        (KeyCode::Tab, _) => Some(Action::Tab),
+        (KeyCode::Enter, _) => Some(Action::Open),
+        (KeyCode::Esc, _) => Some(Action::Back),
+        (KeyCode::Up, _) => Some(Action::Move(Move::Up)),
+        (KeyCode::Down, _) => Some(Action::Move(Move::Down)),
+        (KeyCode::Left, _) => Some(Action::Move(Move::Left)),
+        (KeyCode::Right, _) => Some(Action::Move(Move::Right)),
+        (KeyCode::Char(char), Mode::Filter) => Some(Action::Edit(Edit::Type(char))),
+        (KeyCode::Backspace, Mode::Filter) => Some(Action::Edit(Edit::Erase)),
+        (KeyCode::Char(char @ ('1'..='9')), Mode::Letters | Mode::Commands) => digit(char),
+        (KeyCode::Char(char), Mode::Letters) if char.is_ascii_alphabetic() || char == '?' => {
+            Some(Action::Parley(char))
+        }
+        (KeyCode::Char('q'), Mode::Commands) => Some(Action::Quit),
+        (KeyCode::Char('/'), Mode::Commands) => Some(Action::Filter),
+        (KeyCode::Char('o'), Mode::Commands) => Some(Action::Pi),
+        (KeyCode::Char('t'), Mode::Commands) => Some(Action::Answer),
         _ => None,
     }
 }

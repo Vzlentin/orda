@@ -6,10 +6,13 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::event::Event;
 
 use crate::agents::{Report, Update, Watcher};
+use crate::answer::{self, Heard, Listener};
 use crate::env::Env;
 use crate::keys::{self, Action};
-use crate::model::{Host, Model, Open};
-use crate::pi::{self, Launched, Looked};
+use crate::model::agent::Noted;
+use crate::model::reply::Reply;
+use crate::model::{Host, Model, Open, View};
+use crate::pi::{self, Looked};
 use crate::projects::{self, Error};
 use crate::runs::{self, Ask, Opened, Read, Reader};
 
@@ -31,8 +34,10 @@ pub enum Message {
     Map(Opened),
     /// What the host says of the agent of the agent view.
     Look(Looked),
-    /// The note of an `o`.
-    Launch(Launched),
+    /// A note for the key line, such as the error of an `o` or of a send.
+    Note(Noted),
+    /// What the watch of the parley of the parley view says.
+    Heard(Heard),
 }
 
 impl From<Looked> for Message {
@@ -41,9 +46,15 @@ impl From<Looked> for Message {
     }
 }
 
-impl From<Launched> for Message {
-    fn from(launched: Launched) -> Message {
-        Message::Launch(launched)
+impl From<Noted> for Message {
+    fn from(noted: Noted) -> Message {
+        Message::Note(noted)
+    }
+}
+
+impl From<Heard> for Message {
+    fn from(heard: Heard) -> Message {
+        Message::Heard(heard)
     }
 }
 
@@ -65,14 +76,15 @@ impl From<Report> for Message {
     }
 }
 
-/// The model, the environment that its reads use, the thread that reads the runs, and the thread that watches the tree
-/// of the selected project.
+/// The model, the environment that its reads use, the thread that reads the runs, the thread that watches the tree of
+/// the selected project, and the thread that watches the parley of the parley view.
 #[derive(Debug)]
 pub struct App {
     env: Env,
     model: Model,
     reader: Reader,
     watcher: Watcher,
+    listener: Option<Listener>,
     sender: Sender<Message>,
     messages: Receiver<Message>,
 }
@@ -94,6 +106,7 @@ impl App {
             model,
             reader,
             watcher,
+            listener: None,
             sender,
             messages,
         })
@@ -103,17 +116,18 @@ impl App {
         &self.model
     }
 
-    /// Applies the action of `event`. A key clears the note of the last `o`. A digit selects the project at its place
-    /// and reads its branch, and does nothing when no project is there. A digit that changes the project asks for a read
-    /// of its runs, and watches its tree. `enter` on a run reads its map on a thread, and `enter` on an agent looks at it
-    /// on a thread. `o` opens an agent in Pi on a thread.
+    /// Applies the action of `event`. A key clears the note. A digit selects the project at its place and reads its
+    /// branch, and does nothing when no project is there. A digit that changes the project asks for a read of its
+    /// runs, and watches its tree. `enter` on a run reads its map on a thread, `enter` on an agent looks at it on a
+    /// thread, and `enter` or `t` on a parley watches it on a thread until its view closes. `o` opens an agent in Pi on
+    /// a thread, and an answer is sent on a thread.
     pub fn update(&mut self, event: &Event) -> Flow {
         let Event::Key(key) = event else {
             return Flow::Continue;
         };
         self.model.clear_note();
 
-        match keys::action(key, self.model.typing()) {
+        match keys::action(key, self.model.mode()) {
             Some(Action::Quit) => return Flow::Quit,
             Some(Action::Project(index)) => {
                 let Some(project) = self.model.projects().get(index) else {
@@ -130,17 +144,20 @@ impl App {
             }
             Some(Action::Tab) => self.model.tab(),
             Some(Action::Open) => {
-                let project = self.model.project().clone();
-
-                match self.model.open() {
-                    Some(Open::Map(id)) => {
-                        runs::open(self.env.clone(), project, id, self.sender.clone());
-                    }
-                    Some(Open::Agent(target)) => {
-                        pi::look(self.env.clone(), project.name, target, self.sender.clone());
-                    }
-                    None => {}
-                }
+                let open = self.model.open();
+                self.read(open);
+            }
+            Some(Action::Answer) => {
+                let open = self.model.answer();
+                self.read(open);
+            }
+            Some(Action::Submit) => {
+                let reply = self.model.submit();
+                self.send(reply);
+            }
+            Some(Action::Parley(key)) => {
+                let reply = self.model.parley_key(key);
+                self.send(reply);
             }
             Some(Action::Pi) => {
                 if let Some(pick) = self.model.pi() {
@@ -150,11 +167,47 @@ impl App {
             }
             Some(Action::Back) => self.model.back(),
             Some(Action::Move(to)) => self.model.move_cursor(to),
-            Some(Action::Library(edit)) => self.model.edit(edit),
+            Some(Action::Filter) => self.model.open_filter(),
+            Some(Action::Edit(edit)) => self.model.edit(edit),
             None => {}
         }
 
+        if !matches!(self.model.view(), View::Parley(_)) {
+            self.listener = None;
+        }
+
         Flow::Continue
+    }
+
+    /// Starts the read of what `open` opens: the map of a run, the look at an agent, or the watch of a parley.
+    fn read(&mut self, open: Option<Open>) {
+        let project = self.model.project().clone();
+
+        match open {
+            Some(Open::Map(id)) => {
+                runs::open(self.env.clone(), project, id, self.sender.clone());
+            }
+            Some(Open::Agent(target)) => {
+                pi::look(self.env.clone(), project.name, target, self.sender.clone());
+            }
+            Some(Open::Parley(handle)) => {
+                self.listener = Some(answer::listen(
+                    self.env.clone(),
+                    project.name,
+                    handle,
+                    self.sender.clone(),
+                ));
+            }
+            None => {}
+        }
+    }
+
+    /// Sends `reply`, when there is one, on a thread.
+    fn send(&self, reply: Option<Reply>) {
+        if let Some(reply) = reply {
+            let project = self.model.project().clone();
+            answer::send(self.env.clone(), project, reply, self.sender.clone());
+        }
     }
 
     /// Takes the messages that came, after a wait of at most `timeout` for a message of the selected project, and gives
@@ -182,7 +235,13 @@ impl App {
                 Message::Look(looked) => looked
                     .seen
                     .is_some_and(|seen| self.model.looked(&looked.project, &looked.target, seen)),
-                Message::Launch(launched) => self.model.launched(&launched.project, launched.note),
+                Message::Note(noted) => self.model.noted(&noted.project, noted.note),
+                Message::Heard(heard) => {
+                    self.listener
+                        .as_ref()
+                        .is_some_and(|listener| listener.id() == heard.listener)
+                        && self.model.heard(heard.state, heard.said)
+                }
             };
         }
     }

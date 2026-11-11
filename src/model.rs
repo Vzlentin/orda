@@ -2,6 +2,8 @@
 
 pub mod agent;
 pub mod map;
+pub mod parley;
+pub mod reply;
 
 use std::path::PathBuf;
 
@@ -9,6 +11,8 @@ use serde::Deserialize;
 
 use agent::{AgentView, Note, Target, Task};
 use map::{Map, Move, Origin, State};
+use parley::{ParleyState, ParleyView};
+use reply::Draft;
 
 /// A harness project.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -205,6 +209,7 @@ pub enum View {
     Library(Library),
     Map(Box<Map>),
     Agent(Box<AgentView>),
+    Parley(Box<ParleyView>),
 }
 
 /// What `enter` opens, for the app to read.
@@ -214,6 +219,21 @@ pub enum Open {
     Map(String),
     /// The view of this agent.
     Agent(Target),
+    /// The parley view of the parley with this handle.
+    Parley(String),
+}
+
+/// What the keys do.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    /// Each key is a command.
+    Commands,
+    /// The filter line of the library is open: a character types in it.
+    Filter,
+    /// The draft line is open: a character types in it, and `enter` sends it.
+    Draft,
+    /// The parley view: a letter or `?` answers the parley.
+    Letters,
 }
 
 /// The library: the run ID of its cursor, and the text of its filter line while the line is open.
@@ -293,14 +313,12 @@ fn step(index: usize, to: Move) -> Option<usize> {
     }
 }
 
-/// A change of the filter line of the library.
+/// A change of the open line: the draft line, or the filter line of the library.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Edit {
-    /// Open the filter line.
-    Filter,
-    /// Type this character in the open filter line.
+    /// Type this character in the open line.
     Type(char),
-    /// Erase the last character of the open filter line.
+    /// Erase the last character of the open line.
     Erase,
 }
 
@@ -631,6 +649,7 @@ pub struct Model {
     /// The line of the cursor of home, until it moves.
     cursor: Option<HomeKey>,
     note: Option<Note>,
+    draft: Option<Draft>,
 }
 
 impl Model {
@@ -653,6 +672,7 @@ impl Model {
             view: View::Home,
             cursor: None,
             note: None,
+            draft: None,
         }
     }
 
@@ -727,29 +747,51 @@ impl Model {
         library(&self.runs.ended)
     }
 
-    /// Whether the filter line is open, so that a key types in it.
-    pub fn typing(&self) -> bool {
-        matches!(&self.view, View::Library(library) if library.filter().is_some())
+    /// What the keys do: the draft line first, then the filter line, then the parley view.
+    pub fn mode(&self) -> Mode {
+        match &self.view {
+            _ if self.draft.is_some() => Mode::Draft,
+            View::Library(library) if library.filter().is_some() => Mode::Filter,
+            View::Parley(_) => Mode::Letters,
+            View::Home | View::Library(_) | View::Map(_) | View::Agent(_) => Mode::Commands,
+        }
     }
 
     /// Opens the library on its first line with no filter, or goes back to home from the library. It does nothing on a
-    /// map and on an agent.
+    /// map, on an agent and on a parley.
     pub fn tab(&mut self) {
         match self.view {
             View::Home => self.view = View::Library(Library::default()),
             View::Library(_) => self.view = View::Home,
-            View::Map(_) | View::Agent(_) => {}
+            View::Map(_) | View::Agent(_) | View::Parley(_) => {}
         }
     }
 
-    /// Applies `edit` to the filter line of the library. It does nothing in another view.
+    /// Opens the empty filter line of the library, or keeps the open one. It does nothing in another view.
+    pub fn open_filter(&mut self) {
+        if let View::Library(library) = &mut self.view {
+            library.open_filter();
+        }
+    }
+
+    /// Applies `edit` to the draft line while it is open, else to the filter line of the library. It does nothing in
+    /// another view.
     pub fn edit(&mut self, edit: Edit) {
+        if let Some(draft) = &mut self.draft {
+            match edit {
+                Edit::Type(char) => draft.text.push(char),
+                Edit::Erase => {
+                    draft.text.pop();
+                }
+            }
+            return;
+        }
+
         let View::Library(library) = &mut self.view else {
             return;
         };
 
         match edit {
-            Edit::Filter => library.open_filter(),
             Edit::Type(char) => library.type_char(char),
             Edit::Erase => library.erase(),
         }
@@ -768,7 +810,7 @@ impl Model {
     /// Moves the cursor of the view: of home and the library with `↑` and `↓`, and of the map with the four arrows.
     pub fn move_cursor(&mut self, to: Move) {
         match &mut self.view {
-            View::Agent(_) => {}
+            View::Agent(_) | View::Parley(_) => {}
             View::Map(map) => {
                 if let State::Ready(walk) = &mut map.state {
                     walk.go(to);
@@ -788,9 +830,9 @@ impl Model {
         }
     }
 
-    /// Opens the map of the run of the cursor of home or of the library, or the view of khan on home, and gives what to
-    /// read for it. On a map, it goes down to the level under the selected try, or opens the agent under it. It gives
-    /// nothing on a parley or a todo of home, and on an agent.
+    /// Opens the map of the run of the cursor of home or of the library, the view of khan or the parley view on home, and
+    /// gives what to read for it. On a map, it goes down to the level under the selected try, or opens the agent under
+    /// it. It gives nothing on a todo of home, on an agent and on a parley.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &mut self.view {
             View::Home => match self.home().get(self.home_cursor())? {
@@ -800,11 +842,16 @@ impl Model {
                     run.workflow.clone(),
                     run.title.clone(),
                 ),
-                HomeLine::Agent(agent) if agent.role == Role::Khan => {
-                    let view = AgentView::khan(agent);
-                    return Some(self.show_agent(view));
+                HomeLine::Agent(agent) => {
+                    return Some(match agent.role {
+                        Role::Khan => self.show_agent(AgentView::khan(agent)),
+                        Role::Parley => {
+                            let agent = (*agent).clone();
+                            self.show_parley(agent)
+                        }
+                    });
                 }
-                HomeLine::Agent(_) | HomeLine::Todo(_) => return None,
+                HomeLine::Todo(_) => return None,
             },
             View::Library(library) => {
                 let lines = library.lines(&self.runs.ended);
@@ -817,7 +864,7 @@ impl Model {
                 )
             }
             View::Map(_) => return self.descend(),
-            View::Agent(_) => return None,
+            View::Agent(_) | View::Parley(_) => return None,
         };
 
         self.view = View::Map(Box::new(Map {
@@ -831,13 +878,18 @@ impl Model {
         Some(Open::Map(id))
     }
 
-    /// Goes back: in the library, it clears the filter and closes its line. On a map, it goes up a level, and from the
-    /// root level back to the view that opened the map. From an agent, it goes back to the view above it. It does
-    /// nothing on home.
+    /// Goes back: it closes the draft line first. In the library, it clears the filter and closes its line. On a map,
+    /// it goes up a level, and from the root level back to the view that opened the map. From an agent, it goes back to
+    /// the view above it, and from a parley to home. It does nothing on home.
     pub fn back(&mut self) {
+        if self.draft.take().is_some() {
+            return;
+        }
+
         match &mut self.view {
             View::Home => {}
             View::Agent(_) => self.close_agent(),
+            View::Parley(_) => self.close_parley(),
             View::Library(library) => library.clear_filter(),
             View::Map(map) => {
                 let up = match &mut map.state {
@@ -857,13 +909,17 @@ impl Model {
         self.error.as_deref()
     }
 
-    /// The alert of the view: on a map, the error of its read first. Then the error of the last read of the runs, else
-    /// on home the error that ended the watch of the tree.
+    /// The alert of the view: on a map, the error of its read first, and on a parley, the error that ended its watch.
+    /// Then the error of the last read of the runs, else on home the error that ended the watch of the tree.
     pub fn alert(&self) -> Option<&str> {
         let map = match &self.view {
             View::Map(map) => match &map.state {
                 State::Failed(error) => Some(error.as_str()),
                 State::Reading | State::Ready(_) => None,
+            },
+            View::Parley(view) => match &view.state {
+                ParleyState::Ended(error) => Some(error.as_str()),
+                ParleyState::Opening | ParleyState::Idle | ParleyState::Busy => None,
             },
             View::Home | View::Library(_) | View::Agent(_) => None,
         };
@@ -875,9 +931,9 @@ impl Model {
     }
 
     /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change empties home, the
-    /// library and the error, which are of the other project, has no host until a watch of the tree, and goes back from
-    /// an agent and from a map to the view that opened the map, or to home from khan. It does nothing when no project is
-    /// there.
+    /// library and the error, which are of the other project, has no host until a watch of the tree, closes the draft
+    /// line, and goes back from an agent and from a map to the view that opened the map, or to home from khan and from a
+    /// parley. It does nothing when no project is there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
         if index >= self.projects.len() {
             return false;
@@ -890,6 +946,8 @@ impl Model {
             self.runs = Runs::default();
             self.error = None;
             self.host = Host::Absent;
+            self.draft = None;
+            self.close_parley();
             self.close_agent();
             self.close_map();
         }
@@ -897,9 +955,15 @@ impl Model {
         changed
     }
 
-    /// Takes the state of the watch of the tree.
+    /// Takes the state of the watch of the tree. The parley view takes the new line of its agent, when it has one.
     pub fn set_host(&mut self, host: Host) {
         self.host = host;
+
+        if let (View::Parley(view), Host::Watched(watch)) = (&mut self.view, &self.host)
+            && let Some(agent) = watch.agents.iter().find(|agent| agent.id == view.agent.id)
+        {
+            view.agent = agent.clone();
+        }
     }
 
     /// Takes a read of the runs of `project`: its runs, or an error that keeps the runs of the model. It ignores a read

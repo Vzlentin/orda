@@ -1,9 +1,12 @@
 //! The client of the socket of the harness host: `hello`, the requests, and the watch of the tree, as `client.ts` of
 //! harness speaks them. The lines from the host are parsed with serde into typed values here.
 
+use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -12,6 +15,7 @@ use serde_json::{Map, Value, json};
 use crate::env::Env;
 use crate::model::Mark;
 use crate::model::agent::{Seen, Target, Task};
+use crate::model::parley::Said;
 
 /// The version of the protocol of the host.
 pub const VERSION: u64 = 15;
@@ -30,6 +34,16 @@ pub enum Error {
     Closed,
     /// An error reply, an invalid line, a version mismatch or an error of the socket, with its text.
     Failed(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Absent => f.write_str("no host"),
+            Error::Closed => f.write_str("The harness host closed the connection"),
+            Error::Failed(error) => f.write_str(error),
+        }
+    }
 }
 
 fn failed(error: io::Error) -> Error {
@@ -192,6 +206,9 @@ const TODOS: &str = "harness.todos";
 /// The kind of the entry of an assistant message.
 const ASSISTANT: &str = "pi.assistant";
 
+/// The role of the first message of an assistant answer.
+const ROLE: &str = "assistant";
+
 /// The doc of a list of todos.
 #[derive(Deserialize)]
 struct TodoList {
@@ -208,20 +225,89 @@ impl View {
             .unwrap_or_default()
     }
 
-    /// The text of the last assistant message of the window, if it has one.
-    pub fn answer(&self) -> Option<String> {
-        self.entries
-            .iter()
-            .rev()
-            .find(|entry| entry.kind == ASSISTANT)?
-            .text()
-            .filter(|text| !text.is_empty())
+    /// The last assistant message of the window, with its entry ID and its text, if it has one: the last entry of the
+    /// kind `pi.assistant` whose first message has the role `assistant`, when its text is not empty.
+    pub fn said(&self) -> Option<Said> {
+        let entry = self.entries.iter().rev().find(|entry| {
+            entry.kind == ASSISTANT
+                && entry
+                    .model
+                    .get(0)
+                    .and_then(|message| message["role"].as_str())
+                    == Some(ROLE)
+        })?;
+        let text = entry.text().filter(|text| !text.is_empty())?;
+
+        Some(Said {
+            entry: entry.id.clone(),
+            text,
+        })
     }
+
+    /// `change` applied to the view: the whole view, or the entries from `from` on and the docs that changed. A `null`
+    /// doc removes the doc.
+    pub fn apply(&mut self, change: ViewChange) {
+        match change {
+            ViewChange::Whole { view } => *self = view,
+            ViewChange::Parts { entries, docs } => {
+                if let Some(entries) = entries {
+                    self.entries.truncate(entries.from.min(self.entries.len()));
+                    self.entries.extend(entries.items);
+                }
+
+                for (kind, doc) in docs.unwrap_or_default() {
+                    if doc.is_null() {
+                        self.docs.remove(&kind);
+                    } else {
+                        self.docs.insert(kind, doc);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What one commit changed in a watched view: the whole view, or some of its parts.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum ViewChange {
+    Whole {
+        view: View,
+    },
+    Parts {
+        #[serde(default)]
+        entries: Option<Entries>,
+        #[serde(default)]
+        docs: Option<Map<String, Value>>,
+    },
+}
+
+/// The entries of a view from the index `from` on.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Entries {
+    pub from: usize,
+    pub items: Vec<Entry>,
+}
+
+/// An event of a `watch`: the change of a commit with the child, or the stop of the child.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum WatchEvent {
+    Change(Box<Changed>),
+    Stopped { stopped: bool },
+}
+
+/// The change of a commit to a watched conversation, with its child after the commit.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Changed {
+    pub change: ViewChange,
+    pub child: Child,
 }
 
 /// An entry of a transcript: its kind, such as `pi.user`, and its messages for the model.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Entry {
+    pub id: String,
     pub kind: String,
     #[serde(default)]
     pub model: Value,
@@ -288,6 +374,7 @@ pub struct Child {
     pub thinking: String,
     /// Its working directory.
     pub cwd: PathBuf,
+    pub state: ChildState,
 }
 
 impl Child {
@@ -297,14 +384,62 @@ impl Child {
     }
 }
 
+/// A request of the type `kind` to `target`: with its handle, or with its conversation.
+fn to(kind: &str, target: &Target) -> Value {
+    match target {
+        Target::Handle(handle) => json!({ "type": kind, "handle": handle }),
+        Target::Conversation(id) => json!({ "type": kind, "conversation": id }),
+    }
+}
+
 /// The view and the child of `target`, from a `watch` that closes after its reply.
 pub fn watch(env: &Env, project: &str, target: &Target) -> Result<Watched, Error> {
-    let line = match target {
-        Target::Handle(handle) => json!({ "type": "watch", "handle": handle }),
-        Target::Conversation(id) => json!({ "type": "watch", "conversation": id }),
-    };
+    watch_target(env, project, target).map(|(_, watched)| watched)
+}
 
-    Connection::open(env, project)?.request(&line)
+/// Opens a connection to the host of `project`, and sends a `watch` of `target`. It gives the connection, whose events
+/// are `WatchEvent`s, and the reply.
+pub fn watch_target(
+    env: &Env,
+    project: &str,
+    target: &Target,
+) -> Result<(Connection, Watched), Error> {
+    let mut connection = Connection::open(env, project)?;
+    let watched = connection.request(&to("watch", target))?;
+
+    Ok((connection, watched))
+}
+
+/// The number of the next request ID of this process.
+static REQUESTS: AtomicU64 = AtomicU64::new(0);
+
+/// A request ID that no other request of this host has: `orda-<pid>-<nanoseconds>-<counter>`.
+fn request_id() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let counter = REQUESTS.fetch_add(1, Ordering::Relaxed);
+
+    format!("orda-{}-{nanos}-{counter}", std::process::id())
+}
+
+/// The reply of `input`.
+#[derive(Deserialize)]
+struct Sent {
+    verb: String,
+}
+
+/// Sends `message` to `target` as a follow-up, from an `input` that closes after its reply, and gives the verb of the
+/// reply, such as `Prompted`.
+pub fn input(env: &Env, project: &str, target: &Target, message: &str) -> Result<String, Error> {
+    let mut line = to("input", target);
+    line["requestId"] = Value::from(request_id());
+    line["message"] = Value::from(message);
+    line["followUp"] = Value::from(true);
+
+    Connection::open(env, project)?
+        .request::<Sent>(&line)
+        .map(|sent| sent.verb)
 }
 
 /// The state of a todo.
@@ -357,7 +492,7 @@ impl Watched {
             name: child.label().to_owned(),
             model: format!("{}/{} · {}", child.provider, child.model, child.thinking),
             todos: self.view.todos().iter().map(Todo::task).collect(),
-            answer: self.view.answer(),
+            answer: self.view.said().map(|said| said.text),
         }
     }
 }

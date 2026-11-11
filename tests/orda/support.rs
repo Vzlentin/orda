@@ -331,6 +331,8 @@ pub fn start(sandbox: &Sandbox) -> App {
 struct Shared {
     requests: Mutex<Vec<Value>>,
     watches: Mutex<Vec<UnixStream>>,
+    /// The `watch` connections, each with its handle or conversation.
+    targets: Mutex<Vec<(String, UnixStream)>>,
     stopped: AtomicBool,
 }
 
@@ -383,6 +385,36 @@ impl Host {
         }
     }
 
+    /// Sends `line` and a line break on each `watch` connection of `target`, a handle or a conversation.
+    pub fn push_watch(&self, target: &str, line: &str) {
+        for (of, watch) in self.shared.targets.lock().unwrap().iter_mut() {
+            if of == target {
+                // A watch that the client closed takes no line.
+                let _ = watch.write_all(format!("{line}\n").as_bytes());
+            }
+        }
+    }
+
+    /// The `input` requests that the host got, in order, once `count` came. It takes the messages of `app` while it
+    /// waits, and fails after `READ`.
+    pub fn inputs(&self, app: &mut App, count: usize) -> Vec<Value> {
+        let deadline = Instant::now() + READ;
+
+        loop {
+            let inputs: Vec<Value> = self
+                .requests()
+                .into_iter()
+                .filter(|request| request["type"] == "input")
+                .collect();
+
+            if inputs.len() >= count {
+                return inputs;
+            }
+            assert!(Instant::now() < deadline, "no {count} inputs");
+            app.receive(Duration::from_millis(50));
+        }
+    }
+
     /// Closes each `watch-tree` connection.
     pub fn close_watches(&self) {
         for watch in self.shared.watches.lock().unwrap().drain(..) {
@@ -395,6 +427,10 @@ impl Drop for Host {
     fn drop(&mut self) {
         self.shared.stopped.store(true, Ordering::SeqCst);
         self.close_watches();
+
+        for (_, watch) in self.shared.targets.lock().unwrap().drain(..) {
+            let _ = watch.shutdown(std::net::Shutdown::Both);
+        }
         // A connection ends the wait of the accept loop, which then sees the stop.
         let _ = UnixStream::connect(&self.socket);
         let _ = fs::remove_file(&self.socket);
@@ -426,6 +462,13 @@ fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
                 .lock()
                 .unwrap()
                 .push(writer.try_clone().unwrap());
+        }
+        if let Some(target) = target.filter(|_| kind == "watch") {
+            shared
+                .targets
+                .lock()
+                .unwrap()
+                .push((target.to_owned(), writer.try_clone().unwrap()));
         }
 
         let text =

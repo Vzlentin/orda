@@ -2,16 +2,13 @@
 //! thread that watches the tree, so that the watch blocks no key and no draw.
 
 use std::collections::HashMap;
-use std::net::Shutdown;
 use std::ops::ControlFlow;
-use std::os::unix::net::UnixStream;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use crate::env::Env;
+use crate::follow::{self, Handle, Post};
 use crate::host::{
     self, ChildState, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View,
 };
@@ -187,28 +184,13 @@ pub struct Report {
     pub update: Update,
 }
 
-/// The ID of the next `Watcher`.
-static NEXT: AtomicU64 = AtomicU64::new(0);
-
-/// Whether the `Watcher` dropped, and the socket of the watch, so that the drop ends a blocked read.
-#[derive(Debug, Default)]
-struct Slot {
-    stopped: bool,
-    socket: Option<UnixStream>,
-}
-
-fn lock(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
-    slot.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 /// The thread that watches the tree of one project, and tries again `RETRY` after a watch ends. It starts with no
 /// host. It reports the agents, the open todos and the state of the classifier after each change of the tree, and no
 /// host or an error only when it differs from the last state that it reported. It ends with its `Watcher`, and reports
 /// nothing after the drop.
 #[derive(Debug)]
 pub struct Watcher {
-    id: u64,
-    slot: Arc<Mutex<Slot>>,
+    handle: Handle,
     /// Its drop ends the wait before the next try.
     _stop: Sender<()>,
 }
@@ -220,48 +202,30 @@ impl Watcher {
         project: String,
         reports: Sender<M>,
     ) -> Watcher {
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let slot = Arc::new(Mutex::new(Slot::default()));
+        let (handle, post) = follow::pair(reports);
         let (stop, stopped) = mpsc::channel();
         let mut outbox = Outbox {
-            watcher: id,
-            slot: Arc::clone(&slot),
-            reports,
+            post,
             last: Host::Absent,
         };
 
         thread::spawn(move || watch(&env, &project, &stopped, &mut outbox));
 
         Watcher {
-            id,
-            slot,
+            handle,
             _stop: stop,
         }
     }
 
     /// The ID that its reports carry.
     pub fn id(&self) -> u64 {
-        self.id
-    }
-}
-
-impl Drop for Watcher {
-    fn drop(&mut self) {
-        let mut slot = lock(&self.slot);
-        slot.stopped = true;
-
-        if let Some(socket) = slot.socket.take() {
-            // A socket that does not shut down is closed already.
-            let _ = socket.shutdown(Shutdown::Both);
-        }
+        self.handle.id()
     }
 }
 
 /// Where the thread of a `Watcher` sends its reports, with the last state of the host that it sent.
 struct Outbox<M> {
-    watcher: u64,
-    slot: Arc<Mutex<Slot>>,
-    reports: Sender<M>,
+    post: Post<M>,
     last: Host,
 }
 
@@ -276,34 +240,10 @@ impl<M: From<Report>> Outbox<M> {
             self.last = host.clone();
         }
 
-        // The lock keeps the drop from coming between the check and the send.
-        let slot = lock(&self.slot);
-
-        if slot.stopped
-            || self
-                .reports
-                .send(M::from(Report {
-                    watcher: self.watcher,
-                    update,
-                }))
-                .is_err()
-        {
-            return ControlFlow::Break(());
-        }
-
-        ControlFlow::Continue(())
-    }
-
-    /// Keeps `socket` for the drop of the `Watcher`. It breaks after the drop.
-    fn hold(&self, socket: Option<UnixStream>) -> ControlFlow<()> {
-        let mut slot = lock(&self.slot);
-
-        if slot.stopped {
-            return ControlFlow::Break(());
-        }
-        slot.socket = socket;
-
-        ControlFlow::Continue(())
+        self.post.send(M::from(Report {
+            watcher: self.post.id(),
+            update,
+        }))
     }
 }
 
@@ -351,7 +291,7 @@ fn follow<M: From<Report>>(
         Err(error) => return ControlFlow::Continue(down(error)),
     };
 
-    outbox.hold(connection.socket().ok())?;
+    outbox.post.hold(connection.socket().ok())?;
     let mut sorter = Sorter::default();
 
     loop {

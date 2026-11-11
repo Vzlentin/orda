@@ -1,0 +1,262 @@
+//! The parley view: the last question of a parley agent, with its sketch and its options, and the keys that answer it.
+
+use super::agent::{Note, Target};
+use super::reply::{Draft, Recipient, Reply};
+use super::{Agent, AgentPlace, Model, Open, View};
+
+/// The prompt of the draft of an answer in your own words, and the label of its key.
+pub const OWN_WORDS: &str = "your own words";
+
+/// The key that asks the parley agent for the page of its open questions.
+const ARTIFACT: char = 'A';
+
+/// The key that asks the parley agent to explain its question.
+const EXPLAIN: char = '?';
+
+/// The last answer of an agent: the ID of its entry, and its text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Said {
+    pub entry: String,
+    pub text: String,
+}
+
+/// The state of the watch of a parley agent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ParleyState {
+    /// The reply of the watch has not come.
+    Opening,
+    /// The agent waits for an answer: it is idle, or its last turn failed.
+    Idle,
+    /// The agent works.
+    Busy,
+    /// The watch ended, with its error.
+    Ended(String),
+}
+
+/// An option of a question: its key, its label, and whether it is the plan of the agent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Choice {
+    pub key: char,
+    pub label: String,
+    pub plan: bool,
+}
+
+/// A question of a parley agent: the lines of its sketch and its question, then its options.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ask {
+    pub text: Vec<String>,
+    pub options: Vec<Choice>,
+}
+
+/// The words after the label of the plan.
+pub const MY_PLAN: &str = "my plan";
+
+/// The option of `line`: a letter from `a` to `z`, one or more spaces, and a label that is not empty. A label that ends
+/// with `my plan` after two or more spaces is the plan.
+fn choice(line: &str) -> Option<Choice> {
+    let mut chars = line.chars();
+    let key = chars.next().filter(char::is_ascii_lowercase)?;
+    let rest = chars.as_str();
+    let label = rest.trim_start_matches(' ');
+
+    if label.len() == rest.len() || label.trim().is_empty() {
+        return None;
+    }
+
+    let label = label.trim_end();
+    let (label, plan) = match label.strip_suffix(MY_PLAN) {
+        Some(before) if before.ends_with("  ") && !before.trim().is_empty() => {
+            (before.trim_end(), true)
+        }
+        _ => (label, false),
+    };
+
+    Some(Choice {
+        key,
+        label: label.to_owned(),
+        plan,
+    })
+}
+
+/// `lines` with no blank line at its ends.
+fn trim_blank<'a>(lines: &'a [&'a str]) -> &'a [&'a str] {
+    let first = lines.iter().position(|line| !line.trim().is_empty());
+    let last = lines.iter().rposition(|line| !line.trim().is_empty());
+
+    match (first, last) {
+        (Some(first), Some(last)) => &lines[first..=last],
+        _ => &[],
+    }
+}
+
+impl Ask {
+    /// The question of the answer `text`, with no blank line at its ends. Its options are its last block of lines that
+    /// are not blank, when each line of it is an option; else it has no options.
+    pub fn parse(text: &str) -> Ask {
+        let lines: Vec<&str> = text.lines().collect();
+        let lines = trim_blank(&lines);
+
+        let start = lines
+            .iter()
+            .rposition(|line| line.trim().is_empty())
+            .map_or(0, |blank| blank + 1);
+        let options: Option<Vec<Choice>> = lines[start..].iter().map(|line| choice(line)).collect();
+
+        let (text, options) = match options {
+            Some(options) if !options.is_empty() => (trim_blank(&lines[..start]), options),
+            _ => (lines, Vec::new()),
+        };
+
+        Ask {
+            text: text.iter().map(|line| (*line).to_owned()).collect(),
+            options,
+        }
+    }
+
+    /// The key of an answer in your own words: the letter after the last option, `a` with no options, and none after
+    /// `z`.
+    pub fn own(&self) -> Option<char> {
+        match self.options.last() {
+            None => Some('a'),
+            Some(last) if last.key == 'z' => None,
+            Some(last) => char::from_u32(u32::from(last.key) + 1),
+        }
+    }
+}
+
+/// The parley view.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParleyView {
+    /// Its line of home.
+    pub agent: Agent,
+    pub state: ParleyState,
+    /// Its last question, once an answer came.
+    pub ask: Option<Ask>,
+    /// The entry of the last answer that the view took.
+    shown: Option<String>,
+    /// Whether the next answer is the link of the page, for the key line.
+    link: bool,
+}
+
+impl ParleyView {
+    fn new(agent: Agent) -> ParleyView {
+        ParleyView {
+            agent,
+            state: ParleyState::Opening,
+            ask: None,
+            shown: None,
+            link: false,
+        }
+    }
+
+    /// The key of an answer in your own words: `a` before the first question, else the key that its question gives.
+    pub fn own(&self) -> Option<char> {
+        self.ask.as_ref().map_or(Some('a'), Ask::own)
+    }
+
+    /// The keys that answer: the keys of the options of its question, then the key of your own words.
+    pub fn letters(&self) -> Vec<char> {
+        let options = self.ask.iter().flat_map(|ask| &ask.options);
+
+        options.map(|option| option.key).chain(self.own()).collect()
+    }
+
+    /// The target of its answers.
+    fn target(&self) -> Recipient {
+        Recipient::Agent(Target::Handle(self.agent.id.clone()))
+    }
+}
+
+impl Model {
+    /// Shows the parley view of `agent`, and gives the agent to watch.
+    pub(super) fn show_parley(&mut self, agent: Agent) -> Open {
+        let handle = agent.id.clone();
+        self.view = View::Parley(Box::new(ParleyView::new(agent)));
+
+        Open::Parley(handle)
+    }
+
+    /// Goes back from the parley view to home.
+    pub(super) fn close_parley(&mut self) {
+        if matches!(self.view, View::Parley(_)) {
+            self.view = View::Home;
+        }
+    }
+
+    /// Takes the state of the watch of the parley of the parley view, and its last answer, and gives whether it took
+    /// them. It takes the answer of the reply of the watch, and then a new answer only while the agent waits. After
+    /// `A`, the new answer goes to the key line, and the view keeps its question.
+    pub fn heard(&mut self, state: ParleyState, said: Option<Said>) -> bool {
+        let View::Parley(view) = &mut self.view else {
+            return false;
+        };
+        let first = view.state == ParleyState::Opening;
+        view.state = state;
+
+        let Some(said) = said else {
+            return true;
+        };
+
+        if first || (view.state == ParleyState::Idle && view.shown.as_ref() != Some(&said.entry)) {
+            view.shown = Some(said.entry);
+
+            if view.link && !first {
+                view.link = false;
+                self.note = Some(Note::Hint(said.text));
+            } else {
+                view.ask = Some(Ask::parse(&said.text));
+            }
+        }
+
+        true
+    }
+
+    /// The answer of the key `key` in the parley view, while its agent waits: the key of an option, `?<n>` for `?` on
+    /// the question `n`, and `A`. The key of your own words opens an empty draft, and another letter opens a draft with
+    /// that letter.
+    pub fn parley_key(&mut self, key: char) -> Option<Reply> {
+        let View::Parley(view) = &mut self.view else {
+            return None;
+        };
+
+        if view.state != ParleyState::Idle {
+            return None;
+        }
+
+        let own = view.own();
+
+        let text = match key {
+            EXPLAIN => match view.agent.place {
+                AgentPlace::Question { n, .. } => format!("?{n}"),
+                AgentPlace::Doing(_) | AgentPlace::State => "?".to_owned(),
+            },
+            ARTIFACT => {
+                view.link = true;
+                ARTIFACT.to_string()
+            }
+            key if view
+                .ask
+                .iter()
+                .flat_map(|ask| &ask.options)
+                .any(|option| option.key == key) =>
+            {
+                key.to_string()
+            }
+            key => {
+                let text = if Some(key) == own {
+                    String::new()
+                } else {
+                    key.to_string()
+                };
+                self.draft = Some(Draft::new(view.target(), OWN_WORDS, text));
+
+                return None;
+            }
+        };
+
+        Some(Reply {
+            to: view.target(),
+            text,
+        })
+    }
+}

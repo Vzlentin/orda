@@ -8,10 +8,10 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::{BACKGROUND, MUTED, SHORT, TEXT, color, cut};
-use crate::model::{AgentPlace, HomeLine, Mark, Model, Place};
+use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
 
 /// The key line of home.
-pub const KEYS: &str = "enter open · o in Pi · tab library · q quit";
+pub const KEYS: &str = "enter open · t answer · o in Pi · tab library · q quit";
 
 /// The counts of the top line: what needs you, then what is at work. A count of 0 is left out.
 pub fn counts(model: &Model) -> Vec<Span<'static>> {
@@ -125,15 +125,7 @@ fn place(line: HomeLine, short: bool) -> Option<(String, Color)> {
     let mark = color(line.mark());
 
     let place = match line {
-        HomeLine::Agent(agent) => (
-            match &agent.place {
-                AgentPlace::Doing(text) => text.clone(),
-                AgentPlace::Question { n, m } if short => format!("{n} of {m}"),
-                AgentPlace::Question { n, m } => format!("question {n} of {m}"),
-                AgentPlace::State => agent.state.as_str().to_owned(),
-            },
-            mark,
-        ),
+        HomeLine::Agent(agent) => (agent_place(agent, short), mark),
         HomeLine::Run(run) => match &run.place {
             Place::Steps(steps) if short => (steps.last().cloned().unwrap_or_default(), mark),
             Place::Steps(steps) => (steps.join(" › "), mark),
@@ -152,4 +144,14 @@ fn place(line: HomeLine, short: bool) -> Option<(String, Color)> {
     };
 
     Some(place)
+}
+
+/// Where `agent` is, in its short form when `short`: the text of its `doing` todo, its question, or its state.
+pub(super) fn agent_place(agent: &Agent, short: bool) -> String {
+    match &agent.place {
+        AgentPlace::Doing(text) => text.clone(),
+        AgentPlace::Question { n, m } if short => format!("{n} of {m}"),
+        AgentPlace::Question { n, m } => format!("question {n} of {m}"),
+        AgentPlace::State => agent.state.as_str().to_owned(),
+    }
 }

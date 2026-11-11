@@ -132,13 +132,20 @@ impl AgentView {
     }
 }
 
-/// What `o` leaves on the key line until the next key.
+/// What `o`, an answer, or the link of a parley leaves on the key line until the next key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Note {
-    /// The command that opens the agent in Pi, outside hc.
+    /// A text in the muted color: the command that opens the agent in Pi outside hc, or the link of a parley.
     Hint(String),
-    /// The error that kept it from opening.
+    /// The error that kept it from opening, or from sending.
     Failed(String),
+}
+
+/// The note of the project `project`, from a thread.
+#[derive(Debug)]
+pub struct Noted {
+    pub project: String,
+    pub note: Note,
 }
 
 impl Model {
@@ -173,7 +180,7 @@ impl Model {
                 HomeLine::Run(run) => Some(Pick::Run(run.id.clone())),
                 HomeLine::Todo(_) => None,
             },
-            View::Library(_) | View::Map(_) => None,
+            View::Library(_) | View::Map(_) | View::Parley(_) => None,
         }
     }
 
@@ -195,8 +202,8 @@ impl Model {
         true
     }
 
-    /// Takes the note of an `o` of `project`, and gives whether it took it.
-    pub fn launched(&mut self, project: &str, note: Note) -> bool {
+    /// Takes a note of `project`, and gives whether it took it.
+    pub fn noted(&mut self, project: &str, note: Note) -> bool {
         if project != self.project().name {
             return false;
         }
@@ -205,12 +212,12 @@ impl Model {
         true
     }
 
-    /// The note of the last `o`, until the next key.
+    /// The last note, until the next key.
     pub fn note(&self) -> Option<&Note> {
         self.note.as_ref()
     }
 
-    /// Clears the note of the last `o`.
+    /// Clears the note.
     pub fn clear_note(&mut self) {
         self.note = None;
     }

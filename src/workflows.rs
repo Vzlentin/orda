@@ -255,9 +255,24 @@ pub fn agents(env: &Env, project: &Project, id: &str) -> Result<Agents, Error> {
     run(env, project, &["show", id, "--agents", "--json"])
 }
 
-/// The JSON output of `workflows <args>` in the directory of `project`, with `HARNESS_PROJECT=<project>`. A command
-/// that fails gives its stderr lines joined with a space, else `workflows <args> exited with <code>`.
+/// Resumes the waiting run `id` in the background with the answer `answer`. Its output, plain text, is not read.
+pub fn resume(env: &Env, project: &Project, id: &str, answer: &str) -> Result<(), Error> {
+    let answer = format!("--answer={answer}");
+
+    output(env, project, &["resume", id, &answer, "--background"]).map(|_| ())
+}
+
+/// The JSON output of `workflows <args>`, as `output` gives it.
 fn run<T: DeserializeOwned>(env: &Env, project: &Project, args: &[&str]) -> Result<T, Error> {
+    let stdout = output(env, project, args)?;
+
+    serde_json::from_slice(&stdout)
+        .map_err(|error| Error(format!("workflows {}: {error}", args.join(" "))))
+}
+
+/// The output of `workflows <args>` in the directory of `project`, with `HARNESS_PROJECT=<project>`. A command that
+/// fails gives its stderr lines joined with a space, else `workflows <args> exited with <code>`.
+fn output(env: &Env, project: &Project, args: &[&str]) -> Result<Vec<u8>, Error> {
     let command = format!("workflows {}", args.join(" "));
 
     let output = env
@@ -274,5 +289,5 @@ fn run<T: DeserializeOwned>(env: &Env, project: &Project, args: &[&str]) -> Resu
         return Err(Error(env::failure(&command, &output)));
     }
 
-    serde_json::from_slice(&output.stdout).map_err(|error| Error(format!("{command}: {error}")))
+    Ok(output.stdout)
 }
