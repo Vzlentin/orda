@@ -47,8 +47,8 @@ impl App {
             return Flow::Continue;
         };
 
-        match keys::action(key) {
-            Some(Action::Quit) => Flow::Quit,
+        match keys::action(key, self.model.typing()) {
+            Some(Action::Quit) => return Flow::Quit,
             Some(Action::Project(index)) => {
                 if self
                     .model
@@ -56,11 +56,13 @@ impl App {
                 {
                     self.reader.request(self.model.project().clone());
                 }
-
-                Flow::Continue
             }
-            None => Flow::Continue,
+            Some(Action::Tab) => self.model.tab(),
+            Some(Action::Library(edit)) => self.model.edit(edit),
+            None => {}
         }
+
+        Flow::Continue
     }
 
     /// Takes the reads that came, after a wait of at most `timeout` for a read of the selected project, and gives

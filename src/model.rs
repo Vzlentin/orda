@@ -121,6 +121,173 @@ pub struct Run {
     pub place: Place,
 }
 
+/// A line of the library: a run that ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ended {
+    pub id: String,
+    /// When it started, as `when` gives it from its run ID, if the run ID has the form that `when` reads.
+    pub when: Option<String>,
+    /// What ran it: the name of its workflow. A script from stdin has the workflow `stdin`.
+    pub workflow: String,
+    /// Its work item.
+    pub title: String,
+    /// Its result, or how it failed.
+    pub status: Status,
+    /// The name of the folder of its repository, if it has one.
+    pub folder: Option<String>,
+}
+
+impl Ended {
+    /// The texts of its line: when, workflow, result, in and title. A missing when or folder is empty.
+    pub fn texts(&self) -> [&str; 5] {
+        [
+            self.when.as_deref().unwrap_or_default(),
+            &self.workflow,
+            self.status.as_str(),
+            self.folder.as_deref().unwrap_or_default(),
+            &self.title,
+        ]
+    }
+}
+
+/// The workflow of a run of a script from stdin, which has no line in the library.
+const STDIN: &str = "stdin";
+
+/// The runs of `ended` that have a line in the library: all except those of a script from stdin.
+fn library(ended: &[Ended]) -> impl Iterator<Item = &Ended> {
+    ended.iter().filter(|run| run.workflow != STDIN)
+}
+
+/// The runs of one read: the lines of home, and the runs that ended for the library, the newest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Runs {
+    pub home: Vec<Run>,
+    pub ended: Vec<Ended>,
+}
+
+/// The view that the frame shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum View {
+    Home,
+    Library(Library),
+}
+
+/// The library: the run ID of its cursor, and the text of its filter line while the line is open.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Library {
+    cursor: Option<String>,
+    filter: Option<String>,
+}
+
+impl Library {
+    /// The text of the filter line, while the line is open.
+    pub fn filter(&self) -> Option<&str> {
+        self.filter.as_deref()
+    }
+
+    /// The lines of the library of the runs that ended `ended`: the runs that have a line in the library and have each
+    /// word of the filter in the texts of their line, in any case.
+    pub fn lines<'a>(&self, ended: &'a [Ended]) -> Vec<&'a Ended> {
+        let filter = self.filter().unwrap_or_default().to_lowercase();
+        let words: Vec<&str> = filter.split_whitespace().collect();
+
+        library(ended)
+            .filter(|run| {
+                let text = run.texts().join(" ").to_lowercase();
+
+                words.iter().all(|word| text.contains(word))
+            })
+            .collect()
+    }
+
+    /// The index of the cursor in `lines`: the line of its run, else the first line.
+    pub fn cursor(&self, lines: &[&Ended]) -> usize {
+        self.cursor
+            .as_ref()
+            .and_then(|id| lines.iter().position(|run| run.id == *id))
+            .unwrap_or(0)
+    }
+
+    /// Moves the cursor to the line above in `lines`, if there is one.
+    fn up(&mut self, lines: &[&Ended]) {
+        if let Some(above) = self.cursor(lines).checked_sub(1) {
+            self.point(lines, above);
+        }
+    }
+
+    /// Moves the cursor to the line below in `lines`, if there is one.
+    fn down(&mut self, lines: &[&Ended]) {
+        self.point(lines, self.cursor(lines) + 1);
+    }
+
+    /// Puts the cursor on the line at `index` of `lines`, when there is one.
+    fn point(&mut self, lines: &[&Ended], index: usize) {
+        if let Some(run) = lines.get(index) {
+            self.cursor = Some(run.id.clone());
+        }
+    }
+
+    /// Opens the empty filter line, or keeps the open one.
+    fn open_filter(&mut self) {
+        self.filter.get_or_insert_default();
+    }
+
+    /// Clears the filter, and closes its line.
+    fn clear_filter(&mut self) {
+        self.filter = None;
+    }
+
+    /// Types `char` at the end of the open filter line.
+    fn type_char(&mut self, char: char) {
+        if let Some(filter) = &mut self.filter {
+            filter.push(char);
+        }
+    }
+
+    /// Erases the last character of the open filter line.
+    fn erase(&mut self) {
+        if let Some(filter) = &mut self.filter {
+            filter.pop();
+        }
+    }
+}
+
+/// A change of the library.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edit {
+    /// Move the cursor to the line above.
+    Up,
+    /// Move the cursor to the line below.
+    Down,
+    /// Open the filter line.
+    Filter,
+    /// Clear the filter, and close its line.
+    Clear,
+    /// Type this character in the open filter line.
+    Type(char),
+    /// Erase the last character of the open filter line.
+    Erase,
+}
+
+/// When a run started, as `MM-DD HH:MM`, from its run ID `YYYYMMDDTHHMMSS-<hex>`.
+pub fn when(id: &str) -> Option<String> {
+    let date = id.get(..8)?;
+    let time = id.get(8..)?.strip_prefix('T')?.get(..4)?;
+
+    date.bytes()
+        .chain(time.bytes())
+        .all(|byte| byte.is_ascii_digit())
+        .then(|| {
+            format!(
+                "{}-{} {}:{}",
+                &date[4..6],
+                &date[6..8],
+                &time[..2],
+                &time[2..]
+            )
+        })
+}
+
 /// Where a run of home is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Place {
@@ -229,13 +396,14 @@ pub struct Model {
     projects: Vec<Project>,
     current: usize,
     branch: Option<String>,
-    runs: Vec<Run>,
+    runs: Runs,
     error: Option<String>,
+    view: View,
 }
 
 impl Model {
-    /// The model with the project at `current` selected, and the branch that `branch_of` gives for it. It has no run
-    /// until its first read.
+    /// The model with the project at `current` selected, and the branch that `branch_of` gives for it, on home. It has
+    /// no run until its first read.
     ///
     /// # Panics
     ///
@@ -251,8 +419,9 @@ impl Model {
             projects,
             current,
             branch,
-            runs: Vec::new(),
+            runs: Runs::default(),
             error: None,
+            view: View::Home,
         }
     }
 
@@ -268,7 +437,52 @@ impl Model {
 
     /// The runs of home, in their order.
     pub fn runs(&self) -> &[Run] {
-        &self.runs
+        &self.runs.home
+    }
+
+    /// The runs that ended, the newest first, also those of a script from stdin.
+    pub fn ended(&self) -> &[Ended] {
+        &self.runs.ended
+    }
+
+    /// The view that the frame shows.
+    pub fn view(&self) -> &View {
+        &self.view
+    }
+
+    /// The runs that have a line in the library, with no filter: the runs that ended, except those of a script from
+    /// stdin.
+    pub fn library(&self) -> impl Iterator<Item = &Ended> {
+        library(&self.runs.ended)
+    }
+
+    /// Whether the filter line is open, so that a key types in it.
+    pub fn typing(&self) -> bool {
+        matches!(&self.view, View::Library(library) if library.filter().is_some())
+    }
+
+    /// Opens the library on its first line with no filter, or goes back to home from the library.
+    pub fn tab(&mut self) {
+        self.view = match self.view {
+            View::Home => View::Library(Library::default()),
+            View::Library(_) => View::Home,
+        };
+    }
+
+    /// Applies `edit` to the library. It does nothing on home.
+    pub fn edit(&mut self, edit: Edit) {
+        let View::Library(library) = &mut self.view else {
+            return;
+        };
+
+        match edit {
+            Edit::Up => library.up(&library.lines(&self.runs.ended)),
+            Edit::Down => library.down(&library.lines(&self.runs.ended)),
+            Edit::Filter => library.open_filter(),
+            Edit::Clear => library.clear_filter(),
+            Edit::Type(char) => library.type_char(char),
+            Edit::Erase => library.erase(),
+        }
     }
 
     /// The error of the last read, until a read succeeds.
@@ -277,8 +491,8 @@ impl Model {
     }
 
     /// Selects the project at `index`, with the branch that `branch_of` gives for it, and gives whether the project
-    /// changed. A change empties the runs and the error, which are of the other project. It does nothing, and does not
-    /// call `branch_of`, when no project is there.
+    /// changed. A change empties home, the library and the error, which are of the other project. It does nothing, and
+    /// does not call `branch_of`, when no project is there.
     pub fn select(
         &mut self,
         index: usize,
@@ -292,7 +506,7 @@ impl Model {
 
         if changed {
             self.current = index;
-            self.runs.clear();
+            self.runs = Runs::default();
             self.error = None;
         }
 
@@ -300,8 +514,8 @@ impl Model {
     }
 
     /// Takes a read of the runs of `project`: its runs, or an error that keeps the runs of the model. It ignores a read
-    /// of another project, and gives whether it took the read.
-    pub fn read(&mut self, project: &str, runs: Result<Vec<Run>, String>) -> bool {
+    /// of another project, and gives whether it took the read. The cursor of the library stays on its run.
+    pub fn read(&mut self, project: &str, runs: Result<Runs, String>) -> bool {
         if project != self.project().name {
             return false;
         }

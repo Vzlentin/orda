@@ -5,10 +5,9 @@ use orda::app::{App, Flow};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 
-use crate::support::{Sandbox, copy, draw, fixture, replace, rows, screen, terminal};
-
-/// The longest wait for a read: the timed read comes 5 s after the end of the read before it.
-const READ: Duration = Duration::from_secs(15);
+use crate::support::{
+    READ, Sandbox, copy, draw, fixture, replace, rows, screen, screen_of, terminal,
+};
 
 /// The app on the project `orda` of the fixtures of `home`, with its first read taken.
 fn start(sandbox: &Sandbox) -> App {
@@ -18,12 +17,6 @@ fn start(sandbox: &Sandbox) -> App {
     assert!(app.receive(READ));
     assert_eq!(app.model().error(), None);
     app
-}
-
-fn screen_of(app: &App, width: u16, height: u16) -> Vec<String> {
-    let mut terminal = terminal(width, height);
-    draw(&mut terminal, app);
-    rows(&terminal)
 }
 
 /// `row` with its right part replaced by `right` and the margin.
@@ -41,13 +34,13 @@ fn split(row: &str) -> (&str, &str) {
     row.split_at(at)
 }
 
-/// The home screen of 100 columns, with the data of the fixtures: the steps of the running runs, and only the key
-/// `q quit`.
+/// The home screen of 100 columns, with the data of the fixtures: the steps of the running runs, and only the keys
+/// `tab library · q quit`.
 fn expected_100() -> Vec<String> {
     let mut rows = screen("Home (100 columns)");
     rows[3] = with_right(&rows[3], "item 2/2: Add the view › implement");
     rows[4] = with_right(&rows[4], "research");
-    rows[7] = format!("{:100}", " q quit");
+    rows[7] = format!("{:100}", " tab library · q quit");
     rows
 }
 
@@ -94,7 +87,7 @@ fn draws_home_at_40_columns_with_cut_titles_and_short_places() {
         "",
         "",
         "",
-        "q quit",
+        "tab library · q quit",
     ]
     .iter()
     .map(|row| format!("{row:40}"))

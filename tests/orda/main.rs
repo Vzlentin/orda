@@ -4,6 +4,7 @@ mod app;
 mod binary;
 mod frame;
 mod home;
+mod library;
 mod model;
 mod projects;
 mod runs;

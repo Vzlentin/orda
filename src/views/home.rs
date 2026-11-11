@@ -3,12 +3,15 @@
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthStr;
 
-use super::{ACCENT, ERROR, MUTED, SUCCESS, TEXT, WARNING};
+use super::{MUTED, TEXT, color, cut};
 use crate::model::{Mark, Model, Place, Run};
+
+/// The key line of home.
+pub const KEYS: &str = "tab library · q quit";
 
 /// Below this width, a line shows where a run is in its short form, with up to half of the room for it. From this
 /// width, a line shows the full work item when the room holds it.
@@ -80,8 +83,8 @@ impl Columns {
         };
         let title_width = run.title.width().min(self.room.saturating_sub(2 + keep));
         let place_width = place.width().min(self.room.saturating_sub(2 + title_width));
-        let title = cut(&run.title, title_width);
-        let place = cut(&place, place_width);
+        let title = cut(&run.title, title_width, true);
+        let place = cut(&place, place_width, true);
         let spaces = self.room.saturating_sub(title.width() + place.width());
 
         let place_color = match run.place {
@@ -116,40 +119,5 @@ fn place(run: &Run, short: bool) -> String {
             judge.as_deref().unwrap_or(run.status.as_str())
         ),
         Place::Status => run.status.as_str().to_owned(),
-    }
-}
-
-/// `text` in at most `width` columns. A text that is wider loses its end and its trailing spaces, and gets `…`.
-fn cut(text: &str, width: usize) -> String {
-    if text.width() <= width {
-        return text.to_owned();
-    }
-
-    // The ellipsis takes one column.
-    let Some(room) = width.checked_sub(1) else {
-        return String::new();
-    };
-    let mut kept = String::new();
-    let mut used = 0;
-
-    for char in text.chars() {
-        used += char.width().unwrap_or(0);
-
-        if used > room {
-            break;
-        }
-        kept.push(char);
-    }
-
-    format!("{}…", kept.trim_end())
-}
-
-fn color(mark: Mark) -> Color {
-    match mark {
-        Mark::AtWork => ACCENT,
-        Mark::NeedsYou => WARNING,
-        Mark::EndedWell => SUCCESS,
-        Mark::Failed => ERROR,
-        Mark::Open => MUTED,
     }
 }

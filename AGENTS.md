@@ -15,7 +15,7 @@
   - `src/app.rs`: the start of the app, and the update of the model by an event.
   - `src/host.rs`: the socket client: hello, requests, the watch of the tree.
   - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
-  - `src/runs.rs`: the runs of home: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw.
+  - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw.
   - `src/model.rs`: the state of the app as types. A status or a mark is an enum computed in one place.
   - `src/views/`: home, map, library, new, parley. Each view is a pure function of the model to ratatui widgets.
   - `src/keys.rs`: keys to actions.

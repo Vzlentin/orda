@@ -1,13 +1,15 @@
 //! The frame of every view: the top line, the view, and the key line on the last line. Views do no I/O.
 
 mod home;
+mod library;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::model::Model;
+use crate::model::{Mark, Model, View};
 
 /// From this width, the frame has a margin of one column on each side, as the screens of 100 and 160 columns.
 pub const WIDE: u16 = 100;
@@ -20,7 +22,7 @@ const ERROR: Color = Color::Rgb(0xe9, 0x87, 0x7f);
 const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
 const SELECTED: Style = Style::new().fg(TEXT).bg(Color::Rgb(0x54, 0x37, 0x1d));
 
-/// Draws the frame of `model` on the whole terminal, with home as its view.
+/// Draws the frame of `model` on the whole terminal, with its view.
 pub fn draw(frame: &mut Frame, model: &Model) {
     let area = frame.area();
 
@@ -43,8 +45,12 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         top.extend([Span::raw(" "), Span::raw(branch)]);
     }
 
+    let (parts, keys) = match model.view() {
+        View::Home => (home::counts(model), home::KEYS),
+        View::Library(_) => (library::counts(model), library::KEYS),
+    };
     let top = Line::from(top);
-    let right = right_part(top.width(), home::counts(model), usize::from(width));
+    let right = right_part(top.width(), parts, usize::from(width));
 
     frame.render_widget(top, Rect::new(x, area.y, width, 1));
     frame.render_widget(right.right_aligned(), Rect::new(x, area.y, width, 1));
@@ -52,19 +58,19 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     if area.height > 1 {
         let keys = match model.error() {
             Some(error) => Line::styled(error, Style::new().fg(ERROR)),
-            None => Line::styled("q quit", Style::new().fg(MUTED)),
+            None => Line::styled(keys, Style::new().fg(MUTED)),
         };
 
         frame.render_widget(keys, Rect::new(x, area.bottom() - 1, width, 1));
     }
 
     if area.height > 3 {
-        home::draw(
-            frame,
-            Rect::new(x, area.y + 2, width, area.height - 3),
-            model,
-            wide,
-        );
+        let body = Rect::new(x, area.y + 2, width, area.height - 3);
+
+        match model.view() {
+            View::Home => home::draw(frame, body, model, wide),
+            View::Library(library) => library::draw(frame, body, model, library, wide),
+        }
     }
 }
 
@@ -89,4 +95,42 @@ fn right_part(left: usize, mut parts: Vec<Span<'static>>, width: usize) -> Line<
     }
 
     Line::from(spans)
+}
+
+/// `text` in at most `width` columns. A text that is wider keeps the start that fits before `…`, then `…`. When `trim`,
+/// that start also loses its trailing spaces.
+fn cut(text: &str, width: usize, trim: bool) -> String {
+    if text.width() <= width {
+        return text.to_owned();
+    }
+
+    // The ellipsis takes one column.
+    let Some(room) = width.checked_sub(1) else {
+        return String::new();
+    };
+    let mut kept = String::new();
+    let mut used = 0;
+
+    for char in text.chars() {
+        used += char.width().unwrap_or(0);
+
+        if used > room {
+            break;
+        }
+        kept.push(char);
+    }
+
+    let kept = if trim { kept.trim_end() } else { &kept };
+
+    format!("{kept}…")
+}
+
+fn color(mark: Mark) -> Color {
+    match mark {
+        Mark::AtWork => ACCENT,
+        Mark::NeedsYou => WARNING,
+        Mark::EndedWell => SUCCESS,
+        Mark::Failed => ERROR,
+        Mark::Open => MUTED,
+    }
 }

@@ -1,6 +1,6 @@
 use std::path::Path;
 
-use orda::model::{self, Mark, Model, Place, Project, Run, Status};
+use orda::model::{self, Edit, Ended, Mark, Model, Place, Project, Run, Runs, Status, View};
 
 fn lines(lines: &[&str]) -> Vec<String> {
     lines.iter().map(|line| line.to_string()).collect()
@@ -220,23 +220,58 @@ fn run(id: &str) -> Run {
     }
 }
 
-#[test]
-fn a_read_keeps_the_runs_on_an_error_and_a_project_change_empties_them() {
+fn ended(id: &str) -> Ended {
+    Ended {
+        id: id.to_owned(),
+        when: None,
+        workflow: "ship".to_owned(),
+        title: "Add it".to_owned(),
+        status: status("shipped"),
+        folder: None,
+    }
+}
+
+/// The runs of a read: home has the run `id`, and the library has it too.
+fn read(id: &str) -> Runs {
+    Runs {
+        home: vec![run(id)],
+        ended: vec![ended(id)],
+    }
+}
+
+/// The runs of a read with only the runs that ended `ids`.
+fn library(ids: &[&str]) -> Runs {
+    Runs {
+        home: Vec::new(),
+        ended: ids.iter().map(|id| ended(id)).collect(),
+    }
+}
+
+/// The model of the projects `orda` and `other`, on `orda`.
+fn model() -> Model {
     let projects = ["orda", "other"].map(|name| Project {
         name: name.to_owned(),
         dir: Path::new("/").join(name),
     });
-    let mut model = Model::new(projects.to_vec(), 0, |_| None);
 
-    assert!(model.read("orda", Ok(vec![run("1")])));
-    assert!(!model.read("other", Ok(vec![run("2")])));
+    Model::new(projects.to_vec(), 0, |_| None)
+}
+
+#[test]
+fn a_read_keeps_the_runs_on_an_error_and_a_project_change_empties_them() {
+    let mut model = model();
+
+    assert!(model.read("orda", Ok(read("1"))));
+    assert!(!model.read("other", Ok(read("2"))));
     assert_eq!(model.runs(), [run("1")]);
+    assert_eq!(model.ended(), [ended("1")]);
 
     assert!(model.read("orda", Err("workflows: locked".to_owned())));
     assert_eq!(model.runs(), [run("1")]);
+    assert_eq!(model.ended(), [ended("1")]);
     assert_eq!(model.error(), Some("workflows: locked"));
 
-    assert!(model.read("orda", Ok(vec![run("3")])));
+    assert!(model.read("orda", Ok(read("3"))));
     assert_eq!(model.runs(), [run("3")]);
     assert_eq!(model.error(), None);
 
@@ -246,5 +281,55 @@ fn a_read_keeps_the_runs_on_an_error_and_a_project_change_empties_them() {
     model.read("orda", Err("workflows: locked".to_owned()));
     assert!(model.select(1, |_| None));
     assert!(model.runs().is_empty());
+    assert!(model.ended().is_empty());
     assert_eq!(model.error(), None);
+}
+
+/// The index of the cursor in the lines of the library of `model`, and the run ID of its line.
+fn cursor(model: &Model) -> (usize, &str) {
+    let View::Library(library) = model.view() else {
+        panic!("the library is not open");
+    };
+    let lines = library.lines(model.ended());
+    let cursor = library.cursor(&lines);
+
+    (cursor, &lines[cursor].id)
+}
+
+#[test]
+fn a_read_keeps_the_cursor_on_its_run() {
+    let mut model = model();
+    model.read("orda", Ok(library(&["3", "2", "1"])));
+    model.tab();
+    model.edit(Edit::Down);
+    assert_eq!(cursor(&model).1, "2");
+
+    model.read("orda", Ok(library(&["5", "4", "3", "2", "1"])));
+    assert_eq!(cursor(&model).0, 3);
+    assert_eq!(cursor(&model).1, "2");
+
+    model.read("orda", Ok(library(&["5", "4", "3", "1"])));
+    assert_eq!(cursor(&model).0, 0);
+}
+
+#[test]
+fn when_is_the_date_and_time_of_the_run_id() {
+    assert_eq!(
+        model::when("20261109T074611-83f4987b").as_deref(),
+        Some("11-09 07:46")
+    );
+    assert_eq!(model::when("20261109T0746").as_deref(), Some("11-09 07:46"));
+
+    for id in [
+        "",
+        "2026110",
+        "20261109T074",
+        "20261109-074611-83f4987b",
+        "2026a109T074611-83f4987b",
+        "20261109T07a611-83f4987b",
+        "2026110éT074611",
+        "20261109T07é611",
+    ] {
+        assert_eq!(model::when(id), None, "{id}");
+    }
 }

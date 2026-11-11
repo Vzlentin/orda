@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use orda::model::{Place, Project, Run, Status};
+use orda::model::{Ended, Place, Project, Run, Runs, Status};
 use orda::runs::{self, Cache};
 use serde_json::json;
 
@@ -29,6 +29,14 @@ fn place<'a>(runs: &'a [Run], id: &str) -> Option<&'a Place> {
     runs.iter().find(|run| run.id == id).map(|run| &run.place)
 }
 
+fn ids(runs: &[Run]) -> Vec<&str> {
+    runs.iter().map(|run| run.id.as_str()).collect()
+}
+
+fn ended_ids(runs: &[Ended]) -> Vec<&str> {
+    runs.iter().map(|run| run.id.as_str()).collect()
+}
+
 /// The run IDs of the `show` calls of the log, sorted, as the shows run at the same time.
 fn shows(log: &[String]) -> Vec<&str> {
     let mut ids: Vec<&str> = log
@@ -48,7 +56,7 @@ fn reads_the_runs_of_home() {
     let runs = runs::read(&env, &orda(repo), &mut Cache::default()).unwrap();
 
     assert_eq!(
-        runs,
+        runs.home,
         [
             run(
                 "20261110T100001-a1b2c301",
@@ -81,6 +89,91 @@ fn reads_the_runs_of_home() {
                 Status::Finished("shipped".to_owned()),
                 Place::NotOnMain(Some("judge 1.00".to_owned())),
             ),
+        ]
+    );
+}
+
+#[test]
+fn reads_the_runs_that_ended_the_newest_first() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let env = sandbox.fake(&repo, &fixture("home"));
+
+    let runs = runs::read(&env, &orda(repo), &mut Cache::default()).unwrap();
+
+    let ended = |id: &str, workflow: &str, title: &str, folder: Option<&str>| Ended {
+        id: id.to_owned(),
+        when: Some("11-10 10:00".to_owned()),
+        workflow: workflow.to_owned(),
+        title: title.to_owned(),
+        status: Status::from(
+            if workflow == "judge" {
+                "judged"
+            } else {
+                "shipped"
+            }
+            .to_owned(),
+        ),
+        folder: folder.map(String::from),
+    };
+
+    assert_eq!(
+        runs.ended,
+        [
+            ended(
+                "20261110T100007-a1b2c307",
+                "judge",
+                "Judge the todo verbs",
+                None
+            ),
+            ended(
+                "20261110T100006-a1b2c306",
+                "ship",
+                "Remove the old todo file",
+                Some("orda")
+            ),
+            ended(
+                "20261110T100005-a1b2c305",
+                "ship",
+                "Rename the todo states",
+                Some("orda")
+            ),
+            ended(
+                "20261110T100002-a1b2c302",
+                "ship",
+                "Add the todo verbs to a script",
+                Some("orda")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn sorts_the_runs_that_ended_by_run_id() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox);
+    let env = sandbox.fake(&repo, &fixtures);
+    replace(
+        &fixtures.join("list.json"),
+        "20261110T100005-a1b2c305",
+        "20261110T100009-a1b2c309",
+    );
+    fs::rename(
+        fixtures.join("show-20261110T100005-a1b2c305.json"),
+        fixtures.join("show-20261110T100009-a1b2c309.json"),
+    )
+    .unwrap();
+
+    let runs = runs::read(&env, &orda(repo), &mut Cache::default()).unwrap();
+
+    assert_eq!(
+        ended_ids(&runs.ended),
+        [
+            "20261110T100009-a1b2c309",
+            "20261110T100007-a1b2c307",
+            "20261110T100006-a1b2c306",
+            "20261110T100002-a1b2c302",
         ]
     );
 }
@@ -132,11 +225,10 @@ fn a_project_change_keeps_the_shows_of_the_runs_that_ended() {
     let mut cache = Cache::default();
 
     let first = runs::read(&env, &project, &mut cache).unwrap();
-    // The `workflows` command of `env` prints no run, for every project.
-    assert!(
-        runs::read(&sandbox.env(&repo), &main, &mut cache)
-            .unwrap()
-            .is_empty()
+    // The `workflows` command of `sandbox.env` prints no run, for every project.
+    assert_eq!(
+        runs::read(&sandbox.env(&repo), &main, &mut cache).unwrap(),
+        Runs::default()
     );
     let log = sandbox.log().len();
 
@@ -182,7 +274,7 @@ fn reads_again_the_show_of_a_run_that_ended_with_another_status() {
             "20261110T100004-a1b2c304",
         ]
     );
-    assert_eq!(runs[3].status, Status::Finished("blocked".to_owned()));
+    assert_eq!(runs.home[3].status, Status::Finished("blocked".to_owned()));
 }
 
 #[test]
@@ -207,14 +299,14 @@ fn reads_again_the_show_of_a_run_that_ended_again_after_a_resume() {
     let failed = json!({ "status": "failed", "steps": ["✗ implement  1m"] });
     fs::write(&show, failed.to_string()).unwrap();
     let first = runs::read(&env, &project, &mut cache).unwrap();
-    assert_eq!(place(&first, id), Some(&Place::NotOnMain(None)));
+    assert_eq!(place(&first.home, id), Some(&Place::NotOnMain(None)));
 
     replace(&list, &listed("failed"), &listed("running"));
     let running = json!({ "status": "running", "steps": ["◉ implement"] });
     fs::write(&show, running.to_string()).unwrap();
     let second = runs::read(&env, &project, &mut cache).unwrap();
     assert_eq!(
-        place(&second, id),
+        place(&second.home, id),
         Some(&Place::Steps(vec!["implement".to_owned()]))
     );
 
@@ -229,7 +321,7 @@ fn reads_again_the_show_of_a_run_that_ended_again_after_a_resume() {
     let third = runs::read(&env, &project, &mut cache).unwrap();
     assert!(shows(&sandbox.log()[log..]).contains(&id));
     assert_eq!(
-        place(&third, id),
+        place(&third.home, id),
         Some(&Place::NotOnMain(Some("judge 0.40".to_owned())))
     );
 }
@@ -248,16 +340,26 @@ fn a_run_that_runs_has_the_status_of_its_show() {
     );
 
     let runs = runs::read(&env, &orda(repo), &mut Cache::default()).unwrap();
-    let ids: Vec<&str> = runs.iter().map(|run| run.id.as_str()).collect();
 
     assert_eq!(
-        ids,
+        ids(&runs.home),
         [
             "20261110T100001-a1b2c301",
             "20261110T100004-a1b2c304",
             "20261110T100002-a1b2c302",
         ]
     );
+    assert_eq!(
+        ended_ids(&runs.ended),
+        [
+            "20261110T100007-a1b2c307",
+            "20261110T100006-a1b2c306",
+            "20261110T100005-a1b2c305",
+            "20261110T100003-a1b2c303",
+            "20261110T100002-a1b2c302",
+        ]
+    );
+    assert_eq!(runs.ended[3].status, Status::Finished("shipped".to_owned()));
 }
 
 #[test]

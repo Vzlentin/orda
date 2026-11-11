@@ -1,5 +1,5 @@
-//! The runs of home: one read of `workflows list` and `workflows show` with the Git checks of the runs that ended, and
-//! the thread that reads them, so that a read blocks no key and no draw.
+//! The runs of home and the library: one read of `workflows list` and `workflows show` with the Git checks of the runs
+//! that ended, and the thread that reads them, so that a read blocks no key and no draw.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -10,7 +10,7 @@ use std::thread;
 use std::time::Duration;
 
 use crate::env::Env;
-use crate::model::{self, Mark, Project, Run};
+use crate::model::{self, Ended, Mark, Project, Run, Runs, Status};
 use crate::workflows::{self, Listed, Shown};
 
 /// The time from the end of a read to the start of the next one.
@@ -33,9 +33,11 @@ impl Cache {
     }
 }
 
-/// The runs of home for `project`: what needs you first, then the newest run first. It reads the show of each run
-/// whose place needs it, except a run that ended whose show `cache` has, and keeps the new shows in `cache`.
-pub fn read(env: &Env, project: &Project, cache: &mut Cache) -> Result<Vec<Run>, workflows::Error> {
+/// The runs of `project`: home, with what needs you first, then the newest run first, and the runs that ended, the
+/// newest first. It reads the show of each run whose place needs it, except a run that ended whose show `cache` has,
+/// and keeps the new shows in `cache`. The status of a run is the one of its show when it has one, which is newer than
+/// the one of the list.
+pub fn read(env: &Env, project: &Project, cache: &mut Cache) -> Result<Runs, workflows::Error> {
     let listed = workflows::list(env, project)?;
 
     let missing: Vec<&str> = listed
@@ -48,21 +50,38 @@ pub fn read(env: &Env, project: &Project, cache: &mut Cache) -> Result<Vec<Run>,
 
     let fresh = show_all(env, project, &missing)?;
 
-    let mut runs: Vec<Run> = listed
-        .into_iter()
-        .filter_map(|run| {
-            let shown = fresh.get(&run.run_id).or_else(|| cache.get(&run));
-            line(env, run, shown)
-        })
-        .collect();
+    let mut runs = Runs::default();
+
+    for run in listed {
+        let shown = fresh.get(&run.run_id).or_else(|| cache.get(&run));
+        let status = shown.map_or_else(|| run.status.clone(), |shown| shown.status.clone());
+
+        if status.ended() {
+            runs.ended.push(Ended {
+                id: run.run_id.clone(),
+                when: model::when(&run.run_id),
+                workflow: run.workflow.clone(),
+                title: run.title.clone(),
+                status: status.clone(),
+                folder: run
+                    .repository
+                    .as_deref()
+                    .and_then(Path::file_name)
+                    .map(|name| name.to_string_lossy().into_owned()),
+            });
+        }
+
+        runs.home.extend(line(env, run, status, shown));
+    }
 
     cache.0.extend(fresh);
 
-    runs.sort_by(|a, b| {
+    runs.home.sort_by(|a, b| {
         needs_you(b)
             .cmp(&needs_you(a))
             .then_with(|| b.id.cmp(&a.id))
     });
+    runs.ended.sort_by(|a, b| b.id.cmp(&a.id));
 
     Ok(runs)
 }
@@ -71,10 +90,8 @@ fn needs_you(run: &Run) -> bool {
     run.status.mark() == Mark::NeedsYou
 }
 
-/// The line of home of `run`, or nothing when it is not on home. Its status is the one of its show when it has one,
-/// which is newer than the one of the list.
-fn line(env: &Env, run: Listed, shown: Option<&Shown>) -> Option<Run> {
-    let status = shown.map_or(run.status, |shown| shown.status.clone());
+/// The line of home of `run` with `status`, or nothing when it is not on home.
+fn line(env: &Env, run: Listed, status: Status, shown: Option<&Shown>) -> Option<Run> {
     let (report, steps) = shown.map_or((&[][..], &[][..]), |shown| {
         (shown.report.as_slice(), shown.steps.as_slice())
     });
@@ -156,7 +173,7 @@ fn git(env: &Env, dir: &Path, args: &[&str]) -> bool {
 #[derive(Debug)]
 pub struct Read {
     pub project: String,
-    pub runs: Result<Vec<Run>, String>,
+    pub runs: Result<Runs, String>,
 }
 
 /// The thread that reads the runs: at its start, at a request, and `PERIOD` after the end of each read. It ends with

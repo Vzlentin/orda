@@ -3,6 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use orda::app::App;
 use orda::env::{Env, Program};
@@ -10,6 +11,9 @@ use orda::views;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use tempfile::TempDir;
+
+/// The longest wait for a read: the timed read comes 5 s after the end of the read before it.
+pub const READ: Duration = Duration::from_secs(15);
 
 /// A temporary `HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME`.
 pub struct Sandbox {
@@ -242,6 +246,13 @@ pub fn terminal(width: u16, height: u16) -> Terminal<TestBackend> {
 /// Draws the model of `app` in `terminal`.
 pub fn draw(terminal: &mut Terminal<TestBackend>, app: &App) {
     let Ok(_) = terminal.draw(|frame| views::draw(frame, app.model()));
+}
+
+/// The rows of the model of `app`, drawn in a terminal of `width` columns and `height` rows.
+pub fn screen_of(app: &App, width: u16, height: u16) -> Vec<String> {
+    let mut terminal = terminal(width, height);
+    draw(&mut terminal, app);
+    rows(&terminal)
 }
 
 /// The rows of the terminal, as text.

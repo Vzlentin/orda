@@ -275,8 +275,8 @@ The branch of a project is the output of `git rev-parse --abbrev-ref HEAD` in it
 Orda puts the terminal in raw mode on the alternate screen, and restores it at exit and on a panic. A resize draws the frame again at the new size. The frame shows one view at a time, in three parts:
 
 - The top line, on the first row: `Orda` in bold and the accent color `#c0a172`, the project with one space on each side in `#ffffff` on the selected background `#54371d`, then one space and the branch. The view gives the right part of the top line, which ends at the last column of the frame.
-- The view, from the third row to the row above the key line. Home is the only view.
-- The key line, on the last row, in the muted color `#b2a492`: the keys that work, `q quit`. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds.
+- The view, from the third row to the row above the key line: home or the library.
+- The key line, on the last row, in the muted color `#b2a492`: the keys of the view, `tab library · q quit` on home and `/ filter · tab runs` in the library. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds.
 
 Below 100 columns, the frame has no margin, and one space follows `Orda`: `Orda  orda  main`. From 100 columns, the frame has a margin of one column on each side, and two spaces follow `Orda`: ` Orda   orda  main`.
 
@@ -288,7 +288,7 @@ Orda reads the runs of the selected project with the `workflows` command: the wo
 - `workflows show <run> --json` gives one run. Orda uses `status`, `report` and `steps`. It reads the show only of a run whose place needs it: at each read for a run that runs or waits, and once for a run that ended with a repository. Orda keeps the last show of each run until it exits, also after a project change. It reuses that show only for a run that ended, while the list gives the status of the show. So it reads the show of a run that ended again when the list gives it another status, and after a resume when the run ends again. Up to 4 shows run at the same time.
 - A command that fails gives one error line: its stderr lines joined with a space, else `workflows <args> exited with <code>`. Output that does not parse gives `workflows <args>: <error>`. One error fails the whole read, and Orda keeps the runs of the last read that succeeded.
 
-Orda reads the runs at the start, after a digit that changes the project, and 5 s after the end of each read. A thread reads them, so a read blocks no key and no draw. A project change empties home, and Orda drops a read of another project.
+Orda reads the runs at the start, after a digit that changes the project, and 5 s after the end of each read. A thread reads them, so a read blocks no key and no draw. One read serves home and the library. A project change empties home and the library, and Orda drops a read of another project.
 
 The status of a run is the one of its show when Orda read it, else the one of the list: `running`, `waiting`, `failed`, `aborted`, `orphaned`, `earlier-version`, `later-version`, `unstarted`, or the `status` of the result of a finished run, such as `shipped`, `done` or `blocked`. A run ended when it finished, failed, or was aborted or orphaned. A waiting run did not end. The mark of a run comes from its status:
 
@@ -315,8 +315,33 @@ From 100 columns, a line has the mark, 2 spaces, and a workflow field of 10 colu
 
 The colors of the marks are `#b3a950` for `?`, the accent color for `◉`, `#a2af5f` for `✓`, `#e9877f` for `✗`, and the muted color for `○`. The place has the color of the mark, and the muted color for a run that ended. The workflow is bold `#ffffff`. In the counts, `needs you` has the color of `?`, `at work` the color of `◉`, and `·` is muted.
 
+### Library
+
+`tab` on home opens the library, and `tab` in the library goes back to home. The library has one line for each run of the project that ended, except a run of a script from stdin (the workflow `stdin`): the newest run ID first. The first row of the view is the header `when`, `workflow`, `result`, `in` and `title`. A line has:
+
+- `when`: the month, the day and the time of the run ID `YYYYMMDDTHHMMSS-<hex>`, as `MM-DD HH:MM`, or nothing for a run ID of another form.
+- `workflow`: what ran it.
+- `result`: its status.
+- `in`: the name of the folder of its repository, or nothing for a run without one.
+- `title`: its work item.
+
+`when` has 11 columns. `workflow`, `result` and `in` each have the columns of their widest value in the library without the filter, or of their header word when it is wider. From 100 columns, 2 spaces follow each of these four fields. Below 100, 1 space follows each one. The title gets the rest of the line. A title that is wider keeps the start that fits before `…`, also its trailing spaces, and ends with `…`, as the title that ends with `turns …` on the library screen. So more columns give the title more room, not more columns.
+
+From 20 columns, the line of each run fits in the view. When the rest of the line is narrower than the header word `title`, `workflow`, `result` and `in` get at most the same number of columns each: the largest number that leaves the title the columns of its header word. So the widest of these fields lose columns first, and a field that is cut ends with `…` as a title. At 40 columns, the data of the library screen gives fields of 6 columns, such as `shipp…`, and titles of 7 columns.
+
+After the last line that shows, the line `and <n> runs of a script from stdin` (`1 run` for one) counts the runs of a script from stdin that ended. It keeps its row, so the lines scroll in the rows above it. It is not there when there are none. The right part of the top line is `library · <n> runs` (`1 run` for one), where `<n>` counts every run that ended, also those of a script from stdin. The filter changes neither count.
+
+The cursor is on one line, the first line when `tab` opens the library. `↑` and `↓` move it, and it stops at the first and the last line. It stays on its run after a read and after a change of the filter, and is on the first line while its run has no line. The lines scroll to keep the cursor in view.
+
+`/` opens the filter line on the last row of the view: `/`, a space and the typed text. A line stays when it has each word of the text in its when, workflow, result, in or title, in any case. While the filter line is open, every character types in it, also `q` and the digits, and `backspace` erases the last character. `esc` clears the filter and closes its line. `tab` drops the filter: the library opens again with no filter.
+
+The header, `when`, `in`, the stdin line and the count are in the muted color. `library` is bold `#ffffff`. The result has the color of its mark, as on home. The workflow and the title have the default color. The line of the cursor has `#ffffff` on the selected background `#54371d` across the width of the view, and no other color.
+
 ### Keys
 
-- `1` to `9` select the project at that place in the list of `harness projects`: the projects in creation order, then `main`. The top line and home follow. A digit with no project does nothing.
+- `1` to `9` select the project at that place in the list of `harness projects`: the projects in creation order, then `main`. The top line and the view follow. A digit with no project does nothing.
 - `q` quits.
+- `tab` opens the library from home, and goes back to home from the library.
+- In the library: `↑` and `↓` move the cursor, `/` opens the filter line, and `esc` clears the filter.
+- While the filter line is open, a character types in it, also `q` and the digits, and `backspace` erases. `tab`, `↑`, `↓` and `esc` keep their action.
 - A key with `Ctrl` or `Alt` does nothing, so `Ctrl-C` does not quit. The other keys do nothing.
