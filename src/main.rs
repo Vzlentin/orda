@@ -1,7 +1,7 @@
 //! `orda [<project>]`: the arguments and the terminal.
 
 use std::error::Error;
-use std::io;
+use std::io::{self, stdout};
 use std::process::ExitCode;
 use std::time::Duration;
 
@@ -9,7 +9,8 @@ use orda::app::{App, Flow};
 use orda::env::Env;
 use orda::views;
 use ratatui::DefaultTerminal;
-use ratatui::crossterm::event;
+use ratatui::crossterm::terminal::{Clear, ClearType, EnterAlternateScreen, enable_raw_mode};
+use ratatui::crossterm::{event, execute};
 
 /// The longest wait for a key before the loop takes the messages of the reads and of the watch, and draws again.
 const TICK: Duration = Duration::from_millis(100);
@@ -48,10 +49,26 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     loop {
         terminal.draw(|frame| views::draw(frame, app.model()))?;
 
-        if event::poll(TICK)? && app.update(&event::read()?) == Flow::Quit {
-            return Ok(());
+        if event::poll(TICK)? {
+            match app.update(&event::read()?) {
+                Flow::Quit => return Ok(()),
+                Flow::Edit => edit(terminal, app)?,
+                Flow::Continue => {}
+            }
         }
 
         app.receive(Duration::ZERO);
     }
+}
+
+/// Leaves the screen to the editor of `Flow::Edit`, then takes it again, clears it, and empties the last frame so that
+/// the next draw draws it all. `Terminal::clear` is not used, as it asks the terminal for the cursor position.
+fn edit(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
+    ratatui::try_restore()?;
+    app.edit();
+    enable_raw_mode()?;
+    execute!(stdout(), EnterAlternateScreen, Clear(ClearType::All))?;
+    terminal.swap_buffers();
+
+    Ok(())
 }

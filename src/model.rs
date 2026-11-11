@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod chain;
+pub mod edit;
 pub mod library;
 pub mod map;
 pub mod new;
@@ -15,11 +16,12 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use agent::{AgentView, Note, Target, Task};
+use edit::{Changes, Part};
 use library::Library;
 use map::{Map, Move, Origin};
 use new::{NewView, Start};
 use parley::{ParleyState, ParleyView};
-use preview::{Launch, Preview};
+use preview::{Fields, Launch, Preview};
 use read::Read;
 use reply::Draft;
 
@@ -241,6 +243,16 @@ pub enum Open {
     Chain { id: u64, script: Option<String> },
     /// The start of a run from a map before the run.
     Run(Launch),
+    /// The write of the model of `role` in the table of the folder of the map before a run `id`.
+    Role {
+        id: u64,
+        role: String,
+        fields: Fields,
+    },
+    /// The open of `part` of the folder of the map before a run `id` in the editor.
+    Edit { id: u64, part: Part },
+    /// The save of the changes of the map before a run `id`.
+    Save { id: u64, changes: Changes },
 }
 
 /// What the keys do.

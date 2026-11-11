@@ -276,6 +276,18 @@ pub fn outline(env: &Env, project: &Project, dir: &Path) -> Result<Vec<Outline>,
     parse(&args, &output(env, project, dir, &args)?)
 }
 
+/// The outline of `workflow` in `dir`, from `workflows outline <workflow> --json`.
+pub fn outline_of(
+    env: &Env,
+    project: &Project,
+    dir: &Path,
+    workflow: &str,
+) -> Result<Outline, Error> {
+    let args = ["outline", workflow, "--json"];
+
+    parse(&args, &output(env, project, dir, &args)?)
+}
+
 /// The usage of `workflow` in `dir`, from the line `usage: …` of `workflows <workflow> --help`, as workflows gives no
 /// JSON of the arguments of a workflow.
 pub fn usage(env: &Env, project: &Project, dir: &Path, workflow: &str) -> Result<Usage, Error> {

@@ -3,8 +3,10 @@
 pub mod agents;
 pub mod answer;
 pub mod app;
+pub mod edit;
 pub mod env;
 pub mod follow;
+pub mod hc;
 pub mod host;
 pub mod keys;
 pub mod meta;

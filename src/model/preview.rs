@@ -7,7 +7,8 @@ use std::path::PathBuf;
 use serde::Deserialize;
 
 use super::agent::Note;
-use super::chain::{self, Link, Meta};
+use super::chain::{self, CHAIN, Link, Meta};
+use super::edit::Changes;
 use super::map::Move;
 use super::new::NewView;
 use super::read::Read;
@@ -104,14 +105,18 @@ pub type Table = BTreeMap<String, Fields>;
 /// The key of the fields of every role in a table.
 const EVERY: &str = "*";
 
-/// The tables of the models of the roles, the first one first.
+/// The tables of the models of the roles: of the folder of the map, then of the user. The folder table comes first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Roles(pub Vec<Table>);
+pub struct Roles {
+    pub folder: Table,
+    pub user: Table,
+}
 
 impl Roles {
-    /// The field `get` of `role`: of its own entry, else of `"*"`, in the first table that gives it.
+    /// The field `get` of `role`: of its own entry, else of `"*"`, in the first table that gives it, the folder table
+    /// first.
     fn field(&self, role: &str, get: fn(&Fields) -> &Option<String>) -> Option<&str> {
-        self.0.iter().find_map(|table| {
+        [&self.folder, &self.user].into_iter().find_map(|table| {
             [role, EVERY]
                 .iter()
                 .find_map(|name| table.get(*name).and_then(|fields| get(fields).as_deref()))
@@ -131,6 +136,28 @@ impl Roles {
             .flatten()
             .map(String::from)
             .collect()
+    }
+
+    /// The text of the draft line of `m` for `role`: `<model>:<thinking>`, with the fields that a table gives.
+    pub fn text(&self, role: &str) -> String {
+        let model = self.field(role, |fields| &fields.model).unwrap_or_default();
+
+        match self.field(role, |fields| &fields.thinking) {
+            Some(thinking) => format!("{model}:{thinking}"),
+            None => model.to_owned(),
+        }
+    }
+
+    /// Sets the entry of `role` in the table of the folder, and gives whether it changed.
+    pub fn set(&mut self, role: &str, fields: Fields) -> bool {
+        let table = &mut self.folder;
+
+        if table.get(role) == Some(&fields) {
+            return false;
+        }
+        table.insert(role.to_owned(), fields);
+
+        true
     }
 }
 
@@ -173,10 +200,9 @@ impl Plan {
             .find(|outline| outline.workflow == workflow)
     }
 
-    /// The box of `step`: its label, then the role, the model and the thinking level of an agent, or of the one agent of
-    /// the workflow of a run.
-    fn node(&self, step: &Step) -> Node {
-        let role = match step {
+    /// The role of `step`: of an agent, or of the one agent of the workflow of a run.
+    fn role<'a>(&'a self, step: &'a Step) -> Option<&'a str> {
+        match step {
             Step::Agent { role, .. } => Some(role.as_str()),
             Step::Run { workflow, .. } => match self
                 .outline(workflow)
@@ -187,12 +213,18 @@ impl Plan {
                 _ => None,
             },
             Step::Loop { .. } => None,
-        };
+        }
+    }
 
+    /// The box of `step`: its label, then the role, the model and the thinking level of its role.
+    fn node(&self, step: &Step) -> Node {
         Node {
             label: step.label().to_owned(),
             about: None,
-            role: role.map(|role| self.roles.lines(role)).unwrap_or_default(),
+            role: self
+                .role(step)
+                .map(|role| self.roles.lines(role))
+                .unwrap_or_default(),
         }
     }
 }
@@ -278,6 +310,64 @@ impl Chain {
     /// The cursor of the list of `+`, while it is open.
     pub fn adding(&self) -> Option<usize> {
         self.adding
+    }
+
+    /// The step of the box of the cursor, on a level under the chain.
+    fn step(&self) -> Option<&Step> {
+        let (workflow, cursor) = self.under.last()?;
+
+        self.steps(workflow).get(*cursor)
+    }
+
+    /// The label of the box of the cursor, on a level under the chain.
+    pub(super) fn label(&self) -> Option<&str> {
+        self.step().map(Step::label)
+    }
+
+    /// The role of the box of the cursor, on a level under the chain, else the hint that it has none.
+    pub(super) fn role(&self) -> Option<Result<&str, Note>> {
+        let step = self.step()?;
+
+        Some(
+            self.plan
+                .role(step)
+                .ok_or_else(|| Note::Hint(format!("{} has no role", step.label()))),
+        )
+    }
+
+    /// The workflow of the script that `e` opens: of the level under the chain, and on the chain, its one workflow, or
+    /// the chain itself for two or more. An empty chain has none.
+    pub(super) fn script(&self) -> Result<String, Note> {
+        match (self.under.last(), &self.workflows[..]) {
+            (Some((workflow, _)), _) | (None, [workflow]) => Ok(workflow.clone()),
+            (None, []) => Err(Note::Hint(EMPTY.to_owned())),
+            (None, _) => Ok(CHAIN.to_owned()),
+        }
+    }
+
+    /// Takes the new outline and meta of a workflow after a change of its script, for the workflow that the map has
+    /// them for, and keeps each cursor on a box.
+    pub(super) fn reread(&mut self, outline: Outline, meta: Result<Meta, String>) {
+        if let Some(metas) = self.plan.metas.get_mut(&outline.workflow) {
+            *metas = meta;
+        }
+        if let Some(old) = self
+            .plan
+            .outlines
+            .iter_mut()
+            .find(|old| old.workflow == outline.workflow)
+        {
+            *old = outline;
+        }
+        let counts: Vec<usize> = self
+            .under
+            .iter()
+            .map(|(workflow, _)| self.steps(workflow).len())
+            .collect();
+
+        for ((_, cursor), count) in self.under.iter_mut().zip(counts) {
+            *cursor = (*cursor).min(count.saturating_sub(1));
+        }
     }
 
     /// The usage of `workflow`: from `--help` when the map opened on it, else from its meta.
@@ -420,8 +510,13 @@ pub struct Preview {
     /// The new screen that `esc` goes back to.
     new: Box<NewView>,
     /// A start of `R` runs.
-    running: bool,
+    pub(super) running: bool,
+    /// What `m` and the editor changed in the folder, until `s` saves it.
+    pub changes: Changes,
 }
+
+/// The hint of `R` and `e` on an empty chain.
+const EMPTY: &str = "add a workflow with +";
 
 /// The command of `R`: the arguments of `workflows`, for the map `id`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -452,6 +547,7 @@ impl Model {
             state: Read::Reading,
             new,
             running: false,
+            changes: Changes::default(),
         }));
 
         Some(Open::Preview { id, workflow })
@@ -596,7 +692,7 @@ impl Model {
             return None;
         }
         if chain.workflows.is_empty() {
-            self.note = Some(Note::Hint("add a workflow with +".to_owned()));
+            self.note = Some(Note::Hint(EMPTY.to_owned()));
             return None;
         }
         let Some(dir) = &chain.plan.dir else {

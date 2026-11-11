@@ -1,5 +1,7 @@
 //! The app: its start, the update of its model by an event, the reads of the runs, and the watch of the tree.
 
+use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
@@ -9,11 +11,13 @@ use ratatui::crossterm::event::Event;
 
 use crate::agents::{Report, Update, Watcher};
 use crate::answer::{self, Heard, Listener};
-use crate::env::Env;
+use crate::edit::{self, Beside, Edited, File};
+use crate::env::{Env, Program};
 use crate::keys::{self, Action};
 use crate::model::agent::{Note, Noted};
-use crate::model::reply::Reply;
-use crate::model::{Host, Model, Open, View};
+use crate::model::edit::Part;
+use crate::model::reply::{Reply, Submit};
+use crate::model::{Host, Model, Open, Project, View};
 use crate::parley;
 use crate::pi::{self, Looked};
 use crate::preview::{self, Folder, Outlined, Previewed, Ran};
@@ -26,6 +30,8 @@ use crate::start::{self, Started};
 pub enum Flow {
     Continue,
     Quit,
+    /// The editor runs in the terminal of Orda: the loop leaves the screen, calls `App::edit`, and draws again.
+    Edit,
 }
 
 /// What the threads of the app send to it.
@@ -51,6 +57,14 @@ pub enum Message {
     Preview(Previewed),
     /// The end of the start of a run from a map before the run.
     Ran(Ran),
+    /// A change of a prompt or a script of a map before a run by the editor.
+    Edited(Edited),
+}
+
+impl From<Edited> for Message {
+    fn from(edited: Edited) -> Message {
+        Message::Edited(edited)
+    }
 }
 
 impl From<Outlined> for Message {
@@ -125,9 +139,13 @@ pub struct App {
     listener: Option<Listener>,
     /// The folder of the map before a run that shows, with the ID of the map.
     folder: Option<(u64, Arc<Folder>)>,
-    /// The threads that read a map before a run or start its run, which the app waits for when it ends, so that their
-    /// folders go.
+    /// The threads that read a map before a run, start its run, or edit a file of its folder, which the app waits for
+    /// when it ends, so that their folders go.
     threads: Vec<JoinHandle<()>>,
+    /// The file that the editor opens in the terminal of Orda at the next `edit`, with that editor.
+    editing: Option<(File, Program)>,
+    /// The files of the folder that an editor beside Orda has open, each one read for its changes.
+    watched: BTreeSet<PathBuf>,
     sender: Sender<Message>,
     messages: Receiver<Message>,
 }
@@ -152,6 +170,8 @@ impl App {
             listener: None,
             folder: None,
             threads: Vec::new(),
+            editing: None,
+            watched: BTreeSet::new(),
             sender,
             messages,
         })
@@ -167,7 +187,9 @@ impl App {
     /// thread, and `enter` or `t` on a parley watches it on a thread until its view closes. `o` opens an agent in Pi on
     /// a thread, and an answer is sent on a thread. `n` reads the parley files for the new screen, and its workflows on a
     /// thread. `enter` there starts its agent, or reads the map before a run of its workflow, on a thread. `R` on that
-    /// map starts the run on a thread, and `enter` in its list of `+` and `-` write the script of its chain.
+    /// map starts the run on a thread, `enter` in its list of `+` and `-` write the script of its chain, `enter` on the
+    /// draft line of `m` writes the table of the models of its roles, and `s` saves its changes. `p` and `e` open a
+    /// file of its folder in the editor beside Orda in hc, else they give `Flow::Edit`.
     pub fn update(&mut self, event: &Event) -> Flow {
         let Event::Key(key) = event else {
             return Flow::Continue;
@@ -209,10 +231,11 @@ impl App {
                 let open = self.model.run();
                 self.read(open);
             }
-            Some(Action::Submit) => {
-                let reply = self.model.submit();
-                self.send(reply);
-            }
+            Some(Action::Submit) => match self.model.submit() {
+                Some(Submit::Reply(reply)) => self.send(Some(reply)),
+                Some(Submit::Open(open)) => self.read(Some(open)),
+                None => {}
+            },
             Some(Action::Parley(key)) => {
                 let reply = self.model.parley_key(key);
                 self.send(reply);
@@ -228,6 +251,19 @@ impl App {
                 let open = self.model.remove_from_chain();
                 self.read(open);
             }
+            Some(Action::Model) => self.model.open_model_line(),
+            Some(Action::Prompt) => {
+                let open = self.model.prompt();
+                self.read(open);
+            }
+            Some(Action::Editor) => {
+                let open = self.model.editor();
+                self.read(open);
+            }
+            Some(Action::Save) => {
+                let open = self.model.save();
+                self.read(open);
+            }
             Some(Action::Back) => self.model.back(),
             Some(Action::Move(to)) => self.model.move_cursor(to),
             Some(Action::Filter) => self.model.open_filter(),
@@ -240,10 +276,42 @@ impl App {
         }
         self.keep_folder();
 
+        if self.editing.is_some() {
+            return Flow::Edit;
+        }
         Flow::Continue
     }
 
-    /// Drops the folder of a map before a run that no longer shows.
+    /// Runs the editor of `Flow::Edit` in the terminal, and reads what its change gives on a thread.
+    pub fn edit(&mut self) {
+        let Some((File { id, part, path }, editor)) = self.editing.take() else {
+            return;
+        };
+        let Some(folder) = self.folder(id).cloned() else {
+            return;
+        };
+        let project = self.model.project().clone();
+
+        match edit::here(&self.env, &editor, &folder.path, &path) {
+            Ok(true) => {
+                let thread = edit::changed(
+                    self.env.clone(),
+                    project,
+                    id,
+                    folder,
+                    part,
+                    self.sender.clone(),
+                );
+                self.keep(thread);
+            }
+            Ok(false) => {}
+            Err(error) => {
+                self.model.noted(&project.name, Note::Failed(error));
+            }
+        }
+    }
+
+    /// Drops the folder of a map before a run that no longer shows, and forgets the files that it had open.
     fn keep_folder(&mut self) {
         if self
             .folder
@@ -251,6 +319,64 @@ impl App {
             .is_some_and(|(id, _)| Some(*id) != self.model.preview_id())
         {
             self.folder = None;
+            self.watched.clear();
+        }
+    }
+
+    /// The folder of the map before a run `id`, while it shows.
+    fn folder(&self, id: u64) -> Option<&Arc<Folder>> {
+        self.folder
+            .as_ref()
+            .filter(|(folder, _)| *folder == id)
+            .map(|(_, folder)| folder)
+    }
+
+    /// Opens `part` of the folder of the map `id` in the editor: beside Orda in hc, else in the terminal at the next
+    /// `edit`. A part that no folder has gives a hint.
+    fn open_editor(&mut self, project: Project, id: u64, part: Part) {
+        let Some(folder) = self.folder(id).cloned() else {
+            return;
+        };
+        let Some(editor) = self.env.editor.clone() else {
+            self.model
+                .noted(&project.name, Note::Hint(edit::UNSET.to_owned()));
+            return;
+        };
+        let path = match edit::prepare(&self.env, &folder, &part) {
+            Ok(Some(path)) => path,
+            Ok(None) => {
+                self.model.noted(&project.name, Note::Hint(part.missing()));
+                return;
+            }
+            Err(error) => {
+                self.model.noted(&project.name, Note::Failed(error));
+                return;
+            }
+        };
+        let file = File { id, part, path };
+        let Some(terminal) = self.env.hc_terminal.clone() else {
+            self.editing = Some((file, editor));
+            return;
+        };
+        let thread = edit::beside(
+            self.env.clone(),
+            project.name.clone(),
+            Beside { editor, terminal },
+            folder.path.clone(),
+            file.path.clone(),
+            self.sender.clone(),
+        );
+        self.keep(thread);
+
+        if self.watched.insert(file.path.clone()) {
+            let thread = edit::poll(
+                self.env.clone(),
+                project,
+                Arc::downgrade(&folder),
+                file,
+                self.sender.clone(),
+            );
+            self.keep(thread);
         }
     }
 
@@ -284,14 +410,32 @@ impl App {
                 self.keep(thread);
             }
             Some(Open::Chain { id, script }) => {
-                if let Some((_, folder)) = self.folder.as_ref().filter(|(folder, _)| *folder == id)
+                if let Some(folder) = self.folder(id)
                     && let Err(error) = preview::write_chain(folder, script.as_deref())
                 {
                     self.model.noted(&project.name, Note::Failed(error));
                 }
             }
+            Some(Open::Role { id, role, fields }) => {
+                if let Some(folder) = self.folder(id)
+                    && let Err(error) = edit::write_role(folder, &role, &fields)
+                {
+                    self.model.noted(&project.name, Note::Failed(error));
+                }
+            }
+            Some(Open::Edit { id, part }) => self.open_editor(project, id, part),
+            Some(Open::Save { id, changes }) => {
+                if let Some(folder) = self.folder(id) {
+                    match edit::save(&self.env, folder, &changes) {
+                        Ok(()) => self.model.saved(id),
+                        Err(error) => {
+                            self.model.noted(&project.name, Note::Failed(error));
+                        }
+                    }
+                }
+            }
             Some(Open::Run(launch)) => {
-                if let Some((_, folder)) = self.folder.as_ref().filter(|(id, _)| *id == launch.id) {
+                if let Some(folder) = self.folder(launch.id) {
                     let thread = preview::run(
                         self.env.clone(),
                         project,
@@ -358,6 +502,10 @@ impl App {
                     self.model.outlined(&outlined.project, outlined.workflows)
                 }
                 Message::Preview(previewed) => self.previewed(previewed),
+                Message::Edited(edited) => {
+                    self.model
+                        .edited(&edited.project, edited.id, edited.part, edited.read)
+                }
                 Message::Ran(ran) => {
                     let ok = ran.started.is_ok();
                     let took = self.model.ran(&ran.project, ran.id, ran.started);

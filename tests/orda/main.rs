@@ -6,6 +6,7 @@ mod answer;
 mod app;
 mod binary;
 mod chain;
+mod edit;
 mod frame;
 mod home;
 mod host;

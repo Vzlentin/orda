@@ -30,6 +30,8 @@ pub struct Env {
     pub path: Option<OsString>,
     /// The temporary directory of the system, where the map before a run makes its folder.
     pub temp: PathBuf,
+    /// `EDITOR`, split on spaces: the editor of a prompt or a script of a map before a run.
+    pub editor: Option<Program>,
 }
 
 /// A command line: the program and its first arguments.
@@ -42,22 +44,23 @@ pub struct Program {
 impl Program {
     /// The words of `line`, split on spaces, else `default` with no argument. A line with no word counts as unset.
     pub fn parse(line: Option<&str>, default: &str) -> Program {
+        line.and_then(Program::words).unwrap_or_else(|| Program {
+            name: default.to_owned(),
+            args: Vec::new(),
+        })
+    }
+
+    /// The words of `line`, split on spaces, none for a line with no word.
+    pub fn words(line: &str) -> Option<Program> {
         let mut words = line
-            .unwrap_or_default()
             .split(' ')
             .filter(|word| !word.is_empty())
             .map(String::from);
 
-        match words.next() {
-            Some(name) => Program {
-                name,
-                args: words.collect(),
-            },
-            None => Program {
-                name: default.to_owned(),
-                args: Vec::new(),
-            },
-        }
+        Some(Program {
+            name: words.next()?,
+            args: words.collect(),
+        })
     }
 }
 
@@ -67,11 +70,12 @@ impl Env {
         let home = std::env::home_dir()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home directory"))?;
 
-        let [harness_project, workflows, harness, hc_terminal] = [
+        let [harness_project, workflows, harness, hc_terminal, editor] = [
             "HARNESS_PROJECT",
             "ORDA_WORKFLOWS",
             "ORDA_HARNESS",
             "HC_TERMINAL_ID",
+            "EDITOR",
         ]
         .map(|name| var(name).map(|value| value.to_string_lossy().into_owned()));
 
@@ -86,6 +90,7 @@ impl Env {
             hc_terminal,
             path: var("PATH"),
             temp: std::env::temp_dir(),
+            editor: editor.as_deref().and_then(Program::words),
         })
     }
 

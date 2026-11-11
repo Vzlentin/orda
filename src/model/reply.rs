@@ -1,5 +1,5 @@
 //! The answers that Orda sends: to an agent with `input`, or to a waiting run with `workflows resume`, and the draft
-//! line where you type one.
+//! line where you type one, or the model of a role of a map before a run.
 
 use super::agent::Target;
 use super::parley::ParleyState;
@@ -27,10 +27,19 @@ pub struct Reply {
     pub text: String,
 }
 
-/// The draft line of an answer: who takes it, the prompt before it, and its text.
+/// What the draft line is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum To {
+    /// An answer to this recipient.
+    Answer(Recipient),
+    /// The model of `role` on the map before a run `id`.
+    Role { id: u64, role: String },
+}
+
+/// The draft line: what it is for, the prompt before it, and its text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Draft {
-    pub to: Recipient,
+    pub to: To,
     pub prompt: String,
     pub text: String,
 }
@@ -38,11 +47,30 @@ pub struct Draft {
 impl Draft {
     pub(super) fn new(to: Recipient, prompt: &str, text: String) -> Draft {
         Draft {
-            to,
+            to: To::Answer(to),
             prompt: prompt.to_owned(),
             text,
         }
     }
+
+    /// The draft of the model of `role` on the map before a run `id`, with `role` as its prompt.
+    pub(super) fn role(id: u64, role: &str, text: String) -> Draft {
+        Draft {
+            to: To::Role {
+                id,
+                role: role.to_owned(),
+            },
+            prompt: role.to_owned(),
+            text,
+        }
+    }
+}
+
+/// What `enter` on the draft line gives: an answer to send, or what to open, such as the write of the model of a role.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Submit {
+    Reply(Reply),
+    Open(Open),
 }
 
 impl Model {
@@ -82,22 +110,26 @@ impl Model {
     }
 
     /// `enter` on the draft line: it closes the draft, and gives the answer to send. A draft whose text is blank sends
-    /// nothing, and in the parley view a draft sends only while the agent waits.
-    pub fn submit(&mut self) -> Option<Reply> {
+    /// nothing, and in the parley view a draft sends only while the agent waits. The draft of a model closes, and gives
+    /// the write of the model of its role (see `set_role`).
+    pub fn submit(&mut self) -> Option<Submit> {
         let draft = self.draft.as_ref()?;
+        let waits = match &self.view {
+            View::Parley(view) => view.state == ParleyState::Idle,
+            _ => true,
+        };
 
-        if draft.text.trim().is_empty() {
+        if matches!(draft.to, To::Answer(_)) && (draft.text.trim().is_empty() || !waits) {
             return None;
         }
-        if let View::Parley(view) = &self.view
-            && view.state != ParleyState::Idle
-        {
-            return None;
-        }
+        let draft = self.draft.take()?;
 
-        self.draft.take().map(|draft| Reply {
-            to: draft.to,
-            text: draft.text,
-        })
+        match draft.to {
+            To::Answer(to) => Some(Submit::Reply(Reply {
+                to,
+                text: draft.text,
+            })),
+            To::Role { id, role } => self.set_role(id, role, &draft.text).map(Submit::Open),
+        }
     }
 }

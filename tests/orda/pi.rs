@@ -1,5 +1,5 @@
 use std::fs;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use orda::app::App;
 use orda::env::Env;
@@ -10,41 +10,11 @@ use ratatui::style::Color;
 
 use crate::agent::{campaign_env, implement, start};
 use crate::support::{
-    Host, READ, Sandbox, copy, draw, fixture, press, screen_of, terminal, wait_until,
+    Host, Sandbox, copy, draw, fixture, hc_calls, in_hc, press, screen_of, terminal, wait_until,
 };
 
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
 const ERROR: Color = Color::Rgb(0xe9, 0x87, 0x7f);
-
-/// `env` in the hc terminal `t1`, with the fake `hc` first on its `PATH`.
-fn in_hc(env: Env) -> Env {
-    let path = std::env::var("PATH").unwrap_or_default();
-
-    Env {
-        hc_terminal: Some("t1".to_owned()),
-        path: Some(format!("{}:{path}", fixture("bin").display()).into()),
-        ..env
-    }
-}
-
-/// The calls of the fake `hc`, each one with its arguments, once `count` calls came. It fails after `READ`.
-fn hc_calls(sandbox: &Sandbox, app: &mut App, count: usize) -> Vec<Vec<String>> {
-    let deadline = Instant::now() + READ;
-
-    loop {
-        let log = fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
-        let calls: Vec<Vec<String>> = log
-            .split_terminator("\n\n")
-            .map(|call| call.lines().map(String::from).collect())
-            .collect();
-
-        if calls.len() >= count {
-            return calls;
-        }
-        assert!(Instant::now() < deadline, "no {count} hc calls");
-        app.receive(Duration::from_millis(50));
-    }
-}
 
 /// The note of the model of `app`, once one came.
 fn note(app: &mut App) -> Note {

@@ -72,11 +72,12 @@ impl Sandbox {
             hc_terminal: None,
             path: None,
             temp: self.temp.clone(),
+            editor: None,
         }
     }
 
     /// The environment of `env(cwd)`, with the fake `workflows` command that prints the fixtures of the directory
-    /// `fixtures`.
+    /// `fixtures`, and the fake editor.
     pub fn fake(&self, cwd: &Path, fixtures: &Path) -> Env {
         Env {
             workflows: Program {
@@ -86,6 +87,10 @@ impl Sandbox {
                     fixtures.display().to_string(),
                 ],
             },
+            editor: Some(Program {
+                name: "sh".to_owned(),
+                args: vec![fixture("editor.sh").display().to_string()],
+            }),
             ..self.env(cwd)
         }
     }
@@ -177,6 +182,36 @@ impl Sandbox {
             .env("XDG_STATE_HOME", &self.state)
             .stdin(Stdio::null());
         command
+    }
+}
+
+/// `env` in the hc terminal `t1`, with the fake `hc` first on its `PATH`.
+pub fn in_hc(env: Env) -> Env {
+    let path = std::env::var("PATH").unwrap_or_default();
+
+    Env {
+        hc_terminal: Some("t1".to_owned()),
+        path: Some(format!("{}:{path}", fixture("bin").display()).into()),
+        ..env
+    }
+}
+
+/// The calls of the fake `hc`, each one with its arguments, once `count` calls came. It fails after `READ`.
+pub fn hc_calls(sandbox: &Sandbox, app: &mut App, count: usize) -> Vec<Vec<String>> {
+    let deadline = Instant::now() + READ;
+
+    loop {
+        let log = fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
+        let calls: Vec<Vec<String>> = log
+            .split_terminator("\n\n")
+            .map(|call| call.lines().map(String::from).collect())
+            .collect();
+
+        if calls.len() >= count {
+            return calls;
+        }
+        assert!(Instant::now() < deadline, "no {count} hc calls");
+        app.receive(Duration::from_millis(50));
     }
 }
 

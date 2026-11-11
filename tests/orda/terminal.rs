@@ -248,3 +248,46 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
     };
     assert!(status.success());
 }
+
+#[test]
+fn the_binary_leaves_the_screen_to_the_editor_and_draws_the_change() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let scripts = sandbox.state.join("orda/.workflows/scripts");
+    fs::create_dir_all(&scripts).unwrap();
+    fs::copy(fixture("scripts/ship.js"), scripts.join("ship.js")).unwrap();
+    let mut command = sandbox.orda(&repo);
+    command
+        .env(
+            "ORDA_WORKFLOWS",
+            format!(
+                "sh {} {}",
+                fixture("workflows.sh").display(),
+                fixture("new").display()
+            ),
+        )
+        .env("EDITOR", format!("sh {}", fixture("editor.sh").display()))
+        .env("TMPDIR", &sandbox.temp)
+        .env("TERM", "xterm-256color");
+    let mut pty = Pty::spawn(command);
+
+    pty.wait("home", |rows| rows[0].contains("Orda"));
+    pty.send("n");
+    pty.wait("the workflows", |rows| {
+        rows.iter().any(|row| row.contains("custom"))
+    });
+    pty.send("\t\x1b[B\x1b[B\x1b[B\r");
+    pty.wait("the ship map", |rows| rows[0].contains("~/orda"));
+    pty.send("\r");
+    pty.wait("the level of ship", |rows| rows[0].contains("new › ship"));
+    pty.send("e");
+
+    let deadline = Instant::now() + READ;
+    while !sandbox.home.join("editor.log").exists() {
+        assert!(Instant::now() < deadline, "no editor");
+        thread::sleep(Duration::from_millis(20));
+    }
+    pty.wait("the mark", |rows| {
+        rows[0].contains("● changed, for this run")
+    });
+}

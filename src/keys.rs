@@ -39,14 +39,23 @@ pub enum Action {
     Add,
     /// Remove the last workflow from the chain of the map before a run.
     Remove,
+    /// Open the draft line of the model of the role of the box of the cursor of the map before a run.
+    Model,
+    /// Open the prompt of the box of the cursor of the map before a run in the editor.
+    Prompt,
+    /// Open the script of the level of the map before a run in the editor.
+    Editor,
+    /// Save the changes of the map before a run.
+    Save,
 }
 
 /// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, a character types and
 /// `backspace` erases. In the other modes, `tab`, `enter`, `esc` and the arrows always give their action. On the filter
 /// line and the work item line, a character types and `backspace` erases. In the parley view, a letter and `?` answer,
 /// and `1` to `9` select a project. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an
-/// agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow of the map before a run, and `+` and `-`
-/// add a workflow to its chain and remove its last one. A key with Ctrl or Alt has no action.
+/// agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow of the map before a run, `+` and `-`
+/// add a workflow to its chain and remove its last one, `m` sets the model of a role, `p` and `e` open a prompt and a
+/// script in the editor, and `s` saves the changes. A key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press
         || key
@@ -94,6 +103,10 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('R'), Mode::Commands) => Some(Action::Run),
         (KeyCode::Char('+'), Mode::Commands) => Some(Action::Add),
         (KeyCode::Char('-'), Mode::Commands) => Some(Action::Remove),
+        (KeyCode::Char('m'), Mode::Commands) => Some(Action::Model),
+        (KeyCode::Char('p'), Mode::Commands) => Some(Action::Prompt),
+        (KeyCode::Char('e'), Mode::Commands) => Some(Action::Editor),
+        (KeyCode::Char('s'), Mode::Commands) => Some(Action::Save),
         _ => None,
     }
 }

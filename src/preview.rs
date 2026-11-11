@@ -46,13 +46,12 @@ pub struct Folder {
 }
 
 impl Folder {
-    /// A new folder in the temporary directory, with a copy of the saved folder `$XDG_STATE_HOME/orda/.workflows` as its
-    /// `.workflows` when it exists.
+    /// A new folder in the temporary directory, with a copy of the saved folder as its `.workflows` when it exists.
     fn make(env: &Env) -> Result<Folder, String> {
         let path = env.temp.join(env::unique());
         fs::create_dir(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         let folder = Folder { path };
-        let saved = env.state().join("orda").join(WORKFLOWS);
+        let saved = saved(env);
 
         if saved.is_dir() {
             copy(&saved, &folder.path.join(WORKFLOWS))
@@ -71,7 +70,12 @@ impl Drop for Folder {
 }
 
 /// The folder of the scripts, the prompts and the models of the roles, where workflows reads them.
-const WORKFLOWS: &str = ".workflows";
+pub const WORKFLOWS: &str = ".workflows";
+
+/// The saved folder, `$XDG_STATE_HOME/orda/.workflows`, which each map before a run copies, and where `s` saves.
+pub fn saved(env: &Env) -> PathBuf {
+    env.state().join("orda").join(WORKFLOWS)
+}
 
 /// Copies the directory `from` and what it holds to `to`.
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
@@ -155,10 +159,10 @@ fn plan(
         .chain(help.as_ref().map(|help| help.workflow.as_str()))
         .map(|workflow| (workflow.to_owned(), meta::read(env, &folder.path, workflow)))
         .collect();
-    let roles = Roles(vec![
-        table(&folder.path.join(WORKFLOWS).join("agents.json"))?,
-        table(&env.config().join("workflows").join("agents.json"))?,
-    ]);
+    let roles = Roles {
+        folder: table(&folder.path.join(WORKFLOWS).join("agents.json"))?,
+        user: table(&env.config().join("workflows").join("agents.json"))?,
+    };
     let dir = (project.name != MAIN).then(|| project.dir.clone());
     let shown = dir.as_deref().map(|dir| shown(env, dir));
 
@@ -177,13 +181,29 @@ fn plan(
 
 /// The table of the models of the roles in the file `path`. A missing file is an empty table.
 fn table(path: &Path) -> Result<Table, String> {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Table::new()),
-        Err(error) => return Err(format!("{}: {error}", path.display())),
-    };
+    match read_optional(path)? {
+        Some(text) => {
+            serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
+        }
+        None => Ok(Table::new()),
+    }
+}
 
-    serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))
+/// The text of the file `path`, or none when it is missing.
+pub fn read_optional(path: &Path) -> Result<Option<String>, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
+    }
+}
+
+/// Makes the folder of `path` when it is missing, then runs `write` on `path`. An error is `<path>: <error>`.
+pub fn write_file(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> Result<(), String> {
+    path.parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| write(path))
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// `dir` as the user reads it: with `~` for the home directory.
@@ -198,17 +218,19 @@ fn shown(env: &Env, dir: &Path) -> String {
 /// Writes `script` as the script of the chain of `folder`, `.workflows/scripts/chain.js`, or removes that file when
 /// `script` is none.
 pub fn write_chain(folder: &Folder, script: Option<&str>) -> Result<(), String> {
-    let scripts = folder.path.join(WORKFLOWS).join("scripts");
-    let path = scripts.join(format!("{CHAIN}.js"));
-    let done = match script {
-        Some(script) => fs::create_dir_all(&scripts).and_then(|()| fs::write(&path, script)),
+    let path = folder
+        .path
+        .join(WORKFLOWS)
+        .join("scripts")
+        .join(format!("{CHAIN}.js"));
+
+    match script {
+        Some(script) => write_file(&path, |path| fs::write(path, script)),
         None => match fs::remove_file(&path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-            done => done,
+            done => done.map_err(|error| format!("{}: {error}", path.display())),
         },
-    };
-
-    done.map_err(|error| format!("{}: {error}", path.display()))
+    }
 }
 
 /// Starts `workflows <args>` in `folder` on a thread, and sends its end to `sender`. The thread holds the folder until

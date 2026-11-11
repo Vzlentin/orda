@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use orda::app::App;
+use orda::env::Env;
 use orda::model::View;
 use orda::model::agent::Note;
 use orda::model::new::{Row, With};
@@ -21,7 +22,7 @@ const TYPED: &str = "Decide the levels and shades of the map";
 const RUN: &str = "20261111T120000-0a1b2c3d";
 
 /// The fixtures of `new` with the loop of the review of `ship` as one agent step, as the design draws it.
-fn ship_fixtures(sandbox: &Sandbox) -> PathBuf {
+pub fn ship_fixtures(sandbox: &Sandbox) -> PathBuf {
     let fixtures = copy(sandbox, "new");
     replace(
         &fixtures.join("outline.json"),
@@ -33,7 +34,7 @@ fn ship_fixtures(sandbox: &Sandbox) -> PathBuf {
 
 /// The tables of the models of the roles: every role in the user table, and the reviewer in the saved folder, which
 /// the temporary folder copies.
-fn write_tables(sandbox: &Sandbox) {
+pub fn write_tables(sandbox: &Sandbox) {
     let user = sandbox.config.join("workflows");
     let saved = sandbox.state.join("orda").join(".workflows");
     fs::create_dir_all(&user).unwrap();
@@ -56,7 +57,7 @@ fn write_tables(sandbox: &Sandbox) {
 
 /// The recorded scripts of the package, in the saved folder, which the temporary folder copies, so that Orda reads
 /// their meta.
-fn write_scripts(sandbox: &Sandbox) {
+pub fn write_scripts(sandbox: &Sandbox) {
     let scripts = sandbox
         .state
         .join("orda")
@@ -71,7 +72,7 @@ fn write_scripts(sandbox: &Sandbox) {
 }
 
 /// Presses `+`, selects `workflow` in the list of the workflows of `outline`, and presses `enter`.
-fn add(app: &mut App, workflow: &str) {
+pub fn add(app: &mut App, workflow: &str) {
     press(app, KeyCode::Char('+'));
     let View::Preview(preview) = app.model().view() else {
         panic!("{:?}", app.model().view())
@@ -91,19 +92,24 @@ fn add(app: &mut App, workflow: &str) {
 
 /// The app on the project `orda`, with the contract of the fixtures and the fake `workflows` of `fixtures`, on the new
 /// screen once its workflows came.
-fn start(sandbox: &Sandbox, fixtures: &Path) -> App {
+pub fn start(sandbox: &Sandbox, fixtures: &Path) -> App {
+    start_with(sandbox, fixtures, |env| env)
+}
+
+/// The app of `start`, with the environment that `change` gives.
+pub fn start_with(sandbox: &Sandbox, fixtures: &Path, change: impl FnOnce(Env) -> Env) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
     write_parley(sandbox, "orda-agents-a-todo-and-a-view");
-    let mut app = App::start(sandbox.fake(&repo, fixtures), None).unwrap();
+    let mut app = App::start(change(sandbox.fake(&repo, fixtures)), None).unwrap();
     open_new(&mut app);
 
     app
 }
 
 /// Presses `n`, and waits for the workflows of the new screen.
-fn open_new(app: &mut App) {
+pub fn open_new(app: &mut App) {
     press(app, KeyCode::Char('n'));
     wait_until(
         app,
@@ -113,14 +119,14 @@ fn open_new(app: &mut App) {
 }
 
 /// Types `text`.
-fn type_text(app: &mut App, text: &str) {
+pub fn type_text(app: &mut App, text: &str) {
     for char in text.chars() {
         press(app, KeyCode::Char(char));
     }
 }
 
 /// Selects the row of `with` that `downs` presses of `↓` reach, presses `enter`, and waits for the read of the map.
-fn pick(app: &mut App, downs: usize) {
+pub fn pick(app: &mut App, downs: usize) {
     press(app, KeyCode::Tab);
     for _ in 0..downs {
         press(app, KeyCode::Down);
@@ -225,7 +231,7 @@ fn the_chain_map_before_the_run_at_100_columns() {
     pick(&mut app, 2);
     add(&mut app, "thermoloop");
 
-    // The design has another repository and the rounds, and `s save`, which later items add.
+    // The design has another repository and the rounds, which a later item adds.
     let mut rows = screen("Chain map before the run (100 columns)");
     let title = " new  orda: agents, a todo and a view";
     rows[0] = format!(
@@ -233,7 +239,6 @@ fn the_chain_map_before_the_run_at_100_columns() {
         "~/orda",
         width = 99 - title.chars().count()
     );
-    rows[7] = format!("{:100}", " + add · - remove · enter down · R run");
 
     assert_eq!(screen_of(&app, 100, 8), rows);
 }
@@ -242,6 +247,12 @@ fn the_chain_map_before_the_run_at_100_columns() {
 fn the_ship_map_before_the_run_at_100_columns_has_the_models_of_both_tables() {
     let sandbox = Sandbox::new();
     write_tables(&sandbox);
+    // The saved reviewer has no field, so the folder gives the model of the design only after `m`.
+    fs::write(
+        sandbox.state.join("orda/.workflows/agents.json"),
+        json!({ "reviewer": {} }).to_string(),
+    )
+    .unwrap();
     let fixtures = ship_fixtures(&sandbox);
     let mut app = start(&sandbox, &fixtures);
     type_text(&mut app, TYPED);
@@ -251,16 +262,24 @@ fn the_ship_map_before_the_run_at_100_columns_has_the_models_of_both_tables() {
     presses(&mut app, &[KeyCode::Enter, KeyCode::Right, KeyCode::Enter]);
     presses(&mut app, &[KeyCode::Right, KeyCode::Right, KeyCode::Right]);
 
-    // The design marks a changed map, and has the keys that later items add.
-    let mut rows = screen("Ship map before the run (100 columns)");
-    rows[0] = format!("{:100}", " new › campaign › ship");
-    rows[9] = format!("{:100}", " enter down · esc up · R run");
-    assert_eq!(screen_of(&app, 100, 10), rows);
+    // `m` on the review sets the model of the reviewer, which marks the map as changed.
+    press(&mut app, KeyCode::Char('m'));
+    assert_eq!(
+        screen_of(&app, 100, 10)[9].trim_end(),
+        " reviewer  anthropic/opus-5-5:high"
+    );
+    presses(&mut app, &[KeyCode::Backspace; 23]);
+    type_text(&mut app, "openai/fable-5-2:xhigh");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        screen_of(&app, 100, 10),
+        screen("Ship map before the run (100 columns)")
+    );
 
     // The saved folder is in the folder where outline ran.
     let files = fs::read_to_string(sandbox.home.join("outline.files")).unwrap();
     assert!(files.starts_with(".workflows/agents.json\n"), "{files}");
-    assert!(files.contains("fable-5-2"), "{files}");
+    assert!(files.contains(r#"{"reviewer":{}}"#), "{files}");
 }
 
 #[test]
@@ -280,7 +299,7 @@ fn the_map_before_the_run_at_40_and_160_columns() {
             "",
             "ship research ─ plan ─ implement ─ revi…",
             "",
-            "+ add · - remove · enter down · R run",
+            "+ add · - remove · R run · s save",
         ]
         .map(|row| format!("{row:40}"))
     );
@@ -300,7 +319,7 @@ fn the_map_before_the_run_at_40_and_160_columns() {
             "judge                              judge",
             "",
             "",
-            "enter down · esc up · R run",
+            "m model · p prompt · e editor · s save",
         ]
         .map(|row| format!("{row:40}"))
     );
@@ -334,7 +353,13 @@ fn the_map_before_the_run_at_40_and_160_columns() {
             " ".repeat(16)
         )
     );
-    assert_eq!(rows[9], top("enter down · esc up · R run", ""));
+    assert_eq!(
+        rows[9],
+        top(
+            "m model · p prompt · e editor · esc up · R run · s save",
+            ""
+        )
+    );
 
     // esc goes up a level, then from the chain back to the new screen with its work item, and the folder goes.
     assert_eq!(folders(&sandbox), 1);
@@ -495,7 +520,7 @@ fn a_map_that_does_not_read_shows_its_error_and_removes_its_folder() {
 }
 
 /// The temporary folder of the map that shows.
-fn folder(sandbox: &Sandbox) -> PathBuf {
+pub fn folder(sandbox: &Sandbox) -> PathBuf {
     let mut folders: Vec<PathBuf> = fs::read_dir(&sandbox.temp)
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -524,7 +549,10 @@ fn custom_opens_an_empty_chain_that_plus_and_minus_change_and_r_runs_its_script(
         " new  Decide the levels and shades of the map"
     );
     assert_eq!(rows[3].trim_end(), "   +");
-    assert_eq!(rows[7].trim_end(), " + add · - remove · enter down · R run");
+    assert_eq!(
+        rows[7].trim_end(),
+        " + add · - remove · enter down · R run · s save"
+    );
     assert_eq!(screen_of(&app, 40, 8)[3].trim_end(), "");
     press(&mut app, KeyCode::Char('R'));
     assert_eq!(
@@ -557,7 +585,7 @@ fn custom_opens_an_empty_chain_that_plus_and_minus_change_and_r_runs_its_script(
     press(&mut app, KeyCode::Esc);
     assert_eq!(
         screen_of(&app, 40, 12)[11].trim_end(),
-        "+ add · - remove · enter down · R run"
+        "+ add · - remove · R run · s save"
     );
 
     // One workflow runs itself, so the folder has no chain.js, and its meta gives the repository.

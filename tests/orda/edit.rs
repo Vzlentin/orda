@@ -1,0 +1,430 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use orda::app::{App, Flow};
+use orda::env::Env;
+use orda::model::agent::Note;
+use orda::model::edit::Part;
+use orda::model::preview::Chain;
+use orda::model::read::Read;
+use orda::model::{Model, View};
+use ratatui::crossterm::event::KeyCode;
+use serde_json::{Value, json};
+
+use crate::preview::{
+    add, folder, pick, ship_fixtures, start, start_with, type_text, write_scripts, write_tables,
+};
+use crate::support::{
+    Sandbox, copy, fixture, hc_calls, in_hc, press, presses, screen_of, wait_until,
+};
+
+/// The typed work item.
+const TYPED: &str = "Decide the levels and shades of the map";
+
+/// The mark of a map with changes.
+const CHANGED: &str = "● changed, for this run";
+
+/// The levels of the map before the run that shows.
+fn chain(app: &App) -> &Chain {
+    let View::Preview(preview) = app.model().view() else {
+        panic!("{:?}", app.model().view())
+    };
+    let Read::Ready(chain) = &preview.state else {
+        panic!("{:?}", preview.state)
+    };
+    chain
+}
+
+/// Whether the map before the run that shows has changes.
+fn changed(model: &Model) -> bool {
+    matches!(model.view(), View::Preview(preview) if !preview.changes.is_empty())
+}
+
+/// The labels of the boxes of the level that shows.
+fn labels(app: &App) -> Vec<String> {
+    chain(app)
+        .level()
+        .into_iter()
+        .map(|node| node.label)
+        .collect()
+}
+
+/// The app on the map of ship, down into ship, with the cursor on the box `column`.
+fn ship(app: &mut App, column: usize) {
+    type_text(app, TYPED);
+    pick(app, 3);
+    press(app, KeyCode::Enter);
+    presses(app, &vec![KeyCode::Right; column]);
+}
+
+/// The JSON of the file `path`.
+fn json_of(path: &Path) -> Value {
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// The saved folder of the sandbox.
+fn saved(sandbox: &Sandbox) -> PathBuf {
+    sandbox.state.join("orda/.workflows")
+}
+
+/// The prompt `review.md` in the package of the fake `workflows` of `fixtures`, a copy of the fixtures in the sandbox.
+fn package_prompt(sandbox: &Sandbox, fixtures: &Path) -> PathBuf {
+    let package = orda::meta::package(&sandbox.fake(&sandbox.home, fixtures)).unwrap();
+    assert!(package.starts_with(sandbox.home.parent().unwrap()));
+    let prompts = package.join("workflows/prompts");
+    fs::create_dir_all(&prompts).unwrap();
+    let path = prompts.join("review.md");
+    fs::write(&path, "Review the change.\n").unwrap();
+    path
+}
+
+/// The lines of the log of the fake editor.
+fn editor_log(sandbox: &Sandbox) -> Vec<String> {
+    fs::read_to_string(sandbox.home.join("editor.log"))
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+#[test]
+fn m_sets_the_model_of_the_role_in_the_folder_table_only() {
+    let sandbox = Sandbox::new();
+    write_tables(&sandbox);
+    let fixtures = ship_fixtures(&sandbox);
+    let mut app = start(&sandbox, &fixtures);
+    ship(&mut app, 1);
+    let user = fs::read_to_string(sandbox.config.join("workflows/agents.json")).unwrap();
+    let kept = fs::read_to_string(saved(&sandbox).join("agents.json")).unwrap();
+
+    // The draft line has the role as its prompt, and the model and the thinking level of the tables.
+    press(&mut app, KeyCode::Char('m'));
+    let draft = app.model().draft().unwrap();
+    assert_eq!(
+        (draft.prompt.as_str(), draft.text.as_str()),
+        ("planner", "anthropic/opus-5-5:high")
+    );
+    presses(&mut app, &[KeyCode::Backspace; 23]);
+    type_text(&mut app, "openai/fable-5-2:low");
+    press(&mut app, KeyCode::Enter);
+
+    let table = folder(&sandbox).join(".workflows/agents.json");
+    assert_eq!(
+        json_of(&table),
+        json!({
+            "reviewer": { "model": "openai/fable-5-2", "thinking": "xhigh" },
+            "planner": { "model": "openai/fable-5-2", "thinking": "low" }
+        })
+    );
+    let rows = screen_of(&app, 100, 10);
+    assert!(rows[0].trim_end().ends_with(CHANGED), "{rows:#?}");
+    assert!(rows[5].contains("┃ fable-5-2   ┃"), "{rows:#?}");
+    assert!(rows[6].contains("┃ low         ┃"), "{rows:#?}");
+
+    // A line that does not parse closes the draft line, writes nothing, and says how to write it.
+    let written = fs::read_to_string(&table).unwrap();
+    press(&mut app, KeyCode::Char('m'));
+    presses(&mut app, &[KeyCode::Backspace; 20]);
+    type_text(&mut app, "fable-5-2:low");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Hint(
+            "write the model as <provider>/<id>:<thinking>".to_owned()
+        ))
+    );
+    assert_eq!(fs::read_to_string(&table).unwrap(), written);
+
+    // The saved table and the user table do not change.
+    assert_eq!(
+        fs::read_to_string(sandbox.config.join("workflows/agents.json")).unwrap(),
+        user
+    );
+    assert_eq!(
+        fs::read_to_string(saved(&sandbox).join("agents.json")).unwrap(),
+        kept
+    );
+}
+
+#[test]
+fn a_loop_has_no_role_and_no_prompt_and_a_run_has_the_role_of_its_one_agent() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox, &fixture("new"));
+    ship(&mut app, 3);
+
+    press(&mut app, KeyCode::Char('m'));
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Hint("review, in rounds has no role".to_owned()))
+    );
+    press(&mut app, KeyCode::Char('p'));
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Hint("no prompt review, in rounds.md".to_owned()))
+    );
+
+    press(&mut app, KeyCode::Left);
+    press(&mut app, KeyCode::Char('m'));
+    assert_eq!(app.model().draft().unwrap().prompt, "implementer");
+}
+
+#[test]
+fn p_opens_a_copy_of_the_package_prompt_in_the_editor_in_the_folder() {
+    let sandbox = Sandbox::new();
+    let fixtures = ship_fixtures(&sandbox);
+    let package = package_prompt(&sandbox, &fixtures);
+    let mut app = start(&sandbox, &fixtures);
+    ship(&mut app, 3);
+
+    assert_eq!(press(&mut app, KeyCode::Char('p')), Flow::Edit);
+    app.edit();
+
+    let folder = folder(&sandbox);
+    assert_eq!(
+        fs::read_to_string(folder.join(".workflows/prompts/review.md")).unwrap(),
+        "Review the change.\n// edited\n"
+    );
+    assert_eq!(
+        fs::read_to_string(&package).unwrap(),
+        "Review the change.\n"
+    );
+    assert_eq!(
+        editor_log(&sandbox),
+        [format!(
+            "{} {}",
+            folder.display(),
+            folder.join(".workflows/prompts/review.md").display()
+        )]
+    );
+    wait_until(&mut app, "the change", changed);
+    assert!(screen_of(&app, 100, 10)[0].trim_end().ends_with(CHANGED));
+}
+
+#[test]
+fn e_opens_the_script_and_the_map_takes_its_new_outline() {
+    let sandbox = Sandbox::new();
+    write_scripts(&sandbox);
+    let mut app = start(&sandbox, &fixture("new"));
+    ship(&mut app, 0);
+
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Edit);
+    app.edit();
+    wait_until(&mut app, "the commit step", changed);
+
+    assert_eq!(labels(&app).last().unwrap(), "commit");
+    let folder = folder(&sandbox);
+    let script = fs::read_to_string(folder.join(".workflows/scripts/ship.js")).unwrap();
+    assert!(script.ends_with("\n// edited\n"), "{script}");
+    let saved = fs::read_to_string(saved(&sandbox).join("scripts/ship.js")).unwrap();
+    assert!(!saved.contains("// edited"), "{saved}");
+    assert!(
+        sandbox
+            .log()
+            .iter()
+            .any(|line| line.starts_with(&folder.display().to_string())
+                && line.ends_with(" outline ship --json")),
+        "{:#?}",
+        sandbox.log()
+    );
+    assert!(screen_of(&app, 100, 10)[0].trim_end().ends_with(CHANGED));
+
+    // A read that fails shows its error.
+    fs::write(sandbox.home.join("workflows.fail"), "No outline").unwrap();
+    press(&mut app, KeyCode::Char('e'));
+    app.edit();
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed("No outline".to_owned()))
+    );
+    assert_eq!(screen_of(&app, 100, 10)[9].trim_end(), " No outline");
+}
+
+#[test]
+fn e_with_no_editor_says_so() {
+    let sandbox = Sandbox::new();
+    write_scripts(&sandbox);
+    let mut app = start_with(&sandbox, &fixture("new"), |env| Env {
+        editor: None,
+        ..env
+    });
+    ship(&mut app, 0);
+
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Continue);
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Hint("EDITOR is not set".to_owned()))
+    );
+}
+
+#[test]
+fn e_on_a_chain_of_two_workflows_opens_chain_js_which_is_no_change() {
+    let sandbox = Sandbox::new();
+    write_scripts(&sandbox);
+    let fixtures = copy(&sandbox, "new");
+    fs::write(
+        fixtures.join("outline-chain.json"),
+        json!({ "workflow": "chain", "steps": [] }).to_string(),
+    )
+    .unwrap();
+    let mut app = start(&sandbox, &fixtures);
+    type_text(&mut app, TYPED);
+    pick(&mut app, 5);
+    add(&mut app, "ship");
+    add(&mut app, "thermoloop");
+
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Edit);
+    app.edit();
+    let chain = folder(&sandbox).join(".workflows/scripts/chain.js");
+    assert!(
+        fs::read_to_string(&chain)
+            .unwrap()
+            .ends_with("\n// edited\n")
+    );
+    wait_until(&mut app, "the check of chain.js", |_| {
+        sandbox
+            .log()
+            .iter()
+            .any(|line| line.ends_with(" outline chain --json"))
+    });
+    app.receive(Duration::from_millis(500));
+
+    assert!(!changed(app.model()));
+    assert_eq!(app.model().note(), None);
+    assert!(!screen_of(&app, 100, 8)[0].contains(CHANGED));
+}
+
+#[test]
+fn s_saves_the_changes_and_keeps_the_other_saved_roles() {
+    let sandbox = Sandbox::new();
+    write_tables(&sandbox);
+    let fixtures = ship_fixtures(&sandbox);
+    package_prompt(&sandbox, &fixtures);
+    let mut app = start(&sandbox, &fixtures);
+    ship(&mut app, 3);
+
+    press(&mut app, KeyCode::Char('m'));
+    presses(&mut app, &[KeyCode::Backspace; 22]);
+    type_text(&mut app, "anthropic/opus-5-6:max");
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('p'));
+    app.edit();
+    wait_until(
+        &mut app,
+        "the prompt change",
+        |model| matches!(model.view(), View::Preview(preview) if preview.changes.parts.contains(&Part::Prompt("review".to_owned()))),
+    );
+
+    // Another map saved the judge in the meantime.
+    let table = saved(&sandbox).join("agents.json");
+    fs::write(
+        &table,
+        json!({
+            "reviewer": { "model": "openai/fable-5-2", "thinking": "xhigh" },
+            "judge": { "model": "openai/fable-5-2" }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    press(&mut app, KeyCode::Char('s'));
+
+    assert_eq!(
+        json_of(&table),
+        json!({
+            "reviewer": { "model": "anthropic/opus-5-6", "thinking": "max" },
+            "judge": { "model": "openai/fable-5-2" }
+        })
+    );
+    assert_eq!(
+        fs::read_to_string(saved(&sandbox).join("prompts/review.md")).unwrap(),
+        "Review the change.\n// edited\n"
+    );
+    assert!(!changed(app.model()));
+    assert!(!screen_of(&app, 100, 10)[0].contains(CHANGED));
+
+    // The next map starts with the saved changes.
+    presses(&mut app, &[KeyCode::Esc, KeyCode::Esc, KeyCode::Enter]);
+    wait_until(
+        &mut app,
+        "the next map",
+        |model| matches!(model.view(), View::Preview(preview) if matches!(preview.state, Read::Ready(_))),
+    );
+    let files = fs::read_to_string(sandbox.home.join("outline.files")).unwrap();
+    assert!(
+        files.contains(".workflows/prompts/review.md\nReview the change.\n// edited\n"),
+        "{files}"
+    );
+    assert!(files.contains("opus-5-6"), "{files}");
+}
+
+#[test]
+fn in_hc_e_opens_the_editor_beside_orda_and_the_map_follows_the_file() {
+    let sandbox = Sandbox::new();
+    write_scripts(&sandbox);
+    let mut app = start_with(&sandbox, &fixture("new"), in_hc);
+    ship(&mut app, 0);
+
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Continue);
+    let folder = folder(&sandbox);
+    let script = folder.join(".workflows/scripts/ship.js");
+    let calls = hc_calls(&sandbox, &mut app, 2);
+    assert_eq!(calls[0], ["get", "--json", "t1"]);
+    assert_eq!(
+        calls[1],
+        [
+            "run",
+            "--bg",
+            "--rm",
+            "--no-parent",
+            "--cwd",
+            &folder.display().to_string(),
+            "--label",
+            "herdr.space=orda",
+            "--label",
+            "herdr.tab=orda-1",
+            "--",
+            "sh",
+            &fixture("editor.sh").display().to_string(),
+            &script.display().to_string(),
+        ]
+    );
+    assert!(!changed(app.model()));
+
+    // The editor saves the file: the map reads the outline again.
+    let mut text = fs::read_to_string(&script).unwrap();
+    text.push_str("// edited\n");
+    fs::write(&script, text).unwrap();
+    wait_until(&mut app, "the change", changed);
+    assert_eq!(labels(&app).last().unwrap(), "commit");
+}
+
+#[test]
+fn in_hc_the_map_follows_the_file_after_a_failed_start_of_the_editor() {
+    let sandbox = Sandbox::new();
+    write_scripts(&sandbox);
+    let mut app = start_with(&sandbox, &fixture("new"), in_hc);
+    ship(&mut app, 0);
+
+    // hc fails: the editor does not start, and Orda says so.
+    let fail = sandbox.home.join("hc.fail");
+    fs::write(&fail, "").unwrap();
+    press(&mut app, KeyCode::Char('e'));
+    hc_calls(&sandbox, &mut app, 1);
+    wait_until(&mut app, "the error", |model| {
+        matches!(model.note(), Some(Note::Failed(_)))
+    });
+    fs::remove_file(&fail).unwrap();
+
+    // The second e starts the editor, and the map follows the file.
+    press(&mut app, KeyCode::Char('e'));
+    hc_calls(&sandbox, &mut app, 3);
+    let script = folder(&sandbox).join(".workflows/scripts/ship.js");
+    let mut text = fs::read_to_string(&script).unwrap();
+    text.push_str("// edited\n");
+    fs::write(&script, text).unwrap();
+    wait_until(&mut app, "the change", changed);
+    assert_eq!(labels(&app).last().unwrap(), "commit");
+}

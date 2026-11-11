@@ -12,20 +12,29 @@ use super::{MUTED, TEXT, cut_spans};
 use crate::model::map::Cursor;
 use crate::model::preview::{Node, Preview};
 
-/// The key line of the chain of a map before a run, of the list of `+`, and of a level under the chain.
-const CHAIN_KEYS: &str = "+ add · - remove · enter down · R run";
+/// The key line of the chain of a map before a run, of the list of `+`, and of a level under the chain, with the short
+/// forms of the chain and of a level below 60 columns.
+const CHAIN_KEYS: &str = "+ add · - remove · enter down · R run · s save";
+const SHORT_CHAIN_KEYS: &str = "+ add · - remove · R run · s save";
 const LIST_KEYS: &str = "↑↓ select · enter add · esc back";
-const LEVEL_KEYS: &str = "enter down · esc up · R run";
+const LEVEL_KEYS: &str = "m model · p prompt · e editor · esc up · R run · s save";
+const SHORT_LEVEL_KEYS: &str = "m model · p prompt · e editor · s save";
+
+/// The mark of the top line of a map before a run whose folder has changes.
+const CHANGED: &str = "● changed, for this run";
 
 /// What ends the chain from 60 columns: `+` after the last box, or alone for an empty chain.
 const ADD: &str = "+";
 const LINK: &str = "───";
 
-/// The key line of `preview`: of the list of `+` while it is open, else of the level that shows.
-pub fn keys(preview: &Preview) -> &'static str {
+/// The key line of `preview`, in its short form when `short`: of the list of `+` while it is open, else of the level
+/// that shows.
+pub fn keys(preview: &Preview, short: bool) -> &'static str {
     match preview.state.ready() {
         Some(chain) if chain.adding().is_some() => LIST_KEYS,
+        Some(chain) if !chain.on_chain() && short => SHORT_LEVEL_KEYS,
         Some(chain) if !chain.on_chain() => LEVEL_KEYS,
+        _ if short => SHORT_CHAIN_KEYS,
         _ => CHAIN_KEYS,
     }
 }
@@ -35,14 +44,17 @@ const NEW: &str = "new";
 
 /// The top line in `width` columns, with no right part when `short`: on the chain, `new` in bold, two spaces and the
 /// work item, and the repository of the run on the right, muted; on a level under it, `new` and the workflows down to
-/// that level, joined with ` › `.
+/// that level, joined with ` › `. The right part ends with the muted mark of a folder with changes.
 pub fn top(preview: &Preview, width: usize, short: bool) -> (Line<'static>, Vec<Span<'static>>) {
     let (path, repo) = preview.state.ready().map_or((Vec::new(), None), |chain| {
         (chain.path(), chain.repo().map(String::from))
     });
+    let mark = (!preview.changes.is_empty()).then(|| CHANGED.to_owned());
+    let muted = |part: String| Span::styled(part, Style::new().fg(MUTED));
 
     if !path.is_empty() {
-        return (super::path(NEW, &path, width), Vec::new());
+        let right = mark.filter(|_| !short).map(muted);
+        return (super::path(NEW, &path, width), right.into_iter().collect());
     }
 
     let spans = vec![
@@ -50,14 +62,14 @@ pub fn top(preview: &Preview, width: usize, short: bool) -> (Line<'static>, Vec<
         Span::raw("  "),
         Span::raw(preview.title.clone()),
     ];
-    let right = repo
+    let right = [repo, mark]
+        .into_iter()
+        .flatten()
         .filter(|_| !short)
-        .map(|repo| Span::styled(repo, Style::new().fg(MUTED)));
+        .map(muted)
+        .collect();
 
-    (
-        Line::from(cut_spans(spans, width, true)),
-        right.into_iter().collect(),
-    )
+    (Line::from(cut_spans(spans, width, true)), right)
 }
 
 /// Draws the level of `preview` that shows in `area`: as boxes, or as a list when `short`. The chain ends with `+` from

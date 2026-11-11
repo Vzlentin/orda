@@ -1,25 +1,15 @@
 //! An agent in Pi: the look at an agent for its view, and `o`, which opens it in Pi with `harness attach` in an hc
 //! terminal beside Orda. Each one runs on a thread of its own, so that no watch and no `hc` call blocks a key or a draw.
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::process::Stdio;
 use std::sync::mpsc::Sender;
 use std::thread;
 
-use serde::Deserialize;
-
-use crate::env::{self, Env};
-use crate::host;
+use crate::env::Env;
 use crate::model::agent::{Note, Noted, Pick, Seen, Target};
 use crate::model::{Mark, Project};
 use crate::workflows::{self, Entry};
-
-/// The label that puts an hc terminal in a space of herdr-app.
-const SPACE_LABEL: &str = "herdr.space";
-
-/// The label that puts an hc terminal in a tab of herdr-app, to the right of the last pane of that tab.
-const TAB_LABEL: &str = "herdr.tab";
+use crate::{hc, host};
 
 /// What the host of the project `project` says of the agent `target`, or nothing when its watch failed.
 #[derive(Debug)]
@@ -92,7 +82,7 @@ fn open(env: &Env, project: &Project, pick: &Pick) -> Result<Option<String>, Str
     let name = child
         .as_ref()
         .and_then(|child| terminal_name(child.label()));
-    let flags = labels(env, terminal)?;
+    let flags = hc::labels(env, terminal)?;
 
     let mut args: Vec<String> = ["run", "--bg", "--keep", "--no-parent", "--cwd"]
         .map(String::from)
@@ -107,7 +97,7 @@ fn open(env: &Env, project: &Project, pick: &Pick) -> Result<Option<String>, Str
     args.extend(assignments(env));
     args.extend(attach);
 
-    hc(env, &args).map(|_| None)
+    hc::run(env, &args).map(|_| None)
 }
 
 /// The agent of the run `id` that works, else the last one that started, as `workflows attach` picks it.
@@ -168,50 +158,6 @@ fn assignments(env: &Env) -> Vec<String> {
     }
 
     ["env".to_owned()].into_iter().chain(set).collect()
-}
-
-/// The output of `hc get --json`: the labels of the terminal.
-#[derive(Deserialize)]
-struct Terminal {
-    labels: BTreeMap<String, String>,
-}
-
-/// The `--label` flags of `hc run` with the `herdr.space` and `herdr.tab` labels of the hc terminal `terminal`. A label
-/// that it does not have, or has empty, is an error.
-fn labels(env: &Env, terminal: &str) -> Result<Vec<String>, String> {
-    let output = hc(env, &["get", "--json", terminal].map(String::from))?;
-    let Ok(Terminal { labels }) = serde_json::from_str(&output) else {
-        return Err(format!("hc get gave no labels: {}", output.trim()));
-    };
-    let mut flags = Vec::new();
-
-    for label in [SPACE_LABEL, TAB_LABEL] {
-        match labels.get(label) {
-            Some(value) if !value.is_empty() => {
-                flags.extend(["--label".to_owned(), format!("{label}={value}")]);
-            }
-            _ => return Err(format!("The hc terminal {terminal} has no {label} label")),
-        }
-    }
-
-    Ok(flags)
-}
-
-/// Runs `hc` with `args` and no input, and gives its output. A command that fails gives its error line.
-fn hc(env: &Env, args: &[String]) -> Result<String, String> {
-    let command = format!("hc {}", args.join(" "));
-    let output = env
-        .command("hc")
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("{command}: {error}"))?;
-
-    if !output.status.success() {
-        return Err(env::failure(&command, &output));
-    }
-
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// The hc name of the terminal of an agent with the label `label`, as harness gives it: the label in lowercase, with

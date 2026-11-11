@@ -2,8 +2,8 @@
 # `sh workflows.sh <dir> show <run> --json` prints `<dir>/show-<run>.json`, and
 # `sh workflows.sh <dir> show <run> --agents --json` prints `<dir>/agents-<run>.json`, with `@HOME@` replaced by `$HOME`.
 # `sh workflows.sh <dir> resume <run> ...` writes its arguments to `$HOME/resume.args`, one on each line.
-# `sh workflows.sh <dir> outline --json` prints `<dir>/outline.json`, and `sh workflows.sh <dir> <workflow> --help`
-# prints `<dir>/help-<workflow>.txt`.
+# `sh workflows.sh <dir> outline --json` prints `<dir>/outline.json`, `sh workflows.sh <dir> outline <workflow> --json`
+# prints `<dir>/outline-<workflow>.json`, and `sh workflows.sh <dir> <workflow> --help` prints `<dir>/help-<workflow>.txt`.
 # `sh workflows.sh <dir> <workflow> --background --json ...` starts a run: it writes its arguments to
 # `$HOME/start.args`, one on each line, and prints `run <id>` and the outcome line of a run that started, or
 # `$HOME/start.json` when that file exists.
@@ -40,7 +40,11 @@ case $1 in
 list) file=$dir/list.json ;;
 outline)
 	files outline
-	file=$dir/outline.json
+	if [ "${2-}" = --json ]; then
+		file=$dir/outline.json
+	else
+		file=$dir/outline-$2.json
+	fi
 	;;
 show)
 	if [ "${3-}" = --agents ]; then
