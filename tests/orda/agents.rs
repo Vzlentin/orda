@@ -1,0 +1,438 @@
+use std::time::{Duration, Instant};
+
+use orda::agents;
+use orda::app::App;
+use orda::host::{Node, View};
+use orda::model::{Agent, AgentPlace, AgentState, Host as HostState, Role};
+use orda::parley::File;
+use ratatui::style::Color;
+use serde_json::json;
+
+use crate::support::{
+    Host, READ, Sandbox, copy, draw, fixture, rows, screen, screen_of, terminal, wait_until,
+    write_parley,
+};
+
+/// The khan of the fixture tree, with `state` and `todos`.
+fn khan_node(state: &str, todos: serde_json::Value) -> Node {
+    serde_json::from_value(json!({
+        "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "state": state, "todos": todos
+    }))
+    .unwrap()
+}
+
+fn todos(states: &[&str]) -> serde_json::Value {
+    states
+        .iter()
+        .enumerate()
+        .map(|(index, state)| json!({ "id": index + 1, "text": format!("todo {}", index + 1), "state": state }))
+        .collect()
+}
+
+#[test]
+fn khan_has_its_task_else_its_first_todo_else_khan_and_is_at_its_doing_todo() {
+    let node = khan_node("busy", todos(&["done", "doing", "open"]));
+
+    assert_eq!(
+        agents::khan(&node, Some("orda: agents")),
+        Some(Agent {
+            id: "7f3a9c01".to_owned(),
+            role: Role::Khan,
+            title: "orda: agents".to_owned(),
+            state: AgentState::Busy,
+            place: AgentPlace::Doing("todo 2".to_owned()),
+        })
+    );
+
+    let line = agents::khan(&node, None).unwrap();
+    assert_eq!(line.title, "todo 1");
+
+    let line = agents::khan(&khan_node("error", todos(&[])), None).unwrap();
+    assert_eq!(
+        (line.title.as_str(), line.state, line.place),
+        ("khan", AgentState::Error, AgentPlace::State)
+    );
+}
+
+#[test]
+fn an_idle_khan_needs_you_only_with_a_todo_that_is_open_or_doing() {
+    let line = agents::khan(&khan_node("idle", todos(&["done", "open"])), None).unwrap();
+    assert_eq!(line.state, AgentState::Idle);
+    assert_eq!(line.place, AgentPlace::State);
+
+    for list in [todos(&["done", "dropped"]), todos(&[])] {
+        assert_eq!(agents::khan(&khan_node("idle", list), None), None);
+    }
+
+    assert_eq!(
+        agents::khan(&khan_node("closed", todos(&["open"])), None),
+        None
+    );
+}
+
+fn parley_node(state: &str) -> Node {
+    serde_json::from_value(json!({
+        "id": "c0ffee02", "parent": "agent", "name": "parley: levels-and-shades", "kind": "agent", "state": state, "todos": []
+    }))
+    .unwrap()
+}
+
+fn parley_file(status: &str, answers: &[Option<&str>]) -> File {
+    serde_json::from_value(json!({
+        "slug": "levels-and-shades",
+        "status": status,
+        "title": "Decide the levels and shades",
+        "decisions": answers.iter().map(|answer| match answer {
+            Some(answer) => json!({ "n": 1, "answer": answer }),
+            None => json!({ "n": 1 }),
+        }).collect::<Vec<_>>(),
+    }))
+    .unwrap()
+}
+
+#[test]
+fn a_parley_has_the_title_of_its_file_and_its_first_question_with_no_answer() {
+    let file = parley_file("open", &[Some("a"), None, Some("b"), None]);
+    let line = agents::parley(&parley_node("idle"), "levels-and-shades", Some(&file)).unwrap();
+
+    assert_eq!(line.role, Role::Parley);
+    assert_eq!(line.title, "Decide the levels and shades");
+    assert_eq!(line.state, AgentState::Idle);
+    assert_eq!(line.place, AgentPlace::Question { n: 2, m: 4 });
+
+    let answered = parley_file("open", &[Some("a"), Some("own")]);
+    let line = agents::parley(&parley_node("busy"), "levels-and-shades", Some(&answered)).unwrap();
+    assert_eq!(line.place, AgentPlace::State);
+    assert_eq!(line.state, AgentState::Busy);
+
+    let line = agents::parley(&parley_node("error"), "levels-and-shades", None).unwrap();
+    assert_eq!(
+        (line.title.as_str(), line.state, line.place),
+        ("levels-and-shades", AgentState::Error, AgentPlace::State)
+    );
+}
+
+#[test]
+fn a_parley_with_its_contract_and_a_closed_parley_are_not_on_home() {
+    let contract = parley_file("contract", &[Some("a")]);
+
+    assert_eq!(
+        agents::parley(&parley_node("idle"), "levels-and-shades", Some(&contract)),
+        None
+    );
+    assert_eq!(
+        agents::parley(&parley_node("closed"), "levels-and-shades", None),
+        None
+    );
+}
+
+#[test]
+fn a_parley_file_that_does_not_parse_or_has_an_invalid_slug_counts_as_missing() {
+    let sandbox = Sandbox::new();
+    let env = sandbox.env(&sandbox.home);
+    write_parley(&sandbox, "levels-and-shades");
+    assert!(orda::parley::read(&env, "levels-and-shades").is_some());
+
+    std::fs::write(
+        sandbox.state.join("parley/levels-and-shades.json"),
+        "{\"decisions\": 1}",
+    )
+    .unwrap();
+    assert_eq!(orda::parley::read(&env, "levels-and-shades"), None);
+
+    for slug in [
+        "../levels-and-shades",
+        "Levels",
+        "levels--shades",
+        "-levels",
+        "",
+    ] {
+        assert_eq!(orda::parley::path(&env, slug), None, "{slug}");
+    }
+}
+
+/// A view with `entries` and `before`.
+fn view(entries: serde_json::Value, before: Option<&str>) -> View {
+    let mut view = json!({ "conversation": {}, "entries": entries, "docs": {} });
+
+    if let Some(before) = before {
+        view["before"] = json!(before);
+    }
+    serde_json::from_value(view).unwrap()
+}
+
+fn user(content: serde_json::Value) -> serde_json::Value {
+    json!({ "kind": "pi.user", "model": [{ "role": "user", "content": content }] })
+}
+
+#[test]
+fn the_task_is_the_first_line_after_task_in_the_first_user_message() {
+    let text =
+        "<file name=\"khan.md\">\nTask: not this one\n</file>\nTask:\n\n  Ship the item  \nmore";
+    let first = user(json!(text));
+    let second = user(json!("Task:\nnot the first message"));
+
+    assert_eq!(
+        agents::task(&view(json!([first, second]), None)).as_deref(),
+        Some("Ship the item")
+    );
+
+    let parts = user(json!([
+        { "type": "text", "text": "Task:" },
+        { "type": "image", "data": "", "mimeType": "image/png" },
+        { "type": "text", "text": "From parts" }
+    ]));
+    assert_eq!(
+        agents::task(&view(json!([parts]), None)).as_deref(),
+        Some("From parts")
+    );
+
+    assert_eq!(agents::task(&view(json!([first]), Some("e1"))), None);
+    assert_eq!(
+        agents::task(&view(json!([user(json!("no task"))]), None)),
+        None
+    );
+    assert_eq!(agents::task(&view(json!([]), None)), None);
+}
+
+/// The app on the project `orda`, a repository on `main` whose runs are `[]`, with the parley file of the fixtures.
+fn start(sandbox: &Sandbox) -> App {
+    let repo = sandbox.dir("orda");
+    sandbox.repo(&repo, "main");
+    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    write_parley(sandbox, "levels-and-shades");
+
+    App::start(sandbox.env(&repo), None).unwrap()
+}
+
+/// Waits until the app watches the tree with `count` agents.
+fn wait_agents(app: &mut App, count: usize) {
+    wait_until(
+        app,
+        "watch of the tree",
+        |model| matches!(model.host(), HostState::Watched(agents) if agents.len() == count),
+    );
+}
+
+/// The rows 0 to 3 of the home screen of 100 columns with the counts of the agents of the fixtures, then the key line.
+fn expected_100() -> Vec<String> {
+    let screen = screen("Home (100 columns)");
+    let top = &screen[0];
+    let left = &top[..top.find("main").unwrap() + "main".len()];
+    let right = "1 needs you · 1 at work ";
+
+    let mut rows = vec![format!(
+        "{left}{}{right}",
+        " ".repeat(100 - left.chars().count() - right.chars().count())
+    )];
+    rows.extend(screen[1..4].iter().cloned());
+    rows.extend([" ".repeat(100), " ".repeat(100), " ".repeat(100)]);
+    rows.push(format!("{:100}", " tab library · q quit"));
+    rows
+}
+
+#[test]
+fn home_shows_the_parley_and_khan_of_the_host_at_100_columns() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = start(&sandbox);
+    wait_agents(&mut app, 2);
+
+    assert_eq!(screen_of(&app, 100, 8), expected_100());
+}
+
+#[test]
+fn home_shows_the_parley_and_khan_of_the_host_at_160_columns() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = start(&sandbox);
+    wait_agents(&mut app, 2);
+
+    let expected: Vec<String> = expected_100()
+        .iter()
+        .enumerate()
+        .map(|(index, row)| match index {
+            0 | 2 | 3 => {
+                let at = row.trim_end().rfind("  ").unwrap() + 2;
+                let (left, right) = row.split_at(at);
+                format!("{left}{}{right}", " ".repeat(60))
+            }
+            _ => format!("{row:160}"),
+        })
+        .collect();
+
+    assert_eq!(screen_of(&app, 160, 8), expected);
+}
+
+#[test]
+fn home_shows_the_parley_and_khan_of_the_host_at_40_columns() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = start(&sandbox);
+    wait_agents(&mut app, 2);
+
+    let expected: Vec<String> = [
+        "Orda  orda  main             1 needs you",
+        "",
+        "? parley  Decide the levels and…  3 of 4",
+        "◉ khan    orda: agents…  campaign · ite…",
+        "",
+        "tab library · q quit",
+    ]
+    .iter()
+    .map(|row| format!("{row:40}"))
+    .collect();
+
+    assert_eq!(screen_of(&app, 40, 6), expected);
+}
+
+#[test]
+fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
+    let sandbox = Sandbox::new();
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = start(&sandbox);
+    wait_agents(&mut app, 2);
+
+    host.push(
+        &json!({ "event": { "nodes": [
+            { "id": "0dd5e1f3", "parent": "agent", "name": "parley: no-file", "kind": "agent", "state": "busy", "todos": [] },
+            { "id": "0dd5e1f4", "parent": "agent", "name": "helper", "kind": "agent", "state": "busy", "todos": [] }
+        ] } })
+        .to_string(),
+    );
+    wait_agents(&mut app, 3);
+    assert_eq!(app.model().agents()[2].title, "no-file");
+    assert_eq!(app.model().agents()[2].state, AgentState::Busy);
+
+    host.push(
+        &json!({ "event": { "nodes": [
+            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "state": "idle", "todos": [
+                { "id": 1, "text": "campaign · item 1 of 2", "state": "done" },
+                { "id": 2, "text": "campaign · item 2 of 2", "state": "open" }
+            ] }
+        ] } })
+        .to_string(),
+    );
+    wait_until(&mut app, "idle khan", |model| {
+        model.agents()[0].state == AgentState::Idle
+    });
+    let khan = &app.model().agents()[0];
+    assert_eq!(khan.title, "orda: agents, a todo and a view");
+    assert_eq!(khan.place, AgentPlace::State);
+    let top = &screen_of(&app, 100, 8)[0];
+    assert!(top.ends_with("  2 needs you · 1 at work "), "{top}");
+
+    host.push(&json!({ "event": { "removed": ["0dd5e1f3", "0dd5e1f4"] } }).to_string());
+    wait_agents(&mut app, 2);
+
+    let khan_watches = host
+        .requests()
+        .iter()
+        .filter(|request| request["type"] == "watch")
+        .count();
+    assert_eq!(khan_watches, 1);
+}
+
+/// The number of `workflows list` calls in the log of the fake `workflows`.
+fn lists(sandbox: &Sandbox) -> usize {
+    sandbox
+        .log()
+        .iter()
+        .filter(|line| line.ends_with(" list --json"))
+        .count()
+}
+
+#[test]
+fn while_the_watch_runs_the_runs_are_read_after_an_event_of_a_run_node_and_not_on_the_timer() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
+    wait_until(&mut app, "runs and agents", |model| {
+        model.runs().len() == 4 && model.agents().len() == 2
+    });
+
+    let before = lists(&sandbox);
+    let end = Instant::now() + Duration::from_millis(6500);
+    while Instant::now() < end {
+        app.receive(Duration::from_millis(100));
+    }
+    assert_eq!(lists(&sandbox), before);
+
+    // A change of khan is not a run node.
+    host.push(
+        &json!({ "event": { "nodes": [
+            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "state": "busy", "todos": [] }
+        ] } })
+        .to_string(),
+    );
+    wait_until(&mut app, "khan with no todo", |model| {
+        model.agents()[0].place == AgentPlace::State
+    });
+
+    host.push(
+        &json!({ "event": { "nodes": [
+            { "id": "task:wf:20261110T100001-a1b2c301#1", "name": "wf 20261110T100001-a1b2c301#1", "kind": "run", "state": "completed", "todos": [] }
+        ] } })
+        .to_string(),
+    );
+    let deadline = Instant::now() + READ;
+    while lists(&sandbox) == before {
+        assert!(Instant::now() < deadline, "no read after the run node");
+        app.receive(Duration::from_millis(50));
+    }
+    assert_eq!(lists(&sandbox), before + 1);
+}
+
+#[test]
+fn no_host_shows_on_the_key_line_and_orda_tries_again() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox);
+    assert!(app.receive(READ));
+
+    assert_eq!(*app.model().host(), HostState::Absent);
+    assert_eq!(
+        screen_of(&app, 100, 8)[7],
+        format!("{:100}", " tab library · q quit · no host")
+    );
+
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    wait_agents(&mut app, 2);
+    assert_eq!(screen_of(&app, 100, 8)[7], expected_100()[7]);
+
+    host.close_watches();
+    wait_until(&mut app, "no host", |model| {
+        *model.host() == HostState::Absent
+    });
+    assert!(app.model().agents().is_empty());
+}
+
+#[test]
+fn an_error_of_the_host_shows_on_the_key_line_in_red() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "host");
+    std::fs::write(
+        fixtures.join("hello.jsonl"),
+        "{\"ok\":true,\"value\":{\"version\":12,\"pid\":777}}\n",
+    )
+    .unwrap();
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = start(&sandbox);
+    wait_until(&mut app, "host error", |model| {
+        matches!(model.host(), HostState::Error(_))
+    });
+
+    let mut terminal = terminal(160, 8);
+    draw(&mut terminal, &app);
+    assert_eq!(
+        rows(&terminal)[7],
+        format!(
+            "{:160}",
+            " The harness host (pid 777) uses protocol 12, not 15. The host is older: stop it with kill 777 and run the command again"
+        )
+    );
+    assert_eq!(
+        terminal.backend().buffer()[(1, 7)].fg,
+        Color::Rgb(0xe9, 0x87, 0x7f)
+    );
+}

@@ -11,7 +11,7 @@ use orda::views;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event;
 
-/// The longest wait for a key before the loop takes the reads of the runs and draws again.
+/// The longest wait for a key before the loop takes the messages of the reads and of the watch, and draws again.
 const TICK: Duration = Duration::from_millis(100);
 
 fn main() -> ExitCode {

@@ -1,15 +1,22 @@
 //! The sandbox, the Git repositories and the screens that the tests share.
 
 use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use orda::app::App;
 use orda::env::{Env, Program};
+use orda::model::Model;
 use orda::views;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use serde_json::Value;
 use tempfile::TempDir;
 
 /// The longest wait for a read: the timed read comes 5 s after the end of the read before it.
@@ -169,11 +176,11 @@ pub fn write(config: &Path, text: &str) -> PathBuf {
     path
 }
 
-/// A copy of the fixtures of `home` in the sandbox, for a test that changes them.
-pub fn copy(sandbox: &Sandbox) -> PathBuf {
-    let copy = sandbox.dir("fixtures");
+/// A copy of the fixtures of the directory `dir` in the sandbox, for a test that changes them.
+pub fn copy(sandbox: &Sandbox, dir: &str) -> PathBuf {
+    let copy = sandbox.dir(&format!("fixtures-{dir}"));
 
-    for entry in fs::read_dir(fixture("home")).unwrap() {
+    for entry in fs::read_dir(fixture(dir)).unwrap() {
         let path = entry.unwrap().path();
         fs::copy(&path, copy.join(path.file_name().unwrap())).unwrap();
     }
@@ -266,4 +273,135 @@ pub fn rows(terminal: &Terminal<TestBackend>) -> Vec<String> {
                 .collect()
         })
         .collect()
+}
+
+/// Takes the messages of `app` until `done` holds for its model, and fails after `READ`.
+pub fn wait_until(app: &mut App, what: &str, done: impl Fn(&Model) -> bool) {
+    let deadline = Instant::now() + READ;
+
+    while !done(app.model()) {
+        assert!(Instant::now() < deadline, "no {what}");
+        app.receive(Duration::from_millis(50));
+    }
+}
+
+/// Copies the parley file `tests/fixtures/parley/<slug>.json` into the parley folder of the sandbox.
+pub fn write_parley(sandbox: &Sandbox, slug: &str) {
+    let dir = sandbox.state.join("parley");
+    fs::create_dir_all(&dir).unwrap();
+    fs::copy(
+        fixture(&format!("parley/{slug}.json")),
+        dir.join(format!("{slug}.json")),
+    )
+    .unwrap();
+}
+
+/// What the connections of a fake host share.
+#[derive(Default)]
+struct Shared {
+    requests: Mutex<Vec<Value>>,
+    watches: Mutex<Vec<UnixStream>>,
+    stopped: AtomicBool,
+}
+
+/// A fake harness host: a Unix socket at `<state>/harness/<project>/host.sock` that answers each request line with the
+/// lines of `<fixtures>/<type>.jsonl`, or of `<fixtures>/watch-<handle>.jsonl` for a `watch`, and with an error reply
+/// when the file does not exist. One thread serves each connection.
+pub struct Host {
+    socket: PathBuf,
+    shared: Arc<Shared>,
+}
+
+impl Host {
+    pub fn serve(sandbox: &Sandbox, project: &str, fixtures: &Path) -> Host {
+        let socket = sandbox
+            .state
+            .join("harness")
+            .join(project)
+            .join("host.sock");
+        fs::create_dir_all(socket.parent().unwrap()).unwrap();
+        let listener = UnixListener::bind(&socket).unwrap();
+        let shared = Arc::new(Shared::default());
+        let fixtures = fixtures.to_owned();
+        let accepting = Arc::clone(&shared);
+
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                if accepting.stopped.load(Ordering::SeqCst) {
+                    return;
+                }
+                let Ok(stream) = stream else { return };
+                let shared = Arc::clone(&accepting);
+                let fixtures = fixtures.clone();
+                thread::spawn(move || answer(stream, &fixtures, &shared));
+            }
+        });
+
+        Host { socket, shared }
+    }
+
+    /// The request lines that the host got, in order.
+    pub fn requests(&self) -> Vec<Value> {
+        self.shared.requests.lock().unwrap().clone()
+    }
+
+    /// Sends `line` and a line break on each `watch-tree` connection.
+    pub fn push(&self, line: &str) {
+        for mut watch in self.shared.watches.lock().unwrap().iter() {
+            // A watch that the client closed takes no line.
+            let _ = watch.write_all(format!("{line}\n").as_bytes());
+        }
+    }
+
+    /// Closes each `watch-tree` connection.
+    pub fn close_watches(&self) {
+        for watch in self.shared.watches.lock().unwrap().drain(..) {
+            let _ = watch.shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        self.shared.stopped.store(true, Ordering::SeqCst);
+        self.close_watches();
+        // A connection ends the wait of the accept loop, which then sees the stop.
+        let _ = UnixStream::connect(&self.socket);
+        let _ = fs::remove_file(&self.socket);
+    }
+}
+
+fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
+    let Ok(mut writer) = stream.try_clone() else {
+        return;
+    };
+
+    for line in BufReader::new(stream).lines() {
+        let Ok(line) = line else { return };
+        let request: Value = serde_json::from_str(&line).unwrap();
+        shared.requests.lock().unwrap().push(request.clone());
+
+        let kind = request["type"].as_str().unwrap_or_default();
+        let name = match request["handle"].as_str() {
+            Some(handle) if kind == "watch" => format!("watch-{handle}"),
+            _ => kind.to_owned(),
+        };
+
+        if kind == "watch-tree" {
+            shared
+                .watches
+                .lock()
+                .unwrap()
+                .push(writer.try_clone().unwrap());
+        }
+
+        let text =
+            fs::read_to_string(fixtures.join(format!("{name}.jsonl"))).unwrap_or_else(|_| {
+                format!("{{\"ok\":false,\"error\":\"Unknown request: {name}\"}}\n")
+            });
+
+        if writer.write_all(text.as_bytes()).is_err() {
+            return;
+        }
+    }
 }

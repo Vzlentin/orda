@@ -276,7 +276,7 @@ Orda puts the terminal in raw mode on the alternate screen, and restores it at e
 
 - The top line, on the first row: `Orda` in bold and the accent color `#c0a172`, the project with one space on each side in `#ffffff` on the selected background `#54371d`, then one space and the branch. The view gives the right part of the top line, which ends at the last column of the frame.
 - The view, from the third row to the row above the key line: home or the library.
-- The key line, on the last row, in the muted color `#b2a492`: the keys of the view, `tab library · q quit` on home and `/ filter · tab runs` in the library. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds.
+- The key line, on the last row, in the muted color `#b2a492`: the keys of the view, `tab library · q quit` on home and `/ filter · tab runs` in the library. On home with no host, ` · no host` follows the keys. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds. On home, the error that ended the watch of the tree, such as a version mismatch, shows the same way while no watch runs. The error of the read wins.
 
 Below 100 columns, the frame has no margin, and one space follows `Orda`: `Orda  orda  main`. From 100 columns, the frame has a margin of one column on each side, and two spaces follow `Orda`: ` Orda   orda  main`.
 
@@ -288,7 +288,7 @@ Orda reads the runs of the selected project with the `workflows` command: the wo
 - `workflows show <run> --json` gives one run. Orda uses `status`, `report` and `steps`. It reads the show only of a run whose place needs it: at each read for a run that runs or waits, and once for a run that ended with a repository. Orda keeps the last show of each run until it exits, also after a project change. It reuses that show only for a run that ended, while the list gives the status of the show. So it reads the show of a run that ended again when the list gives it another status, and after a resume when the run ends again. Up to 4 shows run at the same time.
 - A command that fails gives one error line: its stderr lines joined with a space, else `workflows <args> exited with <code>`. Output that does not parse gives `workflows <args>: <error>`. One error fails the whole read, and Orda keeps the runs of the last read that succeeded.
 
-Orda reads the runs at the start, after a digit that changes the project, and 5 s after the end of each read. A thread reads them, so a read blocks no key and no draw. One read serves home and the library. A project change empties home and the library, and Orda drops a read of another project.
+Orda reads the runs at the start, after a digit that changes the project, and 5 s after the end of each read while no watch of the tree runs. While the watch runs, Orda reads them after an event of a run node instead (see [Host](#host)). When the watch ends, the timer starts again: the next read is 5 s later. A thread reads them, so a read blocks no key and no draw. One read serves home and the library. A project change empties home and the library, and Orda drops a read of another project.
 
 The status of a run is the one of its show when Orda read it, else the one of the list: `running`, `waiting`, `failed`, `aborted`, `orphaned`, `earlier-version`, `later-version`, `unstarted`, or the `status` of the result of a finished run, such as `shipped`, `done` or `blocked`. A run ended when it finished, failed, or was aborted or orphaned. A waiting run did not end. The mark of a run comes from its status:
 
@@ -300,20 +300,40 @@ The status of a run is the one of its show when Orda read it, else the one of th
 
 A run is on main when it ended, and it has no repository, or its branch does not exist in its repository, or `git merge-base --is-ancestor <branch> main` succeeds there. Its branch is the last line of its report that is exactly `branch <name>`, with a name of one word, else `<workflow>/<run-id>`. Orda checks it with Git at each read.
 
+### Host
+
+Orda is a client of the socket of the harness host of the selected project, `$XDG_STATE_HOME/harness/<project>/host.sock` (default `~/.local/state/harness/<project>/host.sock`), with the protocol of `src/client/client.ts` of harness. It starts no host.
+
+- Each request is one JSON line. The first request of a connection is `{"type":"hello","version":15}`. The replies come in request order, as `{"ok":true,"value":...}` or `{"ok":false,"error":"..."}`, and a line `{"event":...}` is an event of the watch of the connection. A request skips the events before its reply. Any other line, and a reply whose value does not have the shape of its request, end the connection with `The harness host sent an invalid reply: <line>`. An error reply gives its error.
+- A host that refuses `hello`, because it has another protocol version, gives its error. A host that accepts it with another version gives the error of harness: `The harness host (pid <pid>) uses protocol <n>, not 15. The host is older: stop it with kill <pid> and run the command again` for an older host, else `This client uses harness protocol 15 and the host (pid <pid>) uses <n>. Reload Pi with /reload, or use the harness CLI of the host's install`.
+- A watch holds its own connection. Each other request opens a connection, sends `hello` and the request, and closes it after the reply. The `watch` of a target (`{ handle }` or `{ conversation }`) is such a request: Orda uses its reply `{ view, child }` and closes the connection.
+
+A thread watches the tree of the selected project with `watch-tree`: the reply `{ nodes }`, then the events `{ nodes }`, with the new or changed nodes, and `{ removed }`, with the IDs of the nodes that went. A node has `id`, `parent`, `kind` (`agent`, with the state `busy`, `idle`, `error` or `closed`, or `run`, with the state `pending`, `running`, `completed`, `failed` or `aborted`), `name`, `state` and `todos` (`{ id, text, state }`, with the state `open`, `doing`, `done` or `dropped`). Orda keeps the nodes in tree order: a changed node keeps its place, and a new node goes at the end of the subtree of its parent, or at the end for a root, as the host orders the siblings by creation.
+
+- No socket, a socket that nothing listens at, and a connection that the host closes give no host. Another error of the connection gives its error. Orda then tries again every 5 s. A project change ends the watch, and starts the watch of the new project with no host.
+- While the watch runs, Orda reads `workflows list --json` again when an event has a run node of workflows (`task:wf:<run-id>#<n>`) that is new, changed or removed. The run nodes of the reply and the nodes of the child tasks give no read.
+
 ### Home
 
-Home is the first view. It has one line for each run of the project that is not `unstarted` and not on main: what needs you first, then the newest run first. A line has the mark of the run, what runs it (the workflow), its work item (the title), and where it is, at the end of the line:
+Home is the first view. It has one line for each agent of the host and for each run of the project that is not `unstarted` and not on main: what needs you first, then the agents in tree order, then the runs, the newest first. A line has its mark, what runs it, its work item (the title), and where it is, at the end of the line.
+
+The agents are the children of the project agent (the nodes with the parent `agent`) with the name `khan` or `parley: <slug>`. A closed agent has no line. The mark of an agent is `◉` busy, `?` idle and `✗` error.
+
+- khan: what runs it is `khan`. Its work item is the first line that is not blank after the line `Task:` of the first user message (`pi.user`) of the view of a `watch` of its handle. Orda watches each khan once, when its node comes. When the window of the view does not start the transcript (it has `before`), or the message has no such line, or the watch fails, the work item is the text of its first todo, else `khan`. Where it is: the text of its `doing` todo, else its state. An idle khan with no todo that is `open` or `doing` has no line.
+- parley: what runs it is `parley`. Its work item is the `title` of its parley file, `$XDG_STATE_HOME/parley/<slug>.json` (default `~/.local/state/parley/`), else the slug. Where it is: `question <n> of <m>`, where `<m>` counts its decisions and `<n>` is the place of the first decision with no `answer`, or `<n> of <m>` below 60 columns. When each decision has an answer, it is at its state. A parley whose file has the status `contract` has no line. Orda only reads the file, at each event of the tree. A file that does not read or does not parse, and a slug that is not lowercase words of letters and digits joined by hyphens, count as a missing file.
+
+A run does not name the agent that started it, so a run that khan started also has its own line. A line of a run has the mark of the run, its workflow, its title, and where it is:
 
 - A running run: its status chain, the text of each step that runs (`◉` in `steps`), outermost first, joined with a space, `›` and a space, such as `item 2/2: Add the view › implement`.
 - A waiting run: the first line of its question, which is its report.
 - A run that ended: the first judge score of its report, such as `judge 1.00`, when it has one, else its status, then ` · not on main`.
 - A running run with no step that runs, a waiting run with no question, and a run that another version saved: its status.
 
-The right part of the top line has the counts `<n> needs you · <m> at work`, without a part of 0. A part that does not fit, with two spaces after the left part of the top line, drops from the end.
+The right part of the top line has the counts of the lines `<n> needs you · <m> at work`, without a part of 0. A part that does not fit, with two spaces after the left part of the top line, drops from the end.
 
-From 100 columns, a line has the mark, 2 spaces, and a workflow field of 10 columns. Below 100, it has the mark, 1 space, and a workflow field of 8 columns. The field is wider for a longer workflow: the longest workflow and 2 spaces. The rest of the line is the room of the title and the place, with 2 spaces between them. From 60 columns, the title comes first: it is cut only when it is wider than the room less 2 columns, and the place gets what the title leaves. Below 60 columns, the place keeps up to half of the room, the title gets the rest, and the place gets what the title leaves. Below 60 columns, the place also has its short form: the innermost step that runs, the question line, `not on main`, or the status. A text that is cut loses its trailing spaces and ends with `…`. So more columns give more room, not more data.
+From 100 columns, a line has the mark, 2 spaces, and a field of 10 columns for what runs it. Below 100, it has the mark, 1 space, and a field of 8 columns. The field is wider for a longer text: the longest one and 2 spaces. The rest of the line is the room of the title and the place, with 2 spaces between them. From 60 columns, the title comes first: it is cut only when it is wider than the room less 2 columns, and the place gets what the title leaves. Below 60 columns, the place keeps up to half of the room, the title gets the rest, and the place gets what the title leaves. Below 60 columns, the place also has its short form: the innermost step that runs, the question line, `not on main`, `<n> of <m>` for a parley, or the status. The place of khan has no short form. A text that is cut loses its trailing spaces and ends with `…`. So more columns give more room, not more data.
 
-The colors of the marks are `#b3a950` for `?`, the accent color for `◉`, `#a2af5f` for `✓`, `#e9877f` for `✗`, and the muted color for `○`. The place has the color of the mark, and the muted color for a run that ended. The workflow is bold `#ffffff`. In the counts, `needs you` has the color of `?`, `at work` the color of `◉`, and `·` is muted.
+The colors of the marks are `#b3a950` for `?`, the accent color for `◉`, `#a2af5f` for `✓`, `#e9877f` for `✗`, and the muted color for `○`. The place has the color of the mark, and the muted color for a run that ended. What runs it is bold `#ffffff`. In the counts, `needs you` has the color of `?`, `at work` the color of `◉`, and `·` is muted.
 
 ### Library
 

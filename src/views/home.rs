@@ -1,14 +1,14 @@
-//! Home: one line for each run, with its mark, what runs it, its work item and where it is, and the counts of the top
-//! line.
+//! Home: one line for each agent and each run, with its mark, what runs it, its work item and where it is, and the
+//! counts of the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::{MUTED, TEXT, color, cut};
-use crate::model::{Mark, Model, Place, Run};
+use crate::model::{AgentPlace, HomeLine, Mark, Model, Place};
 
 /// The key line of home.
 pub const KEYS: &str = "tab library · q quit";
@@ -23,9 +23,9 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
         .into_iter()
         .filter_map(|(mark, words)| {
             let count = model
-                .runs()
+                .home()
                 .iter()
-                .filter(|run| run.status.mark() == mark)
+                .filter(|line| line.mark() == mark)
                 .count();
 
             (count > 0).then(|| Span::styled(format!("{count} {words}"), color(mark)))
@@ -33,12 +33,13 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
         .collect()
 }
 
-/// Draws one line for each run of `model` in `area`, from its top row, while rows remain.
+/// Draws one line for each line of home of `model` in `area`, from its top row, while rows remain.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
-    let columns = Columns::new(area.width, wide, model.runs());
+    let lines = model.home();
+    let columns = Columns::new(area.width, wide, &lines);
 
-    for (run, y) in model.runs().iter().zip(area.top()..area.bottom()) {
-        frame.render_widget(columns.line(run), Rect::new(area.x, y, area.width, 1));
+    for (line, y) in lines.into_iter().zip(area.top()..area.bottom()) {
+        frame.render_widget(columns.line(line), Rect::new(area.x, y, area.width, 1));
     }
 }
 
@@ -54,11 +55,11 @@ struct Columns {
 }
 
 impl Columns {
-    /// The columns of `runs` in `width` columns: the workflow field has 10 columns when `wide`, else 8, or more for a
-    /// longer workflow, with 2 spaces after it.
-    fn new(width: u16, wide: bool, runs: &[Run]) -> Columns {
+    /// The columns of `lines` in `width` columns: the field of what runs it has 10 columns when `wide`, else 8, or more
+    /// for a longer one, with 2 spaces after it.
+    fn new(width: u16, wide: bool, lines: &[HomeLine]) -> Columns {
         let gap = if wide { 2 } else { 1 };
-        let longest = runs.iter().map(|run| run.workflow.width() + 2).max();
+        let longest = lines.iter().map(|line| line.what().width() + 2).max();
         let field = longest.unwrap_or(0).max(if wide { 10 } else { 8 });
 
         Columns {
@@ -69,37 +70,34 @@ impl Columns {
         }
     }
 
-    /// The line of `run`, with 2 spaces between the work item and where it is. From 60 columns, the work item comes
+    /// The line of `line`, with 2 spaces between the work item and where it is. From 60 columns, the work item comes
     /// first, and where it is gets the rest. Below 60, where it is keeps up to half of the room, and the work item gets
     /// the rest. Where it is ends at the last column.
-    fn line(&self, run: &Run) -> Line<'static> {
-        let mark = run.status.mark();
-        let place = place(run, self.short);
+    fn line(&self, line: HomeLine) -> Line<'static> {
+        let mark = line.mark();
+        let what = line.what();
+        let title = line.title();
+        let (place, place_color) = place(line, self.short);
 
         let keep = if self.short {
             place.width().min(self.room / 2)
         } else {
             0
         };
-        let title_width = run.title.width().min(self.room.saturating_sub(2 + keep));
+        let title_width = title.width().min(self.room.saturating_sub(2 + keep));
         let place_width = place.width().min(self.room.saturating_sub(2 + title_width));
-        let title = cut(&run.title, title_width, true);
+        let title = cut(title, title_width, true);
         let place = cut(&place, place_width, true);
         let spaces = self.room.saturating_sub(title.width() + place.width());
-
-        let place_color = match run.place {
-            Place::NotOnMain(_) => MUTED,
-            _ => color(mark),
-        };
 
         Line::from(vec![
             Span::styled(mark.symbol(), color(mark)),
             Span::raw(" ".repeat(self.gap)),
             Span::styled(
-                run.workflow.clone(),
+                what.to_owned(),
                 Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
             ),
-            Span::raw(" ".repeat(self.field.saturating_sub(run.workflow.width()))),
+            Span::raw(" ".repeat(self.field.saturating_sub(what.width()))),
             Span::raw(title),
             Span::raw(" ".repeat(spaces)),
             Span::styled(place, place_color),
@@ -107,17 +105,34 @@ impl Columns {
     }
 }
 
-/// Where `run` is, in its short form when `short`.
-fn place(run: &Run, short: bool) -> String {
-    match &run.place {
-        Place::Steps(steps) if short => steps.last().cloned().unwrap_or_default(),
-        Place::Steps(steps) => steps.join(" › "),
-        Place::Question(question) => question.clone(),
-        Place::NotOnMain(_) if short => "not on main".to_owned(),
-        Place::NotOnMain(judge) => format!(
-            "{} · not on main",
-            judge.as_deref().unwrap_or(run.status.as_str())
+/// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, else
+/// the color of the mark of the line.
+fn place(line: HomeLine, short: bool) -> (String, Color) {
+    let mark = color(line.mark());
+
+    match line {
+        HomeLine::Agent(agent) => (
+            match &agent.place {
+                AgentPlace::Doing(text) => text.clone(),
+                AgentPlace::Question { n, m } if short => format!("{n} of {m}"),
+                AgentPlace::Question { n, m } => format!("question {n} of {m}"),
+                AgentPlace::State => agent.state.as_str().to_owned(),
+            },
+            mark,
         ),
-        Place::Status => run.status.as_str().to_owned(),
+        HomeLine::Run(run) => match &run.place {
+            Place::Steps(steps) if short => (steps.last().cloned().unwrap_or_default(), mark),
+            Place::Steps(steps) => (steps.join(" › "), mark),
+            Place::Question(question) => (question.clone(), mark),
+            Place::NotOnMain(_) if short => ("not on main".to_owned(), MUTED),
+            Place::NotOnMain(judge) => (
+                format!(
+                    "{} · not on main",
+                    judge.as_deref().unwrap_or(run.status.as_str())
+                ),
+                MUTED,
+            ),
+            Place::Status => (run.status.as_str().to_owned(), mark),
+        },
     }
 }

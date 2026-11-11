@@ -9,10 +9,13 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::model::{Mark, Model, View};
+use crate::model::{Host, Mark, Model, View};
 
 /// From this width, the frame has a margin of one column on each side, as the screens of 100 and 160 columns.
 pub const WIDE: u16 = 100;
+
+/// What the key line of home adds after the keys when no host runs.
+const NO_HOST: &str = "no host";
 
 const ACCENT: Color = Color::Rgb(0xc0, 0xa1, 0x72);
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
@@ -56,8 +59,11 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     frame.render_widget(right.right_aligned(), Rect::new(x, area.y, width, 1));
 
     if area.height > 1 {
-        let keys = match model.error() {
-            Some(error) => Line::styled(error, Style::new().fg(ERROR)),
+        let keys = match model.alert() {
+            Some(alert) => Line::styled(alert, Style::new().fg(ERROR)),
+            None if *model.view() == View::Home && *model.host() == Host::Absent => {
+                Line::styled(format!("{keys} · {NO_HOST}"), Style::new().fg(MUTED))
+            }
             None => Line::styled(keys, Style::new().fg(MUTED)),
         };
 

@@ -35,12 +35,12 @@ fn split(row: &str) -> (&str, &str) {
 }
 
 /// The home screen of 100 columns, with the data of the fixtures: the steps of the running runs, and only the keys
-/// `tab library · q quit`.
+/// `tab library · q quit` with `no host`.
 fn expected_100() -> Vec<String> {
     let mut rows = screen("Home (100 columns)");
     rows[3] = with_right(&rows[3], "item 2/2: Add the view › implement");
     rows[4] = with_right(&rows[4], "research");
-    rows[7] = format!("{:100}", " tab library · q quit");
+    rows[7] = format!("{:100}", " tab library · q quit · no host");
     rows
 }
 
@@ -87,7 +87,7 @@ fn draws_home_at_40_columns_with_cut_titles_and_short_places() {
         "",
         "",
         "",
-        "tab library · q quit",
+        "tab library · q quit · no host",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -116,7 +116,7 @@ fn draws_home_at_60_columns_with_the_full_titles_first() {
 fn a_title_that_fills_the_room_from_60_columns_leaves_no_room_for_the_place() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
-    let fixtures = copy(&sandbox);
+    let fixtures = copy(&sandbox, "home");
     replace(
         &fixtures.join("list.json"),
         "Fix the flaky lock test of harness",

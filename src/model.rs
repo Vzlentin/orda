@@ -390,6 +390,117 @@ pub fn branch(report: &[String], workflow: &str, id: &str) -> String {
         .unwrap_or_else(|| format!("{workflow}/{id}"))
 }
 
+/// What an agent of home is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    Khan,
+    Parley,
+}
+
+impl Role {
+    /// What runs the line of the agent.
+    pub fn name(self) -> &'static str {
+        match self {
+            Role::Khan => "khan",
+            Role::Parley => "parley",
+        }
+    }
+}
+
+/// The state of an agent of home. A closed agent is not on home.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentState {
+    Busy,
+    Idle,
+    Error,
+}
+
+impl AgentState {
+    /// The state as the host writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AgentState::Busy => "busy",
+            AgentState::Idle => "idle",
+            AgentState::Error => "error",
+        }
+    }
+
+    /// The mark of an agent in this state: an idle agent waits for you.
+    pub fn mark(self) -> Mark {
+        match self {
+            AgentState::Busy => Mark::AtWork,
+            AgentState::Idle => Mark::NeedsYou,
+            AgentState::Error => Mark::Failed,
+        }
+    }
+}
+
+/// Where an agent of home is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AgentPlace {
+    /// The text of the `doing` todo of khan.
+    Doing(String),
+    /// The first decision of a parley with no answer: the `n`th of `m`.
+    Question { n: usize, m: usize },
+    /// Its state.
+    State,
+}
+
+/// A line of home for an agent under the project agent: khan or a parley.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Agent {
+    /// The ID of its node in the tree.
+    pub id: String,
+    pub role: Role,
+    /// Its work item.
+    pub title: String,
+    pub state: AgentState,
+    pub place: AgentPlace,
+}
+
+/// The watch of the tree of the host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Host {
+    /// No host listens, or the connection ended.
+    Absent,
+    /// The watch runs, with the agents of home, in tree order.
+    Watched(Vec<Agent>),
+    /// The error that ended the watch, such as a version mismatch.
+    Error(String),
+}
+
+/// A line of home: an agent or a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HomeLine<'a> {
+    Agent(&'a Agent),
+    Run(&'a Run),
+}
+
+impl HomeLine<'_> {
+    pub fn mark(self) -> Mark {
+        match self {
+            HomeLine::Agent(agent) => agent.state.mark(),
+            HomeLine::Run(run) => run.status.mark(),
+        }
+    }
+
+    /// What runs it: the workflow of a run, or the role of an agent.
+    pub fn what(&self) -> &str {
+        match self {
+            HomeLine::Agent(agent) => agent.role.name(),
+            HomeLine::Run(run) => &run.workflow,
+        }
+    }
+
+    /// Its work item.
+    pub fn title(&self) -> &str {
+        match self {
+            HomeLine::Agent(agent) => &agent.title,
+            HomeLine::Run(run) => &run.title,
+        }
+    }
+}
+
 /// The state that the views draw.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Model {
@@ -398,22 +509,19 @@ pub struct Model {
     branch: Option<String>,
     runs: Runs,
     error: Option<String>,
+    host: Host,
     view: View,
 }
 
 impl Model {
-    /// The model with the project at `current` selected, and the branch that `branch_of` gives for it, on home. It has
-    /// no run until its first read.
+    /// The model with the project at `current` selected, with `branch`, on home. It has no run until its first read,
+    /// and no host until a watch of the tree.
     ///
     /// # Panics
     ///
     /// When `current` is not an index of `projects`.
-    pub fn new(
-        projects: Vec<Project>,
-        current: usize,
-        branch_of: impl FnOnce(&Project) -> Option<String>,
-    ) -> Model {
-        let branch = branch_of(&projects[current]);
+    pub fn new(projects: Vec<Project>, current: usize, branch: Option<String>) -> Model {
+        assert!(current < projects.len(), "no project at {current}");
 
         Model {
             projects,
@@ -421,8 +529,14 @@ impl Model {
             branch,
             runs: Runs::default(),
             error: None,
+            host: Host::Absent,
             view: View::Home,
         }
+    }
+
+    /// The projects, in the order of their digits.
+    pub fn projects(&self) -> &[Project] {
+        &self.projects
     }
 
     /// The selected project.
@@ -438,6 +552,32 @@ impl Model {
     /// The runs of home, in their order.
     pub fn runs(&self) -> &[Run] {
         &self.runs.home
+    }
+
+    /// The agents of home, in tree order.
+    pub fn agents(&self) -> &[Agent] {
+        match &self.host {
+            Host::Watched(agents) => agents,
+            Host::Absent | Host::Error(_) => &[],
+        }
+    }
+
+    /// The watch of the tree of the host.
+    pub fn host(&self) -> &Host {
+        &self.host
+    }
+
+    /// The lines of home: what needs you first, then the agents, then the runs, each in their order.
+    pub fn home(&self) -> Vec<HomeLine<'_>> {
+        let mut lines: Vec<HomeLine> = self
+            .agents()
+            .iter()
+            .map(HomeLine::Agent)
+            .chain(self.runs.home.iter().map(HomeLine::Run))
+            .collect();
+
+        lines.sort_by_key(|line| line.mark() != Mark::NeedsYou);
+        lines
     }
 
     /// The runs that ended, the newest first, also those of a script from stdin.
@@ -490,27 +630,37 @@ impl Model {
         self.error.as_deref()
     }
 
-    /// Selects the project at `index`, with the branch that `branch_of` gives for it, and gives whether the project
-    /// changed. A change empties home, the library and the error, which are of the other project. It does nothing, and
-    /// does not call `branch_of`, when no project is there.
-    pub fn select(
-        &mut self,
-        index: usize,
-        branch_of: impl FnOnce(&Project) -> Option<String>,
-    ) -> bool {
-        let Some(project) = self.projects.get(index) else {
+    /// The alert of the view: the error of the last read, else on home the error that ended the watch of the tree.
+    pub fn alert(&self) -> Option<&str> {
+        self.error().or(match (&self.view, &self.host) {
+            (View::Home, Host::Error(error)) => Some(error),
+            _ => None,
+        })
+    }
+
+    /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change empties home, the
+    /// library and the error, which are of the other project, and has no host until a watch of the tree. It does
+    /// nothing when no project is there.
+    pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
+        if index >= self.projects.len() {
             return false;
-        };
-        self.branch = branch_of(project);
+        }
+        self.branch = branch;
         let changed = index != self.current;
 
         if changed {
             self.current = index;
             self.runs = Runs::default();
             self.error = None;
+            self.host = Host::Absent;
         }
 
         changed
+    }
+
+    /// Takes the state of the watch of the tree.
+    pub fn set_host(&mut self, host: Host) {
+        self.host = host;
     }
 
     /// Takes a read of the runs of `project`: its runs, or an error that keeps the runs of the model. It ignores a read

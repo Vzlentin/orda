@@ -167,7 +167,7 @@ fn draws_the_library_at_40_columns_with_whole_fields_when_the_title_keeps_its_he
 #[test]
 fn the_runs_of_a_script_from_stdin_have_one_line() {
     let sandbox = Sandbox::new();
-    let fixtures = copy(&sandbox);
+    let fixtures = copy(&sandbox, "home");
     replace(
         &fixtures.join("list.json"),
         r#""runId":"20261110T100007-a1b2c307","workflow":"judge""#,
@@ -254,7 +254,10 @@ fn tab_opens_the_library_and_goes_back_to_home() {
         "{}",
         home[0]
     );
-    assert_eq!(home[7], format!("{:100}", " tab library · q quit"));
+    assert_eq!(
+        home[7],
+        format!("{:100}", " tab library · q quit · no host")
+    );
 
     press(&mut app, KeyCode::Tab);
     let library = screen_of(&app, 100, 8);

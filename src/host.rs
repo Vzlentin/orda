@@ -1,0 +1,407 @@
+//! The client of the socket of the harness host: `hello`, the requests, and the watch of the tree, as `client.ts` of
+//! harness speaks them. The lines from the host are parsed with serde into typed values here.
+
+use std::io::{self, BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value, json};
+
+use crate::env::Env;
+
+/// The version of the protocol of the host.
+pub const VERSION: u64 = 15;
+
+/// The socket of the host of `project`: `<state>/harness/<project>/host.sock`.
+pub fn socket(env: &Env, project: &str) -> PathBuf {
+    env.state().join("harness").join(project).join("host.sock")
+}
+
+/// An error of a connection or of a request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// No host listens at the socket.
+    Absent,
+    /// The host closed the connection.
+    Closed,
+    /// An error reply, an invalid line, a version mismatch or an error of the socket, with its text.
+    Failed(String),
+}
+
+fn failed(error: io::Error) -> Error {
+    Error::Failed(error.to_string())
+}
+
+fn invalid(line: &str) -> Error {
+    Error::Failed(format!("The harness host sent an invalid reply: {line}"))
+}
+
+/// The error of a host of protocol `host` (process `pid`), which is not the protocol of Orda.
+fn mismatch(host: u64, pid: u64) -> String {
+    if host > VERSION {
+        format!(
+            "This client uses harness protocol {VERSION} and the host (pid {pid}) uses {host}. Reload Pi with /reload, or use the harness CLI of the host's install"
+        )
+    } else {
+        format!(
+            "The harness host (pid {pid}) uses protocol {host}, not {VERSION}. The host is older: stop it with kill {pid} and run the command again"
+        )
+    }
+}
+
+/// A line from the host.
+enum Line {
+    /// A reply: its value, or its error.
+    Reply(Result<Value, String>),
+    /// An event of the watch of the connection.
+    Event(Value),
+}
+
+/// The line `text`, or nothing when it is not a reply or an event: `{"ok":true,"value":...}`, `{"ok":false,"error":
+/// "..."}` or `{"event":...}`. Extra keys are allowed.
+fn parse(text: &str) -> Option<Line> {
+    let Ok(Value::Object(mut object)) = serde_json::from_str::<Value>(text) else {
+        return None;
+    };
+
+    match (object.get("ok"), object.get("error")) {
+        (Some(Value::Bool(true)), _) => {
+            return Some(Line::Reply(Ok(object.remove("value").unwrap_or_default())));
+        }
+        (Some(Value::Bool(false)), Some(Value::String(error))) => {
+            return Some(Line::Reply(Err(error.clone())));
+        }
+        _ => {}
+    }
+
+    object.remove("event").map(Line::Event)
+}
+
+/// The reply of `hello`.
+#[derive(Deserialize)]
+struct Hello {
+    version: u64,
+    pid: u64,
+}
+
+/// A connection to the host, after its `hello`. The replies come in request order, and the events of the watch of the
+/// connection come between them.
+#[derive(Debug)]
+pub struct Connection {
+    reader: BufReader<UnixStream>,
+    writer: UnixStream,
+}
+
+impl Connection {
+    /// A connection to the host of `project`, after a `hello` that it accepted. A socket that does not exist or that
+    /// nothing listens at gives `Absent`.
+    pub fn open(env: &Env, project: &str) -> Result<Connection, Error> {
+        let stream =
+            UnixStream::connect(socket(env, project)).map_err(|error| match error.kind() {
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => Error::Absent,
+                _ => failed(error),
+            })?;
+        let writer = stream.try_clone().map_err(failed)?;
+        let mut connection = Connection {
+            reader: BufReader::new(stream),
+            writer,
+        };
+
+        let hello: Hello = connection.request(&json!({ "type": "hello", "version": VERSION }))?;
+
+        if hello.version != VERSION {
+            return Err(Error::Failed(mismatch(hello.version, hello.pid)));
+        }
+
+        Ok(connection)
+    }
+
+    /// Sends `request`, and gives its reply as a `T`. A value that is not a `T` is an invalid reply.
+    pub fn request<T: DeserializeOwned>(&mut self, request: &Value) -> Result<T, Error> {
+        let mut line = request.to_string();
+        line.push('\n');
+        self.writer.write_all(line.as_bytes()).map_err(failed)?;
+
+        loop {
+            let (text, line) = self.line()?;
+
+            match line {
+                Line::Reply(Ok(value)) => {
+                    return serde_json::from_value(value).map_err(|_| invalid(&text));
+                }
+                Line::Reply(Err(error)) => return Err(Error::Failed(error)),
+                Line::Event(_) => {}
+            }
+        }
+    }
+
+    /// The next event of the watch of the connection, as a `T`. It skips the replies. An event that is not a `T` is an
+    /// invalid reply.
+    pub fn event<T: DeserializeOwned>(&mut self) -> Result<T, Error> {
+        loop {
+            let (text, line) = self.line()?;
+
+            if let Line::Event(value) = line {
+                return serde_json::from_value(value).map_err(|_| invalid(&text));
+            }
+        }
+    }
+
+    /// The socket of the connection, for another thread that shuts it down: a blocked read then ends.
+    pub fn socket(&self) -> io::Result<UnixStream> {
+        self.writer.try_clone()
+    }
+
+    /// The next line, with its text. The end of the stream is `Closed`.
+    fn line(&mut self) -> Result<(String, Line), Error> {
+        let mut bytes = Vec::new();
+
+        if self.reader.read_until(b'\n', &mut bytes).map_err(failed)? == 0 {
+            return Err(Error::Closed);
+        }
+
+        let text = String::from_utf8_lossy(&bytes);
+        let text = text.strip_suffix('\n').unwrap_or(&text).to_owned();
+
+        match parse(&text) {
+            Some(line) => Ok((text, line)),
+            None => Err(invalid(&text)),
+        }
+    }
+}
+
+/// The target of a `watch`: a child by handle (`agent` for the project agent), or a conversation by ID.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    Handle(String),
+    Conversation(String),
+}
+
+/// The view of the reply of a `watch`.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct View {
+    pub conversation: Value,
+    /// A window over the transcript, in entry order.
+    pub entries: Vec<Entry>,
+    /// The entry just before the window: absent when the window starts the transcript.
+    #[serde(default)]
+    pub before: Option<Value>,
+    pub docs: Map<String, Value>,
+}
+
+/// An entry of a transcript: its kind, such as `pi.user`, and its messages for the model.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Entry {
+    pub kind: String,
+    #[serde(default)]
+    pub model: Value,
+}
+
+impl Entry {
+    /// The text of the user messages of the entry, with a line break between two texts. Nothing when its messages are not
+    /// user messages.
+    pub fn text(&self) -> Option<String> {
+        let messages: Vec<UserMessage> = serde_json::from_value(self.model.clone()).ok()?;
+        let texts: Vec<&str> = messages
+            .iter()
+            .flat_map(|message| match &message.content {
+                Content::Text(text) => vec![text.as_str()],
+                Content::Parts(parts) => parts
+                    .iter()
+                    .filter(|part| part.kind == "text")
+                    .filter_map(|part| part.text.as_deref())
+                    .collect(),
+            })
+            .collect();
+
+        Some(texts.join("\n"))
+    }
+}
+
+/// A user message of pi-ai.
+#[derive(Deserialize)]
+struct UserMessage {
+    content: Content,
+}
+
+/// The content of a user message: a text, or parts such as texts and images.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Content {
+    Text(String),
+    Parts(Vec<Part>),
+}
+
+#[derive(Deserialize)]
+struct Part {
+    #[serde(rename = "type")]
+    kind: String,
+    #[serde(default)]
+    text: Option<String>,
+}
+
+/// The reply of a `watch`. Orda uses only the view.
+#[derive(Deserialize)]
+struct Watched {
+    view: View,
+}
+
+/// The view of `target`, from a `watch` that closes after its reply.
+pub fn watch(env: &Env, project: &str, target: &Target) -> Result<View, Error> {
+    let line = match target {
+        Target::Handle(handle) => json!({ "type": "watch", "handle": handle }),
+        Target::Conversation(id) => json!({ "type": "watch", "conversation": id }),
+    };
+
+    Connection::open(env, project)?
+        .request::<Watched>(&line)
+        .map(|watched| watched.view)
+}
+
+/// The state of a todo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TodoState {
+    Open,
+    Doing,
+    Done,
+    Dropped,
+}
+
+/// A line of intent with a state.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Todo {
+    pub id: u64,
+    pub text: String,
+    pub state: TodoState,
+}
+
+/// The state of an agent node: the state of a child.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChildState {
+    Busy,
+    Idle,
+    Error,
+    Closed,
+}
+
+/// The state of a run node: the status of its task.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RunState {
+    Pending,
+    Running,
+    Completed,
+    Failed,
+    Aborted,
+}
+
+/// The kind of a node, with its state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Kind {
+    Agent { state: ChildState },
+    Run { state: RunState },
+}
+
+/// A node of the tree of a project.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Node {
+    pub id: String,
+    /// The ID of the node above. A root has none.
+    #[serde(default)]
+    pub parent: Option<String>,
+    #[serde(flatten)]
+    pub kind: Kind,
+    pub name: String,
+    /// Its list of todos, in ID order.
+    pub todos: Vec<Todo>,
+}
+
+/// The reply of `watch-tree`.
+#[derive(Deserialize)]
+struct TreeReply {
+    nodes: Vec<Node>,
+}
+
+/// An event of `watch-tree`: the nodes that are new or changed, or the IDs of the nodes that went.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum TreeEvent {
+    Nodes { nodes: Vec<Node> },
+    Removed { removed: Vec<String> },
+}
+
+/// The nodes of the tree, each parent before its children, and the siblings in creation order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tree(Vec<Node>);
+
+impl Tree {
+    pub fn nodes(&self) -> &[Node] {
+        &self.0
+    }
+
+    /// Applies `event`, and gives the IDs of the nodes that came, changed or went. A changed node keeps its place. A new
+    /// node goes at the end of the subtree of its parent, and a new root, or a node whose parent is not in the tree, at
+    /// the end, as the host gives the siblings in creation order.
+    pub fn apply(&mut self, event: TreeEvent) -> Vec<String> {
+        match event {
+            TreeEvent::Nodes { nodes } => nodes
+                .into_iter()
+                .map(|node| {
+                    let id = node.id.clone();
+                    self.put(node);
+                    id
+                })
+                .collect(),
+            TreeEvent::Removed { removed } => {
+                self.0.retain(|node| !removed.contains(&node.id));
+                removed
+            }
+        }
+    }
+
+    fn put(&mut self, node: Node) {
+        if let Some(old) = self.0.iter_mut().find(|old| old.id == node.id) {
+            *old = node;
+            return;
+        }
+
+        let at = node
+            .parent
+            .as_ref()
+            .and_then(|parent| self.end_of(parent))
+            .unwrap_or(self.0.len());
+
+        self.0.insert(at, node);
+    }
+
+    /// The index after the last node of the subtree of `id`, when `id` is in the tree.
+    fn end_of(&self, id: &str) -> Option<usize> {
+        let start = self.0.iter().position(|node| node.id == id)?;
+        let mut inside = vec![id];
+        let mut end = start + 1;
+
+        while let Some(node) = self.0.get(end) {
+            match &node.parent {
+                Some(parent) if inside.contains(&parent.as_str()) => inside.push(&node.id),
+                _ => break,
+            }
+            end += 1;
+        }
+
+        Some(end)
+    }
+}
+
+/// Opens a connection to the host of `project`, and sends `watch-tree`. It gives the connection, whose events are
+/// `TreeEvent`s, and the tree of the reply.
+pub fn watch_tree(env: &Env, project: &str) -> Result<(Connection, Tree), Error> {
+    let mut connection = Connection::open(env, project)?;
+    let reply: TreeReply = connection.request(&json!({ "type": "watch-tree" }))?;
+
+    Ok((connection, Tree(reply.nodes)))
+}

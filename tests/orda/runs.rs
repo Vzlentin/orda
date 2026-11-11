@@ -152,7 +152,7 @@ fn reads_the_runs_that_ended_the_newest_first() {
 fn sorts_the_runs_that_ended_by_run_id() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
-    let fixtures = copy(&sandbox);
+    let fixtures = copy(&sandbox, "home");
     let env = sandbox.fake(&repo, &fixtures);
     replace(
         &fixtures.join("list.json"),
@@ -248,7 +248,7 @@ fn a_project_change_keeps_the_shows_of_the_runs_that_ended() {
 fn reads_again_the_show_of_a_run_that_ended_with_another_status() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
-    let fixtures = copy(&sandbox);
+    let fixtures = copy(&sandbox, "home");
     let env = sandbox.fake(&repo, &fixtures);
     let project = orda(repo);
     let mut cache = Cache::default();
@@ -286,7 +286,7 @@ fn reads_again_the_show_of_a_run_that_ended_again_after_a_resume() {
     sandbox.git(&repo, &["switch", "-q", "-c", &format!("ship/{id}")]);
     sandbox.commit(&repo, "start the todo verbs");
     sandbox.git(&repo, &["switch", "-q", "main"]);
-    let fixtures = copy(&sandbox);
+    let fixtures = copy(&sandbox, "home");
     let env = sandbox.fake(&repo, &fixtures);
     let project = orda(repo);
     let mut cache = Cache::default();
@@ -330,7 +330,7 @@ fn reads_again_the_show_of_a_run_that_ended_again_after_a_resume() {
 fn a_run_that_runs_has_the_status_of_its_show() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
-    let fixtures = copy(&sandbox);
+    let fixtures = copy(&sandbox, "home");
     let env = sandbox.fake(&repo, &fixtures);
 
     replace(
@@ -383,7 +383,7 @@ fn a_run_is_on_main_when_its_branch_is_merged_or_gone() {
 fn a_failed_show_fails_the_read() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
-    let fixtures = copy(&sandbox);
+    let fixtures = copy(&sandbox, "home");
     let env = sandbox.fake(&repo, &fixtures);
     fs::remove_file(fixtures.join("show-20261110T100003-a1b2c303.json")).unwrap();
 

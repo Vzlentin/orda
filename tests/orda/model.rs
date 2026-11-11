@@ -254,7 +254,7 @@ fn model() -> Model {
         dir: Path::new("/").join(name),
     });
 
-    Model::new(projects.to_vec(), 0, |_| None)
+    Model::new(projects.to_vec(), 0, None)
 }
 
 #[test]
@@ -275,11 +275,11 @@ fn a_read_keeps_the_runs_on_an_error_and_a_project_change_empties_them() {
     assert_eq!(model.runs(), [run("3")]);
     assert_eq!(model.error(), None);
 
-    assert!(!model.select(0, |_| None));
+    assert!(!model.select(0, None));
     assert_eq!(model.runs(), [run("3")]);
 
     model.read("orda", Err("workflows: locked".to_owned()));
-    assert!(model.select(1, |_| None));
+    assert!(model.select(1, None));
     assert!(model.runs().is_empty());
     assert!(model.ended().is_empty());
     assert_eq!(model.error(), None);

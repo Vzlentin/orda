@@ -1,0 +1,11 @@
+{
+  "slug": "levels-and-shades",
+  "status": "open",
+  "title": "Decide the levels and shades",
+  "decisions": [
+    { "n": 1, "title": "The levels", "answer": "a" },
+    { "n": 2, "title": "The shades", "answer": "b" },
+    { "n": 3, "title": "The accent" },
+    { "n": 4, "title": "The muted color" }
+  ]
+}

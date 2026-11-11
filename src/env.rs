@@ -70,6 +70,13 @@ impl Env {
         })
     }
 
+    /// The state directory: `XDG_STATE_HOME`, default `~/.local/state`.
+    pub fn state(&self) -> PathBuf {
+        self.state_home
+            .clone()
+            .unwrap_or_else(|| self.home.join(".local").join("state"))
+    }
+
     /// A child process that sees the `HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` of this environment.
     pub fn command(&self, program: impl AsRef<OsStr>) -> Command {
         let mut command = Command::new(program);

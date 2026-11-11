@@ -7,7 +7,7 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::env::Env;
 use crate::model::{self, Ended, Mark, Project, Run, Runs, Status};
@@ -176,38 +176,47 @@ pub struct Read {
     pub runs: Result<Runs, String>,
 }
 
-/// The thread that reads the runs: at its start, at a request, and `PERIOD` after the end of each read. It ends with
-/// its `Reader`.
+/// What the app asks of the thread that reads the runs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// Read this project, and read it again on the timer.
+    Project(Project),
+    /// Read the project again.
+    Again,
+    /// Turn the timer on or off. It reads nothing at once.
+    Timed(bool),
+}
+
+/// The thread that reads the runs: at its start, at a request, and `PERIOD` after the end of each read while its timer
+/// is on. It ends with its `Reader`.
 #[derive(Debug)]
 pub struct Reader {
-    requests: Sender<Project>,
-    reads: Receiver<Read>,
+    asks: Sender<Ask>,
 }
 
 impl Reader {
-    /// Starts the thread with a read of `project`.
-    pub fn start(env: Env, project: Project) -> Reader {
-        let (requests, asked) = mpsc::channel();
-        let (done, reads) = mpsc::channel();
-        thread::spawn(move || serve(&env, project, &asked, &done));
+    /// Starts the thread with a read of `project`, with the timer on. It sends its reads to `reads`.
+    pub fn start<M: From<Read> + Send + 'static>(
+        env: Env,
+        project: Project,
+        reads: Sender<M>,
+    ) -> Reader {
+        let (asks, asked) = mpsc::channel();
+        thread::spawn(move || serve(&env, project, &asked, &reads));
 
-        Reader { requests, reads }
+        Reader { asks }
     }
 
-    /// Asks for a read of `project` after the read that runs. Only the last request that waits is read.
-    pub fn request(&self, project: Project) {
+    /// Asks `ask` of the thread. The asks that wait during a read count once, after it.
+    pub fn ask(&self, ask: Ask) {
         // The send fails only after a panic of the thread, and then no read comes.
-        let _ = self.requests.send(project);
-    }
-
-    /// The next read, after a wait of at most `timeout`.
-    pub fn receive(&self, timeout: Duration) -> Option<Read> {
-        self.reads.recv_timeout(timeout).ok()
+        let _ = self.asks.send(ask);
     }
 }
 
-fn serve(env: &Env, mut project: Project, requests: &Receiver<Project>, reads: &Sender<Read>) {
+fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, reads: &Sender<M>) {
     let mut cache = Cache::default();
+    let mut timed = true;
 
     loop {
         let runs = read(env, &project, &mut cache).map_err(|error| error.to_string());
@@ -216,14 +225,46 @@ fn serve(env: &Env, mut project: Project, requests: &Receiver<Project>, reads: &
             runs,
         };
 
-        if reads.send(read).is_err() {
+        if reads.send(M::from(read)).is_err() {
             return;
         }
 
-        match requests.recv_timeout(PERIOD) {
-            Ok(asked) => project = requests.try_iter().last().unwrap_or(asked),
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => return,
+        let mut deadline = Instant::now() + PERIOD;
+
+        let first = loop {
+            let ask = if timed {
+                match asks.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+                    Ok(ask) => ask,
+                    Err(RecvTimeoutError::Timeout) => break None,
+                    Err(RecvTimeoutError::Disconnected) => return,
+                }
+            } else {
+                match asks.recv() {
+                    Ok(ask) => ask,
+                    Err(_) => return,
+                }
+            };
+
+            match ask {
+                Ask::Timed(on) => {
+                    if on && !timed {
+                        deadline = Instant::now() + PERIOD;
+                    }
+                    timed = on;
+                }
+                ask => break Some(ask),
+            }
+        };
+
+        for ask in first.into_iter().chain(asks.try_iter()) {
+            match ask {
+                Ask::Project(asked) => {
+                    project = asked;
+                    timed = true;
+                }
+                Ask::Again => {}
+                Ask::Timed(on) => timed = on,
+            }
         }
     }
 }
