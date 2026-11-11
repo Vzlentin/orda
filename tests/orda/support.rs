@@ -16,7 +16,7 @@ use orda::model::Model;
 use orda::views;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
-use serde_json::Value;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 
 /// The longest wait for a read: the timed read comes 5 s after the end of the read before it.
@@ -294,6 +294,16 @@ pub fn write_parley(sandbox: &Sandbox, slug: &str) {
         dir.join(format!("{slug}.json")),
     )
     .unwrap();
+}
+
+/// The app on the project `orda`, a repository on `main` whose runs are `[]`, with the parley file of the fixtures.
+pub fn start(sandbox: &Sandbox) -> App {
+    let repo = sandbox.dir("orda");
+    sandbox.repo(&repo, "main");
+    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    write_parley(sandbox, "levels-and-shades");
+
+    App::start(sandbox.env(&repo), None).unwrap()
 }
 
 /// What the connections of a fake host share.

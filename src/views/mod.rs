@@ -9,13 +9,16 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::model::{Host, Mark, Model, View};
+use crate::model::{Classifier, Host, Mark, Model, View};
 
 /// From this width, the frame has a margin of one column on each side, as the screens of 100 and 160 columns.
 pub const WIDE: u16 = 100;
 
 /// What the key line of home adds after the keys when no host runs.
 const NO_HOST: &str = "no host";
+
+/// What the key line of home adds after the keys when the last request to the classifier of the todos failed.
+const NO_CLASSIFIER: &str = "no classifier";
 
 const ACCENT: Color = Color::Rgb(0xc0, 0xa1, 0x72);
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
@@ -59,12 +62,18 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     frame.render_widget(right.right_aligned(), Rect::new(x, area.y, width, 1));
 
     if area.height > 1 {
-        let keys = match model.alert() {
-            Some(alert) => Line::styled(alert, Style::new().fg(ERROR)),
-            None if *model.view() == View::Home && *model.host() == Host::Absent => {
-                Line::styled(format!("{keys} · {NO_HOST}"), Style::new().fg(MUTED))
+        let notice = match model.host() {
+            _ if *model.view() != View::Home => None,
+            Host::Absent => Some(NO_HOST),
+            Host::Watched(watch) if watch.classifier == Classifier::Missing => Some(NO_CLASSIFIER),
+            Host::Watched(_) | Host::Error(_) => None,
+        };
+        let keys = match (model.alert(), notice) {
+            (Some(alert), _) => Line::styled(alert, Style::new().fg(ERROR)),
+            (None, Some(notice)) => {
+                Line::styled(format!("{keys} · {notice}"), Style::new().fg(MUTED))
             }
-            None => Line::styled(keys, Style::new().fg(MUTED)),
+            (None, None) => Line::styled(keys, Style::new().fg(MUTED)),
         };
 
         frame.render_widget(keys, Rect::new(x, area.bottom() - 1, width, 1));

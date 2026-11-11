@@ -12,12 +12,12 @@ use std::thread;
 use std::time::Duration;
 
 use crate::env::Env;
-use crate::host::{self, ChildState, Error, Kind, Node, Target, TodoState, Tree, TreeEvent, View};
-use crate::model::{Agent, AgentPlace, AgentState, Host, Role};
+use crate::host::{
+    self, ChildState, Error, Kind, Node, PROJECT_AGENT, Target, TodoState, Tree, TreeEvent, View,
+};
+use crate::model::{Agent, AgentPlace, AgentState, Host, Role, Watch};
 use crate::parley::{self, CONTRACT};
-
-/// The ID of the node of the project agent.
-pub const PROJECT_AGENT: &str = "agent";
+use crate::todos::{self, Sorter};
 
 /// The name of the khan child.
 const KHAN: &str = "khan";
@@ -170,7 +170,8 @@ pub fn lines(env: &Env, tree: &Tree, tasks: &HashMap<String, Option<String>>) ->
 /// What the watch of the tree of a project gives.
 #[derive(Debug)]
 pub enum Update {
-    /// The state of the watch: its agents while it runs, else no host or the error that ended it.
+    /// The state of the watch: its agents, its open todos and the state of the classifier while it runs, else no host
+    /// or the error that ended it.
     Host(Host),
     /// A run node came, changed or went: the runs need a read.
     Runs,
@@ -198,8 +199,9 @@ fn lock(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
 }
 
 /// The thread that watches the tree of one project, and tries again `RETRY` after a watch ends. It starts with no
-/// host. It reports the agents after each change of the tree, and no host or an error only when it differs from the
-/// last state that it reported. It ends with its `Watcher`, and reports nothing after the drop.
+/// host. It reports the agents, the open todos and the state of the classifier after each change of the tree, and no
+/// host or an error only when it differs from the last state that it reported. It ends with its `Watcher`, and reports
+/// nothing after the drop.
 #[derive(Debug)]
 pub struct Watcher {
     id: u64,
@@ -331,8 +333,9 @@ fn watch<M: From<Report>>(env: &Env, project: &str, stop: &Receiver<()>, outbox:
     }
 }
 
-/// One watch of the tree: it reports the agents after the reply and after each event, and `Runs` after an event of a
-/// run node. It watches each new khan once for its work item. It gives the state of the host when the watch ends, and
+/// One watch of the tree: it reports the agents and the todos after the reply and after each event, and `Runs` after
+/// an event of a run node. It watches each new khan once for its work item. It asks the classifier about the open
+/// todos with no answer, and reports again after its reply. It gives the state of the host when the watch ends, and
 /// breaks after the drop of the `Watcher`.
 fn follow<M: From<Report>>(
     env: &Env,
@@ -346,6 +349,7 @@ fn follow<M: From<Report>>(
     };
 
     outbox.hold(connection.socket().ok())?;
+    let mut sorter = Sorter::default();
 
     loop {
         for node in tree.nodes() {
@@ -355,7 +359,21 @@ fn follow<M: From<Report>>(
             }
         }
 
-        outbox.send(Update::Host(Host::Watched(lines(env, &tree, tasks))))?;
+        let agents = lines(env, &tree, tasks);
+        let open = todos::open(&tree);
+        let watched = |sorter: &Sorter| {
+            Update::Host(Host::Watched(Watch {
+                agents: agents.clone(),
+                todos: sorter.todos(&open),
+                classifier: sorter.classifier(),
+            }))
+        };
+
+        outbox.send(watched(&sorter))?;
+
+        if sorter.ask(env, project, &open) {
+            outbox.send(watched(&sorter))?;
+        }
 
         let changed = match connection.event::<TreeEvent>() {
             Ok(event) => tree.apply(event),

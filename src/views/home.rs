@@ -1,5 +1,5 @@
-//! Home: one line for each agent and each run, with its mark, what runs it, its work item and where it is, and the
-//! counts of the top line.
+//! Home: one line for each agent, each run and each open todo of the project, with its mark, what runs it, its work
+//! item and where it is, and the counts of the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -70,24 +70,31 @@ impl Columns {
         }
     }
 
-    /// The line of `line`, with 2 spaces between the work item and where it is. From 60 columns, the work item comes
-    /// first, and where it is gets the rest. Below 60, where it is keeps up to half of the room, and the work item gets
-    /// the rest. Where it is ends at the last column.
+    /// The line of `line`, with 2 spaces between the work item and where it is, when it is somewhere. From 60 columns,
+    /// the work item comes first, and where it is gets the rest. Below 60, where it is keeps up to half of the room, and
+    /// the work item gets the rest. Where it is ends at the last column.
     fn line(&self, line: HomeLine) -> Line<'static> {
         let mark = line.mark();
         let what = line.what();
         let title = line.title();
-        let (place, place_color) = place(line, self.short);
-
-        let keep = if self.short {
-            place.width().min(self.room / 2)
-        } else {
-            0
+        // A line that is nowhere, such as a todo, needs no spaces before where it is.
+        let (title_width, place) = match place(line, self.short) {
+            Some((place, place_color)) => {
+                let keep = if self.short {
+                    place.width().min(self.room / 2)
+                } else {
+                    0
+                };
+                let title_width = title.width().min(self.room.saturating_sub(2 + keep));
+                let place_width = place.width().min(self.room.saturating_sub(2 + title_width));
+                (
+                    title_width,
+                    Span::styled(cut(&place, place_width, true), place_color),
+                )
+            }
+            None => (title.width().min(self.room), Span::raw("")),
         };
-        let title_width = title.width().min(self.room.saturating_sub(2 + keep));
-        let place_width = place.width().min(self.room.saturating_sub(2 + title_width));
         let title = cut(title, title_width, true);
-        let place = cut(&place, place_width, true);
         let spaces = self.room.saturating_sub(title.width() + place.width());
 
         Line::from(vec![
@@ -100,17 +107,17 @@ impl Columns {
             Span::raw(" ".repeat(self.field.saturating_sub(what.width()))),
             Span::raw(title),
             Span::raw(" ".repeat(spaces)),
-            Span::styled(place, place_color),
+            place,
         ])
     }
 }
 
 /// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, else
-/// the color of the mark of the line.
-fn place(line: HomeLine, short: bool) -> (String, Color) {
+/// the color of the mark of the line. A todo is nowhere.
+fn place(line: HomeLine, short: bool) -> Option<(String, Color)> {
     let mark = color(line.mark());
 
-    match line {
+    let place = match line {
         HomeLine::Agent(agent) => (
             match &agent.place {
                 AgentPlace::Doing(text) => text.clone(),
@@ -134,5 +141,8 @@ fn place(line: HomeLine, short: bool) -> (String, Color) {
             ),
             Place::Status => (run.status.as_str().to_owned(), mark),
         },
-    }
+        HomeLine::Todo(_) => return None,
+    };
+
+    Some(place)
 }

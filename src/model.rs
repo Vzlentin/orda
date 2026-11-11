@@ -458,22 +458,82 @@ pub struct Agent {
     pub place: AgentPlace,
 }
 
+/// What the classifier said of an open todo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Answer {
+    /// It needs a call that only the user can make.
+    pub needs_you: bool,
+    /// The ID of an earlier todo of its list that it repeats.
+    pub repeats: Option<u64>,
+}
+
+/// An open todo of the list of the project, with the answer of the classifier about its text, if one came.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Todo {
+    pub id: u64,
+    pub text: String,
+    pub answer: Option<Answer>,
+}
+
+impl Todo {
+    /// Its mark: `?` when the classifier said that it needs you, else open.
+    pub fn mark(&self) -> Mark {
+        if self.answer.is_some_and(|answer| answer.needs_you) {
+            Mark::NeedsYou
+        } else {
+            Mark::Open
+        }
+    }
+}
+
+/// The todos of `todos` in their order: those that repeat another one left out, then those that need you first, each
+/// in ID order.
+pub fn sort(todos: &[Todo]) -> Vec<&Todo> {
+    let mut sorted: Vec<&Todo> = todos
+        .iter()
+        .filter(|todo| todo.answer.is_none_or(|answer| answer.repeats.is_none()))
+        .collect();
+
+    sorted.sort_by_key(|todo| (todo.mark() != Mark::NeedsYou, todo.id));
+    sorted
+}
+
+/// The state of the classifier of the todos.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Classifier {
+    /// Its last request did not fail, or there was none.
+    Working,
+    /// Its last request failed, such as with no key for the classifier.
+    Missing,
+}
+
+/// What a watch of the tree gives home.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Watch {
+    /// The agents, in tree order.
+    pub agents: Vec<Agent>,
+    /// The open todos of the list of the project, in ID order.
+    pub todos: Vec<Todo>,
+    pub classifier: Classifier,
+}
+
 /// The watch of the tree of the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Host {
     /// No host listens, or the connection ended.
     Absent,
-    /// The watch runs, with the agents of home, in tree order.
-    Watched(Vec<Agent>),
+    /// The watch runs, with the agents and the todos of home.
+    Watched(Watch),
     /// The error that ended the watch, such as a version mismatch.
     Error(String),
 }
 
-/// A line of home: an agent or a run.
+/// A line of home: an agent, a run or a todo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Agent(&'a Agent),
     Run(&'a Run),
+    Todo(&'a Todo),
 }
 
 impl HomeLine<'_> {
@@ -481,22 +541,25 @@ impl HomeLine<'_> {
         match self {
             HomeLine::Agent(agent) => agent.state.mark(),
             HomeLine::Run(run) => run.status.mark(),
+            HomeLine::Todo(todo) => todo.mark(),
         }
     }
 
-    /// What runs it: the workflow of a run, or the role of an agent.
+    /// What runs it: the workflow of a run, the role of an agent, or `todo`.
     pub fn what(&self) -> &str {
         match self {
             HomeLine::Agent(agent) => agent.role.name(),
             HomeLine::Run(run) => &run.workflow,
+            HomeLine::Todo(_) => "todo",
         }
     }
 
-    /// Its work item.
+    /// Its work item: the text of a todo.
     pub fn title(&self) -> &str {
         match self {
             HomeLine::Agent(agent) => &agent.title,
             HomeLine::Run(run) => &run.title,
+            HomeLine::Todo(todo) => &todo.text,
         }
     }
 }
@@ -557,7 +620,15 @@ impl Model {
     /// The agents of home, in tree order.
     pub fn agents(&self) -> &[Agent] {
         match &self.host {
-            Host::Watched(agents) => agents,
+            Host::Watched(watch) => &watch.agents,
+            Host::Absent | Host::Error(_) => &[],
+        }
+    }
+
+    /// The open todos of the list of the project, in ID order.
+    pub fn todos(&self) -> &[Todo] {
+        match &self.host {
+            Host::Watched(watch) => &watch.todos,
             Host::Absent | Host::Error(_) => &[],
         }
     }
@@ -567,13 +638,14 @@ impl Model {
         &self.host
     }
 
-    /// The lines of home: what needs you first, then the agents, then the runs, each in their order.
+    /// The lines of home: what needs you first, then the agents, then the runs, then the todos, each in their order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let mut lines: Vec<HomeLine> = self
             .agents()
             .iter()
             .map(HomeLine::Agent)
             .chain(self.runs.home.iter().map(HomeLine::Run))
+            .chain(sort(self.todos()).into_iter().map(HomeLine::Todo))
             .collect();
 
         lines.sort_by_key(|line| line.mark() != Mark::NeedsYou);

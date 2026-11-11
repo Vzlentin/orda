@@ -9,7 +9,7 @@ use ratatui::style::Color;
 use serde_json::json;
 
 use crate::support::{
-    Host, READ, Sandbox, copy, draw, fixture, rows, screen, screen_of, terminal, wait_until,
+    Host, READ, Sandbox, copy, draw, fixture, rows, screen, screen_of, start, terminal, wait_until,
     write_parley,
 };
 
@@ -195,22 +195,12 @@ fn the_task_is_the_first_line_after_task_in_the_first_user_message() {
     assert_eq!(agents::task(&view(json!([]), None)), None);
 }
 
-/// The app on the project `orda`, a repository on `main` whose runs are `[]`, with the parley file of the fixtures.
-fn start(sandbox: &Sandbox) -> App {
-    let repo = sandbox.dir("orda");
-    sandbox.repo(&repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo }).to_string());
-    write_parley(sandbox, "levels-and-shades");
-
-    App::start(sandbox.env(&repo), None).unwrap()
-}
-
 /// Waits until the app watches the tree with `count` agents.
 fn wait_agents(app: &mut App, count: usize) {
     wait_until(
         app,
         "watch of the tree",
-        |model| matches!(model.host(), HostState::Watched(agents) if agents.len() == count),
+        |model| matches!(model.host(), HostState::Watched(watch) if watch.agents.len() == count),
     );
 }
 
