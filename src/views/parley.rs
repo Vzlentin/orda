@@ -109,7 +109,7 @@ fn wrap(line: &str, width: usize) -> Vec<String> {
 
 /// Draws the question of `view` in `area`, after two columns: its text lines wrapped, a blank line, then one line for
 /// each option and one for your own words. The line of the sent option, or of your own words, has the background of
-/// the cursor. When the lines do not fit, the first ones drop.
+/// the cursor. When the lines do not fit, the first ones drop. While the agent is busy, all the lines are muted.
 pub fn draw(frame: &mut Frame, area: Rect, view: &ParleyView) {
     let Some(ask) = &view.ask else {
         return;
@@ -184,5 +184,9 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &ParleyView) {
                 Style::new().bg(BACKGROUND),
             );
         }
+    }
+
+    if view.state == ParleyState::Busy {
+        frame.buffer_mut().set_style(area, Style::new().fg(MUTED));
     }
 }

@@ -112,7 +112,7 @@ impl Model {
     /// `enter` on the draft line: it closes the draft, and gives the answer to send. A draft whose text is blank sends
     /// nothing, and in the parley view a draft sends only while the agent waits. The draft of a model closes, and gives
     /// the write of the model of its role (see `set_role`). A draft in the parley view marks the answer as sent in your
-    /// own words.
+    /// own words, and makes the agent busy.
     pub fn submit(&mut self) -> Option<Submit> {
         let draft = self.draft.as_ref()?;
         let waits = match &self.view {
@@ -128,7 +128,7 @@ impl Model {
         match draft.to {
             To::Answer(to) => {
                 if let View::Parley(view) = &mut self.view {
-                    view.sent = Some(Sent::Own);
+                    view.send(Sent::Own);
                 }
 
                 Some(Submit::Reply(Reply {

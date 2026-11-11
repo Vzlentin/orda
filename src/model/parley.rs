@@ -28,7 +28,7 @@ pub enum ParleyState {
     Opening,
     /// The agent waits for an answer: it is idle, or its last turn failed.
     Idle,
-    /// The agent works.
+    /// The agent works, or the view sent it an answer.
     Busy,
     /// The watch ended, with its error.
     Ended(String),
@@ -191,6 +191,12 @@ impl ParleyView {
     fn target(&self) -> Recipient {
         Recipient::Agent(Target::Handle(self.agent.id.clone()))
     }
+
+    /// Keeps `sent` as the answer that it sent, and makes its agent busy until the watch tells otherwise.
+    pub(super) fn send(&mut self, sent: Sent) {
+        self.sent = Some(sent);
+        self.state = ParleyState::Busy;
+    }
 }
 
 impl Model {
@@ -210,7 +216,7 @@ impl Model {
     }
 
     /// Takes the failure of the send of an answer of `project` to `to`, and gives whether it took it. It notes the
-    /// error, and clears the sent answer of the parley view when the view answers `to`.
+    /// error. When the parley view answers `to`, it clears the sent answer of the view, and a busy agent waits again.
     pub fn unsent(&mut self, project: &str, to: &Recipient, error: String) -> bool {
         if project != self.project().name {
             return false;
@@ -219,6 +225,9 @@ impl Model {
             && view.target() == *to
         {
             view.sent = None;
+            if view.state == ParleyState::Busy {
+                view.state = ParleyState::Idle;
+            }
         }
         self.note = Some(Note::Failed(error));
 
@@ -262,7 +271,7 @@ impl Model {
 
     /// The answer of the key `key` in the parley view, while its agent waits: the key of an option, `?<n>` for `?` on
     /// the question `n`, and `A`. The view keeps the answer that it sent. The key of your own words opens an empty
-    /// draft, and another letter opens a draft with that letter.
+    /// draft, and another letter opens a draft with that letter. A send makes the agent busy at once.
     pub fn parley_key(&mut self, key: char) -> Option<Reply> {
         let View::Parley(view) = &mut self.view else {
             return None;
@@ -299,7 +308,7 @@ impl Model {
                 return None;
             }
         };
-        view.sent = Some(sent);
+        view.send(sent);
 
         Some(Reply {
             to: view.target(),

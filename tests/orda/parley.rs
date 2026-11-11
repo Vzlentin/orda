@@ -35,6 +35,13 @@ fn parley_in(state: ParleyState) -> impl Fn(&orda::model::Model) -> bool {
     move |model| matches!(model.view(), View::Parley(view) if view.state == state)
 }
 
+/// Pushes an event of the watch of the parley in which it is idle, and waits until the view takes it.
+fn idle(host: &Host, app: &mut App) {
+    let idle = json!({ "event": { "change": {}, "child": child("idle") } });
+    host.push_watch("c0ffee02", &idle.to_string());
+    wait_until(app, "an idle parley", parley_in(ParleyState::Idle));
+}
+
 /// The app on the project `orda` with the fake host, on home with its two agents.
 fn home(sandbox: &Sandbox) -> (Host, App) {
     let host = Host::serve(sandbox, "orda", &fixture("host"));
@@ -306,6 +313,7 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
     // An option sends its letter.
     press(&mut app, KeyCode::Char('a'));
     assert_eq!(messages(&host.inputs(&mut app, 1)), ["a"]);
+    idle(&host, &mut app);
 
     // The key of your own words opens an empty draft; a blank draft sends nothing.
     press(&mut app, KeyCode::Char('c'));
@@ -327,16 +335,19 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
     );
     assert_eq!(app.model().draft(), None);
     assert_eq!(messages(&host.inputs(&mut app, 2))[1], "qo");
+    idle(&host, &mut app);
 
     // Another letter opens a draft with that letter.
     presses(&mut app, &[KeyCode::Char('x'), KeyCode::Char('y')]);
     assert_eq!(app.model().draft().unwrap().text, "xy");
     press(&mut app, KeyCode::Enter);
     assert_eq!(messages(&host.inputs(&mut app, 3))[2], "xy");
+    idle(&host, &mut app);
 
     // `?` asks about the open decision of the parley file: its third.
     press(&mut app, KeyCode::Char('?'));
     assert_eq!(messages(&host.inputs(&mut app, 4))[3], "?3");
+    idle(&host, &mut app);
 
     // `A` asks for the page; its answer goes to the key line, and the view keeps its question.
     press(&mut app, KeyCode::Char('A'));
@@ -379,17 +390,75 @@ fn a_busy_parley_takes_no_key() {
     presses(&mut app, &[KeyCode::Char('a'), KeyCode::Char('x')]);
     assert_eq!(app.model().draft(), None);
 
-    let idle = json!({ "event": { "change": {}, "child": child("idle") } });
-    host.push_watch("c0ffee02", &idle.to_string());
-    wait_until(&mut app, "an idle parley", parley_in(ParleyState::Idle));
+    idle(&host, &mut app);
+    assert_eq!(screen_of(&app, 100, 12), screen("Parley (100 columns)"));
     press(&mut app, KeyCode::Char('b'));
 
     assert_eq!(messages(&host.inputs(&mut app, 1)), ["b"]);
-    assert_eq!(screen_of(&app, 100, 12), screen("Parley (100 columns)"));
 }
 
 /// The background of the selected line.
 const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
+
+/// The muted color.
+const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
+
+/// The distinct colors of the characters of the body of the parley view of `app` at 100 columns, rows 2 to 10, in the
+/// order in which they first come.
+fn foregrounds(app: &App) -> Vec<Color> {
+    let mut terminal = terminal(100, 12);
+    draw(&mut terminal, app);
+    let buffer = terminal.backend().buffer();
+    let mut colors = Vec::new();
+
+    for y in 2..11 {
+        for x in 0..100 {
+            let cell = &buffer[(x, y)];
+            if cell.symbol() != " " && !colors.contains(&cell.fg) {
+                colors.push(cell.fg);
+            }
+        }
+    }
+
+    colors
+}
+
+#[test]
+fn a_send_mutes_the_view_until_the_parley_waits_again() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+    let own = [Color::Reset, MUTED];
+    assert_eq!(foregrounds(&app), own);
+
+    // The send makes the parley busy at once: the view is muted, its option keeps its mark, and keys do nothing.
+    press(&mut app, KeyCode::Char('b'));
+    assert!(parley_in(ParleyState::Busy)(app.model()));
+    assert_eq!(foregrounds(&app), [MUTED]);
+    assert_eq!(marked_rows(&app), [8]);
+    assert_eq!(
+        screen_of(&app, 100, 12)[11],
+        format!(" {:98} ", "sent b · the parley works · esc back")
+    );
+    presses(&mut app, &[KeyCode::Char('a'), KeyCode::Char('?')]);
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b"]);
+
+    // A turn that ends with no new answer gives the own colors back, and keeps the mark.
+    idle(&host, &mut app);
+    assert_eq!(foregrounds(&app), own);
+    assert_eq!(marked_rows(&app), [8]);
+
+    // `?` and a draft mute the view too.
+    press(&mut app, KeyCode::Char('?'));
+    assert_eq!(foregrounds(&app), [MUTED]);
+    idle(&host, &mut app);
+    presses(
+        &mut app,
+        &[KeyCode::Char('c'), KeyCode::Char('n'), KeyCode::Enter],
+    );
+    assert_eq!(foregrounds(&app), [MUTED]);
+    assert_eq!(marked_rows(&app), [9]);
+}
 
 /// The rows of the parley view of `app` at 100 columns whose cells across the view, from column 1 to column 98, have the
 /// selected background.
@@ -421,6 +490,7 @@ fn a_sent_answer_shows_on_the_key_line_and_on_its_option_until_the_next_answer()
         format!(" {:98} ", "sent b · the parley works · esc back")
     );
     assert_eq!(marked_rows(&app), [8]);
+    assert_eq!(foregrounds(&app), [MUTED]);
 
     let event = json!({
         "event": {
@@ -435,6 +505,8 @@ fn a_sent_answer_shows_on_the_key_line_and_on_its_option_until_the_next_answer()
         |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.text == ["Next?"])),
     );
     assert_eq!(marked_rows(&app), Vec::<u16>::new());
+    // The new question has its own colors: its text is not muted, and it has no plan mark.
+    assert_eq!(foregrounds(&app), [Color::Reset]);
     assert_eq!(
         screen_of(&app, 100, 12)[11],
         format!(
@@ -454,6 +526,8 @@ fn own_words_mark_their_line_and_explain_marks_only_the_key_line() {
         &[KeyCode::Char('c'), KeyCode::Char('n'), KeyCode::Enter],
     );
     assert_eq!(messages(&host.inputs(&mut app, 1)), ["n"]);
+    assert_eq!(marked_rows(&app), [9]);
+    idle(&host, &mut app);
     assert_eq!(marked_rows(&app), [9]);
 
     press(&mut app, KeyCode::Char('?'));
@@ -490,6 +564,7 @@ fn a_send_that_fails_clears_the_mark() {
 
     press(&mut app, KeyCode::Char('b'));
     assert_eq!(marked_rows(&app), [8]);
+    assert_eq!(foregrounds(&app), [MUTED]);
     wait_until(&mut app, "the error", |model| model.note().is_some());
 
     assert_eq!(
@@ -497,6 +572,18 @@ fn a_send_that_fails_clears_the_mark() {
         Some(&Note::Failed("No child c0ffee02".to_owned()))
     );
     assert_eq!(marked_rows(&app), Vec::<u16>::new());
+
+    // The parley waits again: the view has its own colors, and the key line shows the error in the error color.
+    assert!(parley_in(ParleyState::Idle)(app.model()));
+    assert_eq!(foregrounds(&app), [Color::Reset, MUTED]);
+    let mut terminal = terminal(100, 12);
+    draw(&mut terminal, &app);
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(1, 11)].fg, Color::Rgb(0xe9, 0x87, 0x7f));
+    assert_eq!(
+        screen_of(&app, 100, 12)[11],
+        format!(" {:98} ", "No child c0ffee02")
+    );
 }
 
 /// The model of the project `orda` in the parley view of the parley `c0ffee02`, after it sent `b`.
@@ -542,6 +629,7 @@ fn sent(model: &Model) -> Option<Sent> {
 fn a_failed_send_to_another_agent_keeps_the_mark() {
     let mut model = sent_b();
     assert_eq!(sent(&model), Some(Sent::Option('b')));
+    assert!(parley_in(ParleyState::Busy)(&model));
 
     let other = Recipient::Agent(Target::Handle("c0ffee01".to_owned()));
     assert!(model.unsent("orda", &other, "No child c0ffee01".to_owned()));
@@ -554,10 +642,12 @@ fn a_failed_send_to_another_agent_keeps_the_mark() {
     let run = Recipient::Run("20261111T211718-763bddd8".to_owned());
     assert!(model.unsent("orda", &run, "locked".to_owned()));
     assert_eq!(sent(&model), Some(Sent::Option('b')));
+    assert!(parley_in(ParleyState::Busy)(&model));
 
     let this = Recipient::Agent(Target::Handle("c0ffee02".to_owned()));
     assert!(model.unsent("orda", &this, "No child c0ffee02".to_owned()));
     assert_eq!(sent(&model), None);
+    assert!(parley_in(ParleyState::Idle)(&model));
 }
 
 #[test]
