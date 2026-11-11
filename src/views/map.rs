@@ -10,12 +10,16 @@ use unicode_width::UnicodeWidthStr;
 use super::boxes::{self, Entry, GAP, PAD, Placed};
 use super::{MUTED, TEXT, color, cut_spans};
 use crate::model::map::{Cursor, Level, Map, Stage, Try, Walk};
+use crate::model::read::Read;
 
 /// The key line of the map.
 const KEYS: &str = "←→ ↑↓ move · enter down · esc up";
 
 /// The key line of the map below 60 columns, where the boxes are a list.
 const SHORT_KEYS: &str = "enter down · esc up";
+
+/// The line of a map that reads.
+const READING: &str = "reading…";
 
 /// The key line of the map, in its short form when `short`.
 pub fn keys(short: bool) -> &'static str {
@@ -67,11 +71,23 @@ pub fn outcome(map: &Map, short: bool) -> Vec<Span<'static>> {
         .collect()
 }
 
-/// Draws the level of `map` that shows in `area`: as boxes, or as a list when `short`. A map that reads or failed
-/// draws nothing.
+/// Draws the level of `map` that shows in `area`: as boxes, or as a list when `short`. A map that reads draws a muted
+/// `reading…` on its first row, `PAD` columns in, or at the first column when `short`. A map that failed draws nothing.
 pub fn draw(frame: &mut Frame, area: Rect, map: &Map, short: bool) {
-    let Some(walk) = map.state.ready() else {
-        return;
+    let walk = match &map.state {
+        Read::Reading => {
+            let indent = if short { 0 } else { PAD };
+            let row = Rect::new(
+                area.x + indent,
+                area.y,
+                area.width.saturating_sub(indent),
+                area.height.min(1),
+            );
+            frame.render_widget(Line::styled(READING, Style::new().fg(MUTED)), row);
+            return;
+        }
+        Read::Failed(_) => return,
+        Read::Ready(walk) => walk,
     };
 
     if short {

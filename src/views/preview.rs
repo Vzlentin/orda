@@ -43,7 +43,7 @@ pub fn keys(preview: &Preview, short: bool) -> &'static str {
 const NEW: &str = "new";
 
 /// The top line in `width` columns, with no right part when `short`: on the chain, `new` in bold, two spaces and the
-/// work item, and the repository of the run on the right, muted; on a level under it, `new` and the workflows down to
+/// work item, and the repository of the run on the right, muted; on a level under it, `new` and the levels down to
 /// that level, joined with ` › `. The right part ends with the muted mark of a folder with changes.
 pub fn top(preview: &Preview, width: usize, short: bool) -> (Line<'static>, Vec<Span<'static>>) {
     let (path, repo) = preview.state.ready().map_or((Vec::new(), None), |chain| {

@@ -100,7 +100,7 @@ fn draws_home_at_40_columns_with_cut_titles_and_short_places() {
 }
 
 #[test]
-fn draws_home_at_60_columns_with_the_full_titles_first() {
+fn draws_home_at_60_columns_with_each_place_keeping_up_to_half_of_the_room() {
     let sandbox = Sandbox::new();
     let app = start(&sandbox);
 
@@ -108,29 +108,49 @@ fn draws_home_at_60_columns_with_the_full_titles_first() {
         screen_of(&app, 60, 8)[2..6],
         [
             "? parley  Decide the levels and shades       question 3 of 4",
-            "◉ khan    orda: agents, a todo and a view  item 2/2: Add th…",
+            "◉ khan    orda: agents, a todo a…  item 2/2: Add the view ›…",
             "◉ ship    Fix the flaky lock test of harness        research",
-            "✓ ship    Add the todo verbs to a script   judge 1.00 · not…",
+            "✓ ship    Add the todo verbs to a…  judge 1.00 · not on main",
         ]
     );
 }
 
-#[test]
-fn a_title_that_fills_the_room_from_60_columns_leaves_no_room_for_the_place() {
-    let sandbox = Sandbox::new();
+/// The app on the fixtures of `home` with the title `from` replaced by `to`, with its first read taken.
+fn start_with_title(sandbox: &Sandbox, from: &str, to: &str) -> App {
     let repo = sandbox.home_project();
-    let fixtures = copy(&sandbox, "home");
-    replace(
-        &fixtures.join("list.json"),
+    let fixtures = copy(sandbox, "home");
+    replace(&fixtures.join("list.json"), from, to);
+    let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
+    assert!(app.receive(READ));
+    app
+}
+
+#[test]
+fn a_title_that_fills_the_room_at_60_columns_leaves_the_place_in_full() {
+    let sandbox = Sandbox::new();
+    let app = start_with_title(
+        &sandbox,
         "Fix the flaky lock test of harness",
         "Fix the flaky lock test of harness, and the slow one of workflows",
     );
-    let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
-    assert!(app.receive(READ));
 
     assert_eq!(
         screen_of(&app, 60, 8)[4],
-        "◉ ship    Fix the flaky lock test of harness, and the slo…  "
+        "◉ ship    Fix the flaky lock test of harness, and…  research"
+    );
+}
+
+#[test]
+fn a_title_that_fills_the_room_at_100_columns_leaves_the_place_in_full() {
+    let sandbox = Sandbox::new();
+    let title = "orda: agents, a todo and a view, and the levels and shades of the map of each run of the campaign";
+    let app = start_with_title(&sandbox, "orda: agents, a todo and a view", title);
+
+    // The room is 85 columns: the place keeps its 34 columns, and the title is cut to the 49 columns of the rest,
+    // without the space before its cut.
+    assert_eq!(
+        screen_of(&app, 100, 8)[3],
+        " ◉  khan      orda: agents, a todo and a view, and the levels…   item 2/2: Add the view › implement "
     );
 }
 

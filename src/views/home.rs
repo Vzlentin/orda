@@ -101,9 +101,8 @@ impl Columns {
     }
 
     /// The line of a work item with `mark`, what runs it `what`, and `title`, with 2 spaces between the work item and
-    /// where it is, `place`, with its color, when it is somewhere. From 60 columns, the work item comes first, and where
-    /// it is gets the rest. Below 60, where it is keeps up to half of the room, and the work item gets the rest. Where it
-    /// is ends at the last column.
+    /// where it is, `place`, with its color, when it is somewhere. Where it is keeps up to half of the room, the work
+    /// item gets the rest, and where it is gets what the work item leaves. Where it is ends at the last column.
     pub(super) fn row(
         &self,
         mark: Mark,
@@ -114,11 +113,7 @@ impl Columns {
         // A line that is nowhere, such as a todo, needs no spaces before where it is.
         let (title_width, place) = match place {
             Some((place, place_color)) => {
-                let keep = if self.short {
-                    place.width().min(self.room / 2)
-                } else {
-                    0
-                };
+                let keep = place.width().min(self.room / 2);
                 let title_width = title.width().min(self.room.saturating_sub(2 + keep));
                 let place_width = place.width().min(self.room.saturating_sub(2 + title_width));
                 (

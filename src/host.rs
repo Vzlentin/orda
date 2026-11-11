@@ -230,23 +230,33 @@ impl View {
             .unwrap_or_default()
     }
 
-    /// The last assistant message of the window, with its entry ID and its text, if it has one: the last entry of the
-    /// kind `pi.assistant` whose first message has the role `assistant`, when its text is not empty.
-    pub fn said(&self) -> Option<Said> {
-        let entry = self.entries.iter().rev().find(|entry| {
-            entry.kind == ASSISTANT
-                && entry
-                    .model
-                    .get(0)
-                    .and_then(|message| message["role"].as_str())
-                    == Some(ROLE)
-        })?;
-        let text = entry.text().filter(|text| !text.is_empty())?;
+    /// The assistant answers of the window in entry order, with their entry IDs and their texts: the entries of the
+    /// kind `pi.assistant` whose first message has the role `assistant`, when their text is not empty.
+    pub fn answers(&self) -> Vec<Said> {
+        self.entries
+            .iter()
+            .filter(|entry| {
+                entry.kind == ASSISTANT
+                    && entry
+                        .model
+                        .get(0)
+                        .and_then(|message| message["role"].as_str())
+                        == Some(ROLE)
+            })
+            .filter_map(|entry| {
+                let text = entry.text().filter(|text| !text.is_empty())?;
 
-        Some(Said {
-            entry: entry.id.clone(),
-            text,
-        })
+                Some(Said {
+                    entry: entry.id.clone(),
+                    text,
+                })
+            })
+            .collect()
+    }
+
+    /// The last answer of the window, if it has one.
+    pub fn said(&self) -> Option<Said> {
+        self.answers().pop()
     }
 
     /// `change` applied to the view: the whole view, or the entries from `from` on and the docs that changed. A `null`
@@ -312,7 +322,7 @@ pub struct Changed {
 /// An entry of a transcript: its kind, such as `pi.user`, and its messages for the model.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Entry {
-    pub id: String,
+    pub id: Id,
     pub kind: String,
     #[serde(default)]
     pub model: Value,

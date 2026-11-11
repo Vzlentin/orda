@@ -170,17 +170,17 @@ fn a_parley_file_that_does_not_parse_or_has_an_invalid_slug_counts_as_missing() 
 }
 
 /// A view with `entries` and `before`.
-fn view(entries: serde_json::Value, before: Option<&str>) -> View {
+fn view(entries: serde_json::Value, before: Option<serde_json::Value>) -> View {
     let mut view = json!({ "conversation": { "id": 1 }, "entries": entries, "docs": {} });
 
     if let Some(before) = before {
-        view["before"] = json!(before);
+        view["before"] = before;
     }
     serde_json::from_value(view).unwrap()
 }
 
 fn user(content: serde_json::Value) -> serde_json::Value {
-    json!({ "id": "e1", "kind": "pi.user", "model": [{ "role": "user", "content": content }] })
+    json!({ "id": 1, "kind": "pi.user", "model": [{ "role": "user", "content": content }] })
 }
 
 #[test]
@@ -205,7 +205,7 @@ fn the_task_is_the_first_line_after_task_in_the_first_user_message() {
         Some("From parts")
     );
 
-    assert_eq!(agents::task(&view(json!([first]), Some("e1"))), None);
+    assert_eq!(agents::task(&view(json!([first]), Some(first))), None);
     assert_eq!(
         agents::task(&view(json!([user(json!("no task"))]), None)),
         None

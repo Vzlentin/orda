@@ -1,12 +1,15 @@
+use std::fs;
+
 use orda::app::App;
 use orda::host::{View as HostView, ViewChange};
 use orda::model::View;
 use orda::model::agent::Note;
 use orda::model::parley::{Ask, Choice, ParleyState, Said};
+use orda::workflows::Id;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
-use crate::support::{Host, Sandbox, fixture, press, presses, screen, screen_of, wait_until};
+use crate::support::{Host, Sandbox, copy, fixture, press, presses, screen, screen_of, wait_until};
 
 /// The child of the parley in the watch events, in `state`.
 fn child(state: &str) -> Value {
@@ -133,6 +136,118 @@ fn t_on_the_parley_opens_its_view_at_40_and_160_columns() {
     assert_eq!(screen_of(&app, 160, 12), rows);
 }
 
+/// The link of the page of the parley, as the answer of `A`.
+const LINK: &str = "The page: http://100.64.0.1:8484/parley/levels-and-shades";
+
+/// An assistant entry `id` with the text `text`, as the host gives it.
+fn answer(id: u64, text: &str) -> Value {
+    json!({
+        "id": id,
+        "kind": "pi.assistant",
+        "model": [{ "role": "assistant", "content": [{ "type": "text", "text": text }] }],
+    })
+}
+
+#[test]
+fn a_reply_whose_last_answer_has_no_options_keeps_the_question_and_shows_the_answer_on_the_key_line()
+ {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "host");
+    let path = fixtures.join("watch-c0ffee02.jsonl");
+    let mut reply: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    reply["value"]["view"]["entries"]
+        .as_array_mut()
+        .unwrap()
+        .push(answer(49, LINK));
+    fs::write(&path, format!("{reply}\n")).unwrap();
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = crate::support::start(&sandbox);
+    wait_until(&mut app, "agents", |model| model.agents().len() == 2);
+
+    press(&mut app, KeyCode::Enter);
+    wait_until(&mut app, "the question", |model| model.note().is_some());
+
+    let mut rows = screen("Parley (100 columns)");
+    rows[11] = format!(" {LINK:98} ");
+    assert_eq!(screen_of(&app, 100, 12), rows);
+}
+
+#[test]
+fn the_recorded_reply_of_a_real_host_shows_its_question() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "host");
+    let tree = json!({
+        "ok": true,
+        "value": {
+            "nodes": [
+                { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": [] },
+                { "id": "d3448c", "parent": "agent", "name": "parley: pick-a-greeting-for-the-demo-readme", "kind": "agent", "state": "idle", "todos": [] }
+            ]
+        }
+    });
+    fs::write(fixtures.join("watch-tree.jsonl"), format!("{tree}\n")).unwrap();
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = crate::support::start(&sandbox);
+    wait_until(&mut app, "the parley", |model| model.agents().len() == 1);
+
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the question",
+        |model| matches!(model.view(), View::Parley(view) if view.ask.is_some()),
+    );
+
+    let View::Parley(view) = app.model().view() else {
+        panic!("no parley view");
+    };
+    let ask = view.ask.as_ref().unwrap();
+    assert_eq!(
+        ask.text,
+        [
+            "README.md",
+            "  # demo",
+            "  <greeting line>     <- the line we pick",
+            "",
+            "Which tone does the greeting have?",
+        ]
+    );
+    assert_eq!(
+        ask.options,
+        [
+            Choice {
+                key: 'a',
+                label: "formal: Welcome to the demo.".to_owned(),
+                plan: false
+            },
+            Choice {
+                key: 'b',
+                label: "casual: Hi there, welcome to the demo!".to_owned(),
+                plan: true
+            },
+        ]
+    );
+    assert_eq!(app.model().note(), None);
+    // No parley file has the slug, so the top line has the slug and the state of the agent.
+    let rows: Vec<String> = [
+            " parley  pick-a-greeting-for-the-demo-readme                                                   idle ",
+            "",
+            "   README.md",
+            "     # demo",
+            "     <greeting line>     <- the line we pick",
+            "",
+            "   Which tone does the greeting have?",
+            "",
+            "   a  formal: Welcome to the demo.",
+            "   b  casual: Hi there, welcome to the demo!                                                my plan ",
+            "   c  your own words",
+            " a b c answer · ? explain · A artifact · esc back",
+        ]
+        .iter()
+        .map(|row| format!("{row:100}"))
+        .collect();
+    assert_eq!(screen_of(&app, 100, 12), rows);
+}
+
 #[test]
 fn the_question_is_the_text_then_the_options_of_its_last_block() {
     let ask =
@@ -222,28 +337,18 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
     assert_eq!(messages(&host.inputs(&mut app, 5))[4], "A");
     let question = screen_of(&app, 100, 12);
 
-    let link = "The page: http://100.64.0.1:8484/parley/levels-and-shades";
     let event = json!({
         "event": {
-            "change": {
-                "entries": {
-                    "from": 2,
-                    "items": [{
-                        "id": "019ac0ff-0000-7000-8000-000000000009",
-                        "kind": "pi.assistant",
-                        "model": [{ "role": "assistant", "content": [{ "type": "text", "text": link }] }],
-                    }],
-                },
-            },
+            "change": { "entries": { "from": 2, "items": [answer(49, LINK)] } },
             "child": child("idle"),
         },
     });
     host.push_watch("c0ffee02", &event.to_string());
     wait_until(&mut app, "the link", |model| model.note().is_some());
 
-    assert_eq!(app.model().note(), Some(&Note::Hint(link.to_owned())));
+    assert_eq!(app.model().note(), Some(&Note::Hint(LINK.to_owned())));
     let mut rows = question.clone();
-    rows[11] = format!(" {link:98} ");
+    rows[11] = format!(" {LINK:98} ");
     assert_eq!(screen_of(&app, 100, 12), rows);
 
     // The next key clears the link; esc goes back to home.
@@ -301,7 +406,7 @@ fn a_parley_that_stops_shows_its_error_in_red() {
 }
 
 /// An entry `id` of `kind`, whose first message has `role` and the text `text`.
-fn entry(id: &str, kind: &str, role: &str, text: &str) -> Value {
+fn entry(id: u64, kind: &str, role: &str, text: &str) -> Value {
     json!({ "id": id, "kind": kind, "model": [{ "role": role, "content": text }] })
 }
 
@@ -310,9 +415,9 @@ fn a_change_replaces_the_entries_from_its_index_and_the_docs_it_names() {
     let mut view: HostView = serde_json::from_value(json!({
         "conversation": { "id": 1 },
         "entries": [
-            entry("1", "pi.user", "user", "go"),
-            entry("2", "pi.assistant", "assistant", "first"),
-            entry("3", "pi.assistant", "assistant", "second"),
+            entry(1, "pi.user", "user", "go"),
+            entry(2, "pi.assistant", "assistant", "first"),
+            entry(3, "pi.assistant", "assistant", "second"),
         ],
         "docs": { "harness.todos": { "todos": [] }, "other": {} },
     }))
@@ -321,28 +426,28 @@ fn a_change_replaces_the_entries_from_its_index_and_the_docs_it_names() {
     let change = json!({
         "entries": {
             "from": 2,
-            "items": [entry("4", "pi.assistant", "toolResult", "not an answer")],
+            "items": [entry(4, "pi.assistant", "toolResult", "not an answer")],
         },
         "docs": { "other": null },
     });
     view.apply(serde_json::from_value::<ViewChange>(change).unwrap());
 
-    let ids: Vec<&str> = view.entries.iter().map(|entry| entry.id.as_str()).collect();
-    assert_eq!(ids, ["1", "2", "4"]);
+    let ids: Vec<Id> = view.entries.iter().map(|entry| entry.id.clone()).collect();
+    assert_eq!(ids, [Id::Number(1), Id::Number(2), Id::Number(4)]);
     assert_eq!(view.docs.keys().collect::<Vec<_>>(), ["harness.todos"]);
     // An entry of the kind `pi.assistant` whose first message is not of the assistant is not an answer.
     assert_eq!(
         view.said(),
         Some(Said {
-            entry: "2".to_owned(),
+            entry: Id::Number(2),
             text: "first".to_owned()
         })
     );
 
     // A `from` after the end appends; the whole view replaces the view.
-    let change = json!({ "entries": { "from": 9, "items": [entry("5", "pi.assistant", "assistant", "late")] } });
+    let change = json!({ "entries": { "from": 9, "items": [entry(5, "pi.assistant", "assistant", "late")] } });
     view.apply(serde_json::from_value::<ViewChange>(change).unwrap());
-    assert_eq!(view.said().unwrap().entry, "5");
+    assert_eq!(view.said().unwrap().entry, Id::Number(5));
 
     let whole = json!({ "view": { "conversation": { "id": 1 }, "entries": [], "docs": {} } });
     view.apply(serde_json::from_value::<ViewChange>(whole).unwrap());

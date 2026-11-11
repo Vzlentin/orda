@@ -495,7 +495,7 @@ impl App {
                     self.listener
                         .as_ref()
                         .is_some_and(|listener| listener.id() == heard.listener)
-                        && self.model.heard(heard.state, heard.said)
+                        && self.model.heard(heard.state, heard.answers)
                 }
                 Message::Started(started) => self.started(started),
                 Message::Outline(outlined) => {

@@ -13,6 +13,7 @@ use crate::support::{
 
 const SELECTED: Color = Color::Rgb(0x54, 0x37, 0x1d);
 const ERROR: Color = Color::Rgb(0xe9, 0x87, 0x7f);
+const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
 
 /// Whether the model shows a map that ended its read.
 fn read(model: &Model) -> bool {
@@ -53,6 +54,33 @@ fn ship(sandbox: &Sandbox) -> App {
 
 fn padded(rows: &[&str], width: usize) -> Vec<String> {
     rows.iter().map(|row| format!("{row:width$}")).collect()
+}
+
+#[test]
+fn a_map_that_reads_says_so_in_the_muted_color_on_its_first_row() {
+    let sandbox = Sandbox::new();
+    let mut app = home(&sandbox);
+    press(&mut app, KeyCode::Enter);
+    // The map takes its read only in `receive`, so it still reads.
+    assert!(!read(app.model()));
+
+    for (width, row) in [(100, "   reading…"), (40, "reading…")] {
+        let mut terminal = terminal(width, 8);
+        draw(&mut terminal, &app);
+        let rows = rows(&terminal);
+        assert_eq!(
+            rows[2],
+            format!("{row:0$}", usize::from(width)),
+            "{rows:#?}"
+        );
+        assert!(
+            rows[3..7].iter().all(|row| row.trim().is_empty()),
+            "{rows:#?}"
+        );
+
+        let x = u16::try_from(row.find('r').unwrap()).unwrap();
+        assert_eq!(terminal.backend().buffer()[(x, 2)].fg, MUTED);
+    }
 }
 
 #[test]

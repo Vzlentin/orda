@@ -172,6 +172,43 @@ fn a_loop_has_no_role_and_no_prompt_and_a_run_has_the_role_of_its_one_agent() {
 }
 
 #[test]
+fn enter_on_a_loop_of_two_steps_shows_its_steps_and_m_sets_the_model_of_its_agent() {
+    let sandbox = Sandbox::new();
+    write_tables(&sandbox);
+    let mut app = start(&sandbox, &fixture("new"));
+    ship(&mut app, 3);
+
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(labels(&app), ["review", "fix"]);
+    assert_eq!(chain(&app).path(), ["ship", "review, in rounds"]);
+    assert_eq!(chain(&app).cursor(), 0);
+
+    press(&mut app, KeyCode::Char('m'));
+    let draft = app.model().draft().unwrap();
+    assert_eq!(
+        (draft.prompt.as_str(), draft.text.as_str()),
+        ("reviewer", "openai/fable-5-2:xhigh")
+    );
+    presses(&mut app, &[KeyCode::Backspace; 5]);
+    type_text(&mut app, "low");
+    press(&mut app, KeyCode::Enter);
+
+    assert_eq!(
+        json_of(&folder(&sandbox).join(".workflows/agents.json")),
+        json!({ "reviewer": { "model": "openai/fable-5-2", "thinking": "low" } })
+    );
+    assert_eq!(
+        chain(&app).level()[0].role,
+        ["reviewer", "fable-5-2", "low"]
+    );
+
+    // `esc` goes back to ship, on the loop.
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(chain(&app).path(), ["ship"]);
+    assert_eq!(chain(&app).cursor(), 3);
+}
+
+#[test]
 fn p_opens_a_copy_of_the_package_prompt_in_the_editor_in_the_folder() {
     let sandbox = Sandbox::new();
     let fixtures = ship_fixtures(&sandbox);

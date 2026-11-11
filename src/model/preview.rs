@@ -61,7 +61,7 @@ impl Step {
     }
 
     /// The workflow that `enter` goes down into: that of a run, or of a loop whose only step is a run.
-    fn under(&self) -> Option<&str> {
+    fn workflow(&self) -> Option<&str> {
         match self {
             Step::Run { workflow, .. } => Some(workflow),
             Step::Loop { steps, .. } => match &steps[..] {
@@ -248,16 +248,37 @@ impl Node {
     }
 }
 
-/// The levels of a map before a run: the chain, then the workflows that `enter` went down into, with the cursor of
-/// each one, and the list of the workflows that `+` opens.
+/// A level under the chain: a workflow, or a loop of its outline, with its cursor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Level {
+    workflow: String,
+    /// The index of each loop down to the loop of the level, from the steps of the outline of the workflow. A level of
+    /// the workflow itself has none.
+    loops: Vec<usize>,
+    cursor: usize,
+}
+
+impl Level {
+    /// The level of `workflow` itself, on its first box.
+    fn top(workflow: &str) -> Level {
+        Level {
+            workflow: workflow.to_owned(),
+            loops: Vec::new(),
+            cursor: 0,
+        }
+    }
+}
+
+/// The levels of a map before a run: the chain, then the workflows and the loops that `enter` went down into, with the
+/// cursor of each one, and the list of the workflows that `+` opens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chain {
     pub plan: Plan,
     /// The chain, one box for each workflow.
     workflows: Vec<String>,
-    /// The cursor of the chain, then the workflow and the cursor of each level under it.
+    /// The cursor of the chain, then each level under it.
     cursor: usize,
-    under: Vec<(String, usize)>,
+    under: Vec<Level>,
     /// The cursor of the list of the workflows of `outline` that `+` opens, while it is open.
     adding: Option<usize>,
 }
@@ -275,30 +296,58 @@ impl Chain {
                     role: Vec::new(),
                 })
                 .collect(),
-            Some((workflow, _)) => self
-                .steps(workflow)
+            Some(level) => self
+                .steps(level)
                 .iter()
                 .map(|step| self.plan.node(step))
                 .collect(),
         }
     }
 
-    fn steps(&self, workflow: &str) -> &[Step] {
-        self.plan
-            .outline(workflow)
-            .map_or(&[], |outline| &outline.steps)
+    /// The steps of `level`: of its loop on a loop level, else of the outline of its workflow.
+    fn steps(&self, level: &Level) -> &[Step] {
+        match self.held(level) {
+            Some(Step::Loop { steps, .. }) => steps,
+            _ if level.loops.is_empty() => self
+                .plan
+                .outline(&level.workflow)
+                .map_or(&[], |outline| &outline.steps),
+            _ => &[],
+        }
+    }
+
+    /// The loop of a loop level: the outline of its workflow, walked through each loop of `loops`. A level of the
+    /// workflow itself has none.
+    fn held(&self, level: &Level) -> Option<&Step> {
+        let mut steps = &self.plan.outline(&level.workflow)?.steps[..];
+        let mut held = None;
+
+        for index in &level.loops {
+            let step = steps.get(*index)?;
+            let Step::Loop { steps: inner, .. } = step else {
+                return None;
+            };
+            held = Some(step);
+            steps = inner;
+        }
+
+        held
     }
 
     /// The box of the cursor on the level that shows.
     pub fn cursor(&self) -> usize {
-        self.under.last().map_or(self.cursor, |(_, cursor)| *cursor)
+        self.under.last().map_or(self.cursor, |level| level.cursor)
     }
 
-    /// The workflows of the levels under the chain, in order.
+    /// The names of the levels under the chain, in order: the label of a loop, else the workflow.
     pub fn path(&self) -> Vec<String> {
         self.under
             .iter()
-            .map(|(workflow, _)| workflow.clone())
+            .map(|level| {
+                self.held(level)
+                    .map_or(&level.workflow[..], Step::label)
+                    .to_owned()
+            })
             .collect()
     }
 
@@ -314,9 +363,9 @@ impl Chain {
 
     /// The step of the box of the cursor, on a level under the chain.
     fn step(&self) -> Option<&Step> {
-        let (workflow, cursor) = self.under.last()?;
+        let level = self.under.last()?;
 
-        self.steps(workflow).get(*cursor)
+        self.steps(level).get(level.cursor)
     }
 
     /// The label of the box of the cursor, on a level under the chain.
@@ -335,11 +384,11 @@ impl Chain {
         )
     }
 
-    /// The workflow of the script that `e` opens: of the level under the chain, and on the chain, its one workflow, or
-    /// the chain itself for two or more. An empty chain has none.
+    /// The workflow of the script that `e` opens: of the level under the chain, which holds the loop of a loop level,
+    /// and on the chain, its one workflow, or the chain itself for two or more. An empty chain has none.
     pub(super) fn script(&self) -> Result<String, Note> {
         match (self.under.last(), &self.workflows[..]) {
-            (Some((workflow, _)), _) | (None, [workflow]) => Ok(workflow.clone()),
+            (Some(Level { workflow, .. }), _) | (None, [workflow]) => Ok(workflow.clone()),
             (None, []) => Err(Note::Hint(EMPTY.to_owned())),
             (None, _) => Ok(CHAIN.to_owned()),
         }
@@ -362,11 +411,11 @@ impl Chain {
         let counts: Vec<usize> = self
             .under
             .iter()
-            .map(|(workflow, _)| self.steps(workflow).len())
+            .map(|level| self.steps(level).len())
             .collect();
 
-        for ((_, cursor), count) in self.under.iter_mut().zip(counts) {
-            *cursor = (*cursor).min(count.saturating_sub(1));
+        for (level, count) in self.under.iter_mut().zip(counts) {
+            level.cursor = level.cursor.min(count.saturating_sub(1));
         }
     }
 
@@ -403,7 +452,7 @@ impl Chain {
         }
         let count = self.level().len();
         let cursor = match self.under.last_mut() {
-            Some((_, cursor)) => cursor,
+            Some(level) => &mut level.cursor,
             None => &mut self.cursor,
         };
 
@@ -414,20 +463,32 @@ impl Chain {
         };
     }
 
-    /// `enter`: goes down into the workflow of the box of the cursor, on its first box, when `outline` gives it.
+    /// `enter`: goes down into the workflow of the box of the cursor, on its first box, when `outline` gives it, or
+    /// into the steps of a loop of two or more steps.
     fn down(&mut self) {
         let cursor = self.cursor();
-        let workflow = match self.under.last() {
-            None => self.workflows.get(cursor).cloned(),
-            Some((workflow, _)) => self
-                .steps(workflow)
+        let level = match self.under.last() {
+            None => self
+                .workflows
                 .get(cursor)
-                .and_then(Step::under)
-                .map(String::from),
+                .map(|workflow| Level::top(workflow)),
+            Some(level) => {
+                self.steps(level)
+                    .get(cursor)
+                    .and_then(|step| match (step.workflow(), step) {
+                        (Some(workflow), _) => Some(Level::top(workflow)),
+                        (None, Step::Loop { steps, .. }) if !steps.is_empty() => Some(Level {
+                            workflow: level.workflow.clone(),
+                            loops: [&level.loops[..], &[cursor]].concat(),
+                            cursor: 0,
+                        }),
+                        _ => None,
+                    })
+            }
         };
 
-        if let Some(workflow) = workflow.filter(|workflow| self.plan.outline(workflow).is_some()) {
-            self.under.push((workflow, 0));
+        if let Some(level) = level.filter(|level| self.plan.outline(&level.workflow).is_some()) {
+            self.under.push(level);
         }
     }
 

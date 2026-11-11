@@ -17,13 +17,13 @@ use crate::workflows;
 /// The error of a parley whose child stopped or closed.
 const STOPPED: &str = "The parley stopped";
 
-/// What the watch of a parley says: the state of its agent, and its last answer.
+/// What the watch of a parley says: the state of its agent, and its answers in entry order.
 #[derive(Debug)]
 pub struct Heard {
     /// The ID of its `Listener`.
     pub listener: u64,
     pub state: ParleyState,
-    pub said: Option<Said>,
+    pub answers: Vec<Said>,
 }
 
 /// The thread that watches a parley. Its drop ends the watch, which then sends nothing.
@@ -62,7 +62,7 @@ pub fn listen<M: From<Heard> + Send + 'static>(
             let _ = post.send(M::from(Heard {
                 listener: post.id(),
                 state: ParleyState::Ended(error),
-                said: None,
+                answers: Vec::new(),
             }));
         }
     });
@@ -77,11 +77,11 @@ fn watch<M: From<Heard>>(
     handle: String,
     post: &Post<M>,
 ) -> ControlFlow<(), String> {
-    let heard = |child_state: ChildState, said: Option<Said>| {
+    let heard = |child_state: ChildState, answers: Vec<Said>| {
         M::from(Heard {
             listener: post.id(),
             state: state(child_state),
-            said,
+            answers,
         })
     };
     let (mut connection, Watched { mut view, child }) =
@@ -91,13 +91,13 @@ fn watch<M: From<Heard>>(
         };
 
     post.hold(connection.socket().ok())?;
-    post.send(heard(child.state, view.said()))?;
+    post.send(heard(child.state, view.answers()))?;
 
     loop {
         match connection.event::<WatchEvent>() {
             Ok(WatchEvent::Change(changed)) => {
                 view.apply(changed.change);
-                post.send(heard(changed.child.state, view.said()))?;
+                post.send(heard(changed.child.state, view.answers()))?;
             }
             Ok(WatchEvent::Stopped { .. }) => return ControlFlow::Continue(STOPPED.to_owned()),
             Err(error) => return ControlFlow::Continue(error.to_string()),

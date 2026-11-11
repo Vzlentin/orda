@@ -3,6 +3,7 @@
 use super::agent::{Note, Target};
 use super::reply::{Draft, Recipient, Reply};
 use super::{Agent, AgentPlace, Model, Open, View};
+use crate::workflows::Id;
 
 /// The prompt of the draft of an answer in your own words, and the label of its key.
 pub const OWN_WORDS: &str = "your own words";
@@ -13,10 +14,10 @@ const ARTIFACT: char = 'A';
 /// The key that asks the parley agent to explain its question.
 const EXPLAIN: char = '?';
 
-/// The last answer of an agent: the ID of its entry, and its text.
+/// An answer of an agent: the ID of its entry, and its text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Said {
-    pub entry: String,
+    pub entry: Id,
     pub text: String,
 }
 
@@ -133,9 +134,7 @@ pub struct ParleyView {
     /// Its last question, once an answer came.
     pub ask: Option<Ask>,
     /// The entry of the last answer that the view took.
-    shown: Option<String>,
-    /// Whether the next answer is the link of the page, for the key line.
-    link: bool,
+    shown: Option<Id>,
 }
 
 impl ParleyView {
@@ -145,7 +144,6 @@ impl ParleyView {
             state: ParleyState::Opening,
             ask: None,
             shown: None,
-            link: false,
         }
     }
 
@@ -183,29 +181,35 @@ impl Model {
         }
     }
 
-    /// Takes the state of the watch of the parley of the parley view, and its last answer, and gives whether it took
-    /// them. It takes the answer of the reply of the watch, and then a new answer only while the agent waits. After
-    /// `A`, the new answer goes to the key line, and the view keeps its question.
-    pub fn heard(&mut self, state: ParleyState, said: Option<Said>) -> bool {
+    /// Takes the state of the watch of the parley of the parley view, and its answers in entry order, and gives whether
+    /// it took them. It takes the answers of the reply of the watch, and then a new last answer only while the agent
+    /// waits. The question is the last answer with options, else the last answer. A last answer after the question,
+    /// such as the link of `A`, goes to the key line.
+    pub fn heard(&mut self, state: ParleyState, answers: Vec<Said>) -> bool {
         let View::Parley(view) = &mut self.view else {
             return false;
         };
         let first = view.state == ParleyState::Opening;
         view.state = state;
 
-        let Some(said) = said else {
+        let Some(last) = answers.last() else {
             return true;
         };
 
-        if first || (view.state == ParleyState::Idle && view.shown.as_ref() != Some(&said.entry)) {
-            view.shown = Some(said.entry);
+        if first || (view.state == ParleyState::Idle && view.shown.as_ref() != Some(&last.entry)) {
+            view.shown = Some(last.entry.clone());
 
-            if view.link && !first {
-                view.link = false;
-                self.note = Some(Note::Hint(said.text));
-            } else {
-                view.ask = Some(Ask::parse(&said.text));
+            let (said, ask) = answers
+                .iter()
+                .rev()
+                .map(|said| (said, Ask::parse(&said.text)))
+                .find(|(_, ask)| !ask.options.is_empty())
+                .unwrap_or_else(|| (last, Ask::parse(&last.text)));
+
+            if said.entry != last.entry {
+                self.note = Some(Note::Hint(last.text.clone()));
             }
+            view.ask = Some(ask);
         }
 
         true
@@ -230,10 +234,7 @@ impl Model {
                 AgentPlace::Question { n, .. } => format!("?{n}"),
                 AgentPlace::Doing(_) | AgentPlace::State => "?".to_owned(),
             },
-            ARTIFACT => {
-                view.link = true;
-                ARTIFACT.to_string()
-            }
+            ARTIFACT => ARTIFACT.to_string(),
             key if view
                 .ask
                 .iter()
