@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::agent::{AgentView, Leaf};
 use super::library::Library;
+use super::read::Read;
 use super::{Mark, Model, Open, Status, View};
 
 /// A duration, in whole seconds.
@@ -846,14 +847,6 @@ pub enum Origin {
     Library(Library),
 }
 
-/// The read of a map.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum State {
-    Reading,
-    Failed(String),
-    Ready(Box<Walk>),
-}
-
 /// The map of a run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Map {
@@ -861,7 +854,7 @@ pub struct Map {
     pub id: String,
     pub workflow: String,
     pub title: String,
-    pub state: State,
+    pub state: Read<Walk>,
 }
 
 impl Model {
@@ -871,9 +864,7 @@ impl Model {
         let View::Map(map) = &mut self.view else {
             return None;
         };
-        let State::Ready(walk) = &mut map.state else {
-            return None;
-        };
+        let walk = map.state.ready_mut()?;
 
         if walk.down() {
             return None;
@@ -917,14 +908,11 @@ impl Model {
             return false;
         };
 
-        if map.id != id || map.state != State::Reading {
+        if map.id != id || map.state != Read::Reading {
             return false;
         }
 
-        map.state = match tree {
-            Ok(tree) => State::Ready(Box::new(Walk::new(tree))),
-            Err(error) => State::Failed(error),
-        };
+        map.state = tree.map(Walk::new).into();
 
         true
     }

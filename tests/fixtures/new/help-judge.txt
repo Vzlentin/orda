@@ -1,0 +1,2 @@
+usage: workflows judge [--item <item.md | text>] [--base <value>] [--repo <repository>] [--prompts <folder>] [--agents <name>=<provider/id>:<thinking>,...] [<change>] [--background] [--json]
+Judge a change (the current branch, a PR, a ref or a range) against its intent with the fixed rubric.

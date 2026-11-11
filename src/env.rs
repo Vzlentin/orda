@@ -4,6 +4,8 @@ use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The environment that Orda uses. An empty variable counts as unset.
 #[derive(Clone, Debug)]
@@ -26,6 +28,8 @@ pub struct Env {
     pub hc_terminal: Option<String>,
     /// `PATH`, which the child processes get and use to find their program. None keeps the `PATH` of this process.
     pub path: Option<OsString>,
+    /// The temporary directory of the system, where the map before a run makes its folder.
+    pub temp: PathBuf,
 }
 
 /// A command line: the program and its first arguments.
@@ -81,7 +85,15 @@ impl Env {
             harness: Program::parse(harness.as_deref(), "harness"),
             hc_terminal,
             path: var("PATH"),
+            temp: std::env::temp_dir(),
         })
+    }
+
+    /// The configuration directory: `XDG_CONFIG_HOME`, default `~/.config`.
+    pub fn config(&self) -> PathBuf {
+        self.config_home
+            .clone()
+            .unwrap_or_else(|| self.home.join(".config"))
     }
 
     /// The state directory: `XDG_STATE_HOME`, default `~/.local/state`.
@@ -132,6 +144,20 @@ pub fn failure(command: &str, output: &Output) -> String {
     } else {
         format!("{command} ended with {}", output.status)
     }
+}
+
+/// The number of the next unique name of this process.
+static UNIQUE: AtomicU64 = AtomicU64::new(0);
+
+/// A name that no other name of this process or of another process has: `orda-<pid>-<nanoseconds>-<counter>`, such as
+/// a request ID or the name of a temporary folder.
+pub fn unique() -> String {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_nanos());
+    let counter = UNIQUE.fetch_add(1, Ordering::Relaxed);
+
+    format!("orda-{}-{nanos}-{counter}", std::process::id())
 }
 
 /// The variable `name`, when it is set and not empty.

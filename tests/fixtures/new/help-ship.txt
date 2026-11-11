@@ -1,0 +1,2 @@
+usage: workflows ship [--rounds <n>] [--repo <repository>] [--base <branch>] [--branch <name>] [--prompts <folder>] [--agents <name>=<provider/id>:<thinking>,...] [<item.md> | <text>] [--background] [--json]
+Ship one work item onto a new branch: research, plan, implement, review rounds, one squashed commit, and judge.

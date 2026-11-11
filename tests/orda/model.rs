@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use orda::model::agent::Pick;
-use orda::model::map::{Move, Origin, State};
+use orda::model::map::{Move, Origin};
+use orda::model::read::Read;
 use orda::model::{
     self, Classifier, Ended, Host, Mark, Model, Open, Place, Project, Run, Runs, Status, Todo,
     View, Watch,
@@ -383,7 +384,7 @@ fn enter_opens_the_map_of_a_run_of_home_and_enter_and_o_do_nothing_on_a_todo() {
         panic!("no map");
     };
     assert_eq!(map.origin, Origin::Home);
-    assert_eq!(map.state, State::Reading);
+    assert_eq!(map.state, Read::Reading);
 
     // A read of another run, or of another project, does not go to the map.
     assert!(!model.opened("orda", "2", Err("no".to_owned())));

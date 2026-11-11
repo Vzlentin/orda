@@ -5,6 +5,8 @@ pub mod library;
 pub mod map;
 pub mod new;
 pub mod parley;
+pub mod preview;
+pub mod read;
 pub mod reply;
 
 use std::path::PathBuf;
@@ -13,9 +15,11 @@ use serde::Deserialize;
 
 use agent::{AgentView, Note, Target, Task};
 use library::Library;
-use map::{Map, Move, Origin, State};
+use map::{Map, Move, Origin};
 use new::{NewView, Start};
 use parley::{ParleyState, ParleyView};
+use preview::{Launch, Preview};
+use read::Read;
 use reply::Draft;
 
 /// A harness project.
@@ -215,6 +219,8 @@ pub enum View {
     Agent(Box<AgentView>),
     Parley(Box<ParleyView>),
     New(Box<NewView>),
+    /// The map before a run of a workflow, from the new screen.
+    Preview(Box<Preview>),
 }
 
 /// What `enter` opens, for the app to read.
@@ -228,6 +234,10 @@ pub enum Open {
     Parley(String),
     /// The spawn of an agent on a work item of the new screen.
     Start(Start),
+    /// The read of the map before a run of a workflow.
+    Preview { id: u64, workflow: String },
+    /// The start of a run from a map before the run.
+    Run(Launch),
 }
 
 /// What the keys do.
@@ -593,6 +603,8 @@ pub struct Model {
     draft: Option<Draft>,
     /// What the start that runs spawns, until it ends.
     starting: Option<Start>,
+    /// The number of maps before a run that opened.
+    previews: u64,
 }
 
 impl Model {
@@ -617,6 +629,7 @@ impl Model {
             note: None,
             draft: None,
             starting: None,
+            previews: 0,
         }
     }
 
@@ -700,7 +713,9 @@ impl Model {
             View::Library(library) if library.filter().is_some() => Mode::Line,
             View::New(_) => Mode::Line,
             View::Parley(_) => Mode::Letters,
-            View::Home | View::Library(_) | View::Map(_) | View::Agent(_) => Mode::Commands,
+            View::Home | View::Library(_) | View::Map(_) | View::Agent(_) | View::Preview(_) => {
+                Mode::Commands
+            }
         }
     }
 
@@ -711,7 +726,7 @@ impl Model {
             View::Home => self.view = View::Library(Library::default()),
             View::Library(_) => self.view = View::Home,
             View::New(view) => view.switch(),
-            View::Map(_) | View::Agent(_) | View::Parley(_) => {}
+            View::Map(_) | View::Agent(_) | View::Parley(_) | View::Preview(_) => {}
         }
     }
 
@@ -741,7 +756,7 @@ impl Model {
                 Edit::Erase => library.erase(),
             },
             View::New(view) => view.edit(edit),
-            View::Home | View::Map(_) | View::Agent(_) | View::Parley(_) => {}
+            View::Home | View::Map(_) | View::Agent(_) | View::Parley(_) | View::Preview(_) => {}
         }
     }
 
@@ -761,8 +776,9 @@ impl Model {
         match &mut self.view {
             View::Agent(_) | View::Parley(_) => {}
             View::New(_) => self.move_new(to),
+            View::Preview(_) => self.move_preview(to),
             View::Map(map) => {
-                if let State::Ready(walk) = &mut map.state {
+                if let Some(walk) = map.state.ready_mut() {
                     walk.go(to);
                 }
             }
@@ -782,8 +798,9 @@ impl Model {
 
     /// Opens the map of the run of the cursor of home or of the library, the view of khan or the parley view on home, and
     /// gives what to read for it. On a map, it goes down to the level under the selected try, or opens the agent under
-    /// it. On the new screen, it gives the start of the work item. It gives nothing on a todo of home, on an agent and on
-    /// a parley.
+    /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
+    /// a run, it goes down into the workflow of the box of the cursor. It gives nothing on a todo of home, on an agent
+    /// and on a parley.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &mut self.view {
             View::Home => match self.home().get(self.home_cursor())? {
@@ -816,6 +833,10 @@ impl Model {
             }
             View::Map(_) => return self.descend(),
             View::New(_) => return self.start(),
+            View::Preview(_) => {
+                self.descend_preview();
+                return None;
+            }
             View::Agent(_) | View::Parley(_) => return None,
         };
 
@@ -824,7 +845,7 @@ impl Model {
             id: id.clone(),
             workflow,
             title,
-            state: State::Reading,
+            state: Read::Reading,
         }));
 
         Some(Open::Map(id))
@@ -832,7 +853,8 @@ impl Model {
 
     /// Goes back: it closes the draft line first. In the library, it clears the filter and closes its line. On a map,
     /// it goes up a level, and from the root level back to the view that opened the map. From an agent, it goes back to
-    /// the view above it, and from a parley and the new screen to home. It does nothing on home.
+    /// the view above it, and from a parley and the new screen to home. On a map before a run, it goes up a level, and
+    /// from the chain back to the new screen. It does nothing on home.
     pub fn back(&mut self) {
         if self.draft.take().is_some() {
             return;
@@ -841,16 +863,12 @@ impl Model {
         match &mut self.view {
             View::Home => {}
             View::New(_) => self.view = View::Home,
+            View::Preview(_) => self.up_preview(),
             View::Agent(_) => self.close_agent(),
             View::Parley(_) => self.close_parley(),
             View::Library(library) => library.clear_filter(),
             View::Map(map) => {
-                let up = match &mut map.state {
-                    State::Ready(walk) => walk.up(),
-                    State::Reading | State::Failed(_) => false,
-                };
-
-                if !up {
+                if !map.state.ready_mut().is_some_and(|walk| walk.up()) {
                     self.close_map();
                 }
             }
@@ -862,18 +880,17 @@ impl Model {
         self.error.as_deref()
     }
 
-    /// The alert of the view: on a map, the error of its read first, and on a parley, the error that ended its watch.
+    /// The alert of the view: on a map and on a map before a run, the error of its read first, and on a parley, the
+    /// error that ended its watch.
     /// Then the error of the last read of the runs, else on home the error that ended the watch of the tree.
     pub fn alert(&self) -> Option<&str> {
         let map = match &self.view {
-            View::Map(map) => match &map.state {
-                State::Failed(error) => Some(error.as_str()),
-                State::Reading | State::Ready(_) => None,
-            },
+            View::Map(map) => map.state.error(),
             View::Parley(view) => match &view.state {
                 ParleyState::Ended(error) => Some(error.as_str()),
                 ParleyState::Opening | ParleyState::Idle | ParleyState::Busy => None,
             },
+            View::Preview(preview) => preview.state.error(),
             View::Home | View::Library(_) | View::Agent(_) | View::New(_) => None,
         };
 
@@ -885,8 +902,8 @@ impl Model {
 
     /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change empties home, the
     /// library and the error, which are of the other project, has no host until a watch of the tree, closes the draft
-    /// line, and goes back from an agent and from a map to the view that opened the map, or to home from khan and from a
-    /// parley. It does nothing when no project is there.
+    /// line, and goes back from an agent and from a map to the view that opened the map, or to home from khan, from a
+    /// parley and from a map before a run. It does nothing when no project is there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
         if index >= self.projects.len() {
             return false;
@@ -903,6 +920,7 @@ impl Model {
             self.close_parley();
             self.close_agent();
             self.close_map();
+            self.close_preview();
         }
 
         changed

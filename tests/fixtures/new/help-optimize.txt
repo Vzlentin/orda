@@ -1,0 +1,2 @@
+usage: workflows optimize [--items <value>] [--runs <value>] [--limit <n>] [--always-on-max <n>] [--prompts <folder>] [--agents <name>=<provider/id>:<thinking>,...] [<workflow>] [--background] [--json]
+Propose prompt, skill and AGENTS.md edits from ship runs, and keep them when a blind judge prefers their diffs.

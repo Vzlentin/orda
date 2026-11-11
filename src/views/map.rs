@@ -2,30 +2,20 @@
 //! rounds, or below 60 columns one line for each box and each try.
 
 use ratatui::Frame;
-use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Widget};
 use unicode_width::UnicodeWidthStr;
 
-use super::{BACKGROUND, MUTED, SELECTED, TEXT, color, cut, cut_spans};
-use crate::model::map::{Cursor, Level, Map, Stage, State, Try, Walk};
+use super::boxes::{self, Entry, GAP, PAD, Placed};
+use super::{MUTED, TEXT, color, cut_spans};
+use crate::model::map::{Cursor, Level, Map, Stage, Try, Walk};
 
 /// The key line of the map.
 const KEYS: &str = "←→ ↑↓ move · enter down · esc up";
 
 /// The key line of the map below 60 columns, where the boxes are a list.
 const SHORT_KEYS: &str = "enter down · esc up";
-
-/// The columns before the main row, and after the widest row.
-const PAD: u16 = 2;
-
-/// The columns between two boxes of a row.
-const GAP: u16 = 3;
-
-/// The width of the view for which the boxes have their natural width. A wider view makes the boxes wider.
-const NATURAL: usize = 98;
 
 /// The key line of the map, in its short form when `short`.
 pub fn keys(short: bool) -> &'static str {
@@ -35,10 +25,7 @@ pub fn keys(short: bool) -> &'static str {
 /// The left part of the top line, in `width` columns: the workflow in bold, two spaces and the title at the root level,
 /// else the workflow and the place of the level that shows, joined with ` › `.
 pub fn path(map: &Map, width: usize) -> Line<'static> {
-    let here = match &map.state {
-        State::Ready(walk) => walk.here(),
-        State::Reading | State::Failed(_) => Vec::new(),
-    };
+    let here = map.state.ready().map(Walk::here).unwrap_or_default();
 
     if here.is_empty() {
         let spans = vec![
@@ -58,7 +45,7 @@ pub fn path(map: &Map, width: usize) -> Line<'static> {
 /// The right part of the top line, with none when `short`: the mark and the judge score in the color of the mark, then
 /// the duration and the commit, muted.
 pub fn outcome(map: &Map, short: bool) -> Vec<Span<'static>> {
-    let State::Ready(walk) = &map.state else {
+    let Some(walk) = map.state.ready() else {
         return Vec::new();
     };
 
@@ -83,7 +70,7 @@ pub fn outcome(map: &Map, short: bool) -> Vec<Span<'static>> {
 /// Draws the level of `map` that shows in `area`: as boxes, or as a list when `short`. A map that reads or failed
 /// draws nothing.
 pub fn draw(frame: &mut Frame, area: Rect, map: &Map, short: bool) {
-    let State::Ready(walk) = &map.state else {
+    let Some(walk) = map.state.ready() else {
         return;
     };
 
@@ -142,15 +129,6 @@ fn lines(stage: &Stage) -> (Vec<Line<'static>>, Vec<usize>) {
     (lines, tries)
 }
 
-/// A box of the map at its place.
-struct Placed {
-    rect: Rect,
-    lines: Vec<Line<'static>>,
-    tries: Vec<usize>,
-    row: usize,
-    column: usize,
-}
-
 /// The boxes of `level` at their places from the top left corner of a view of `width` columns, and the labels of the
 /// rows of the rounds. A box is 4 columns wider than its widest line, or than the widest first fact of the boxes that
 /// show no tries and one more column. From 98 columns, the boxes get wider with the view, while the main row fits.
@@ -179,19 +157,7 @@ fn layout(level: &Level, width: u16) -> (Vec<Placed>, Vec<(u16, u16, String)>) {
         })
         .collect();
 
-    let body = usize::from(width);
-    let span = |widths: &[usize]| -> usize {
-        widths.iter().sum::<usize>() + usize::from(GAP) * widths.len().saturating_sub(1)
-    };
-    let scaled: Vec<Vec<usize>> = natural
-        .iter()
-        .map(|widths| widths.iter().map(|width| width * body / NATURAL).collect())
-        .collect();
-    let widths = if body > NATURAL && span(&scaled[0]) + 2 * usize::from(PAD) <= body {
-        scaled
-    } else {
-        natural
-    };
+    let widths = boxes::scale(natural, width);
 
     let mut placed = Vec::new();
     let mut labels = Vec::new();
@@ -237,93 +203,8 @@ fn layout(level: &Level, width: u16) -> (Vec<Placed>, Vec<(u16, u16, String)>) {
 fn boxes(frame: &mut Frame, area: Rect, walk: &Walk) {
     let cursor = walk.cursor();
     let (placed, labels) = layout(walk.level(), area.width);
-    let Some(selected) = placed
-        .iter()
-        .find(|placed| cursor.on(placed.row, placed.column))
-        .map(|placed| placed.rect)
-    else {
-        return;
-    };
-
-    let right = placed
-        .iter()
-        .map(|placed| placed.rect.right())
-        .chain(labels.iter().map(|(x, _, label)| {
-            x.saturating_add(u16::try_from(label.width()).unwrap_or(u16::MAX))
-        }))
-        .max()
-        .unwrap_or(0);
-    let bottom = placed
-        .iter()
-        .map(|placed| placed.rect.bottom())
-        .max()
-        .unwrap_or(0);
-    let mut buffer = Buffer::empty(Rect::new(0, 0, right.saturating_add(PAD), bottom));
-
-    for pair in placed.windows(2) {
-        let [before, after] = pair else { continue };
-
-        if before.row == after.row {
-            let gap = after.rect.x.saturating_sub(before.rect.right());
-            buffer.set_string(
-                before.rect.right(),
-                before.rect.y + 1,
-                "─".repeat(usize::from(gap)),
-                Style::new(),
-            );
-        }
-    }
-
-    for placed in &placed {
-        draw_box(&mut buffer, placed, cursor);
-    }
-
-    for (x, y, label) in labels {
-        buffer.set_string(x, y, label, Style::new().fg(MUTED));
-    }
-
-    let dx = selected.right().saturating_sub(area.width);
-    let dy = selected.bottom().saturating_sub(area.height);
-    let target = frame.buffer_mut();
-
-    for y in 0..area.height {
-        for x in 0..area.width {
-            let source = buffer.cell((x.saturating_add(dx), y.saturating_add(dy)));
-
-            if let (Some(source), Some(cell)) = (source, target.cell_mut((area.x + x, area.y + y)))
-            {
-                *cell = source.clone();
-            }
-        }
-    }
+    boxes::paint(frame, area, &placed, &labels, cursor);
 }
-
-/// Draws `placed` in `buffer`: thick when it has the cursor, with the selected background on the line of the selected
-/// try, else rounded.
-fn draw_box(buffer: &mut Buffer, placed: &Placed, cursor: Cursor) {
-    let selected = cursor.on(placed.row, placed.column);
-    let rect = placed.rect;
-    let border = if selected {
-        BorderType::Thick
-    } else {
-        BorderType::Rounded
-    };
-    Block::bordered().border_type(border).render(rect, buffer);
-
-    let row = |line: usize| rect.y + 1 + u16::try_from(line).unwrap_or(u16::MAX);
-
-    for (index, line) in placed.lines.iter().enumerate() {
-        buffer.set_line(rect.x + 2, row(index), line, rect.width.saturating_sub(4));
-    }
-
-    if selected && let Some(&line) = placed.tries.get(cursor.attempt) {
-        let inside = Rect::new(rect.x + 1, row(line), rect.width.saturating_sub(2), 1);
-        buffer.set_style(inside, SELECTED);
-    }
-}
-
-/// A line of the list of the map: its left part, its right part, and whether it has the cursor.
-type Entry = (Vec<Span<'static>>, String, bool);
 
 /// Draws the level of `walk` as a list in `area`, from the line that keeps the cursor in view: one line for each box of
 /// the main row, with its first fact or the title of a box with tries on the right, and its tries under it, indented
@@ -346,26 +227,7 @@ fn list(frame: &mut Frame, area: Rect, walk: &Walk) {
         }
     }
 
-    let target = entries
-        .iter()
-        .rposition(|(_, _, selected)| *selected)
-        .unwrap_or(0);
-    let first = (target + 1).saturating_sub(usize::from(area.height));
-
-    for ((left, right, selected), y) in entries
-        .into_iter()
-        .skip(first)
-        .zip(area.top()..area.bottom())
-    {
-        let row = Rect::new(area.x, y, area.width, 1);
-        frame.render_widget(fit(left, &right, usize::from(area.width)), row);
-
-        if selected {
-            frame
-                .buffer_mut()
-                .set_style(row, Style::new().bg(BACKGROUND));
-        }
-    }
+    boxes::list(frame, area, entries);
 }
 
 /// Adds the lines of the box `column` of the row `row`, `stage`, with `indent` spaces to `entries`.
@@ -404,20 +266,4 @@ fn entry(
             ));
         }
     }
-}
-
-/// The line of `left` and `right` in `width` columns, with `right` at the end: `right` is cut to what `left` leaves
-/// with one space, then `left` to what `right` leaves.
-fn fit(left: Vec<Span<'static>>, right: &str, width: usize) -> Line<'static> {
-    let left_width: usize = left.iter().map(Span::width).sum();
-    let right = cut(right, width.saturating_sub(left_width + 1), true);
-    let room = width.saturating_sub(right.width() + usize::from(!right.is_empty()));
-    let mut spans = cut_spans(left, room, true);
-    let used: usize = spans.iter().map(Span::width).sum();
-
-    spans.push(Span::raw(
-        " ".repeat(width.saturating_sub(used + right.width())),
-    ));
-    spans.push(Span::raw(right));
-    Line::from(spans)
 }

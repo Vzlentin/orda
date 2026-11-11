@@ -32,29 +32,54 @@ pub enum Section {
     With,
 }
 
-/// What starts on the work item.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What starts on the work item: an agent, or a workflow, whose map before the run opens.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum With {
     Parley,
     Khan,
+    Workflow(String),
 }
 
-/// The entries of `with`, in their order.
-pub const WITH: [With; 2] = [With::Parley, With::Khan];
+/// The workflows of `with` that have a row of their own, in order, with what they do. Orda holds these texts, as
+/// `outline` gives no description.
+const DESCRIBED: [(&str, &str); 3] = [
+    ("campaign", "split it into items, and ship each one"),
+    ("ship", "one item, onto a new branch"),
+    ("thermoloop", "review a change, and fix it in rounds"),
+];
 
 impl With {
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> &str {
         match self {
             With::Parley => Role::Parley.name(),
             With::Khan => Role::Khan.name(),
+            With::Workflow(workflow) => workflow,
+        }
+    }
+}
+
+/// A row of `with`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Row {
+    /// An agent or a workflow, with what it does.
+    One { with: With, about: &'static str },
+    /// The other workflows of `outline`, in its order.
+    Others(Vec<String>),
+}
+
+impl Row {
+    pub fn contains(&self, with: &With) -> bool {
+        match self {
+            Row::One { with: one, .. } => one == with,
+            Row::Others(names) => matches!(with, With::Workflow(name) if names.contains(name)),
         }
     }
 
-    /// What it does.
-    pub fn about(self) -> &'static str {
+    /// The entry that `↑` and `↓` select in the row.
+    fn first(&self) -> Option<With> {
         match self {
-            With::Parley => "the questions first",
-            With::Khan => "it picks the workflows, and it lands",
+            Row::One { with, .. } => Some(with.clone()),
+            Row::Others(names) => names.first().cloned().map(With::Workflow),
         }
     }
 }
@@ -123,6 +148,8 @@ pub struct NewView {
     pub focus: Section,
     pub with: With,
     parleys: Parleys,
+    /// The workflows of `workflows outline --json` in the directory of the project, in its order.
+    workflows: Vec<String>,
     /// The selected work item of the list, or none for the typed line.
     item: Option<Key>,
 }
@@ -133,6 +160,34 @@ impl NewView {
         let key = self.item.as_ref()?;
 
         items.iter().position(|item| item.key() == *key)
+    }
+
+    /// The rows of `with`: `parley`, `khan`, the workflows with a row of their own that `outline` gives, then one row of
+    /// the other workflows of `outline`, when it has any.
+    pub fn rows(&self) -> Vec<Row> {
+        let described = |workflow: &String| DESCRIBED.iter().any(|(name, _)| name == workflow);
+        let others: Vec<String> = self
+            .workflows
+            .iter()
+            .filter(|workflow| !described(workflow))
+            .cloned()
+            .collect();
+        let agents = [
+            (With::Parley, "the questions first"),
+            (With::Khan, "it picks the workflows, and it lands"),
+        ];
+
+        agents
+            .into_iter()
+            .chain(
+                DESCRIBED
+                    .iter()
+                    .filter(|(name, _)| self.workflows.iter().any(|workflow| workflow == name))
+                    .map(|(name, about)| (With::Workflow((*name).to_owned()), *about)),
+            )
+            .map(|(with, about)| Row::One { with, about })
+            .chain((!others.is_empty()).then_some(Row::Others(others)))
+            .collect()
     }
 
     /// `tab`: moves the focus to the other section.
@@ -216,6 +271,7 @@ impl Model {
                 focus: Section::Item,
                 with: With::Parley,
                 parleys,
+                workflows: Vec::new(),
                 item: None,
             }));
         }
@@ -242,12 +298,31 @@ impl Model {
             .collect()
     }
 
+    /// Takes the workflows of `outline` in the directory of `project`, or the error of its read, for the new screen.
+    pub fn outlined(&mut self, project: &str, workflows: Result<Vec<String>, String>) -> bool {
+        if project != self.project().name {
+            return false;
+        }
+        let View::New(view) = &mut self.view else {
+            return false;
+        };
+
+        match workflows {
+            Ok(workflows) => view.workflows = workflows,
+            Err(error) => self.note = Some(Note::Failed(error)),
+        }
+
+        true
+    }
+
     /// Whether a start runs.
     pub fn starting(&self) -> bool {
         self.starting.is_some()
     }
 
     /// `↑` or `↓` on the new screen: selects the row above or below in the section of the focus, and stops at the ends.
+    /// In `with`, `↓` and `↑` select the first workflow of the row of the other workflows, and `←` and `→` select
+    /// another one in that row.
     pub(super) fn move_new(&mut self, to: Move) {
         let rows: Vec<Option<Key>> = std::iter::once(None)
             .chain(self.items().into_iter().map(|item| Some(item.key())))
@@ -265,17 +340,43 @@ impl Model {
                 }
             }
             Section::With => {
-                let at = WITH.iter().position(|with| *with == view.with).unwrap_or(0);
+                let rows = view.rows();
+                let row = rows
+                    .iter()
+                    .position(|row| row.contains(&view.with))
+                    .unwrap_or(0);
+                let next = match (to, &rows[row]) {
+                    (Move::Up | Move::Down, _) => step(row, to)
+                        .and_then(|next| rows.get(next))
+                        .and_then(Row::first),
+                    (Move::Left | Move::Right, Row::Others(names)) => {
+                        let at = names
+                            .iter()
+                            .position(
+                                |name| matches!(&view.with, With::Workflow(with) if with == name),
+                            )
+                            .unwrap_or(0);
+                        let next = match to {
+                            Move::Left => at.checked_sub(1),
+                            Move::Right | Move::Up | Move::Down => Some(at + 1),
+                        };
+                        next.and_then(|at| names.get(at))
+                            .cloned()
+                            .map(With::Workflow)
+                    }
+                    (Move::Left | Move::Right, Row::One { .. }) => None,
+                };
 
-                if let Some(with) = step(at, to).and_then(|next| WITH.get(next)) {
-                    view.with = *with;
+                if let Some(with) = next {
+                    view.with = with;
                 }
             }
         }
     }
 
-    /// `enter` on the new screen: the start of the selected work item with the selected agent, whatever the focus. It
-    /// gives nothing while a start runs, for a typed text with no letter or digit, and for a parley with no slug.
+    /// `enter` on the new screen: the start of the selected work item with the selected agent, whatever the focus, or the
+    /// map before the run of the selected workflow. It gives nothing while a start runs, for a typed text with no letter
+    /// or digit, and for a parley with no slug.
     pub(super) fn start(&mut self) -> Option<Open> {
         if self.starting.is_some() {
             return None;
@@ -287,7 +388,18 @@ impl Model {
         let item = view.cursor(&items).map(|index| items[index]);
         let text = view.text.trim();
 
-        let start = match (view.with, item) {
+        if let With::Workflow(workflow) = &view.with {
+            let (title, work) = match item {
+                Some(Item::Contract(contract)) => (contract.title.clone(), contract.path.clone()),
+                Some(item) => (item.title().to_owned(), item.title().to_owned()),
+                None => (text.to_owned(), text.to_owned()),
+            };
+            let workflow = workflow.clone();
+
+            return self.open_preview(workflow, title, work);
+        }
+
+        let start = match (&view.with, item) {
             (With::Parley, Some(Item::Contract(contract))) => Start::Parley {
                 slug: contract.slug.clone(),
                 question: contract.path.clone(),
@@ -315,7 +427,7 @@ impl Model {
             (With::Khan, None) if text.chars().any(char::is_alphanumeric) => {
                 Start::Khan(Khan::Typed(text.to_owned()))
             }
-            (With::Khan, None) => return None,
+            (With::Khan, None) | (With::Workflow(_), _) => return None,
         };
         self.starting = Some(start.clone());
 

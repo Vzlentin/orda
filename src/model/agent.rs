@@ -180,7 +180,9 @@ impl Model {
                 HomeLine::Run(run) => Some(Pick::Run(run.id.clone())),
                 HomeLine::Todo(_) => None,
             },
-            View::Library(_) | View::Map(_) | View::Parley(_) | View::New(_) => None,
+            View::Library(_) | View::Map(_) | View::Parley(_) | View::New(_) | View::Preview(_) => {
+                None
+            }
         }
     }
 

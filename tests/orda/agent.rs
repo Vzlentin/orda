@@ -1,7 +1,7 @@
 use orda::app::App;
 use orda::env::Env;
 use orda::model::agent::{Above, Target, Task};
-use orda::model::map::State;
+use orda::model::read::Read;
 use orda::model::{Mark, Model, View};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::{Color, Modifier};
@@ -30,7 +30,7 @@ pub fn start(env: Env) -> App {
 
 /// Whether the model shows a map that read its run.
 fn ready(model: &Model) -> bool {
-    matches!(model.view(), View::Map(map) if matches!(map.state, State::Ready(_)))
+    matches!(model.view(), View::Map(map) if matches!(map.state, Read::Ready(_)))
 }
 
 /// Opens the campaign from the library, then the agent of `implement` of try 1 of `item 1`.

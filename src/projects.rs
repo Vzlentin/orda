@@ -59,11 +59,7 @@ impl std::error::Error for Error {}
 
 /// `$XDG_CONFIG_HOME/harness/projects.json`, default `~/.config/harness/projects.json`.
 pub fn path(env: &Env) -> PathBuf {
-    env.config_home
-        .clone()
-        .unwrap_or_else(|| env.home.join(".config"))
-        .join("harness")
-        .join("projects.json")
+    env.config().join("harness").join("projects.json")
 }
 
 /// The projects of `projects.json` in creation order, then `main` with the home directory. A missing file gives only

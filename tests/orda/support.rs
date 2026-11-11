@@ -23,12 +23,13 @@ use tempfile::TempDir;
 /// The longest wait for a read: the timed read comes 5 s after the end of the read before it.
 pub const READ: Duration = Duration::from_secs(15);
 
-/// A temporary `HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME`.
+/// A temporary `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and temporary directory.
 pub struct Sandbox {
     _root: TempDir,
     pub home: PathBuf,
     pub config: PathBuf,
     pub state: PathBuf,
+    pub temp: PathBuf,
 }
 
 impl Sandbox {
@@ -36,9 +37,10 @@ impl Sandbox {
         let root = tempfile::tempdir().unwrap();
         // Real paths, as the current directory of a process is one.
         let base = fs::canonicalize(root.path()).unwrap();
-        let [home, config, state] = ["home", "config", "state"].map(|name| base.join(name));
+        let [home, config, state, temp] =
+            ["home", "config", "state", "temp"].map(|name| base.join(name));
 
-        for dir in [&home, &config, &state] {
+        for dir in [&home, &config, &state, &temp] {
             fs::create_dir(dir).unwrap();
         }
 
@@ -47,6 +49,7 @@ impl Sandbox {
             home,
             config,
             state,
+            temp,
         }
     }
 
@@ -68,6 +71,7 @@ impl Sandbox {
             },
             hc_terminal: None,
             path: None,
+            temp: self.temp.clone(),
         }
     }
 

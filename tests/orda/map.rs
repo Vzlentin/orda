@@ -1,7 +1,7 @@
 use std::fs;
 
 use orda::app::App;
-use orda::model::map::State;
+use orda::model::read::Read;
 use orda::model::{Model, View};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
@@ -16,7 +16,7 @@ const ERROR: Color = Color::Rgb(0xe9, 0x87, 0x7f);
 
 /// Whether the model shows a map that ended its read.
 fn read(model: &Model) -> bool {
-    matches!(model.view(), View::Map(map) if map.state != State::Reading)
+    matches!(model.view(), View::Map(map) if map.state != Read::Reading)
 }
 
 /// The app on home, on the project `orda` of `Sandbox::home_project`, with the campaign of the fixtures of `map` and

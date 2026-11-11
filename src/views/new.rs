@@ -8,9 +8,9 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::home::Columns;
-use super::{ACCENT, BACKGROUND, MUTED, TEXT, cut, tail};
+use super::{ACCENT, BACKGROUND, MUTED, TEXT, cut, cut_spans, tail};
 use crate::model::Model;
-use crate::model::new::{NewView, Section, WITH};
+use crate::model::new::{NewView, Row, Section};
 
 /// The key line of the new screen.
 pub const KEYS: &str = "type, or ↑↓ · tab · enter";
@@ -72,7 +72,8 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     put(typed, 0, cursor.is_none());
 
     // The heading, the typed line, a blank line, the heading of `with` and its entries keep their rows.
-    let fixed = 4 + WITH.len();
+    let withs = view.rows();
+    let fixed = 4 + withs.len();
     let shown = usize::from(area.height).saturating_sub(fixed);
     let first = cursor.map_or(0, |cursor| (cursor + 1).saturating_sub(shown));
 
@@ -85,15 +86,50 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     put(Line::default(), 0, false);
     put(heading(view, Section::With, "with"), 0, false);
 
-    for with in WITH {
-        let name = with.name();
-        let field = columns.before().max(name.width() + 2);
-        let about = cut(with.about(), usize::from(width).saturating_sub(field), true);
-        let line = Line::from(vec![
-            Span::raw(name),
-            Span::raw(" ".repeat(field - name.width())),
-            Span::styled(about, Style::new().fg(MUTED)),
-        ]);
-        put(line, INDENT, view.with == with);
+    for row in &withs {
+        let selected = row.contains(&view.with);
+        let line = match row {
+            Row::One { with, about } => {
+                let name = with.name().to_owned();
+                let field = columns.before().max(name.width() + 2);
+                let about = cut(about, usize::from(width).saturating_sub(field), true);
+                let pad = " ".repeat(field - name.width());
+                Line::from(vec![
+                    Span::raw(name),
+                    Span::raw(pad),
+                    Span::styled(about, Style::new().fg(MUTED)),
+                ])
+            }
+            Row::Others(others) => Line::from(cut_spans(
+                others_spans(others, selected.then_some(view.with.name())),
+                usize::from(width),
+                true,
+            )),
+        };
+        put(line, INDENT, selected);
     }
+}
+
+/// The row of the other workflows: their names joined with ` · `. When `picked` is one of them, its name is bold
+/// `#ffffff`, and the other names and the dots are muted.
+fn others_spans(others: &[String], picked: Option<&str>) -> Vec<Span<'static>> {
+    let mut spans = Vec::new();
+
+    for (index, name) in others.iter().enumerate() {
+        let style = match picked {
+            None => Style::new(),
+            Some(picked) if picked == name => Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
+            Some(_) => Style::new().fg(MUTED),
+        };
+
+        if index > 0 {
+            spans.push(Span::styled(
+                " · ",
+                picked.map_or(Style::new(), |_| Style::new().fg(MUTED)),
+            ));
+        }
+        spans.push(Span::styled(name.clone(), style));
+    }
+
+    spans
 }

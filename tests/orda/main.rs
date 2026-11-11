@@ -15,6 +15,7 @@ mod model;
 mod new;
 mod parley;
 mod pi;
+mod preview;
 mod projects;
 mod runs;
 mod support;

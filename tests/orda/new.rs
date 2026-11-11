@@ -5,15 +5,17 @@ use std::time::{Duration, Instant};
 use orda::app::App;
 use orda::env::{Env, Program};
 use orda::model::agent::Note;
-use orda::model::new::{self, Begun, Khan, Parleys, Start};
+use orda::model::map::Move;
+use orda::model::new::{self, Begun, Khan, Parleys, Start, With};
 use orda::model::parley::ParleyState;
 use orda::model::{AgentState, Model, Open, Project, View};
+use orda::views;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, READ, Sandbox, copy, draw, fixture, press, presses, screen, screen_of, terminal,
+    Host, READ, Sandbox, copy, draw, fixture, press, presses, rows, screen, screen_of, terminal,
     wait_until, write_parley,
 };
 
@@ -51,37 +53,48 @@ fn fixtures(sandbox: &Sandbox) -> PathBuf {
     fixtures
 }
 
-/// The env of the app of `start`, with the fake `harness`.
-fn env(sandbox: &Sandbox, repo: &std::path::Path) -> Env {
-    Env {
-        harness: Program {
-            name: "sh".to_owned(),
-            args: vec![fixture("bin/harness").display().to_string()],
-        },
-        ..sandbox.env(repo)
-    }
-}
-
 /// The app on the project `orda`, with the parley file `levels-and-shades` and the contract of the fixtures, and the
-/// fake `harness`.
-fn start(sandbox: &Sandbox) -> App {
+/// fake `harness`. Its `workflows` prints `[]`, or with `outline`, the fixtures of `new`.
+fn start_on(sandbox: &Sandbox, outline: bool) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
     write_parley(sandbox, "levels-and-shades");
     write_parley(sandbox, "orda-agents-a-todo-and-a-view");
+    let env = if outline {
+        sandbox.fake(&repo, &fixture("new"))
+    } else {
+        sandbox.env(&repo)
+    };
+    let env = Env {
+        harness: Program {
+            name: "sh".to_owned(),
+            args: vec![fixture("bin/harness").display().to_string()],
+        },
+        ..env
+    };
 
-    App::start(env(sandbox, &repo), None).unwrap()
+    App::start(env, None).unwrap()
 }
 
-/// The app with the fake host of `fixtures`, its todos taken, and `n` pressed.
-fn open(sandbox: &Sandbox) -> (Host, App) {
+/// The app of `start_on` with no workflow.
+fn start(sandbox: &Sandbox) -> App {
+    start_on(sandbox, false)
+}
+
+/// The app of `start_on` with the fake host of `fixtures`, its todos taken, and `n` pressed.
+fn open_on(sandbox: &Sandbox, outline: bool) -> (Host, App) {
     let host = Host::serve(sandbox, "orda", &fixtures(sandbox));
-    let mut app = start(sandbox);
+    let mut app = start_on(sandbox, outline);
     wait_until(&mut app, "the todos", |model| model.todos().len() == 4);
     press(&mut app, KeyCode::Char('n'));
 
     (host, app)
+}
+
+/// The app of `open_on` with no workflow.
+fn open(sandbox: &Sandbox) -> (Host, App) {
+    open_on(sandbox, false)
 }
 
 /// Types `text` in `app`.
@@ -157,14 +170,19 @@ fn the_slug_is_the_lowercase_words_with_the_whole_words_that_fit_in_40_character
 #[test]
 fn n_opens_the_new_screen_at_100_columns() {
     let sandbox = Sandbox::new();
-    let (_host, mut app) = open(&sandbox);
+    let (_host, mut app) = open_on(&sandbox, true);
     type_text(&mut app, TYPED);
+    wait_until(
+        &mut app,
+        "the workflows",
+        |model| matches!(model.view(), View::New(view) if view.rows().len() == 6),
+    );
 
-    // The `with` entries that the next items add are not there yet.
+    // `custom` comes in a later item, and the other workflows are in the order of `outline`.
     let mut rows = screen("New (100 columns)");
-    for row in &mut rows[11..16] {
-        *row = " ".repeat(100);
-    }
+    rows.remove(14);
+    rows[14] = format!("{:100}", "   fix · implement · judge · optimize · rpi");
+    rows.insert(15, " ".repeat(100));
 
     assert_eq!(screen_of(&app, 100, 18), rows);
 }
@@ -540,4 +558,26 @@ fn draws_the_styles_of_the_new_screen() {
     assert_eq!(buffer[(1, 2)].fg, MUTED);
     assert_eq!(buffer[(1, 8)].fg, TEXT);
     assert_eq!(buffer[(1, 3)].bg, BACKGROUND);
+}
+
+#[test]
+fn one_other_workflow_draws_as_the_row_of_the_other_workflows() {
+    let mut model = model();
+    assert!(model.outlined("orda", Ok(vec!["fix".to_owned()])));
+    model.tab();
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Right);
+    let View::New(view) = model.view() else {
+        unreachable!()
+    };
+    assert_eq!(view.with, With::Workflow("fix".to_owned()));
+
+    let mut terminal = terminal(100, 18);
+    let Ok(_) = terminal.draw(|frame| views::draw(frame, &model));
+    let rows = rows(&terminal);
+    let y = rows.iter().position(|row| row.trim() == "fix").unwrap();
+    let cell = &terminal.backend().buffer()[(3, u16::try_from(y).unwrap())];
+    assert_eq!(cell.symbol(), "f");
+    assert!(cell.modifier.contains(Modifier::BOLD) && cell.fg == TEXT);
 }

@@ -10,6 +10,7 @@ pub mod keys;
 pub mod model;
 pub mod parley;
 pub mod pi;
+pub mod preview;
 pub mod projects;
 pub mod runs;
 pub mod start;

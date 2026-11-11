@@ -1,0 +1,2 @@
+usage: workflows rpi [--repo <repository>] [--base <branch>] [--branch <name>] [--prompts <folder>] [--agents <name>=<provider/id>:<thinking>,...] [<item.md> | <text>] [--background] [--json]
+Research, plan and implement one work item, and commit it on a new branch.

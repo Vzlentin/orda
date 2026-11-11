@@ -1,7 +1,7 @@
 //! The `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
 
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use serde::Deserialize;
@@ -10,6 +10,7 @@ use serde_json::Value;
 
 use crate::env::{self, Env};
 use crate::host::Todo;
+use crate::model::preview::{Outline, Text, Usage};
 use crate::model::{Mark, Project, Status};
 
 /// A run of `workflows list --json`.
@@ -259,27 +260,126 @@ pub fn agents(env: &Env, project: &Project, id: &str) -> Result<Agents, Error> {
 pub fn resume(env: &Env, project: &Project, id: &str, answer: &str) -> Result<(), Error> {
     let answer = format!("--answer={answer}");
 
-    output(env, project, &["resume", id, &answer, "--background"]).map(|_| ())
+    output(
+        env,
+        project,
+        &project.dir,
+        &["resume", id, &answer, "--background"],
+    )
+    .map(|_| ())
+}
+
+/// The workflows of `workflows outline --json` in `dir`, with the steps of each one.
+pub fn outline(env: &Env, project: &Project, dir: &Path) -> Result<Vec<Outline>, Error> {
+    let args = ["outline", "--json"];
+
+    parse(&args, &output(env, project, dir, &args)?)
+}
+
+/// The usage of `workflow` in `dir`, from the line `usage: …` of `workflows <workflow> --help`, as workflows gives no
+/// JSON of the arguments of a workflow.
+pub fn usage(env: &Env, project: &Project, dir: &Path, workflow: &str) -> Result<Usage, Error> {
+    let args = [workflow, "--help"];
+    let stdout = output(env, project, dir, &args)?;
+    let text = String::from_utf8_lossy(&stdout);
+
+    text.lines()
+        .find_map(|line| line.strip_prefix("usage: "))
+        .map(read_usage)
+        .ok_or_else(|| Error(format!("workflows {}: no usage line", args.join(" "))))
+}
+
+/// The usage of the usage line `line`: whether it has `--repo`, and its text argument. A positional text argument, such
+/// as `[<item.md> | <text>]`, wins over a text option, such as `[--item <item.md | text>]`.
+fn read_usage(line: &str) -> Usage {
+    let mut usage = Usage::default();
+
+    for part in parts(line) {
+        if let Some(option) = part.strip_prefix("--") {
+            let (name, value) = option.split_once(' ').unwrap_or((option, ""));
+
+            usage.repo |= name == "repo";
+            if value.ends_with("| text>") && usage.text.is_none() {
+                usage.text = Some(Text::Option(name.to_owned()));
+            }
+        } else if part.starts_with('<') && part.ends_with("| <text>") {
+            usage.text = Some(Text::Positional);
+        }
+    }
+
+    usage
+}
+
+/// The parts of a usage line: the text in each `[…]`, and each word outside them, with the `<…>` value after an option.
+fn parts(line: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut rest = line.trim();
+
+    while !rest.is_empty() {
+        let (part, after) = if let Some(inside) = rest.strip_prefix('[') {
+            inside.split_once(']').unwrap_or((inside, ""))
+        } else if rest.starts_with("--")
+            && let Some((option, value)) = rest.split_once(' ')
+            && value.starts_with('<')
+            && let Some(close) = value.find('>')
+        {
+            rest.split_at(option.len() + 1 + close + 1)
+        } else {
+            rest.split_once(' ').unwrap_or((rest, ""))
+        };
+        parts.push(part);
+        rest = after.trim_start();
+    }
+
+    parts
+}
+
+/// The outcome line of a start: the run and its status, `started` for a run that started, with its error when it did
+/// not start.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Outcome {
+    pub run_id: String,
+    pub status: String,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// Starts `workflows <args>` in `dir`, such as `ship --background --json <item>`, and gives its outcome: the JSON of the
+/// last line of its output.
+pub fn start(env: &Env, project: &Project, dir: &Path, args: &[String]) -> Result<Outcome, Error> {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let stdout = output(env, project, dir, &args)?;
+    let text = String::from_utf8_lossy(&stdout);
+    let last = text
+        .lines()
+        .rfind(|line| !line.trim().is_empty())
+        .unwrap_or_default();
+
+    parse(&args, last.as_bytes())
 }
 
 /// The JSON output of `workflows <args>`, as `output` gives it.
 fn run<T: DeserializeOwned>(env: &Env, project: &Project, args: &[&str]) -> Result<T, Error> {
-    let stdout = output(env, project, args)?;
+    parse(args, &output(env, project, &project.dir, args)?)
+}
 
-    serde_json::from_slice(&stdout)
+/// The JSON `stdout` of `workflows <args>`.
+fn parse<T: DeserializeOwned>(args: &[&str], stdout: &[u8]) -> Result<T, Error> {
+    serde_json::from_slice(stdout)
         .map_err(|error| Error(format!("workflows {}: {error}", args.join(" "))))
 }
 
-/// The output of `workflows <args>` in the directory of `project`, with `HARNESS_PROJECT=<project>`. A command that
+/// The output of `workflows <args>` in `dir`, with `HARNESS_PROJECT=<project>`. A command that
 /// fails gives its stderr lines joined with a space, else `workflows <args> exited with <code>`.
-fn output(env: &Env, project: &Project, args: &[&str]) -> Result<Vec<u8>, Error> {
+fn output(env: &Env, project: &Project, dir: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
     let command = format!("workflows {}", args.join(" "));
 
     let output = env
         .command(&env.workflows.name)
         .args(&env.workflows.args)
         .args(args)
-        .current_dir(&project.dir)
+        .current_dir(dir)
         .env("HARNESS_PROJECT", &project.name)
         .stdin(Stdio::null())
         .output()

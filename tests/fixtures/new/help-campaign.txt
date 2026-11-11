@@ -1,0 +1,2 @@
+usage: workflows campaign [--rounds <n>] [--repo <repository>] [--base <branch>] [--branch <name>] [--prompts <folder>] [--agents <name>=<provider/id>:<thinking>,...] [<goal.md> | <text>] [--background] [--json]
+Split a goal into work items and ship each one as a commit on one branch.

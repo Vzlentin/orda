@@ -1,11 +1,13 @@
 //! The frame of every view: the top line, the view, and the key line on the last line. Views do no I/O.
 
 mod agent;
+mod boxes;
 mod home;
 mod library;
 mod map;
 mod new;
 mod parley;
+mod preview;
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -79,6 +81,10 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             (path, place, parley::keys(view))
         }
         View::New(_) => (new::top(), Vec::new(), new::KEYS.to_owned()),
+        View::Preview(preview) => {
+            let (path, repo) = preview::top(preview, usize::from(width), short);
+            (path, repo, preview::KEYS.to_owned())
+        }
     };
     let right = right_part(top.width(), parts, usize::from(width));
 
@@ -119,6 +125,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             View::Agent(view) => agent::draw(frame, body, view),
             View::Parley(view) => parley::draw(frame, body, view),
             View::New(view) => new::draw(frame, body, model, view, wide),
+            View::Preview(preview) => preview::draw(frame, body, preview, short),
         }
     }
 }

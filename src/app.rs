@@ -1,6 +1,8 @@
 //! The app: its start, the update of its model by an event, the reads of the runs, and the watch of the tree.
 
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::Event;
@@ -14,6 +16,7 @@ use crate::model::reply::Reply;
 use crate::model::{Host, Model, Open, View};
 use crate::parley;
 use crate::pi::{self, Looked};
+use crate::preview::{self, Folder, Outlined, Previewed, Ran};
 use crate::projects::{self, Error};
 use crate::runs::{self, Ask, Opened, Read, Reader};
 use crate::start::{self, Started};
@@ -42,6 +45,30 @@ pub enum Message {
     Heard(Heard),
     /// The end of a start from the new screen.
     Started(Started),
+    /// The workflows of the new screen.
+    Outline(Outlined),
+    /// The read of a map before a run.
+    Preview(Previewed),
+    /// The end of the start of a run from a map before the run.
+    Ran(Ran),
+}
+
+impl From<Outlined> for Message {
+    fn from(outlined: Outlined) -> Message {
+        Message::Outline(outlined)
+    }
+}
+
+impl From<Previewed> for Message {
+    fn from(previewed: Previewed) -> Message {
+        Message::Preview(previewed)
+    }
+}
+
+impl From<Ran> for Message {
+    fn from(ran: Ran) -> Message {
+        Message::Ran(ran)
+    }
 }
 
 impl From<Started> for Message {
@@ -87,7 +114,8 @@ impl From<Report> for Message {
 }
 
 /// The model, the environment that its reads use, the thread that reads the runs, the thread that watches the tree of
-/// the selected project, and the thread that watches the parley of the parley view.
+/// the selected project, the thread that watches the parley of the parley view, and the temporary folder of the map
+/// before a run that shows, with the threads that use such folders.
 #[derive(Debug)]
 pub struct App {
     env: Env,
@@ -95,6 +123,11 @@ pub struct App {
     reader: Reader,
     watcher: Watcher,
     listener: Option<Listener>,
+    /// The folder of the map before a run that shows, with the ID of the map.
+    folder: Option<(u64, Arc<Folder>)>,
+    /// The threads that read a map before a run or start its run, which the app waits for when it ends, so that their
+    /// folders go.
+    threads: Vec<JoinHandle<()>>,
     sender: Sender<Message>,
     messages: Receiver<Message>,
 }
@@ -117,6 +150,8 @@ impl App {
             reader,
             watcher,
             listener: None,
+            folder: None,
+            threads: Vec::new(),
             sender,
             messages,
         })
@@ -130,8 +165,9 @@ impl App {
     /// branch, and does nothing when no project is there. A digit that changes the project asks for a read of its
     /// runs, and watches its tree. `enter` on a run reads its map on a thread, `enter` on an agent looks at it on a
     /// thread, and `enter` or `t` on a parley watches it on a thread until its view closes. `o` opens an agent in Pi on
-    /// a thread, and an answer is sent on a thread. `n` reads the parley files for the new screen, and `enter` there
-    /// starts its agent on a thread.
+    /// a thread, and an answer is sent on a thread. `n` reads the parley files for the new screen, and its workflows on a
+    /// thread. `enter` there starts its agent, or reads the map before a run of its workflow, on a thread. `R` on that
+    /// map starts the run on a thread.
     pub fn update(&mut self, event: &Event) -> Flow {
         let Event::Key(key) = event else {
             return Flow::Continue;
@@ -165,7 +201,13 @@ impl App {
             Some(Action::New) => {
                 if *self.model.view() == View::Home {
                     self.model.open_new(parley::shelf(&self.env));
+                    let project = self.model.project().clone();
+                    preview::list(self.env.clone(), project, self.sender.clone());
                 }
+            }
+            Some(Action::Run) => {
+                let open = self.model.run();
+                self.read(open);
             }
             Some(Action::Submit) => {
                 let reply = self.model.submit();
@@ -191,8 +233,20 @@ impl App {
         if !matches!(self.model.view(), View::Parley(_)) {
             self.listener = None;
         }
+        self.keep_folder();
 
         Flow::Continue
+    }
+
+    /// Drops the folder of a map before a run that no longer shows.
+    fn keep_folder(&mut self) {
+        if self
+            .folder
+            .as_ref()
+            .is_some_and(|(id, _)| Some(*id) != self.model.preview_id())
+        {
+            self.folder = None;
+        }
     }
 
     /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a parley, or the start
@@ -218,8 +272,32 @@ impl App {
             Some(Open::Start(begin)) => {
                 start::spawn(self.env.clone(), project, begin, self.sender.clone());
             }
+            Some(Open::Preview { id, workflow }) => {
+                let thread =
+                    preview::read(self.env.clone(), project, id, workflow, self.sender.clone());
+                self.keep(thread);
+            }
+            Some(Open::Run(launch)) => {
+                if let Some((_, folder)) = self.folder.as_ref().filter(|(id, _)| *id == launch.id) {
+                    let thread = preview::run(
+                        self.env.clone(),
+                        project,
+                        launch.id,
+                        Arc::clone(folder),
+                        launch.args,
+                        self.sender.clone(),
+                    );
+                    self.keep(thread);
+                }
+            }
             None => {}
         }
+    }
+
+    /// Keeps `thread`, which uses a folder, to wait for it when the app ends, and drops the threads that ended.
+    fn keep(&mut self, thread: JoinHandle<()>) {
+        self.threads.retain(|thread| !thread.is_finished());
+        self.threads.push(thread);
     }
 
     /// Sends `reply`, when there is one, on a thread.
@@ -263,7 +341,38 @@ impl App {
                         && self.model.heard(heard.state, heard.said)
                 }
                 Message::Started(started) => self.started(started),
+                Message::Outline(outlined) => {
+                    self.model.outlined(&outlined.project, outlined.workflows)
+                }
+                Message::Preview(previewed) => self.previewed(previewed),
+                Message::Ran(ran) => {
+                    let ok = ran.started.is_ok();
+                    let took = self.model.ran(&ran.project, ran.id, ran.started);
+
+                    if took && ok {
+                        self.reader.ask(Ask::Again);
+                    }
+                    took
+                }
             };
+            self.keep_folder();
+        }
+    }
+
+    /// Takes the read of a map before a run, and keeps its folder while the map shows.
+    fn previewed(&mut self, previewed: Previewed) -> bool {
+        let Previewed { project, id, read } = previewed;
+
+        match read {
+            Ok((folder, plan)) => {
+                let took = self.model.previewed(&project, id, Ok(plan));
+
+                if took {
+                    self.folder = Some((id, folder));
+                }
+                took
+            }
+            Err(error) => self.model.previewed(&project, id, Err(error)),
         }
     }
 
@@ -309,5 +418,17 @@ impl App {
         }
 
         true
+    }
+}
+
+impl Drop for App {
+    /// Waits for the threads that use a folder of a map before a run, so that the folders go before the process ends.
+    fn drop(&mut self) {
+        self.folder = None;
+
+        for thread in self.threads.drain(..) {
+            // A thread that panicked has nothing more to remove.
+            let _ = thread.join();
+        }
     }
 }

@@ -5,14 +5,12 @@ use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
-use crate::env::Env;
+use crate::env::{self, Env};
 use crate::model::agent::{Seen, Target, Task};
 use crate::model::parley::Said;
 use crate::model::{AgentState, Mark};
@@ -417,19 +415,6 @@ pub fn watch_target(
     Ok((connection, watched))
 }
 
-/// The number of the next request ID of this process.
-static REQUESTS: AtomicU64 = AtomicU64::new(0);
-
-/// A request ID that no other request of this host has: `orda-<pid>-<nanoseconds>-<counter>`.
-fn request_id() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_nanos());
-    let counter = REQUESTS.fetch_add(1, Ordering::Relaxed);
-
-    format!("orda-{}-{nanos}-{counter}", std::process::id())
-}
-
 /// The reply of `input`.
 #[derive(Deserialize)]
 struct Sent {
@@ -440,7 +425,7 @@ struct Sent {
 /// reply, such as `Prompted`.
 pub fn input(env: &Env, project: &str, target: &Target, message: &str) -> Result<String, Error> {
     let mut line = to("input", target);
-    line["requestId"] = Value::from(request_id());
+    line["requestId"] = Value::from(env::unique());
     line["message"] = Value::from(message);
     line["followUp"] = Value::from(true);
 
@@ -483,7 +468,7 @@ pub fn spawn(
 ) -> Result<Child, Error> {
     Connection::open(env, project)?.request(&json!({
         "type": "spawn",
-        "requestId": request_id(),
+        "requestId": env::unique(),
         "caller": caller.id,
         "notify": true,
         "name": name,
