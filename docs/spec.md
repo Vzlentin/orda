@@ -302,7 +302,7 @@ The note shows until the next key. `o` runs on a thread, so it blocks no key and
 Two prompt files in `.workflows/prompts/` give the roles that work under the project agent, and a third one gives the sketches of a parley agent:
 
 - `khan.md`: khan, the chief of staff. It takes one work item, delegates it with the `workflow` tool to the workflow that fits its size (`ship`, `campaign` or `thermoloop`), answers the small questions of its runs, and lands them.
-- `parley.md`: a parley agent. It asks the user what only he can decide, one question at a time, and keeps the decisions in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json` until the contract.
+- `parley.md`: a parley agent. It asks the user what only he can decide, one question at a time, and keeps the decisions in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json` until the contract. It draws the view of a decision one time, when it writes or changes the decision, into the folder `parley/<slug>.views/` beside that file: `<n>.txt` (a first line `view: <columns>x<rows>`, then the text view), `<n>.html` when a text view cannot explain the decision, and `today.html`. It asks each decision from `<n>.txt`, and the page of `A` uses these files (`<n>.txt` in `<pre>`). Orda reads none of these files.
 - `show-me.md`: the plain-text views that a parley agent draws for the size of the parley view, `columns` and `rows`, which come as the line `view: <columns>x<rows>`.
 
 The files start as copies of the chief-of-staff, parley and show-me skills, which stay in the skill repository.

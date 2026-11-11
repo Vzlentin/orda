@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::support::{
     Host, Sandbox, copy, draw, fixture, press, presses, rows, screen, screen_of, terminal, until,
-    wait_until, write_parley,
+    wait_until, write_parley, write_views,
 };
 
 const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
@@ -171,13 +171,12 @@ fn the_slug_is_the_lowercase_words_with_the_whole_words_that_fit_in_40_character
     );
 }
 
-#[test]
-fn n_opens_the_new_screen_at_100_columns() {
-    let sandbox = Sandbox::new();
-    let (_host, mut app) = open_on(&sandbox, true);
-    type_text(&mut app, TYPED);
+/// Types `TYPED` on the new screen and waits for the 7 rows. Gives the screen at 100 columns, and the
+/// rows of `docs/screens.md` that it must show.
+fn typed_at_100(app: &mut App) -> (Vec<String>, Vec<String>) {
+    type_text(app, TYPED);
     wait_until(
-        &mut app,
+        app,
         "the workflows",
         |model| matches!(model.view(), View::New(view) if view.rows().len() == 7),
     );
@@ -186,7 +185,27 @@ fn n_opens_the_new_screen_at_100_columns() {
     let mut rows = screen("New (100 columns)");
     rows[15] = format!("{:100}", "   fix · implement · judge · optimize · rpi");
 
-    assert_eq!(screen_of(&app, 100, 18), rows);
+    (screen_of(app, 100, 18), rows)
+}
+
+#[test]
+fn n_opens_the_new_screen_at_100_columns() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open_on(&sandbox, true);
+
+    let (shown, expected) = typed_at_100(&mut app);
+    assert_eq!(shown, expected);
+}
+
+#[test]
+fn the_new_screen_shows_no_row_for_the_views_folder_of_a_parley() {
+    let sandbox = Sandbox::new();
+    write_views(&sandbox, "levels-and-shades");
+    write_views(&sandbox, "orda-agents-a-todo-and-a-view");
+    let (_host, mut app) = open_on(&sandbox, true);
+
+    let (shown, expected) = typed_at_100(&mut app);
+    assert_eq!(shown, expected);
 }
 
 #[test]
@@ -517,19 +536,39 @@ fn a_table_that_does_not_parse_fails_the_start_with_its_path() {
     assert_eq!(requests(&host, &["spawn"]), Vec::<Value>::new());
 }
 
-#[test]
-fn the_parley_prompt_writes_the_views_of_the_page_before_its_build() {
+/// The section `## <heading>` of the parley prompt, up to the next section or the end.
+fn parley_section(heading: &str) -> String {
     let text = fs::read_to_string(format!(
         "{}/.workflows/prompts/parley.md",
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap();
-    let page = &text[text.find("## The page").unwrap()..];
+    let start = text
+        .find(&format!("\n## {heading}\n"))
+        .unwrap_or_else(|| panic!("no section {heading}"))
+        + 1;
+    let section = &text[start..];
+    let end = section.find("\n## ").unwrap_or(section.len());
+    section[..end].to_owned()
+}
+
+#[test]
+fn the_parley_prompt_writes_the_views_of_the_page_before_its_build() {
+    let page = parley_section("The page");
 
     let write = page.find("page.html").unwrap();
     let build = page.find("build.mjs <slug>").unwrap();
     assert!(page.contains("<decision n=\"N\">"));
     assert!(write < build);
+}
+
+#[test]
+fn the_parley_prompt_asks_and_builds_the_page_from_the_views_files() {
+    assert!(parley_section("The views").contains("parley/<slug>.views/"));
+    assert!(parley_section("Ask").contains("<n>.txt"));
+    let page = parley_section("The page");
+    assert!(page.contains("<pre>"));
+    assert!(page.contains("&lt;"));
 }
 
 /// The calls of the fake `harness`, each one with its arguments, once one came. It fails after `READ`.

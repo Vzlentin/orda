@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::support::{
     Host, READ, Sandbox, copy, draw, fixture, rows, screen, screen_of, start, terminal, until,
-    wait_until, write_parley,
+    wait_until, write_parley, write_views,
 };
 
 /// The khan of the fixture tree, with `state` and `todos`.
@@ -246,6 +246,17 @@ fn expected_100() -> Vec<String> {
 fn home_shows_the_parley_and_khan_of_the_host_at_100_columns() {
     let sandbox = Sandbox::new();
     let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = start(&sandbox);
+    wait_agents(&mut app, 2);
+
+    assert_eq!(screen_of(&app, 100, 8), expected_100());
+}
+
+#[test]
+fn home_shows_no_line_for_the_views_folder_of_a_parley() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    write_views(&sandbox, "levels-and-shades");
     let mut app = start(&sandbox);
     wait_agents(&mut app, 2);
 

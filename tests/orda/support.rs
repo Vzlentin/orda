@@ -421,6 +421,19 @@ pub fn write_parley(sandbox: &Sandbox, slug: &str) {
     .unwrap();
 }
 
+/// Copies the views of the fixtures, `tests/fixtures/parley/levels-and-shades.views/`, into the folder `parley/<slug>.views/` of the sandbox.
+pub fn write_views(sandbox: &Sandbox, slug: &str) {
+    let dir = sandbox.state.join(format!("parley/{slug}.views"));
+    fs::create_dir_all(&dir).unwrap();
+    for name in ["3.txt", "3.html"] {
+        fs::copy(
+            fixture(&format!("parley/levels-and-shades.views/{name}")),
+            dir.join(name),
+        )
+        .unwrap();
+    }
+}
+
 /// The app on the project `orda`, a repository on `main` whose runs are `[]`, with the parley file of the fixtures.
 pub fn start(sandbox: &Sandbox) -> App {
     let repo = sandbox.dir("orda");

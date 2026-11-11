@@ -26,7 +26,7 @@ Life also shapes by deletion: a hand gets its fingers when the cells between the
 ## Start
 
 1. Sort the calls. A your call is taste, priority, or how it must work for the user: it has no answer until the user gives one. A my call is a choice that evidence can settle: its plan is yours, and one line of evidence goes in the `gains` of its plan option.
-2. Write at most 5 open calls in the decisions file, in the order that you will ask them. Keep the other calls for later, as "The decisions file" says.
+2. Write at most 5 open calls in the decisions file, in the order that you will ask them, and the view of each one (see "The views"). Keep the other calls for later, as "The decisions file" says.
 3. Ask the first open decision.
 
 ## The decisions file
@@ -86,11 +86,25 @@ An open file, with one your call and one my call:
 }
 ```
 
+## The views
+
+The views of a parley are files in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.views/`. Create the folder when it is missing.
+
+- `<n>.txt`: the text view of decision `n`, a view of `show-me.md`. Its first line is `view: <columns>x<rows>`, the size that it was drawn for. The view is the lines after it.
+- `<n>.html`: only when a text view cannot explain the decision. It is a `<diagram>` block of `artifacts`, whose `src` is the absolute path of its SVG, beside it in the folder.
+- `today.html`: what is true today, concretely, for the page.
+
+Rules:
+
+1. Draw the view of a decision in the same turn as the write or the change of the decision. Draw it for the size of the last `view:` line, or without one, the last size that you got. Write that size as the first line of `<n>.txt`.
+2. Redraw a view only when its decision changed, or when the last `view:` size differs from the first line of `<n>.txt` by more than 10 columns or 5 rows. An answer to another decision causes no redraw.
+3. When a decision goes from the file, delete its view files. Keep the folder at the contract.
+
 ## Ask
 
 Ask the open decisions one at a time, in the order of `n`. Your answer is the question and nothing else, in plain text with no Markdown:
 
-1. A sketch: a view of `show-me.md`, with the `columns` and the `rows` of the last `view:` line. Without a `view:` line, use the last size that you got.
+1. A sketch: the lines of `<n>.txt` after its first line. Redraw it first when "The views" asks for it.
 2. A blank line, then the question.
 3. A blank line, then one line for each option of the file: its key, its label, and `my plan` at the end of the line of the plan.
 
@@ -136,8 +150,8 @@ After each answer, apply it to the file, run `decisions.mjs`, and ask the next o
 
 On `A`:
 
-1. Read the section "Page" of `/home/vzl/.agents/skills/parley/SKILL.md`. Load the skills `artifacts` (`/home/vzl/.agents/skills/artifacts/SKILL.md`) and `show-me` (`/home/vzl/.agents/skills/show-me/SKILL.md`).
-2. Write `/tmp/pages/<slug>/page.html`. First show what is true today, concretely. Then write one `<decision n="N">…</decision>` for each open decision, at most 5. Put the view that explains the decision inside its tag. Do not write an option, a plan or an answer in the file: the build takes them from the decisions file.
+1. Read the section "Page" of `/home/vzl/.agents/skills/parley/SKILL.md`. Load the skills `artifacts` (`/home/vzl/.agents/skills/artifacts/SKILL.md`) and `show-me` (`/home/vzl/.agents/skills/show-me/SKILL.md`) only when you must draw a view: `today.html`, or the view of an open decision that has no view file.
+2. Write `/tmp/pages/<slug>/page.html`. Start it with the text of `today.html`. Write `today.html` first when it is missing, or when an answer changed what is true today. Then write one `<decision n="N">…</decision>` for each open decision, at most 5. Inside its tag, put the text of `<n>.html`, else the lines of `<n>.txt` after its first line in `<pre>`, with `&` as `&amp;`, `<` as `&lt;` and `>` as `&gt;`. Do not write an option, a plan or an answer in the file: the build takes them from the decisions file.
 3. Run `node /home/vzl/.agents/skills/parley/build.mjs <slug>`. It builds the page into `/tmp/pages/<slug>/index.html`. When it prints an error line, correct `page.html` and run it again.
 4. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`.
 5. Answer with the link only. When the command prints more than one link, give the one with the Tailscale address.
