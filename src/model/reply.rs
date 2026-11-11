@@ -2,7 +2,7 @@
 //! line where you type one, or the model of a role of a map before a run.
 
 use super::agent::Target;
-use super::parley::ParleyState;
+use super::parley::{ParleyState, Sent};
 use super::{AgentState, HomeLine, Model, Open, Place, Role, Status, View};
 
 /// The prompt of the draft of an answer to khan.
@@ -111,7 +111,8 @@ impl Model {
 
     /// `enter` on the draft line: it closes the draft, and gives the answer to send. A draft whose text is blank sends
     /// nothing, and in the parley view a draft sends only while the agent waits. The draft of a model closes, and gives
-    /// the write of the model of its role (see `set_role`).
+    /// the write of the model of its role (see `set_role`). A draft in the parley view marks the answer as sent in your
+    /// own words.
     pub fn submit(&mut self) -> Option<Submit> {
         let draft = self.draft.as_ref()?;
         let waits = match &self.view {
@@ -125,10 +126,16 @@ impl Model {
         let draft = self.draft.take()?;
 
         match draft.to {
-            To::Answer(to) => Some(Submit::Reply(Reply {
-                to,
-                text: draft.text,
-            })),
+            To::Answer(to) => {
+                if let View::Parley(view) = &mut self.view {
+                    view.sent = Some(Sent::Own);
+                }
+
+                Some(Submit::Reply(Reply {
+                    to,
+                    text: draft.text,
+                }))
+            }
             To::Role { id, role } => self.set_role(id, role, &draft.text).map(Submit::Open),
         }
     }

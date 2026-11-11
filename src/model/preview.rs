@@ -99,6 +99,13 @@ pub struct Fields {
     pub thinking: Option<String>,
 }
 
+/// The provider and the ID of the model `<provider>/<id>`, split on its first `/`, when both are not empty.
+pub fn split(model: &str) -> Option<(&str, &str)> {
+    model
+        .split_once('/')
+        .filter(|(provider, id)| !provider.is_empty() && !id.is_empty())
+}
+
 /// A table of the models of the roles, `agents.json`: the fields of each role name and of `"*"`.
 pub type Table = BTreeMap<String, Fields>;
 
@@ -123,13 +130,35 @@ impl Roles {
         })
     }
 
+    /// The model of `role` that a table gives, as `<provider>/<id>`.
+    fn model(&self, role: &str) -> Option<&str> {
+        self.field(role, |fields| &fields.model)
+    }
+
+    /// The provider and the ID of the model of `role` that a table gives, or the error of a model that is not
+    /// `<provider>/<id>`.
+    pub fn engine(&self, role: &str) -> Result<Option<(&str, &str)>, String> {
+        self.model(role)
+            .map(|model| {
+                split(model).ok_or_else(|| {
+                    format!("agents.json: {role}.model must be <provider>/<id>, not {model}")
+                })
+            })
+            .transpose()
+    }
+
+    /// The thinking level of `role` that a table gives.
+    pub fn thinking(&self, role: &str) -> Option<&str> {
+        self.field(role, |fields| &fields.thinking)
+    }
+
     /// The lines of `role` in a box: the role, its model ID without its provider, and its thinking level, when a table
     /// gives them.
     fn lines(&self, role: &str) -> Vec<String> {
         let model = self
-            .field(role, |fields| &fields.model)
+            .model(role)
             .map(|model| model.rsplit('/').next().unwrap_or(model));
-        let thinking = self.field(role, |fields| &fields.thinking);
+        let thinking = self.thinking(role);
 
         [Some(role), model, thinking]
             .into_iter()
@@ -140,9 +169,9 @@ impl Roles {
 
     /// The text of the draft line of `m` for `role`: `<model>:<thinking>`, with the fields that a table gives.
     pub fn text(&self, role: &str) -> String {
-        let model = self.field(role, |fields| &fields.model).unwrap_or_default();
+        let model = self.model(role).unwrap_or_default();
 
-        match self.field(role, |fields| &fields.thinking) {
+        match self.thinking(role) {
             Some(thinking) => format!("{model}:{thinking}"),
             None => model.to_owned(),
         }

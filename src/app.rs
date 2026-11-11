@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::event::Event;
 
 use crate::agents::{Report, Update, Watcher};
-use crate::answer::{self, Heard, Listener};
+use crate::answer::{self, Heard, Listener, Unsent};
 use crate::edit::{self, Beside, Edited, File};
 use crate::env::{Env, Program};
 use crate::keys::{self, Action};
@@ -45,10 +45,12 @@ pub enum Message {
     Map(Opened),
     /// What the host says of the agent of the agent view.
     Look(Looked),
-    /// A note for the key line, such as the error of an `o` or of a send.
+    /// A note for the key line, such as the error of an `o` or of an editor.
     Note(Noted),
     /// What the watch of the parley of the parley view says.
     Heard(Heard),
+    /// The failure of the send of an answer.
+    Unsent(Unsent),
     /// The end of a start from the new screen.
     Started(Started),
     /// The workflows of the new screen.
@@ -106,6 +108,12 @@ impl From<Noted> for Message {
 impl From<Heard> for Message {
     fn from(heard: Heard) -> Message {
         Message::Heard(heard)
+    }
+}
+
+impl From<Unsent> for Message {
+    fn from(unsent: Unsent) -> Message {
+        Message::Unsent(unsent)
     }
 }
 
@@ -496,6 +504,9 @@ impl App {
                         .as_ref()
                         .is_some_and(|listener| listener.id() == heard.listener)
                         && self.model.heard(heard.state, heard.answers)
+                }
+                Message::Unsent(unsent) => {
+                    self.model.unsent(&unsent.project, &unsent.to, unsent.error)
                 }
                 Message::Started(started) => self.started(started),
                 Message::Outline(outlined) => {

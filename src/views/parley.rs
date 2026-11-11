@@ -8,9 +8,9 @@ use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use super::home::agent_place;
-use super::{MUTED, TEXT, color, cut};
+use super::{BACKGROUND, MUTED, TEXT, color, cut};
 use crate::model::Role;
-use crate::model::parley::{MY_PLAN, OWN_WORDS, ParleyState, ParleyView};
+use crate::model::parley::{MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent};
 
 /// The columns before the body.
 const INDENT: u16 = 2;
@@ -46,8 +46,21 @@ pub fn keys(view: &ParleyView) -> String {
                 letters.join(" ")
             )
         }
-        ParleyState::Busy => "the parley works · esc back".to_owned(),
+        ParleyState::Busy => match view.sent {
+            Some(sent) => format!("sent {} · the parley works · esc back", sent_text(sent)),
+            None => "the parley works · esc back".to_owned(),
+        },
         ParleyState::Opening | ParleyState::Ended(_) => "esc back".to_owned(),
+    }
+}
+
+/// The sent answer `sent` on the key line: the key of its option, `?`, `A`, or `your words`.
+fn sent_text(sent: Sent) -> String {
+    match sent {
+        Sent::Option(key) => key.to_string(),
+        Sent::Explain => "?".to_owned(),
+        Sent::Page => "A".to_owned(),
+        Sent::Own => "your words".to_owned(),
     }
 }
 
@@ -95,31 +108,38 @@ fn wrap(line: &str, width: usize) -> Vec<String> {
 }
 
 /// Draws the question of `view` in `area`, after two columns: its text lines wrapped, a blank line, then one line for
-/// each option and one for your own words. When the lines do not fit, the first ones drop.
+/// each option and one for your own words. The line of the sent option, or of your own words, has the background of
+/// the cursor. When the lines do not fit, the first ones drop.
 pub fn draw(frame: &mut Frame, area: Rect, view: &ParleyView) {
     let Some(ask) = &view.ask else {
         return;
     };
     let width = usize::from(area.width.saturating_sub(INDENT));
-    let mut lines: Vec<Line> = ask
+    let own = view.own();
+    let marked = view.sent.and_then(|sent| sent.key(own));
+
+    // Each line carries whether it has the background of the cursor.
+    let mut lines: Vec<(Line, bool)> = ask
         .text
         .iter()
         .flat_map(|line| wrap(line, width))
-        .map(Line::from)
+        .map(|line| (Line::from(line), false))
         .collect();
 
-    let mut options: Vec<Line> = ask
+    let mut options: Vec<(Line, bool)> = ask
         .options
         .iter()
         .map(|option| {
             let room = width.saturating_sub(3);
+            let mark = Some(option.key) == marked;
 
             if !option.plan {
-                return Line::from(format!(
+                let line = Line::from(format!(
                     "{}  {}",
                     option.key,
                     cut(&option.label, room, true)
                 ));
+                return (line, mark);
             }
 
             let label = cut(
@@ -128,32 +148,41 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &ParleyView) {
                 true,
             );
             let spaces = room.saturating_sub(label.width() + MY_PLAN.width());
-
-            Line::from(vec![
+            let line = Line::from(vec![
                 Span::raw(format!("{}  {label}{}", option.key, " ".repeat(spaces))),
                 Span::styled(MY_PLAN, Style::new().fg(MUTED)),
-            ])
+            ]);
+
+            (line, mark)
         })
         .collect();
 
-    if let Some(own) = view.own() {
-        options.push(Line::from(format!(
+    if let Some(own) = own {
+        let line = Line::from(format!(
             "{own}  {}",
             cut(OWN_WORDS, width.saturating_sub(3), true)
-        )));
+        ));
+        options.push((line, Some(own) == marked));
     }
 
     if !lines.is_empty() && !options.is_empty() {
-        lines.push(Line::default());
+        lines.push((Line::default(), false));
     }
     lines.extend(options);
 
     let first = lines.len().saturating_sub(usize::from(area.height));
 
-    for (line, y) in lines.into_iter().skip(first).zip(area.top()..area.bottom()) {
+    for ((line, mark), y) in lines.into_iter().skip(first).zip(area.top()..area.bottom()) {
         frame.render_widget(
             line,
             Rect::new(area.x + INDENT, y, area.width.saturating_sub(INDENT), 1),
         );
+
+        if mark {
+            frame.buffer_mut().set_style(
+                Rect::new(area.x, y, area.width, 1),
+                Style::new().bg(BACKGROUND),
+            );
+        }
     }
 }

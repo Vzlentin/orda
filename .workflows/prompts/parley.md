@@ -132,9 +132,11 @@ After each answer, apply it to the file, run `decisions.mjs`, and ask the next o
 
 On `A`:
 
-1. Run `/home/vzl/.agents/skills/parley/build.mjs <slug>`. It builds the page of the decisions file into `/tmp/pages/<slug>/index.html`.
-2. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`.
-3. Answer with the link only. When the command prints more than one link, give the one with the Tailscale address.
+1. Read the section "Page" of `/home/vzl/.agents/skills/parley/SKILL.md`. Load the skills `artifacts` (`/home/vzl/.agents/skills/artifacts/SKILL.md`) and `show-me` (`/home/vzl/.agents/skills/show-me/SKILL.md`).
+2. Write `/tmp/pages/<slug>/page.html`. First show what is true today, concretely. Then write one `<decision n="N">…</decision>` for each open decision, at most 5. Put the view that explains the decision inside its tag. Do not write an option, a plan or an answer in the file: the build takes them from the decisions file.
+3. Run `node /home/vzl/.agents/skills/parley/build.mjs <slug>`. It builds the page into `/tmp/pages/<slug>/index.html`. When it prints an error line, correct `page.html` and run it again.
+4. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`.
+5. Answer with the link only. When the command prints more than one link, give the one with the Tailscale address.
 
 ## The contract
 

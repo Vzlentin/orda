@@ -159,10 +159,7 @@ fn plan(
         .chain(help.as_ref().map(|help| help.workflow.as_str()))
         .map(|workflow| (workflow.to_owned(), meta::read(env, &folder.path, workflow)))
         .collect();
-    let roles = Roles {
-        folder: table(&folder.path.join(WORKFLOWS).join("agents.json"))?,
-        user: table(&env.config().join("workflows").join("agents.json"))?,
-    };
+    let roles = roles(env, &folder.path.join(WORKFLOWS))?;
     let dir = (project.name != MAIN).then(|| project.dir.clone());
     let shown = dir.as_deref().map(|dir| shown(env, dir));
 
@@ -177,6 +174,14 @@ fn plan(
             shown,
         },
     ))
+}
+
+/// The tables of the models of the roles: of the folder `workflows`, then of the user.
+pub fn roles(env: &Env, workflows: &Path) -> Result<Roles, String> {
+    Ok(Roles {
+        folder: table(&workflows.join("agents.json"))?,
+        user: table(&env.config().join("workflows").join("agents.json"))?,
+    })
 }
 
 /// The table of the models of the roles in the file `path`. A missing file is an empty table.

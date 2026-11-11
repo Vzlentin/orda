@@ -141,6 +141,7 @@ fn check_spawn(spawn: &Value, sandbox: &Sandbox, name: &str, role: &str, item: &
     assert_eq!(spawn["provider"], "anthropic");
     assert_eq!(spawn["model"], "claude-opus-4-5");
     assert_eq!(spawn["callerThinking"], "high");
+    assert_eq!(spawn.get("thinking"), None);
     assert_eq!(
         spawn["cwd"],
         sandbox.home.join("orda").display().to_string()
@@ -369,6 +370,160 @@ fn khan_on_a_contract_gets_the_path_of_the_contract() {
         &path.display().to_string(),
     );
     assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
+}
+
+/// Writes `table` as the user table of the models of the roles of `sandbox`.
+fn write_user_table(sandbox: &Sandbox, table: &Value) {
+    let dir = sandbox.config.join("workflows");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("agents.json"), table.to_string()).unwrap();
+}
+
+/// Writes `table` as the saved table of the models of the roles of `sandbox`.
+fn write_saved_table(sandbox: &Sandbox, table: &Value) {
+    let dir = sandbox.state.join("orda").join(".workflows");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("agents.json"), table.to_string()).unwrap();
+}
+
+/// The provider, the model and the thinking level of `spawn`.
+fn engine(spawn: &Value) -> (&str, &str, Option<&str>) {
+    (
+        spawn["provider"].as_str().unwrap(),
+        spawn["model"].as_str().unwrap(),
+        spawn
+            .get("thinking")
+            .map(|thinking| thinking.as_str().unwrap()),
+    )
+}
+
+#[test]
+fn a_parley_takes_the_model_and_the_thinking_of_its_role_in_the_user_table() {
+    let sandbox = Sandbox::new();
+    write_user_table(
+        &sandbox,
+        &json!({
+            "*": { "model": "openai/gpt-5", "thinking": "low" },
+            "parley": { "model": "claude-pool/claude-fable-5-2", "thinking": "high" }
+        }),
+    );
+    let (host, mut app) = open(&sandbox);
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+
+    let spawn = spawned(&host, &mut app);
+    assert_eq!(
+        engine(&spawn),
+        ("claude-pool", "claude-fable-5-2", Some("high"))
+    );
+    assert_eq!(spawn["callerThinking"], "high");
+}
+
+#[test]
+fn khan_takes_the_fields_of_every_role_and_splits_the_model_on_its_first_slash() {
+    let sandbox = Sandbox::new();
+    write_user_table(
+        &sandbox,
+        &json!({ "*": { "model": "openrouter/qwen/qwen-3", "thinking": "medium" } }),
+    );
+    let (host, mut app) = open(&sandbox);
+    type_text(&mut app, TYPED);
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Down, KeyCode::Enter]);
+
+    assert_eq!(
+        engine(&spawned(&host, &mut app)),
+        ("openrouter", "qwen/qwen-3", Some("medium"))
+    );
+}
+
+#[test]
+fn the_saved_table_wins_over_the_user_table_field_by_field() {
+    let sandbox = Sandbox::new();
+    write_saved_table(
+        &sandbox,
+        &json!({ "parley": { "model": "openai/fable-5-2" } }),
+    );
+    write_user_table(
+        &sandbox,
+        &json!({ "parley": { "model": "anthropic/opus-5-5", "thinking": "xhigh" } }),
+    );
+    let (host, mut app) = open(&sandbox);
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+
+    assert_eq!(
+        engine(&spawned(&host, &mut app)),
+        ("openai", "fable-5-2", Some("xhigh"))
+    );
+}
+
+#[test]
+fn a_table_thinking_level_with_no_table_model_keeps_the_model_of_the_project_agent() {
+    let sandbox = Sandbox::new();
+    write_user_table(&sandbox, &json!({ "khan": { "thinking": "low" } }));
+    let (host, mut app) = open(&sandbox);
+    type_text(&mut app, TYPED);
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Down, KeyCode::Enter]);
+
+    assert_eq!(
+        engine(&spawned(&host, &mut app)),
+        ("anthropic", "claude-opus-4-5", Some("low"))
+    );
+}
+
+#[test]
+fn a_table_model_with_no_provider_fails_the_start() {
+    let sandbox = Sandbox::new();
+    write_user_table(&sandbox, &json!({ "parley": { "model": "fable-5-2" } }));
+    let (host, mut app) = open(&sandbox);
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed(
+            "agents.json: parley.model must be <provider>/<id>, not fable-5-2".to_owned()
+        ))
+    );
+    assert!(matches!(app.model().view(), View::New(_)));
+    assert_eq!(requests(&host, &["spawn"]), Vec::<Value>::new());
+}
+
+#[test]
+fn a_table_that_does_not_parse_fails_the_start_with_its_path() {
+    let sandbox = Sandbox::new();
+    let dir = sandbox.config.join("workflows");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("agents.json"), "{").unwrap();
+    let (host, mut app) = open(&sandbox);
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    let Some(Note::Failed(error)) = app.model().note() else {
+        panic!("no error: {:?}", app.model().note());
+    };
+    assert!(
+        error.starts_with(&format!("{}: ", dir.join("agents.json").display())),
+        "{error}"
+    );
+    assert_eq!(requests(&host, &["spawn"]), Vec::<Value>::new());
+}
+
+#[test]
+fn the_parley_prompt_writes_the_views_of_the_page_before_its_build() {
+    let text = fs::read_to_string(format!(
+        "{}/.workflows/prompts/parley.md",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    let page = &text[text.find("## The page").unwrap()..];
+
+    let write = page.find("page.html").unwrap();
+    let build = page.find("build.mjs <slug>").unwrap();
+    assert!(page.contains("<decision n=\"N\">"));
+    assert!(write < build);
 }
 
 /// The calls of the fake `harness`, each one with its arguments, once one came. It fails after `READ`.

@@ -2,14 +2,20 @@ use std::fs;
 
 use orda::app::App;
 use orda::host::{View as HostView, ViewChange};
-use orda::model::View;
-use orda::model::agent::Note;
-use orda::model::parley::{Ask, Choice, ParleyState, Said};
+use orda::model::agent::{Note, Target};
+use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent};
+use orda::model::reply::Recipient;
+use orda::model::{
+    Agent, AgentPlace, AgentState, Classifier, Host as Tree, Model, Project, Role, View, Watch,
+};
 use orda::workflows::Id;
 use ratatui::crossterm::event::KeyCode;
+use ratatui::style::Color;
 use serde_json::{Value, json};
 
-use crate::support::{Host, Sandbox, copy, fixture, press, presses, screen, screen_of, wait_until};
+use crate::support::{
+    Host, Sandbox, copy, draw, fixture, press, presses, screen, screen_of, terminal, wait_until,
+};
 
 /// The child of the parley in the watch events, in `state`.
 fn child(state: &str) -> Value {
@@ -380,6 +386,178 @@ fn a_busy_parley_takes_no_key() {
 
     assert_eq!(messages(&host.inputs(&mut app, 1)), ["b"]);
     assert_eq!(screen_of(&app, 100, 12), screen("Parley (100 columns)"));
+}
+
+/// The background of the selected line.
+const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
+
+/// The rows of the parley view of `app` at 100 columns whose cells across the view, from column 1 to column 98, have the
+/// selected background.
+fn marked_rows(app: &App) -> Vec<u16> {
+    let mut terminal = terminal(100, 12);
+    draw(&mut terminal, app);
+    let buffer = terminal.backend().buffer();
+
+    (0..12)
+        .filter(|y| (1..99).all(|x| buffer[(x, *y)].bg == BACKGROUND))
+        .collect()
+}
+
+#[test]
+fn a_sent_answer_shows_on_the_key_line_and_on_its_option_until_the_next_answer() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+    assert_eq!(marked_rows(&app), Vec::<u16>::new());
+
+    press(&mut app, KeyCode::Char('b'));
+    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b"]);
+    assert_eq!(marked_rows(&app), [8]);
+
+    let busy = json!({ "event": { "change": {}, "child": child("busy") } });
+    host.push_watch("c0ffee02", &busy.to_string());
+    wait_until(&mut app, "a busy parley", parley_in(ParleyState::Busy));
+    assert_eq!(
+        screen_of(&app, 100, 12)[11],
+        format!(" {:98} ", "sent b · the parley works · esc back")
+    );
+    assert_eq!(marked_rows(&app), [8]);
+
+    let event = json!({
+        "event": {
+            "change": { "entries": { "from": 2, "items": [answer(50, "Next?\n\na  yes\nb  no")] } },
+            "child": child("idle"),
+        },
+    });
+    host.push_watch("c0ffee02", &event.to_string());
+    wait_until(
+        &mut app,
+        "the next question",
+        |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.text == ["Next?"])),
+    );
+    assert_eq!(marked_rows(&app), Vec::<u16>::new());
+    assert_eq!(
+        screen_of(&app, 100, 12)[11],
+        format!(
+            " {:98} ",
+            "a b c answer · ? explain · A artifact · esc back"
+        )
+    );
+}
+
+#[test]
+fn own_words_mark_their_line_and_explain_marks_only_the_key_line() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    presses(
+        &mut app,
+        &[KeyCode::Char('c'), KeyCode::Char('n'), KeyCode::Enter],
+    );
+    assert_eq!(messages(&host.inputs(&mut app, 1)), ["n"]);
+    assert_eq!(marked_rows(&app), [9]);
+
+    press(&mut app, KeyCode::Char('?'));
+    assert_eq!(messages(&host.inputs(&mut app, 2))[1], "?3");
+    assert_eq!(marked_rows(&app), Vec::<u16>::new());
+
+    let busy = json!({ "event": { "change": {}, "child": child("busy") } });
+    host.push_watch("c0ffee02", &busy.to_string());
+    wait_until(&mut app, "a busy parley", parley_in(ParleyState::Busy));
+    assert_eq!(
+        screen_of(&app, 100, 12)[11],
+        format!(" {:98} ", "sent ? · the parley works · esc back")
+    );
+}
+
+#[test]
+fn a_send_that_fails_clears_the_mark() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "host");
+    fs::write(
+        fixtures.join("input.jsonl"),
+        "{\"ok\":false,\"error\":\"No child c0ffee02\"}\n",
+    )
+    .unwrap();
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = crate::support::start(&sandbox);
+    wait_until(&mut app, "agents", |model| model.agents().len() == 2);
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the question",
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask.is_some()),
+    );
+
+    press(&mut app, KeyCode::Char('b'));
+    assert_eq!(marked_rows(&app), [8]);
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed("No child c0ffee02".to_owned()))
+    );
+    assert_eq!(marked_rows(&app), Vec::<u16>::new());
+}
+
+/// The model of the project `orda` in the parley view of the parley `c0ffee02`, after it sent `b`.
+fn sent_b() -> Model {
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: "/orda".into(),
+    };
+    let mut model = Model::new(vec![project], 0, None);
+    model.set_host(Tree::Watched(Watch {
+        agents: vec![Agent {
+            id: "c0ffee02".to_owned(),
+            role: Role::Parley,
+            title: "orda: sent".to_owned(),
+            state: AgentState::Idle,
+            place: AgentPlace::State,
+            todos: Vec::new(),
+        }],
+        todos: Vec::new(),
+        classifier: Classifier::Working,
+        parleys: Vec::new(),
+    }));
+    model.open();
+    let said = Said {
+        entry: Id::Number(1),
+        text: "Which?\n\na  yes\nb  no".to_owned(),
+    };
+    model.heard(ParleyState::Idle, vec![said]);
+    model.parley_key('b');
+
+    model
+}
+
+/// The sent answer of the parley view of `model`.
+fn sent(model: &Model) -> Option<Sent> {
+    match model.view() {
+        View::Parley(view) => view.sent,
+        _ => panic!("the parley view is not open"),
+    }
+}
+
+#[test]
+fn a_failed_send_to_another_agent_keeps_the_mark() {
+    let mut model = sent_b();
+    assert_eq!(sent(&model), Some(Sent::Option('b')));
+
+    let other = Recipient::Agent(Target::Handle("c0ffee01".to_owned()));
+    assert!(model.unsent("orda", &other, "No child c0ffee01".to_owned()));
+    assert_eq!(sent(&model), Some(Sent::Option('b')));
+    assert_eq!(
+        model.note(),
+        Some(&Note::Failed("No child c0ffee01".to_owned()))
+    );
+
+    let run = Recipient::Run("20261111T211718-763bddd8".to_owned());
+    assert!(model.unsent("orda", &run, "locked".to_owned()));
+    assert_eq!(sent(&model), Some(Sent::Option('b')));
+
+    let this = Recipient::Agent(Target::Handle("c0ffee02".to_owned()));
+    assert!(model.unsent("orda", &this, "No child c0ffee02".to_owned()));
+    assert_eq!(sent(&model), None);
 }
 
 #[test]

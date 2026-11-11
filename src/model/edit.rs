@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use super::agent::Note;
 use super::chain::{CHAIN, Meta};
-use super::preview::{Chain, Fields, Outline, Preview};
+use super::preview::{self, Chain, Fields, Outline, Preview};
 use super::reply::Draft;
 use super::{Model, Open, View};
 
@@ -63,9 +63,8 @@ const MODEL_HINT: &str = "write the model as <provider>/<id>:<thinking>";
 /// an ID around a `/`, and the thinking level is not empty.
 fn fields(text: &str) -> Option<Fields> {
     let (model, thinking) = text.trim().rsplit_once(':')?;
-    let (provider, id) = model.split_once('/')?;
 
-    if provider.is_empty() || id.is_empty() || thinking.is_empty() {
+    if preview::split(model).is_none() || thinking.is_empty() {
         return None;
     }
 

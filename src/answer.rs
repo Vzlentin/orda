@@ -9,7 +9,7 @@ use crate::env::Env;
 use crate::follow::{self, Handle, Post};
 use crate::host::{self, ChildState, WatchEvent, Watched};
 use crate::model::Project;
-use crate::model::agent::{Note, Noted, Target};
+use crate::model::agent::Target;
 use crate::model::parley::{ParleyState, Said};
 use crate::model::reply::{Recipient, Reply};
 use crate::workflows;
@@ -24,6 +24,14 @@ pub struct Heard {
     pub listener: u64,
     pub state: ParleyState,
     pub answers: Vec<Said>,
+}
+
+/// The failure of the send of an answer of the project `project` to `to`, with its error.
+#[derive(Debug)]
+pub struct Unsent {
+    pub project: String,
+    pub to: Recipient,
+    pub error: String,
 }
 
 /// The thread that watches a parley. Its drop ends the watch, which then sends nothing.
@@ -106,8 +114,8 @@ fn watch<M: From<Heard>>(
 }
 
 /// Sends `reply` on a thread of its own: to an agent of the host of `project` with `input`, or to a waiting run with
-/// `workflows resume`. It sends the error to `sender` as a note when the send fails.
-pub fn send<M: From<Noted> + Send + 'static>(
+/// `workflows resume`. It sends the error and the recipient to `sender` when the send fails.
+pub fn send<M: From<Unsent> + Send + 'static>(
     env: Env,
     project: Project,
     reply: Reply,
@@ -123,10 +131,11 @@ pub fn send<M: From<Noted> + Send + 'static>(
         };
 
         if let Err(error) = sent {
-            // The send fails only when the app ended, and then no one waits for the note.
-            let _ = sender.send(M::from(Noted {
+            // The send fails only when the app ended, and then no one waits for the failure.
+            let _ = sender.send(M::from(Unsent {
                 project: project.name,
-                note: Note::Failed(error),
+                to: reply.to,
+                error,
             }));
         }
     });

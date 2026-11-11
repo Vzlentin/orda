@@ -17,7 +17,7 @@
   - `src/follow.rs`: the stop of a thread that follows a socket of the host: the app keeps a `Handle`, whose drop shuts the socket, and the thread sends with a `Post`.
   - `src/agents.rs`: the khan and parley lines of home from the tree, and the thread that watches the tree, so that a watch blocks no key and no draw.
   - `src/parley.rs`: the parley files, read only, parsed with serde at the boundary, and the contracts of the new screen.
-  - `src/start.rs`: the start of an agent from the new screen on a thread of its own: the start of the host, the `todo` add and the `spawn`, with the prompt files built into the binary.
+  - `src/start.rs`: the start of an agent from the new screen on a thread of its own: the start of the host, the `todo` add and the `spawn`, with the prompt files built into the binary, and the model and the thinking level of the role `parley` or `khan` from the saved and the user tables `agents.json`.
   - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
   - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw. Also the read of the map of a run, on a thread of its own.
   - `src/todos.rs`: the open todos of the project, and the answers of the classifier that sort them.

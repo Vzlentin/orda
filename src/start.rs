@@ -8,9 +8,10 @@ use std::thread;
 
 use crate::agents::{KHAN, PARLEY};
 use crate::env::{self, Env};
-use crate::host;
+use crate::host::{self, Caller, Engine};
 use crate::model::new::{Begun, Khan, Start};
 use crate::model::{Project, Role};
+use crate::preview;
 
 /// A prompt file of a role in the checkout of Orda: its path, and its text, which the binary holds.
 struct Prompt {
@@ -94,8 +95,17 @@ fn run(env: &Env, project: &Project, start: &Start) -> Result<Begun, String> {
         }
     };
 
-    let child = host::spawn(env, &project.name, &caller, &name, &project.dir, &prompt)
-        .map_err(|error| error.to_string())?;
+    let engine = engine(env, &caller, role)?;
+    let child = host::spawn(
+        env,
+        &project.name,
+        &caller,
+        &engine,
+        &name,
+        &project.dir,
+        &prompt,
+    )
+    .map_err(|error| error.to_string())?;
     let state = child
         .state
         .agent()
@@ -104,6 +114,24 @@ fn run(env: &Env, project: &Project, start: &Start) -> Result<Begun, String> {
     Ok(Begun {
         handle: child.handle,
         state,
+    })
+}
+
+/// The model of a child of `role`: the model and the thinking level of `role` in the tables of the models of the roles,
+/// the saved table first. A table model is `<provider>/<id>`, split on its first `/`. With no table model, the child
+/// takes the provider and the model of `caller`. With no table thinking level, the spawn asks for none.
+fn engine(env: &Env, caller: &Caller, role: Role) -> Result<Engine, String> {
+    let roles = preview::roles(env, &preview::saved(env))?;
+    let name = role.name();
+    let (provider, model) = match roles.engine(name)? {
+        Some((provider, id)) => (provider.to_owned(), id.to_owned()),
+        None => (caller.provider.clone(), caller.model.clone()),
+    };
+
+    Ok(Engine {
+        provider,
+        model,
+        thinking: roles.thinking(name).map(str::to_owned),
     })
 }
 

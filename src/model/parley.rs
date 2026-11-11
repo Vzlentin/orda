@@ -125,6 +125,31 @@ impl Ask {
     }
 }
 
+/// The answer that the parley view sent to its agent, until the next answer of the agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sent {
+    /// The key of an option.
+    Option(char),
+    /// `?`, which asks the agent to explain its question.
+    Explain,
+    /// `A`, which asks the agent for the page of its open questions.
+    Page,
+    /// A draft in your own words.
+    Own,
+}
+
+impl Sent {
+    /// The key of the line that it marks, with `own` as the key of your own words: the key of its option, `own` for
+    /// your own words, and none for `?` and `A`.
+    pub fn key(self, own: Option<char>) -> Option<char> {
+        match self {
+            Sent::Option(key) => Some(key),
+            Sent::Own => own,
+            Sent::Explain | Sent::Page => None,
+        }
+    }
+}
+
 /// The parley view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParleyView {
@@ -135,6 +160,8 @@ pub struct ParleyView {
     pub ask: Option<Ask>,
     /// The entry of the last answer that the view took.
     shown: Option<Id>,
+    /// The answer that the view sent since the last answer of the agent, until a send fails.
+    pub sent: Option<Sent>,
 }
 
 impl ParleyView {
@@ -144,6 +171,7 @@ impl ParleyView {
             state: ParleyState::Opening,
             ask: None,
             shown: None,
+            sent: None,
         }
     }
 
@@ -181,6 +209,22 @@ impl Model {
         }
     }
 
+    /// Takes the failure of the send of an answer of `project` to `to`, and gives whether it took it. It notes the
+    /// error, and clears the sent answer of the parley view when the view answers `to`.
+    pub fn unsent(&mut self, project: &str, to: &Recipient, error: String) -> bool {
+        if project != self.project().name {
+            return false;
+        }
+        if let View::Parley(view) = &mut self.view
+            && view.target() == *to
+        {
+            view.sent = None;
+        }
+        self.note = Some(Note::Failed(error));
+
+        true
+    }
+
     /// Takes the state of the watch of the parley of the parley view, and its answers in entry order, and gives whether
     /// it took them. It takes the answers of the reply of the watch, and then a new last answer only while the agent
     /// waits. The question is the last answer with options, else the last answer. A last answer after the question,
@@ -198,6 +242,7 @@ impl Model {
 
         if first || (view.state == ParleyState::Idle && view.shown.as_ref() != Some(&last.entry)) {
             view.shown = Some(last.entry.clone());
+            view.sent = None;
 
             let (said, ask) = answers
                 .iter()
@@ -216,8 +261,8 @@ impl Model {
     }
 
     /// The answer of the key `key` in the parley view, while its agent waits: the key of an option, `?<n>` for `?` on
-    /// the question `n`, and `A`. The key of your own words opens an empty draft, and another letter opens a draft with
-    /// that letter.
+    /// the question `n`, and `A`. The view keeps the answer that it sent. The key of your own words opens an empty
+    /// draft, and another letter opens a draft with that letter.
     pub fn parley_key(&mut self, key: char) -> Option<Reply> {
         let View::Parley(view) = &mut self.view else {
             return None;
@@ -229,19 +274,19 @@ impl Model {
 
         let own = view.own();
 
-        let text = match key {
+        let (text, sent) = match key {
             EXPLAIN => match view.agent.place {
-                AgentPlace::Question { n, .. } => format!("?{n}"),
-                AgentPlace::Doing(_) | AgentPlace::State => "?".to_owned(),
+                AgentPlace::Question { n, .. } => (format!("?{n}"), Sent::Explain),
+                AgentPlace::Doing(_) | AgentPlace::State => ("?".to_owned(), Sent::Explain),
             },
-            ARTIFACT => ARTIFACT.to_string(),
+            ARTIFACT => (ARTIFACT.to_string(), Sent::Page),
             key if view
                 .ask
                 .iter()
                 .flat_map(|ask| &ask.options)
                 .any(|option| option.key == key) =>
             {
-                key.to_string()
+                (key.to_string(), Sent::Option(key))
             }
             key => {
                 let text = if Some(key) == own {
@@ -254,6 +299,7 @@ impl Model {
                 return None;
             }
         };
+        view.sent = Some(sent);
 
         Some(Reply {
             to: view.target(),

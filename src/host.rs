@@ -466,28 +466,44 @@ pub fn project_agent(env: &Env, project: &str) -> Result<Caller, Error> {
     })
 }
 
-/// Spawns the child `name` of `caller` in `cwd` with the first message `prompt`, from a `spawn` that closes after its
-/// reply, and gives the child. The host pushes its answers to the caller.
+/// The model of a child: its provider, its model ID, and the thinking level to ask for, when one is given.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Engine {
+    pub provider: String,
+    pub model: String,
+    pub thinking: Option<String>,
+}
+
+/// Spawns the child `name` of `caller` with the model `engine` in `cwd` with the first message `prompt`, from a `spawn`
+/// that closes after its reply, and gives the child. With no thinking level in `engine`, the host uses the level of
+/// the caller. The host pushes its answers to the caller.
 pub fn spawn(
     env: &Env,
     project: &str,
     caller: &Caller,
+    engine: &Engine,
     name: &str,
     cwd: &Path,
     prompt: &str,
 ) -> Result<Child, Error> {
-    Connection::open(env, project)?.request(&json!({
+    let mut line = json!({
         "type": "spawn",
         "requestId": env::unique(),
         "caller": caller.id,
         "notify": true,
         "name": name,
-        "provider": caller.provider,
-        "model": caller.model,
+        "provider": engine.provider,
+        "model": engine.model,
         "callerThinking": caller.thinking,
         "cwd": cwd.to_string_lossy(),
         "prompt": prompt,
-    }))
+    });
+
+    if let Some(thinking) = &engine.thinking {
+        line["thinking"] = Value::from(thinking.as_str());
+    }
+
+    Connection::open(env, project)?.request(&line)
 }
 
 /// Adds the todo `text` to the list of the project as `caller`, from a `todo` that closes after its reply, and gives the
