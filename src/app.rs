@@ -8,7 +8,8 @@ use ratatui::crossterm::event::Event;
 use crate::agents::{Report, Update, Watcher};
 use crate::env::Env;
 use crate::keys::{self, Action};
-use crate::model::{Host, Model};
+use crate::model::{Host, Model, Open};
+use crate::pi::{self, Launched, Looked};
 use crate::projects::{self, Error};
 use crate::runs::{self, Ask, Opened, Read, Reader};
 
@@ -28,6 +29,22 @@ pub enum Message {
     Agents(Report),
     /// A read of the map of a run.
     Map(Opened),
+    /// What the host says of the agent of the agent view.
+    Look(Looked),
+    /// The note of an `o`.
+    Launch(Launched),
+}
+
+impl From<Looked> for Message {
+    fn from(looked: Looked) -> Message {
+        Message::Look(looked)
+    }
+}
+
+impl From<Launched> for Message {
+    fn from(launched: Launched) -> Message {
+        Message::Launch(launched)
+    }
 }
 
 impl From<Read> for Message {
@@ -86,13 +103,15 @@ impl App {
         &self.model
     }
 
-    /// Applies the action of `event`. A digit selects the project at its place and reads its branch, and does nothing
-    /// when no project is there. A digit that changes the project asks for a read of its runs, and watches its tree.
-    /// `enter` on a run reads its map on a thread.
+    /// Applies the action of `event`. A key clears the note of the last `o`. A digit selects the project at its place
+    /// and reads its branch, and does nothing when no project is there. A digit that changes the project asks for a read
+    /// of its runs, and watches its tree. `enter` on a run reads its map on a thread, and `enter` on an agent looks at it
+    /// on a thread. `o` opens an agent in Pi on a thread.
     pub fn update(&mut self, event: &Event) -> Flow {
         let Event::Key(key) = event else {
             return Flow::Continue;
         };
+        self.model.clear_note();
 
         match keys::action(key, self.model.typing()) {
             Some(Action::Quit) => return Flow::Quit,
@@ -111,9 +130,22 @@ impl App {
             }
             Some(Action::Tab) => self.model.tab(),
             Some(Action::Open) => {
-                if let Some(id) = self.model.open() {
+                let project = self.model.project().clone();
+
+                match self.model.open() {
+                    Some(Open::Map(id)) => {
+                        runs::open(self.env.clone(), project, id, self.sender.clone());
+                    }
+                    Some(Open::Agent(target)) => {
+                        pi::look(self.env.clone(), project.name, target, self.sender.clone());
+                    }
+                    None => {}
+                }
+            }
+            Some(Action::Pi) => {
+                if let Some(pick) = self.model.pi() {
                     let project = self.model.project().clone();
-                    runs::open(self.env.clone(), project, id, self.sender.clone());
+                    pi::launch(self.env.clone(), project, pick, self.sender.clone());
                 }
             }
             Some(Action::Back) => self.model.back(),
@@ -147,6 +179,10 @@ impl App {
                 Message::Read(read) => self.model.read(&read.project, read.runs),
                 Message::Agents(report) => self.take(report),
                 Message::Map(opened) => self.model.opened(&opened.project, &opened.id, opened.tree),
+                Message::Look(looked) => looked
+                    .seen
+                    .is_some_and(|seen| self.model.looked(&looked.project, &looked.target, seen)),
+                Message::Launch(launched) => self.model.launched(&launched.project, launched.note),
             };
         }
     }

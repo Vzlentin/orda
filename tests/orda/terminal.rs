@@ -1,0 +1,250 @@
+//! The binary in a pseudo-terminal of its own: a new session whose controlling terminal is the pseudo-terminal, so that
+//! its raw mode and its alternate screen take no terminal of the test run.
+
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::os::fd::{FromRawFd, OwnedFd};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use unicode_width::UnicodeWidthChar;
+
+use crate::support::{Host, READ, Sandbox, fixture, screen};
+
+const WIDTH: u16 = 100;
+const HEIGHT: u16 = 15;
+
+/// A child process in a pseudo-terminal, with all that it wrote.
+struct Pty {
+    master: File,
+    output: Arc<Mutex<Vec<u8>>>,
+    child: Child,
+}
+
+impl Pty {
+    /// Starts `command` in a new pseudo-terminal of `WIDTH` columns and `HEIGHT` rows, in a session of its own.
+    fn spawn(mut command: Command) -> Pty {
+        let (mut master, mut slave) = (0, 0);
+        let size = libc::winsize {
+            ws_row: HEIGHT,
+            ws_col: WIDTH,
+            ws_xpixel: 0,
+            ws_ypixel: 0,
+        };
+        // SAFETY: the pointers are to live locals, and a null name and termios are allowed.
+        let opened = unsafe {
+            libc::openpty(
+                &mut master,
+                &mut slave,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                &size,
+            )
+        };
+        assert_eq!(opened, 0, "openpty: {}", io::Error::last_os_error());
+        // SAFETY: openpty gave these two open descriptors, and nothing else owns them.
+        let (master, slave) = unsafe { (File::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
+
+        command
+            .stdin(Stdio::from(slave.try_clone().unwrap()))
+            .stdout(Stdio::from(slave.try_clone().unwrap()))
+            .stderr(Stdio::from(slave));
+        // SAFETY: setsid and ioctl are async-signal-safe, so they can run between fork and exec.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() == -1 || libc::ioctl(0, libc::TIOCSCTTY, 0) == -1 {
+                    return Err(io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let child = command.spawn().unwrap();
+        // The command keeps copies of the slave until it drops: the reads of the master then end with the child.
+        drop(command);
+
+        let output = Arc::new(Mutex::new(Vec::new()));
+        let mut reader = master.try_clone().unwrap();
+        let written = Arc::clone(&output);
+        thread::spawn(move || {
+            let mut buffer = [0; 4096];
+
+            while let Ok(count) = reader.read(&mut buffer) {
+                if count == 0 {
+                    return;
+                }
+                written.lock().unwrap().extend_from_slice(&buffer[..count]);
+            }
+        });
+
+        Pty {
+            master,
+            output,
+            child,
+        }
+    }
+
+    /// Types `keys` in the terminal.
+    fn send(&mut self, keys: &str) {
+        self.master.write_all(keys.as_bytes()).unwrap();
+    }
+
+    /// The rows of the screen that the output drew.
+    fn rows(&self) -> Vec<String> {
+        let output = self.output.lock().unwrap();
+        draw(&String::from_utf8_lossy(&output))
+    }
+
+    /// Waits until `done` holds for the rows of the screen, and fails with `what` after `READ`.
+    fn wait(&self, what: &str, done: impl Fn(&[String]) -> bool) {
+        let deadline = Instant::now() + READ;
+
+        while !done(&self.rows()) {
+            assert!(Instant::now() < deadline, "no {what}: {:#?}", self.rows());
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+impl Drop for Pty {
+    fn drop(&mut self) {
+        // A child that exited does not take the signal.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// The screen that `output` draws, with the cursor moves (`CSI <row>;<column> H`) and the clears (`CSI 2 J`, `CSI J`,
+/// `CSI K`) of a terminal. Other escape sequences, such as colors, draw nothing.
+fn draw(output: &str) -> Vec<String> {
+    let blank = || vec![' '; usize::from(WIDTH)];
+    let mut cells = vec![blank(); usize::from(HEIGHT)];
+    let (mut x, mut y) = (0, 0);
+    let mut chars = output.chars().peekable();
+
+    while let Some(char) = chars.next() {
+        match char {
+            '\u{1b}' => {
+                if chars.next_if_eq(&'[').is_none() {
+                    chars.next();
+                    continue;
+                }
+                let mut params = String::new();
+                let mut last = ' ';
+
+                for char in chars.by_ref() {
+                    if ('\u{40}'..='\u{7e}').contains(&char) {
+                        last = char;
+                        break;
+                    }
+                    params.push(char);
+                }
+
+                let numbers: Vec<usize> = params
+                    .split(';')
+                    .map(|part| part.parse().unwrap_or(1))
+                    .collect();
+
+                match last {
+                    'H' => {
+                        y = numbers.first().copied().unwrap_or(1).saturating_sub(1);
+                        x = numbers.get(1).copied().unwrap_or(1).saturating_sub(1);
+                    }
+                    'J' if params == "2" => cells = vec![blank(); usize::from(HEIGHT)],
+                    'J' => {
+                        for (row, line) in cells.iter_mut().enumerate().skip(y) {
+                            let from = if row == y { x } else { 0 };
+                            line.iter_mut().skip(from).for_each(|cell| *cell = ' ');
+                        }
+                    }
+                    'K' => {
+                        if let Some(line) = cells.get_mut(y) {
+                            line.iter_mut().skip(x).for_each(|cell| *cell = ' ');
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            '\r' => x = 0,
+            '\n' => y += 1,
+            char => {
+                if let Some(cell) = cells.get_mut(y).and_then(|line| line.get_mut(x)) {
+                    *cell = char;
+                }
+                x += char.width().unwrap_or(0);
+            }
+        }
+    }
+
+    cells.into_iter().map(String::from_iter).collect()
+}
+
+#[test]
+fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let path = std::env::var("PATH").unwrap_or_default();
+    let mut command = sandbox.orda(&repo);
+    command
+        .env(
+            "ORDA_WORKFLOWS",
+            format!(
+                "sh {} {}",
+                fixture("workflows.sh").display(),
+                fixture("map").display()
+            ),
+        )
+        .env("PATH", format!("{}:{path}", fixture("bin").display()))
+        .env("HC_TERMINAL_ID", "t1")
+        .env("TERM", "xterm-256color");
+    let mut pty = Pty::spawn(command);
+
+    pty.wait("campaign on home", |rows| {
+        rows.iter().any(|row| row.contains("campaign "))
+    });
+    pty.send("\t");
+    pty.wait("library", |rows| rows[0].contains("library · 1 run"));
+    pty.send("\r");
+    pty.wait("campaign map", |rows| rows[2].contains("┏"));
+    pty.send("\x1b[C\r");
+    pty.wait("ship map", |rows| rows[0].contains("› ship "));
+    pty.send("\x1b[C\x1b[C\r");
+    pty.wait("agent", |rows| rows == screen("Agent (100 columns)"));
+
+    pty.send("o");
+    let deadline = Instant::now() + READ;
+    let run = loop {
+        let log = fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
+
+        if let Some(run) = log.split_terminator("\n\n").nth(1) {
+            break run.to_owned();
+        }
+        assert!(Instant::now() < deadline, "no hc run: {log}");
+        thread::sleep(Duration::from_millis(20));
+    };
+    assert!(run.starts_with("run\n--bg\n"), "{run}");
+    assert!(run.ends_with("\nattach\n--conversation\n769"), "{run}");
+
+    pty.send("\x1b");
+    pty.wait("ship map again", |rows| {
+        rows[0].starts_with(" campaign › item 1 › try 1 › ship ") && rows[2].contains("┏")
+    });
+    pty.send("\x1b");
+    pty.wait("campaign map again", |rows| {
+        rows[0].starts_with(" campaign  ")
+    });
+
+    pty.send("q");
+    let deadline = Instant::now() + READ;
+    let status = loop {
+        if let Some(status) = pty.child.try_wait().unwrap() {
+            break status;
+        }
+        assert!(Instant::now() < deadline, "orda did not quit");
+        thread::sleep(Duration::from_millis(20));
+    };
+    assert!(status.success());
+}

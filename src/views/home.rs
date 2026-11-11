@@ -11,7 +11,7 @@ use super::{BACKGROUND, MUTED, SHORT, TEXT, color, cut};
 use crate::model::{AgentPlace, HomeLine, Mark, Model, Place};
 
 /// The key line of home.
-pub const KEYS: &str = "enter open · tab library · q quit";
+pub const KEYS: &str = "enter open · o in Pi · tab library · q quit";
 
 /// The counts of the top line: what needs you, then what is at work. A count of 0 is left out.
 pub fn counts(model: &Model) -> Vec<Span<'static>> {

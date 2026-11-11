@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use orda::env::{Env, Program};
 use orda::model::{self, Mark, Project, Status};
 use orda::runs;
-use orda::workflows::{self, Entry, Listed, Time};
+use orda::workflows::{self, Call, Entry, Listed, Time};
 
 use crate::support::{Sandbox, fixture};
 
@@ -337,4 +337,48 @@ fn the_command_line_is_split_on_spaces() {
             }
         );
     }
+}
+
+#[test]
+fn a_call_gives_the_role_of_its_session_and_the_answer_of_its_ask() {
+    let call = |args: serde_json::Value, result: serde_json::Value| -> Call {
+        serde_json::from_value(serde_json::json!({
+            "kind": "ask",
+            "label": "planner",
+            "startedAt": "2026-11-09T07:46:13.327Z",
+            "args": args,
+            "result": result,
+        }))
+        .unwrap()
+    };
+
+    let session = call(
+        serde_json::json!({ "profile": "planner" }),
+        serde_json::json!(253),
+    );
+    assert_eq!(session.role(), Some("planner"));
+
+    let text = call(
+        serde_json::json!({ "conversation": 253 }),
+        serde_json::json!("Done."),
+    );
+    assert_eq!(text.conversation().as_deref(), Some("253"));
+    assert_eq!(text.answer().as_deref(), Some("Done."));
+
+    let object = call(
+        serde_json::json!({ "conversation": "253" }),
+        serde_json::json!({ "text": "Done.", "notes": ["a note"] }),
+    );
+    assert_eq!(object.conversation().as_deref(), Some("253"));
+    assert_eq!(object.answer().as_deref(), Some("Done."));
+
+    let other = call(
+        serde_json::json!({}),
+        serde_json::json!({ "subject": "feat: a", "items": [1] }),
+    );
+    assert_eq!(
+        other.answer().as_deref(),
+        Some(r#"{"subject":"feat: a","items":[1]}"#)
+    );
+    assert_eq!(other.role(), None);
 }

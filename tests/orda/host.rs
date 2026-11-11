@@ -2,7 +2,8 @@ use std::fs;
 use std::os::unix::net::UnixListener;
 
 use orda::agents;
-use orda::host::{self, Connection, Error, Target, Tree, TreeEvent};
+use orda::host::{self, Connection, Error, Tree, TreeEvent};
+use orda::model::agent::Target;
 use serde_json::json;
 
 use crate::support::{Host, Sandbox, copy, fixture};
@@ -14,6 +15,7 @@ fn watch(sandbox: &Sandbox, handle: &str) -> Result<host::View, Error> {
         "orda",
         &Target::Handle(handle.to_owned()),
     )
+    .map(|watched| watched.view)
 }
 
 /// The fixtures of `host` in the sandbox, with the file `<name>.jsonl` that has `lines`.
@@ -234,4 +236,18 @@ fn events_add_change_and_remove_nodes_in_tree_order() {
         ids(&tree),
         ["agent", "b", "b2", "a", "c", "task:wf:1#1", "orphan"]
     );
+}
+
+#[test]
+fn a_todo_has_the_mark_of_harness_for_its_state() {
+    let symbols: Vec<&str> = ["open", "doing", "done", "dropped"]
+        .iter()
+        .map(|state| {
+            let todo: host::Todo =
+                serde_json::from_value(json!({ "id": 1, "text": "t", "state": state })).unwrap();
+            todo.state.mark().symbol()
+        })
+        .collect();
+
+    assert_eq!(symbols, ["○", "◉", "✓", "✗"]);
 }

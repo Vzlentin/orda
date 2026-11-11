@@ -3,7 +3,8 @@ use std::time::{Duration, Instant};
 use orda::agents;
 use orda::app::App;
 use orda::host::{Node, View};
-use orda::model::{Agent, AgentPlace, AgentState, Host as HostState, Role};
+use orda::model::agent::Task;
+use orda::model::{Agent, AgentPlace, AgentState, Host as HostState, Mark, Role};
 use orda::parley::File;
 use ratatui::style::Color;
 use serde_json::json;
@@ -41,6 +42,23 @@ fn khan_has_its_task_else_its_first_todo_else_khan_and_is_at_its_doing_todo() {
             title: "orda: agents".to_owned(),
             state: AgentState::Busy,
             place: AgentPlace::Doing("todo 2".to_owned()),
+            todos: vec![
+                Task {
+                    id: 1,
+                    mark: Mark::EndedWell,
+                    text: "todo 1".to_owned(),
+                },
+                Task {
+                    id: 2,
+                    mark: Mark::AtWork,
+                    text: "todo 2".to_owned(),
+                },
+                Task {
+                    id: 3,
+                    mark: Mark::Open,
+                    text: "todo 3".to_owned(),
+                },
+            ],
         })
     );
 
@@ -217,7 +235,10 @@ fn expected_100() -> Vec<String> {
     )];
     rows.extend(screen[1..4].iter().cloned());
     rows.extend([" ".repeat(100), " ".repeat(100), " ".repeat(100)]);
-    rows.push(format!("{:100}", " enter open · tab library · q quit"));
+    rows.push(format!(
+        "{:100}",
+        " enter open · o in Pi · tab library · q quit"
+    ));
     rows
 }
 
@@ -267,7 +288,7 @@ fn home_shows_the_parley_and_khan_of_the_host_at_40_columns() {
         "? parley  Decide the levels and…  3 of 4",
         "◉ khan    orda: agents…  campaign · ite…",
         "",
-        "enter open · tab library · q quit",
+        "enter open · o in Pi · tab library · q q",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -383,7 +404,10 @@ fn no_host_shows_on_the_key_line_and_orda_tries_again() {
     assert_eq!(*app.model().host(), HostState::Absent);
     assert_eq!(
         screen_of(&app, 100, 8)[7],
-        format!("{:100}", " enter open · tab library · q quit · no host")
+        format!(
+            "{:100}",
+            " enter open · o in Pi · tab library · q quit · no host"
+        )
     );
 
     let host = Host::serve(&sandbox, "orda", &fixture("host"));

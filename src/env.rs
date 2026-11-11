@@ -3,7 +3,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Output};
 
 /// The environment that Orda uses. An empty variable counts as unset.
 #[derive(Clone, Debug)]
@@ -20,6 +20,12 @@ pub struct Env {
     pub cwd: PathBuf,
     /// The `workflows` command: `ORDA_WORKFLOWS`, else `workflows` on `PATH`.
     pub workflows: Program,
+    /// The `harness` command that opens an agent in Pi: `ORDA_HARNESS`, else `harness` on `PATH`.
+    pub harness: Program,
+    /// `HC_TERMINAL_ID`: the hc terminal that Orda runs in, if any.
+    pub hc_terminal: Option<String>,
+    /// `PATH`, which the child processes get and use to find their program. None keeps the `PATH` of this process.
+    pub path: Option<OsString>,
 }
 
 /// A command line: the program and its first arguments.
@@ -57,8 +63,13 @@ impl Env {
         let home = std::env::home_dir()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home directory"))?;
 
-        let [harness_project, workflows] = ["HARNESS_PROJECT", "ORDA_WORKFLOWS"]
-            .map(|name| var(name).map(|value| value.to_string_lossy().into_owned()));
+        let [harness_project, workflows, harness, hc_terminal] = [
+            "HARNESS_PROJECT",
+            "ORDA_WORKFLOWS",
+            "ORDA_HARNESS",
+            "HC_TERMINAL_ID",
+        ]
+        .map(|name| var(name).map(|value| value.to_string_lossy().into_owned()));
 
         Ok(Env {
             home,
@@ -67,6 +78,9 @@ impl Env {
             harness_project,
             cwd: std::env::current_dir()?,
             workflows: Program::parse(workflows.as_deref(), "workflows"),
+            harness: Program::parse(harness.as_deref(), "harness"),
+            hc_terminal,
+            path: var("PATH"),
         })
     }
 
@@ -77,10 +91,15 @@ impl Env {
             .unwrap_or_else(|| self.home.join(".local").join("state"))
     }
 
-    /// A child process that sees the `HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` of this environment.
+    /// A child process that sees the `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH` of this environment. Its
+    /// program is found on that `PATH`.
     pub fn command(&self, program: impl AsRef<OsStr>) -> Command {
         let mut command = Command::new(program);
         command.env("HOME", &self.home);
+
+        if let Some(path) = &self.path {
+            command.env("PATH", path);
+        }
 
         for (name, dir) in [
             ("XDG_CONFIG_HOME", &self.config_home),
@@ -93,6 +112,25 @@ impl Env {
         }
 
         command
+    }
+}
+
+/// The error line of `output` of a command that failed: its stderr lines joined with a space, else `<command> exited
+/// with <code>`.
+pub fn failure(command: &str, output: &Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let lines: Vec<&str> = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+
+    if !lines.is_empty() {
+        lines.join(" ")
+    } else if let Some(code) = output.status.code() {
+        format!("{command} exited with {code}")
+    } else {
+        format!("{command} ended with {}", output.status)
     }
 }
 

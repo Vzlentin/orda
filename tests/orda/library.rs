@@ -5,7 +5,7 @@ use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 
 use crate::support::{
-    READ, Sandbox, copy, draw, fixture, replace, rows, screen, screen_of, terminal,
+    READ, Sandbox, copy, draw, fixture, press, replace, rows, screen, screen_of, terminal,
 };
 
 const SELECTED: Color = Color::Rgb(0x54, 0x37, 0x1d);
@@ -39,10 +39,6 @@ fn library(sandbox: &Sandbox) -> App {
     let mut app = start(sandbox, &fixture("library"));
     press(&mut app, KeyCode::Tab);
     app
-}
-
-fn press(app: &mut App, code: KeyCode) -> Flow {
-    app.update(&Event::Key(KeyEvent::new(code, KeyModifiers::NONE)))
 }
 
 /// Types `text`, with Shift for a capital letter.
@@ -256,7 +252,10 @@ fn tab_opens_the_library_and_goes_back_to_home() {
     );
     assert_eq!(
         home[7],
-        format!("{:100}", " enter open · tab library · q quit · no host")
+        format!(
+            "{:100}",
+            " enter open · o in Pi · tab library · q quit · no host"
+        )
     );
 
     press(&mut app, KeyCode::Tab);

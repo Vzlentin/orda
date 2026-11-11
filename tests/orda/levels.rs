@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::fs;
 
-use orda::model::map::{self, Child, Level, Phase, Source, Stage, Took, Tree};
+use orda::model::agent::Leaf;
+use orda::model::map::{self, Below, Child, Level, Phase, Session, Source, Stage, Took, Tree};
 use orda::model::{Mark, Project, Status};
 use orda::runs;
 
-use crate::support::{Sandbox, fixture};
+use crate::support::{Sandbox, copy, fixture, replace};
 
 /// The levels of the run `id` of the fixtures of `dir`, read with the fake `workflows`.
 fn read(dir: &str, id: &str) -> Tree {
@@ -26,7 +27,10 @@ fn labels(stages: &[Stage]) -> Vec<&str> {
 /// The level under the try `attempt` of the box `label` of the main row of `level`.
 fn under<'a>(level: &'a Level, label: &str, attempt: usize) -> &'a Level {
     let stage = level.row.iter().find(|stage| stage.label == label).unwrap();
-    stage.tries[attempt].level.as_ref().unwrap()
+    let Some(Below::Level(level)) = &stage.tries[attempt].below else {
+        panic!("no level under {label}");
+    };
+    level
 }
 
 fn facts(level: &Level, label: &str) -> Vec<String> {
@@ -220,10 +224,12 @@ fn the_items_of_a_child_run_take_the_texts_of_its_todos() {
                     workflow: "campaign".to_owned(),
                     run: "child".to_owned(),
                 }),
+                sessions: Vec::new(),
             },
             Phase {
                 text: "item 1/2: the first subject".to_owned(),
                 child: None,
+                sessions: Vec::new(),
             },
         ],
         items: HashMap::from([("child".to_owned(), vec!["first todo".to_owned()])]),
@@ -273,4 +279,114 @@ fn a_duration_parses_in_order_and_has_a_long_and_a_short_form() {
         assert_eq!(Took(seconds).long(), long, "{seconds}");
         assert_eq!(Took(seconds).short(), short, "{seconds}");
     }
+}
+
+/// The agent under the try `attempt` of the box `label` of the main row of `level`.
+fn agent<'a>(level: &'a Level, label: &str, attempt: usize) -> &'a Leaf {
+    let stage = level.row.iter().find(|stage| stage.label == label).unwrap();
+    let Some(Below::Agent(leaf)) = &stage.tries[attempt].below else {
+        panic!("no agent under {label}");
+    };
+    leaf
+}
+
+#[test]
+fn a_step_with_one_session_that_is_no_summarizer_has_its_agent_under_it() {
+    let tree = read("recorded", "20261109T074611-83f4987b");
+    let ship = under(&tree.level, "item 1", 0);
+
+    let implement = agent(ship, "implement", 0);
+    assert_eq!(
+        (
+            implement.conversation.as_str(),
+            implement.role.as_str(),
+            implement.prompt.as_str()
+        ),
+        ("769", "implementer", "## memory")
+    );
+    assert!(
+        implement
+            .answer
+            .as_deref()
+            .unwrap()
+            .starts_with("Item 1 is done in the worktree, and nothing is committed.")
+    );
+
+    // The plan has 9 summarizers after its planner, and its last ask gave an object with a text.
+    let plan = agent(ship, "plan", 0);
+    assert_eq!(
+        (plan.conversation.as_str(), plan.role.as_str()),
+        ("413", "planner")
+    );
+    assert!(
+        plan.answer
+            .as_deref()
+            .unwrap()
+            .starts_with("# Handoff: Vite+ toolchain")
+    );
+
+    // The judge of the whole campaign has its judge, and not the summarizer that distils the lessons.
+    let judge = under(&tree.level, "all 3 items", 0);
+    assert_eq!(agent(judge, "judge", 0).conversation, "5094");
+}
+
+#[test]
+fn a_step_with_two_sessions_has_a_level_of_their_agents() {
+    let session = |conversation: &str, role: &str, seconds: u64| Session {
+        mark: Mark::EndedWell,
+        took: Some(Took(seconds)),
+        leaf: Leaf {
+            conversation: conversation.to_owned(),
+            role: role.to_owned(),
+            prompt: format!("the prompt of {conversation}"),
+            model: String::new(),
+            answer: None,
+        },
+    };
+    let tree = map::tree(&Source {
+        id: "root".to_owned(),
+        workflow: "fleet".to_owned(),
+        status: Status::Finished("done".to_owned()),
+        steps: ["✓ work  3m05s", "  +5 -1 in 1 file"]
+            .map(String::from)
+            .to_vec(),
+        took: None,
+        phases: vec![Phase {
+            text: "work".to_owned(),
+            child: None,
+            sessions: vec![session("7", "worker", 65), session("9", "reviewer", 30)],
+        }],
+        items: HashMap::new(),
+    });
+
+    let work = &tree.level.row[0];
+    assert!(work.shows_tries());
+    let sessions = under(&tree.level, "work", 0);
+    assert_eq!(labels(&sessions.row), ["worker", "reviewer"]);
+    assert_eq!(sessions.row[0].key, "conversation 7");
+    assert_eq!(facts(sessions, "worker"), ["1m 05s", "+5 \u{2212}1"]);
+    assert_eq!(
+        sessions.row[0].tries[0].diff.unwrap().long(),
+        "+5 \u{2212}1 in 1 file"
+    );
+    assert_eq!(agent(sessions, "reviewer", 0).conversation, "9");
+}
+
+#[test]
+fn an_agent_with_no_session_call_has_the_role_of_its_conversation() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "map");
+    replace(
+        &fixtures.join("show-20261109T074611-83f4987b.json"),
+        r#"{"kind":"session","phase":"split","#,
+        r#"{"kind":"sh","phase":"split","#,
+    );
+    let env = sandbox.fake(&sandbox.home, &fixtures);
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: sandbox.dir("orda"),
+    };
+    let tree = runs::tree(&env, &project, "20261109T074611-83f4987b").unwrap();
+
+    assert_eq!(agent(&tree.level, "split", 0).role, "conversation 253");
 }

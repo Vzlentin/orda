@@ -6,8 +6,9 @@ use std::process::Stdio;
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 
-use crate::env::Env;
+use crate::env::{self, Env};
 use crate::host::Todo;
 use crate::model::{Mark, Project, Status};
 
@@ -67,6 +68,67 @@ pub struct Call {
     /// The calls of the child run of a `run` call.
     #[serde(default)]
     pub calls: Vec<Call>,
+    #[serde(default)]
+    pub args: Args,
+    /// The conversation ID of a `session` that opened.
+    #[serde(default)]
+    pub conversation: Option<Id>,
+    /// What the call gave, such as the answer of an `ask`.
+    #[serde(default)]
+    pub result: Option<Value>,
+}
+
+impl Call {
+    /// The role of a `session`: the profile of its arguments.
+    pub fn role(&self) -> Option<&str> {
+        self.args.profile.as_deref()
+    }
+
+    /// The conversation of a `session` that opened, or of an `ask`.
+    pub fn conversation(&self) -> Option<String> {
+        self.conversation
+            .as_ref()
+            .or(self.args.conversation.as_ref())
+            .map(Id::text)
+    }
+
+    /// The answer of an `ask`: its result when it is a string, else the string `text` of its result, else its result as
+    /// compact JSON.
+    pub fn answer(&self) -> Option<String> {
+        match self.result.as_ref()? {
+            Value::String(text) => Some(text.clone()),
+            result => Some(match result.get("text") {
+                Some(Value::String(text)) => text.clone(),
+                _ => result.to_string(),
+            }),
+        }
+    }
+}
+
+/// The arguments of a call that Orda uses: the role of a `session`, and the conversation of an `ask`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Args {
+    #[serde(default)]
+    pub profile: Option<String>,
+    #[serde(default)]
+    pub conversation: Option<Id>,
+}
+
+/// A conversation ID, which a call writes as a number or as a string.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum Id {
+    Number(u64),
+    Text(String),
+}
+
+impl Id {
+    pub fn text(&self) -> String {
+        match self {
+            Id::Number(number) => number.to_string(),
+            Id::Text(text) => text.clone(),
+        }
+    }
 }
 
 /// The agents of a run, from `workflows show <run> --agents --json`.
@@ -209,20 +271,7 @@ fn run<T: DeserializeOwned>(env: &Env, project: &Project, args: &[&str]) -> Resu
         .map_err(|error| Error(format!("{command}: {error}")))?;
 
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        let lines: Vec<&str> = stderr
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .collect();
-
-        return Err(Error(if !lines.is_empty() {
-            lines.join(" ")
-        } else if let Some(code) = output.status.code() {
-            format!("{command} exited with {code}")
-        } else {
-            format!("{command} ended with {}", output.status)
-        }));
+        return Err(Error(env::failure(&command, &output)));
     }
 
     serde_json::from_slice(&output.stdout).map_err(|error| Error(format!("{command}: {error}")))

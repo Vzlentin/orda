@@ -1,5 +1,6 @@
 //! The tests of Orda, in one crate so that the modules share `support`.
 
+mod agent;
 mod agents;
 mod app;
 mod binary;
@@ -10,8 +11,10 @@ mod levels;
 mod library;
 mod map;
 mod model;
+mod pi;
 mod projects;
 mod runs;
 mod support;
+mod terminal;
 mod todos;
 mod workflows;

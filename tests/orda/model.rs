@@ -1,9 +1,10 @@
 use std::path::Path;
 
+use orda::model::agent::Pick;
 use orda::model::map::{Move, Origin, State};
 use orda::model::{
-    self, Classifier, Ended, Host, Mark, Model, Place, Project, Run, Runs, Status, Todo, View,
-    Watch,
+    self, Classifier, Ended, Host, Mark, Model, Open, Place, Project, Run, Runs, Status, Todo,
+    View, Watch,
 };
 
 fn lines(lines: &[&str]) -> Vec<String> {
@@ -365,16 +366,18 @@ fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
 }
 
 #[test]
-fn enter_opens_the_map_of_a_run_of_home_and_does_nothing_on_a_todo() {
+fn enter_opens_the_map_of_a_run_of_home_and_enter_and_o_do_nothing_on_a_todo() {
     let mut model = home();
     model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);
 
     assert_eq!(model.open(), None);
+    assert_eq!(model.pi(), None);
     assert_eq!(*model.view(), View::Home);
 
     model.move_cursor(Move::Up);
-    assert_eq!(model.open().as_deref(), Some("1"));
+    assert_eq!(model.pi(), Some(Pick::Run("1".to_owned())));
+    assert_eq!(model.open(), Some(Open::Map("1".to_owned())));
     let View::Map(map) = model.view() else {
         panic!("no map");
     };

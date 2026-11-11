@@ -1,27 +1,18 @@
 use std::fs;
 
-use orda::app::{App, Flow};
+use orda::app::App;
 use orda::model::map::State;
 use orda::model::{Model, View};
-use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
 
 use crate::support::{
-    READ, Sandbox, copy, draw, fixture, rows, screen, screen_of, terminal, wait_until,
+    READ, Sandbox, copy, draw, fixture, press, presses, rows, screen, screen_of, terminal,
+    wait_until,
 };
 
 const SELECTED: Color = Color::Rgb(0x54, 0x37, 0x1d);
 const ERROR: Color = Color::Rgb(0xe9, 0x87, 0x7f);
-
-fn press(app: &mut App, code: KeyCode) -> Flow {
-    app.update(&Event::Key(KeyEvent::new(code, KeyModifiers::NONE)))
-}
-
-fn presses(app: &mut App, codes: &[KeyCode]) {
-    for code in codes {
-        press(app, *code);
-    }
-}
 
 /// Whether the model shows a map that ended its read.
 fn read(model: &Model) -> bool {
@@ -194,8 +185,13 @@ fn walks_down_and_up_the_levels() {
     let ship = screen_of(&app, 100, 15);
     assert!(ship[0].starts_with(" campaign › item 1 › try 1 › ship "));
 
-    // research has no level under it.
+    // research has its agent under it, and esc goes back to the same place.
     press(&mut app, KeyCode::Enter);
+    assert!(matches!(app.model().view(), View::Agent(_)));
+    assert!(
+        screen_of(&app, 100, 15)[0].starts_with(" campaign › item 1 › try 1 › ship › research ")
+    );
+    press(&mut app, KeyCode::Esc);
     assert_eq!(screen_of(&app, 100, 15), ship);
 
     presses(

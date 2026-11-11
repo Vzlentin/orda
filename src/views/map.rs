@@ -33,38 +33,26 @@ pub fn keys(short: bool) -> &'static str {
 }
 
 /// The left part of the top line, in `width` columns: the workflow in bold, two spaces and the title at the root level,
-/// else the workflow and each step down to the level that shows, joined with ` › `.
+/// else the workflow and the place of the level that shows, joined with ` › `.
 pub fn path(map: &Map, width: usize) -> Line<'static> {
-    let separator = || Span::styled(" › ", Style::new().fg(MUTED));
-    let mut spans = vec![Span::styled(
-        map.workflow.clone(),
-        Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
-    )];
-    let descents = match &map.state {
-        State::Ready(walk) => walk.descents(),
+    let here = match &map.state {
+        State::Ready(walk) => walk.here(),
         State::Reading | State::Failed(_) => Vec::new(),
     };
 
-    if descents.is_empty() {
-        spans.extend([Span::raw("  "), Span::raw(map.title.clone())]);
+    if here.is_empty() {
+        let spans = vec![
+            Span::styled(
+                map.workflow.clone(),
+                Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
+            ),
+            Span::raw("  "),
+            Span::raw(map.title.clone()),
+        ];
+        return Line::from(cut_spans(spans, width, true));
     }
 
-    for descent in descents {
-        if let Some(round) = descent.round {
-            spans.extend([separator(), Span::raw(format!("round {round}"))]);
-        }
-        spans.extend([
-            separator(),
-            Span::raw(descent.label.to_owned()),
-            separator(),
-            Span::raw(format!("try {}", descent.attempt)),
-        ]);
-        if let Some(workflow) = descent.workflow {
-            spans.extend([separator(), Span::raw(workflow.to_owned())]);
-        }
-    }
-
-    Line::from(cut_spans(spans, width, true))
+    super::path(&map.workflow, &here, width)
 }
 
 /// The right part of the top line, with none when `short`: the mark and the judge score in the color of the mark, then

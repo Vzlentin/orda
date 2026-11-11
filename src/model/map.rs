@@ -3,7 +3,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::{Library, Mark, Status};
+use super::agent::{AgentView, Leaf};
+use super::{Library, Mark, Model, Open, Status, View};
 
 /// A duration, in whole seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -53,11 +54,13 @@ impl Took {
     }
 }
 
-/// The lines added and deleted by a step, from its log line `+<added> -<deleted> in <n> file(s)`.
+/// The lines added and deleted by a step, and the files it changed, from its log line `+<added> -<deleted> in <n>
+/// file(s)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Diff {
     pub added: u64,
     pub deleted: u64,
+    pub files: u64,
 }
 
 impl Diff {
@@ -65,21 +68,30 @@ impl Diff {
         let mut words = line.split(' ');
         let added = words.next()?.strip_prefix('+')?.parse().ok()?;
         let deleted = words.next()?.strip_prefix('-')?.parse().ok()?;
-        let count = words
+        let files = words
             .next()
             .filter(|word| *word == "in")
-            .and(words.next())?;
-        let files = words.next()?;
+            .and(words.next())?
+            .parse()
+            .ok()?;
+        let unit = words.next()?;
 
-        (count.parse::<u64>().is_ok()
-            && matches!(files, "file" | "files")
-            && words.next().is_none())
-        .then_some(Diff { added, deleted })
+        (matches!(unit, "file" | "files") && words.next().is_none()).then_some(Diff {
+            added,
+            deleted,
+            files,
+        })
     }
 
     /// `+<added> −<deleted>`, with the minus sign U+2212.
     pub fn text(self) -> String {
         format!("+{} \u{2212}{}", self.added, self.deleted)
+    }
+
+    /// `+<added> −<deleted> in <n> files`, or `in 1 file`.
+    pub fn long(self) -> String {
+        let unit = if self.files == 1 { "file" } else { "files" };
+        format!("{} in {} {unit}", self.text(), self.files)
     }
 }
 
@@ -99,11 +111,22 @@ pub struct Source {
     pub items: HashMap<String, Vec<String>>,
 }
 
-/// A phase of the tree of the agents: the whole text of its step, and the child run that it started first, if any.
+/// A phase of the tree of the agents: the whole text of its step, the child run that it started first, if any, and the
+/// sessions of its step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Phase {
     pub text: String,
     pub child: Option<Child>,
+    /// The agents of the phase, and of the child runs under it, that are not summarizers, in order.
+    pub sessions: Vec<Session>,
+}
+
+/// An agent of a step, with its mark and how long it took.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Session {
+    pub mark: Mark,
+    pub took: Option<Took>,
+    pub leaf: Leaf,
 }
 
 /// A child run.
@@ -150,13 +173,16 @@ impl Level {
     fn down(&self, cursor: Cursor) -> Option<Down<'_>> {
         let stage = self.stages(cursor.row).get(cursor.column)?;
         let attempt = stage.tries.get(cursor.attempt)?;
+        let Some(Below::Level(under)) = &attempt.below else {
+            return None;
+        };
 
         Some(Down {
             level: self,
             cursor,
             stage,
             attempt,
-            under: attempt.level.as_ref()?,
+            under,
         })
     }
 }
@@ -182,7 +208,11 @@ pub struct Stage {
 impl Stage {
     /// Whether the box shows its tries: it has more than one, or a try with a level under it.
     pub fn shows_tries(&self) -> bool {
-        self.tries.len() > 1 || self.tries.iter().any(|attempt| attempt.level.is_some())
+        self.tries.len() > 1
+            || self
+                .tries
+                .iter()
+                .any(|attempt| matches!(attempt.below, Some(Below::Level(_))))
     }
 
     /// Its last try.
@@ -226,8 +256,17 @@ pub struct Try {
     pub last_score: Option<String>,
     /// The last commit of the lines of the step and its subtree.
     pub head: Option<String>,
-    /// The level of its steps, when it has steps under it.
-    pub level: Option<Level>,
+    /// What is under it: the level of its steps or of its sessions, or its one agent.
+    pub below: Option<Below>,
+}
+
+/// What is under a try.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Below {
+    /// The level of the steps under its step, or of the sessions of its step when it has more than one.
+    Level(Level),
+    /// The one session of its step.
+    Agent(Box<Leaf>),
 }
 
 impl Try {
@@ -355,16 +394,48 @@ struct Pairing<'a> {
     next: usize,
 }
 
-impl Pairing<'_> {
-    /// The child run of the next phase with the text `text`. The phases before it stay unpaired.
-    fn child(&mut self, text: &str) -> Option<Child> {
+impl<'a> Pairing<'a> {
+    /// The next phase with the text `text`. The phases before it stay unpaired.
+    fn phase(&mut self, text: &str) -> Option<&'a Phase> {
         let offset = self.phases[self.next..]
             .iter()
             .position(|phase| phase.text == text)?;
         let phase = &self.phases[self.next + offset];
         self.next += offset + 1;
 
-        phase.child.clone()
+        Some(phase)
+    }
+}
+
+/// What is under a step with no steps under it, from its sessions: the agent of its one session, or the level of its
+/// sessions, each a box of one try with the diff `diff` of the step. A step with no session has nothing under it.
+fn sessions(sessions: &[Session], diff: Option<Diff>) -> Option<Below> {
+    match sessions {
+        [] => None,
+        [session] => Some(Below::Agent(Box::new(session.leaf.clone()))),
+        _ => Some(Below::Level(Level {
+            row: sessions
+                .iter()
+                .map(|session| Stage {
+                    key: format!("conversation {}", session.leaf.conversation),
+                    label: session.leaf.role.clone(),
+                    title: None,
+                    tries: vec![Try {
+                        mark: session.mark,
+                        took: session.took,
+                        verdict: None,
+                        score: None,
+                        diff,
+                        last_score: None,
+                        head: None,
+                        below: Some(Below::Agent(Box::new(session.leaf.clone()))),
+                    }],
+                })
+                .collect(),
+            rounds: Vec::new(),
+            anchor: 0,
+            workflow: None,
+        })),
     }
 }
 
@@ -462,7 +533,7 @@ fn level(
 
     for line in lines {
         let Line::Step(step) = line else { continue };
-        let child = pairing.child(&step.text);
+        let phase = pairing.phase(&step.text);
         let name = Name::of(&step.text);
         let (round, subject) = match name {
             Name::Item { subject, .. } => (None, Some(subject)),
@@ -486,13 +557,23 @@ fn level(
             })
             .collect();
         let (last_score, head) = last(&logs(&step.lines));
+        let diff = own.iter().find_map(|line| Diff::parse(line));
         let has_steps = step.lines.iter().any(|line| matches!(line, Line::Step(_)));
-        let under = has_steps.then(|| {
-            let (workflow, run) = child
+        let below = if has_steps {
+            let (workflow, run) = phase
+                .and_then(|phase| phase.child.clone())
                 .map(|child| (Some(child.workflow), Some(child.run)))
                 .unwrap_or_default();
-            level(&step.lines, workflow, run.as_deref(), pairing, items)
-        });
+            Some(Below::Level(level(
+                &step.lines,
+                workflow,
+                run.as_deref(),
+                pairing,
+                items,
+            )))
+        } else {
+            sessions(phase.map_or(&[], |phase| &phase.sessions), diff)
+        };
 
         let attempt = Try {
             mark: step.mark,
@@ -502,10 +583,10 @@ fn level(
                 .find(|line| matches!(**line, "SHIP" | "FIX"))
                 .map(|line| (*line).to_owned()),
             score: own.iter().find_map(|line| score(line)),
-            diff: own.iter().find_map(|line| Diff::parse(line)),
+            diff,
             last_score,
             head,
-            level: under,
+            below,
         };
 
         placed.push((
@@ -601,17 +682,6 @@ pub enum Move {
     Right,
 }
 
-/// A step down from a level: the box and the try that it went down from, and the workflow of the level under it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Descent<'a> {
-    /// The round of the row of the box, when it is in the row of a higher round.
-    pub round: Option<u32>,
-    pub label: &'a str,
-    /// The try, from 1.
-    pub attempt: usize,
-    pub workflow: Option<&'a str>,
-}
-
 /// A step down from `level` at `cursor`, on the box `stage` and the try `attempt`, to the level `under`.
 struct Down<'a> {
     level: &'a Level,
@@ -661,16 +731,38 @@ impl Walk {
             .map_or(&self.tree.level, |down| down.under)
     }
 
-    /// The steps down from the root level to the level that shows.
-    pub fn descents(&self) -> Vec<Descent<'_>> {
+    /// The place of the level that shows, under the workflow of the run: for each step down, `round <r>` when the box
+    /// is in the row of a round, the label of the box, `try <n>`, and the workflow of the level under it when it is
+    /// known. It is empty at the root level.
+    pub fn here(&self) -> Vec<String> {
         self.path()
-            .map(|down| Descent {
-                round: (down.cursor.row > 0).then(|| down.level.rounds[down.cursor.row - 1].number),
-                label: &down.stage.label,
-                attempt: down.cursor.attempt + 1,
-                workflow: down.under.workflow.as_deref(),
+            .flat_map(|down| {
+                let round = (down.cursor.row > 0)
+                    .then(|| format!("round {}", down.level.rounds[down.cursor.row - 1].number));
+
+                round
+                    .into_iter()
+                    .chain([
+                        down.stage.label.clone(),
+                        format!("try {}", down.cursor.attempt + 1),
+                    ])
+                    .chain(down.under.workflow.clone())
             })
             .collect()
+    }
+
+    /// The box and the try of the cursor, with the agent under the try, when it has one.
+    pub fn leaf(&self) -> Option<(&Stage, &Try, &Leaf)> {
+        let stage = self
+            .level()
+            .stages(self.cursor.row)
+            .get(self.cursor.column)?;
+        let attempt = stage.tries.get(self.cursor.attempt)?;
+        let Some(Below::Agent(leaf)) = &attempt.below else {
+            return None;
+        };
+
+        Some((stage, attempt, leaf))
     }
 
     /// The outcome of the level that shows: of the run at the root, else of the try above it.
@@ -769,4 +861,70 @@ pub struct Map {
     pub workflow: String,
     pub title: String,
     pub state: State,
+}
+
+impl Model {
+    /// On a map that read its run, goes down to the level under the selected try, else opens the view of the agent
+    /// under it, and gives that agent to look at.
+    pub(super) fn descend(&mut self) -> Option<Open> {
+        let View::Map(map) = &mut self.view else {
+            return None;
+        };
+        let State::Ready(walk) = &mut map.state else {
+            return None;
+        };
+
+        if walk.down() {
+            return None;
+        }
+        let (stage, attempt, leaf) = walk.leaf()?;
+        let mut path = vec![map.workflow.clone()];
+        path.extend(walk.here());
+        path.push(stage.label.clone());
+
+        if stage.tries.len() > 1 {
+            path.push(format!("try {}", walk.cursor().attempt + 1));
+        }
+        let (attempt, leaf) = (attempt.clone(), leaf.clone());
+
+        match std::mem::replace(&mut self.view, View::Home) {
+            View::Map(map) => Some(self.show_agent(AgentView::leaf(map, path, &attempt, &leaf))),
+            view => {
+                self.view = view;
+                None
+            }
+        }
+    }
+
+    /// Goes back from a map to the view that opened it.
+    pub(super) fn close_map(&mut self) {
+        if let View::Map(map) = &self.view {
+            self.view = match &map.origin {
+                Origin::Home => View::Home,
+                Origin::Library(library) => View::Library(library.clone()),
+            };
+        }
+    }
+
+    /// Takes the read of the map of the run `id` of `project`: its levels, or its error. It takes it only while that map
+    /// shows and reads, and gives whether it took it.
+    pub fn opened(&mut self, project: &str, id: &str, tree: Result<Tree, String>) -> bool {
+        if project != self.project().name {
+            return false;
+        }
+        let View::Map(map) = &mut self.view else {
+            return false;
+        };
+
+        if map.id != id || map.state != State::Reading {
+            return false;
+        }
+
+        map.state = match tree {
+            Ok(tree) => State::Ready(Box::new(Walk::new(tree))),
+            Err(error) => State::Failed(error),
+        };
+
+        true
+    }
 }

@@ -1,5 +1,6 @@
 //! The frame of every view: the top line, the view, and the key line on the last line. Views do no I/O.
 
+mod agent;
 mod home;
 mod library;
 mod map;
@@ -10,6 +11,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthChar;
 
+use crate::model::agent::Note;
 use crate::model::{Classifier, Host, Mark, Model, View};
 
 /// From this width, the frame has a margin of one column on each side, as the screens of 100 and 160 columns.
@@ -56,6 +58,11 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             map::outcome(map, short),
             map::keys(short),
         ),
+        View::Agent(view) => (
+            agent::path(view, usize::from(width)),
+            agent::status(view, short),
+            agent::KEYS,
+        ),
     };
     let right = right_part(top.width(), parts, usize::from(width));
 
@@ -69,8 +76,13 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             Host::Watched(watch) if watch.classifier == Classifier::Missing => Some(NO_CLASSIFIER),
             Host::Watched(_) | Host::Error(_) => None,
         };
-        let keys = match (model.alert(), notice) {
-            (Some(alert), _) => Line::styled(alert, Style::new().fg(ERROR)),
+        let note = model.note().map(|note| match note {
+            Note::Hint(hint) => (hint.as_str(), MUTED),
+            Note::Failed(error) => (error.as_str(), ERROR),
+        });
+        let alert = note.or(model.alert().map(|alert| (alert, ERROR)));
+        let keys = match (alert, notice) {
+            (Some((text, color)), _) => Line::styled(text, Style::new().fg(color)),
             (None, Some(notice)) => {
                 Line::styled(format!("{keys} · {notice}"), Style::new().fg(MUTED))
             }
@@ -87,6 +99,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             View::Home => home::draw(frame, body, model, wide),
             View::Library(library) => library::draw(frame, body, model, library, wide),
             View::Map(map) => map::draw(frame, body, map, short),
+            View::Agent(view) => agent::draw(frame, body, view),
         }
     }
 }
@@ -104,6 +117,24 @@ fn orda(model: &Model, wide: bool) -> Line<'static> {
     }
 
     Line::from(top)
+}
+
+/// The place of a level or of an agent of a run in `width` columns: `first` in bold, then each word of `rest` after
+/// ` › `, with `›` in the muted color.
+fn path(first: &str, rest: &[String], width: usize) -> Line<'static> {
+    let mut spans = vec![Span::styled(
+        first.to_owned(),
+        Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
+    )];
+
+    for word in rest {
+        spans.extend([
+            Span::styled(" › ", Style::new().fg(MUTED)),
+            Span::raw(word.clone()),
+        ]);
+    }
+
+    Line::from(cut_spans(spans, width, true))
 }
 
 /// The parts of the right of the top line, joined with ` · `. It drops parts from the end while they do not fit in

@@ -1,12 +1,14 @@
 //! The state of the app.
 
+pub mod agent;
 pub mod map;
 
 use std::path::PathBuf;
 
 use serde::Deserialize;
 
-use map::{Map, Move, Origin, State, Tree, Walk};
+use agent::{AgentView, Note, Target, Task};
+use map::{Map, Move, Origin, State};
 
 /// A harness project.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -202,6 +204,16 @@ pub enum View {
     Home,
     Library(Library),
     Map(Box<Map>),
+    Agent(Box<AgentView>),
+}
+
+/// What `enter` opens, for the app to read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Open {
+    /// The map of the run with this ID.
+    Map(String),
+    /// The view of this agent.
+    Agent(Target),
 }
 
 /// The library: the run ID of its cursor, and the text of its filter line while the line is open.
@@ -479,6 +491,8 @@ pub struct Agent {
     pub title: String,
     pub state: AgentState,
     pub place: AgentPlace,
+    /// Its todos, in ID order.
+    pub todos: Vec<Task>,
 }
 
 /// What the classifier said of an open todo.
@@ -616,6 +630,7 @@ pub struct Model {
     view: View,
     /// The line of the cursor of home, until it moves.
     cursor: Option<HomeKey>,
+    note: Option<Note>,
 }
 
 impl Model {
@@ -637,6 +652,7 @@ impl Model {
             host: Host::Absent,
             view: View::Home,
             cursor: None,
+            note: None,
         }
     }
 
@@ -717,12 +733,12 @@ impl Model {
     }
 
     /// Opens the library on its first line with no filter, or goes back to home from the library. It does nothing on a
-    /// map.
+    /// map and on an agent.
     pub fn tab(&mut self) {
         match self.view {
             View::Home => self.view = View::Library(Library::default()),
             View::Library(_) => self.view = View::Home,
-            View::Map(_) => {}
+            View::Map(_) | View::Agent(_) => {}
         }
     }
 
@@ -752,6 +768,7 @@ impl Model {
     /// Moves the cursor of the view: of home and the library with `↑` and `↓`, and of the map with the four arrows.
     pub fn move_cursor(&mut self, to: Move) {
         match &mut self.view {
+            View::Agent(_) => {}
             View::Map(map) => {
                 if let State::Ready(walk) = &mut map.state {
                     walk.go(to);
@@ -771,22 +788,24 @@ impl Model {
         }
     }
 
-    /// Opens the map of the run of the cursor of home or of the library, and gives the run to read for it. On a map, it
-    /// goes down to the level under the selected try. It gives nothing on an agent or a todo of home, and on a map.
-    pub fn open(&mut self) -> Option<String> {
+    /// Opens the map of the run of the cursor of home or of the library, or the view of khan on home, and gives what to
+    /// read for it. On a map, it goes down to the level under the selected try, or opens the agent under it. It gives
+    /// nothing on a parley or a todo of home, and on an agent.
+    pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &mut self.view {
-            View::Home => {
-                let lines = self.home();
-                let HomeLine::Run(run) = lines.get(self.home_cursor())? else {
-                    return None;
-                };
-                (
+            View::Home => match self.home().get(self.home_cursor())? {
+                HomeLine::Run(run) => (
                     Origin::Home,
                     run.id.clone(),
                     run.workflow.clone(),
                     run.title.clone(),
-                )
-            }
+                ),
+                HomeLine::Agent(agent) if agent.role == Role::Khan => {
+                    let view = AgentView::khan(agent);
+                    return Some(self.show_agent(view));
+                }
+                HomeLine::Agent(_) | HomeLine::Todo(_) => return None,
+            },
             View::Library(library) => {
                 let lines = library.lines(&self.runs.ended);
                 let run = lines.get(library.cursor(&lines))?;
@@ -797,12 +816,8 @@ impl Model {
                     run.title.clone(),
                 )
             }
-            View::Map(map) => {
-                if let State::Ready(walk) = &mut map.state {
-                    walk.down();
-                }
-                return None;
-            }
+            View::Map(_) => return self.descend(),
+            View::Agent(_) => return None,
         };
 
         self.view = View::Map(Box::new(Map {
@@ -813,14 +828,16 @@ impl Model {
             state: State::Reading,
         }));
 
-        Some(id)
+        Some(Open::Map(id))
     }
 
     /// Goes back: in the library, it clears the filter and closes its line. On a map, it goes up a level, and from the
-    /// root level back to the view that opened the map. It does nothing on home.
+    /// root level back to the view that opened the map. From an agent, it goes back to the view above it. It does
+    /// nothing on home.
     pub fn back(&mut self) {
         match &mut self.view {
             View::Home => {}
+            View::Agent(_) => self.close_agent(),
             View::Library(library) => library.clear_filter(),
             View::Map(map) => {
                 let up = match &mut map.state {
@@ -833,38 +850,6 @@ impl Model {
                 }
             }
         }
-    }
-
-    /// Goes back from a map to the view that opened it.
-    fn close_map(&mut self) {
-        if let View::Map(map) = &self.view {
-            self.view = match &map.origin {
-                Origin::Home => View::Home,
-                Origin::Library(library) => View::Library(library.clone()),
-            };
-        }
-    }
-
-    /// Takes the read of the map of the run `id` of `project`: its levels, or its error. It takes it only while that map
-    /// shows and reads, and gives whether it took it.
-    pub fn opened(&mut self, project: &str, id: &str, tree: Result<Tree, String>) -> bool {
-        if project != self.project().name {
-            return false;
-        }
-        let View::Map(map) = &mut self.view else {
-            return false;
-        };
-
-        if map.id != id || map.state != State::Reading {
-            return false;
-        }
-
-        map.state = match tree {
-            Ok(tree) => State::Ready(Box::new(Walk::new(tree))),
-            Err(error) => State::Failed(error),
-        };
-
-        true
     }
 
     /// The error of the last read, until a read succeeds.
@@ -880,7 +865,7 @@ impl Model {
                 State::Failed(error) => Some(error.as_str()),
                 State::Reading | State::Ready(_) => None,
             },
-            View::Home | View::Library(_) => None,
+            View::Home | View::Library(_) | View::Agent(_) => None,
         };
 
         map.or(self.error()).or(match (&self.view, &self.host) {
@@ -891,7 +876,8 @@ impl Model {
 
     /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change empties home, the
     /// library and the error, which are of the other project, has no host until a watch of the tree, and goes back from
-    /// a map to the view that opened it. It does nothing when no project is there.
+    /// an agent and from a map to the view that opened the map, or to home from khan. It does nothing when no project is
+    /// there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
         if index >= self.projects.len() {
             return false;
@@ -904,6 +890,7 @@ impl Model {
             self.runs = Runs::default();
             self.error = None;
             self.host = Host::Absent;
+            self.close_agent();
             self.close_map();
         }
 

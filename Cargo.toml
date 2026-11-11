@@ -13,4 +13,5 @@ serde_json = { version = "=1.0.151", features = ["preserve_order"] }
 unicode-width = "=0.2.2"
 
 [dev-dependencies]
+libc = "=0.2.189"
 tempfile = "=3.27.0"

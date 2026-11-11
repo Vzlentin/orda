@@ -10,12 +10,13 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use orda::app::App;
+use orda::app::{App, Flow};
 use orda::env::{Env, Program};
 use orda::model::Model;
 use orda::views;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -61,6 +62,12 @@ impl Sandbox {
                 name: "sh".to_owned(),
                 args: vec!["-c".to_owned(), "printf '[]'".to_owned()],
             },
+            harness: Program {
+                name: "harness".to_owned(),
+                args: Vec::new(),
+            },
+            hc_terminal: None,
+            path: None,
         }
     }
 
@@ -154,12 +161,13 @@ impl Sandbox {
         assert!(status.success(), "git {args:?}");
     }
 
-    /// The `orda` binary in `cwd`, with the directories of the sandbox and no `HARNESS_PROJECT`.
+    /// The `orda` binary in `cwd`, with the directories of the sandbox, and no `HARNESS_PROJECT` and no hc terminal.
     pub fn orda(&self, cwd: &Path) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_orda"));
         command
             .current_dir(cwd)
             .env_remove("HARNESS_PROJECT")
+            .env_remove("HC_TERMINAL_ID")
             .env("HOME", &self.home)
             .env("XDG_CONFIG_HOME", &self.config)
             .env("XDG_STATE_HOME", &self.state)
@@ -275,6 +283,18 @@ pub fn rows(terminal: &Terminal<TestBackend>) -> Vec<String> {
         .collect()
 }
 
+/// Presses the key `code` with no modifier in `app`.
+pub fn press(app: &mut App, code: KeyCode) -> Flow {
+    app.update(&Event::Key(KeyEvent::new(code, KeyModifiers::NONE)))
+}
+
+/// Presses the keys `codes` in order.
+pub fn presses(app: &mut App, codes: &[KeyCode]) {
+    for code in codes {
+        press(app, *code);
+    }
+}
+
 /// Takes the messages of `app` until `done` holds for its model, and fails after `READ`.
 pub fn wait_until(app: &mut App, what: &str, done: impl Fn(&Model) -> bool) {
     let deadline = Instant::now() + READ;
@@ -315,8 +335,8 @@ struct Shared {
 }
 
 /// A fake harness host: a Unix socket at `<state>/harness/<project>/host.sock` that answers each request line with the
-/// lines of `<fixtures>/<type>.jsonl`, or of `<fixtures>/watch-<handle>.jsonl` for a `watch`, and with an error reply
-/// when the file does not exist. One thread serves each connection.
+/// lines of `<fixtures>/<type>.jsonl`, or of `<fixtures>/watch-<handle or conversation>.jsonl` for a `watch`, and with
+/// an error reply when the file does not exist. One thread serves each connection.
 pub struct Host {
     socket: PathBuf,
     shared: Arc<Shared>,
@@ -392,8 +412,11 @@ fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
         shared.requests.lock().unwrap().push(request.clone());
 
         let kind = request["type"].as_str().unwrap_or_default();
-        let name = match request["handle"].as_str() {
-            Some(handle) if kind == "watch" => format!("watch-{handle}"),
+        let target = request["handle"]
+            .as_str()
+            .or(request["conversation"].as_str());
+        let name = match target {
+            Some(target) if kind == "watch" => format!("watch-{target}"),
             _ => kind.to_owned(),
         };
 

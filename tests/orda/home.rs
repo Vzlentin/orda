@@ -35,12 +35,15 @@ fn split(row: &str) -> (&str, &str) {
 }
 
 /// The home screen of 100 columns, with the data of the fixtures: the steps of the running runs, and only the keys
-/// `enter open · tab library · q quit` with `no host`.
+/// `enter open · o in Pi · tab library · q quit` with `no host`.
 fn expected_100() -> Vec<String> {
     let mut rows = screen("Home (100 columns)");
     rows[3] = with_right(&rows[3], "item 2/2: Add the view › implement");
     rows[4] = with_right(&rows[4], "research");
-    rows[7] = format!("{:100}", " enter open · tab library · q quit · no host");
+    rows[7] = format!(
+        "{:100}",
+        " enter open · o in Pi · tab library · q quit · no host"
+    );
     rows
 }
 
@@ -87,7 +90,7 @@ fn draws_home_at_40_columns_with_cut_titles_and_short_places() {
         "",
         "",
         "",
-        "enter open · tab library · q quit · no h",
+        "enter open · o in Pi · tab library · q q",
     ]
     .iter()
     .map(|row| format!("{row:40}"))

@@ -10,6 +10,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
 use crate::env::Env;
+use crate::model::Mark;
+use crate::model::agent::{Seen, Target, Task};
 
 /// The version of the protocol of the host.
 pub const VERSION: u64 = 15;
@@ -172,13 +174,6 @@ impl Connection {
     }
 }
 
-/// The target of a `watch`: a child by handle (`agent` for the project agent), or a conversation by ID.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Target {
-    Handle(String),
-    Conversation(String),
-}
-
 /// The view of the reply of a `watch`.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct View {
@@ -191,6 +186,39 @@ pub struct View {
     pub docs: Map<String, Value>,
 }
 
+/// The kind of the doc of the list of todos of a conversation.
+const TODOS: &str = "harness.todos";
+
+/// The kind of the entry of an assistant message.
+const ASSISTANT: &str = "pi.assistant";
+
+/// The doc of a list of todos.
+#[derive(Deserialize)]
+struct TodoList {
+    todos: Vec<Todo>,
+}
+
+impl View {
+    /// The todos of the list of the conversation, in ID order: none when it has no list, or a list of another shape.
+    pub fn todos(&self) -> Vec<Todo> {
+        self.docs
+            .get(TODOS)
+            .and_then(|doc| TodoList::deserialize(doc).ok())
+            .map(|list| list.todos)
+            .unwrap_or_default()
+    }
+
+    /// The text of the last assistant message of the window, if it has one.
+    pub fn answer(&self) -> Option<String> {
+        self.entries
+            .iter()
+            .rev()
+            .find(|entry| entry.kind == ASSISTANT)?
+            .text()
+            .filter(|text| !text.is_empty())
+    }
+}
+
 /// An entry of a transcript: its kind, such as `pi.user`, and its messages for the model.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Entry {
@@ -200,10 +228,10 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// The text of the user messages of the entry, with a line break between two texts. Nothing when its messages are not
-    /// user messages.
+    /// The text of the messages of the entry, with a line break between two texts: the text content of a user or an
+    /// assistant message. Nothing when its messages have no content of these shapes.
     pub fn text(&self) -> Option<String> {
-        let messages: Vec<UserMessage> = serde_json::from_value(self.model.clone()).ok()?;
+        let messages: Vec<Message> = serde_json::from_value(self.model.clone()).ok()?;
         let texts: Vec<&str> = messages
             .iter()
             .flat_map(|message| match &message.content {
@@ -220,13 +248,13 @@ impl Entry {
     }
 }
 
-/// A user message of pi-ai.
+/// A user or an assistant message of pi-ai.
 #[derive(Deserialize)]
-struct UserMessage {
+struct Message {
     content: Content,
 }
 
-/// The content of a user message: a text, or parts such as texts and images.
+/// The content of a message: a text, or parts such as texts, images and tool calls.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum Content {
@@ -242,22 +270,41 @@ struct Part {
     text: Option<String>,
 }
 
-/// The reply of a `watch`. Orda uses only the view.
-#[derive(Deserialize)]
-struct Watched {
-    view: View,
+/// The reply of a `watch`: the view of the conversation, and the child.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Watched {
+    pub view: View,
+    pub child: Child,
 }
 
-/// The view of `target`, from a `watch` that closes after its reply.
-pub fn watch(env: &Env, project: &str, target: &Target) -> Result<View, Error> {
+/// A child, as the host gives it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Child {
+    pub handle: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    pub provider: String,
+    pub model: String,
+    pub thinking: String,
+    /// Its working directory.
+    pub cwd: PathBuf,
+}
+
+impl Child {
+    /// Its label: its name, else its handle.
+    pub fn label(&self) -> &str {
+        self.name.as_deref().unwrap_or(&self.handle)
+    }
+}
+
+/// The view and the child of `target`, from a `watch` that closes after its reply.
+pub fn watch(env: &Env, project: &str, target: &Target) -> Result<Watched, Error> {
     let line = match target {
         Target::Handle(handle) => json!({ "type": "watch", "handle": handle }),
         Target::Conversation(id) => json!({ "type": "watch", "conversation": id }),
     };
 
-    Connection::open(env, project)?
-        .request::<Watched>(&line)
-        .map(|watched| watched.view)
+    Connection::open(env, project)?.request(&line)
 }
 
 /// The state of a todo.
@@ -270,12 +317,49 @@ pub enum TodoState {
     Dropped,
 }
 
+impl TodoState {
+    /// The mark of a todo in this state.
+    pub fn mark(self) -> Mark {
+        match self {
+            TodoState::Open => Mark::Open,
+            TodoState::Doing => Mark::AtWork,
+            TodoState::Done => Mark::EndedWell,
+            TodoState::Dropped => Mark::Failed,
+        }
+    }
+}
+
 /// A line of intent with a state.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Todo {
     pub id: u64,
     pub text: String,
     pub state: TodoState,
+}
+
+impl Todo {
+    /// The todo with the mark of its state.
+    pub fn task(&self) -> Task {
+        Task {
+            id: self.id,
+            mark: self.state.mark(),
+            text: self.text.clone(),
+        }
+    }
+}
+
+impl Watched {
+    /// What its agent is: its label, its model, its todos and its last answer.
+    pub fn seen(&self) -> Seen {
+        let child = &self.child;
+
+        Seen {
+            name: child.label().to_owned(),
+            model: format!("{}/{} · {}", child.provider, child.model, child.thinking),
+            todos: self.view.todos().iter().map(Todo::task).collect(),
+            answer: self.view.answer(),
+        }
+    }
 }
 
 /// What the classifier says of one open todo: whether it needs a call that only the user can make, and the ID of an

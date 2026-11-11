@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 
 use crate::env::Env;
 use crate::host::Todo;
-use crate::model::map::{self, Child, Phase, Source, Took, Tree};
+use crate::model::agent::Leaf;
+use crate::model::map::{self, Child, Phase, Session, Source, Took, Tree};
 use crate::model::{self, Ended, Mark, Project, Run, Runs, Status};
-use crate::workflows::{self, Call, Entry, Listed, Shown};
+use crate::workflows::{self, Call, Entry, Listed, Shown, Time};
 
 /// The time from the end of a read to the start of the next one.
 const PERIOD: Duration = Duration::from_secs(5);
@@ -291,7 +292,7 @@ pub fn tree(env: &Env, project: &Project, id: &str) -> Result<Tree, workflows::E
         workflow: detail.workflow,
         status: detail.status,
         steps: detail.steps,
-        phases: phases(&agents.agents),
+        phases: phases(&agents.agents, &detail.calls),
         items,
     };
 
@@ -334,12 +335,53 @@ fn span(calls: &[Call]) -> Option<Took> {
     let start = calls.iter().map(|call| call.started_at).min()?;
     let end = calls.iter().filter_map(|call| call.ended_at).max()?;
 
+    took(start, end)
+}
+
+/// The time from `start` to `end`, when `end` is not before `start`.
+fn took(start: Time, end: Time) -> Option<Took> {
     u64::try_from(end.0 - start.0).ok().map(Took)
 }
 
-/// The phases of the tree of the agents `entries`, each with its child run: the `run` line at its depth that comes
-/// after it, before any other line at that depth or less.
-fn phases(entries: &[Entry]) -> Vec<Phase> {
+/// The role of a summarizer, which compresses the notes of the run memory: its sessions are no session of a step.
+const SUMMARIZER: &str = "summarizer";
+
+/// The role and the last answer of each conversation of `calls` and of the calls under them, by conversation ID.
+#[derive(Default)]
+struct Conversations {
+    roles: HashMap<String, String>,
+    answers: HashMap<String, String>,
+}
+
+impl Conversations {
+    fn add(&mut self, calls: &[Call]) {
+        for call in calls {
+            match (call.kind.as_str(), call.conversation()) {
+                ("session", Some(id)) => {
+                    if let Some(role) = call.role() {
+                        self.roles.insert(id, role.to_owned());
+                    }
+                }
+                ("ask", Some(id)) => {
+                    if let Some(answer) = call.answer() {
+                        self.answers.insert(id, answer);
+                    }
+                }
+                _ => {}
+            }
+            self.add(&call.calls);
+        }
+    }
+}
+
+/// The phases of the tree of the agents `entries`, each with its child run and its sessions, with the roles and the
+/// answers of `calls`. The child run is the `run` line at its depth that comes after it, before any other line at that
+/// depth or less. The sessions are the agent lines after it, before a line at a lower depth or a phase line at its
+/// depth, except those of summarizers. A conversation with no `session` call has the role `conversation <id>`.
+fn phases(entries: &[Entry], calls: &[Call]) -> Vec<Phase> {
+    let mut conversations = Conversations::default();
+    conversations.add(calls);
+
     entries
         .iter()
         .enumerate()
@@ -347,9 +389,8 @@ fn phases(entries: &[Entry]) -> Vec<Phase> {
             let Entry::Phase { depth, text } = entry else {
                 return None;
             };
-            let next = entries[index + 1..]
-                .iter()
-                .find(|entry| depth_of(entry) <= *depth);
+            let after = &entries[index + 1..];
+            let next = after.iter().find(|entry| depth_of(entry) <= *depth);
             let child = match next {
                 Some(Entry::Run {
                     depth: run_depth,
@@ -359,12 +400,61 @@ fn phases(entries: &[Entry]) -> Vec<Phase> {
                 _ => None,
             };
 
+            let sessions = after
+                .iter()
+                .take_while(|entry| match entry {
+                    Entry::Phase { depth: next, .. } => next > depth,
+                    entry => depth_of(entry) >= *depth,
+                })
+                .filter_map(|entry| session(entry, &conversations))
+                .collect();
+
             Some(Phase {
                 text: text.clone(),
                 child,
+                sessions,
             })
         })
         .collect()
+}
+
+/// The session of the agent line `entry`, with the role and the answer of its conversation in `conversations`. A line
+/// that is not an agent, an agent with no conversation, and a summarizer give none.
+fn session(entry: &Entry, conversations: &Conversations) -> Option<Session> {
+    let Entry::Agent {
+        mark,
+        text,
+        model,
+        conversation: Some(id),
+        started_at,
+        ended_at,
+        ..
+    } = entry
+    else {
+        return None;
+    };
+    let id = id.to_string();
+    let role = conversations
+        .roles
+        .get(&id)
+        .cloned()
+        .unwrap_or_else(|| format!("conversation {id}"));
+
+    if role == SUMMARIZER {
+        return None;
+    }
+
+    Some(Session {
+        mark: *mark,
+        took: ended_at.and_then(|end| took(*started_at, end)),
+        leaf: Leaf {
+            answer: conversations.answers.get(&id).cloned(),
+            conversation: id,
+            role,
+            prompt: text.clone(),
+            model: model.clone(),
+        },
+    })
 }
 
 fn depth_of(entry: &Entry) -> usize {

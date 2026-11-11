@@ -21,10 +21,13 @@ pub enum Action {
     Move(Move),
     /// Change the filter line of the library.
     Library(Edit),
+    /// Open the agent of the agent view, or of the line of the cursor of home, in Pi.
+    Pi,
 }
 
 /// The action of a key press. `tab`, `enter`, `esc` and the arrows always give their action. While `typing`, a
-/// character types and `backspace` erases. Else `q` quits, `1` to `9` select a project, and `/` opens the filter line.
+/// character types and `backspace` erases. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, and
+/// `o` opens an agent in Pi.
 /// A key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, typing: bool) -> Option<Action> {
     if key.kind != KeyEventKind::Press
@@ -50,6 +53,7 @@ pub fn action(key: &KeyEvent, typing: bool) -> Option<Action> {
             .to_digit(10)
             .map(|place| Action::Project(place as usize - 1)),
         KeyCode::Char('/') => Some(Action::Library(Edit::Filter)),
+        KeyCode::Char('o') => Some(Action::Pi),
         _ => None,
     }
 }

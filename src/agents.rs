@@ -13,8 +13,9 @@ use std::time::Duration;
 
 use crate::env::Env;
 use crate::host::{
-    self, ChildState, Error, Kind, Node, PROJECT_AGENT, Target, TodoState, Tree, TreeEvent, View,
+    self, ChildState, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View,
 };
+use crate::model::agent::Target;
 use crate::model::{Agent, AgentPlace, AgentState, Host, Role, Watch};
 use crate::parley::{self, CONTRACT};
 use crate::todos::{self, Sorter};
@@ -88,6 +89,7 @@ pub fn khan(node: &Node, task: Option<&str>) -> Option<Agent> {
         title,
         state,
         place,
+        todos: node.todos.iter().map(host::Todo::task).collect(),
     })
 }
 
@@ -122,6 +124,7 @@ pub fn parley(node: &Node, slug: &str, file: Option<&parley::File>) -> Option<Ag
         title,
         state,
         place,
+        todos: node.todos.iter().map(host::Todo::task).collect(),
     })
 }
 
@@ -355,7 +358,10 @@ fn follow<M: From<Report>>(
         for node in tree.nodes() {
             if is_khan(node) && state(node).is_some() && !tasks.contains_key(&node.id) {
                 let view = host::watch(env, project, &Target::Handle(node.id.clone()));
-                tasks.insert(node.id.clone(), view.ok().as_ref().and_then(task));
+                tasks.insert(
+                    node.id.clone(),
+                    view.ok().and_then(|watched| task(&watched.view)),
+                );
             }
         }
 
