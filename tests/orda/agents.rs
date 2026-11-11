@@ -73,14 +73,21 @@ fn khan_has_its_task_else_its_first_todo_else_khan_and_is_at_its_doing_todo() {
 }
 
 #[test]
-fn an_idle_khan_needs_you_only_with_a_todo_that_is_open_or_doing() {
+fn an_idle_khan_needs_you_until_each_of_its_todos_is_done_or_dropped() {
     let line = agents::khan(&khan_node("idle", todos(&["done", "open"])), None).unwrap();
     assert_eq!(line.state, AgentState::Idle);
     assert_eq!(line.place, AgentPlace::State);
 
-    for list in [todos(&["done", "dropped"]), todos(&[])] {
-        assert_eq!(agents::khan(&khan_node("idle", list), None), None);
-    }
+    let line = agents::khan(&khan_node("idle", todos(&[])), None).unwrap();
+    assert_eq!(
+        (line.title.as_str(), line.state, line.place),
+        ("khan", AgentState::Idle, AgentPlace::State)
+    );
+
+    assert_eq!(
+        agents::khan(&khan_node("idle", todos(&["done", "dropped"])), None),
+        None
+    );
 
     assert_eq!(
         agents::khan(&khan_node("closed", todos(&["open"])), None),

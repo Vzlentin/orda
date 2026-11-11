@@ -42,16 +42,17 @@ fn state(node: &Node) -> Option<AgentState> {
 }
 
 /// The line of khan of `node`, whose work item is `task` when its view gave one, else its first todo, else `khan`. It
-/// is where its `doing` todo is, else at its state. An idle khan with no todo that is `open` or `doing`, and a closed
-/// khan, have no line.
+/// is where its `doing` todo is, else at its state. An idle khan whose todos are all `done` or `dropped`, and a
+/// closed khan, have no line. An idle khan with no todo has a line, because it waits for the user.
 pub fn khan(node: &Node, task: Option<&str>) -> Option<Agent> {
     let state = state(node)?;
-    let active = node
-        .todos
-        .iter()
-        .any(|todo| matches!(todo.state, TodoState::Open | TodoState::Doing));
+    let done = !node.todos.is_empty()
+        && node
+            .todos
+            .iter()
+            .all(|todo| matches!(todo.state, TodoState::Done | TodoState::Dropped));
 
-    if state == AgentState::Idle && !active {
+    if state == AgentState::Idle && done {
         return None;
     }
 

@@ -3,11 +3,12 @@ use orda::env::Env;
 use orda::model::agent::{Above, Target, Task};
 use orda::model::read::Read;
 use orda::model::{Mark, Model, View};
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::{Color, Modifier};
 
 use crate::support::{
-    Host, Sandbox, draw, fixture, press, presses, screen, screen_of, terminal, wait_until,
+    Host, Sandbox, copy, draw, fixture, press, presses, replace, screen, screen_of, terminal,
+    wait_until,
 };
 
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
@@ -253,4 +254,49 @@ fn enter_on_khan_opens_its_agent_with_the_todos_of_the_tree_and_its_last_answer(
 
     press(&mut app, KeyCode::Esc);
     assert_eq!(*app.model().view(), View::Home);
+}
+
+#[test]
+fn an_idle_khan_with_no_todo_waits_for_you_on_home() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "host");
+    replace(
+        &fixtures.join("watch-tree.jsonl"),
+        r#""name":"khan","kind":"agent","state":"busy","todos":[{"id":1,"text":"campaign · item 1 of 2","state":"done"},{"id":2,"text":"campaign · item 2 of 2","state":"doing"}]"#,
+        r#""name":"khan","kind":"agent","state":"idle","todos":[]"#,
+    );
+    replace(
+        &fixtures.join("watch-7f3a9c01.jsonl"),
+        r#""harness.todos":{"todos":[{"id":1,"text":"campaign · item 1 of 2","state":"done"},{"id":2,"text":"campaign · item 2 of 2","state":"doing"}]}"#,
+        r#""harness.todos":{"todos":[]}"#,
+    );
+    let host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = crate::support::start(&sandbox);
+    wait_until(&mut app, "khan", |model| model.agents().len() == 2);
+    app.update(&Event::Resize(100, 30));
+
+    // Both agents need you, so they keep their tree order: khan comes first.
+    let home = app.model().home();
+    assert_eq!(home[0].what(), "khan");
+    assert_eq!(home[0].mark(), Mark::NeedsYou);
+
+    press(&mut app, KeyCode::Enter);
+    wait_until(&mut app, "look at khan", looked);
+    let View::Agent(agent) = app.model().view() else {
+        panic!("no agent view");
+    };
+    assert_eq!(agent.mark, Mark::NeedsYou);
+    assert_eq!(agent.answer.as_deref(), Some("I start the campaign."));
+    assert!(agent.todos.is_empty());
+
+    presses(&mut app, &[KeyCode::Esc, KeyCode::Char('t')]);
+    assert_eq!(app.model().draft().unwrap().prompt, "khan");
+    for char in "go on".chars() {
+        press(&mut app, KeyCode::Char(char));
+    }
+    press(&mut app, KeyCode::Enter);
+
+    let inputs = host.inputs(&mut app, 1);
+    assert_eq!(inputs[0]["handle"], "7f3a9c01");
+    assert_eq!(inputs[0]["message"], "go on");
 }
