@@ -11,7 +11,12 @@ export default defineConfig({
 	],
 	build: { outDir: "../dist/web", emptyOutDir: true, rollupOptions: { external: ["/assets/inspect.js"] } },
 	server: { proxy: { "/api": "http://127.0.0.1:7502", "/assets/inspect.": "http://127.0.0.1:7502" } },
-	fmt: { useTabs: true, printWidth: 120, singleQuote: false, ignorePatterns: ["dist/**", "tools/oxlint/anti-slop/**"] },
+	fmt: {
+		useTabs: true,
+		printWidth: 120,
+		singleQuote: false,
+		ignorePatterns: ["dist/**", "tools/oxlint/anti-slop/**", "target/**", "tests/fixtures/**", "docs/screens.md"],
+	},
 	lint: {
 		ignorePatterns: [
 			".agent/**",
@@ -27,6 +32,8 @@ export default defineConfig({
 			".windsurf/**",
 			"dist/**",
 			"tools/oxlint/anti-slop/**",
+			"target/**",
+			"tests/fixtures/**",
 		],
 		jsPlugins: [{ name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" }],
 		rules: {

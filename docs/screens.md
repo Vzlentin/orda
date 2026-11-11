@@ -1,0 +1,212 @@
+# Screens
+
+The text screens of the design: the UI that the user signed off. Each block is one whole terminal of the width in its heading, with its blank rows and trailing spaces.
+
+## Home (100 columns)
+
+```text
+ Orda   orda  main                                                          1 needs you · 2 at work 
+                                                                                                    
+ ?  parley    Decide the levels and shades                                          question 3 of 4 
+ ◉  khan      orda: agents, a todo and a view                                campaign · item 2 of 2 
+ ◉  ship      Fix the flaky lock test of harness                                      research · 2m 
+ ✓  ship      Add the todo verbs to a script                               judge 1.00 · not on main 
+                                                                                                    
+ enter open · n new · t answer · o in Pi · tab library · q quit                                     
+```
+
+## Library (100 columns)
+
+```text
+ Orda   orda   main                                                               library · 16 runs 
+                                                                                                    
+ when         workflow    result    in         title                                                
+ 11-10 13:24  ship        shipped   harness    Show nothing in the subagents widget when no host r… 
+ 11-09 16:52  judge       judged               Make the workflows tests pass on Node 26, on old Gi… 
+ 11-09 16:12  thermoloop  approved             Remove the worker cap and fix the slow optimize tes… 
+ 11-09 12:36  ship        shipped   harness    Make the harness tests pass under load and check im… 
+ 11-09 12:33  ship        shipped   workflows  Make the workflows tests pass on Node 26, on old Gi… 
+ 11-09 11:20  ship        shipped   harness    Move the harness toolchain to Vite+                  
+ 11-09 10:40  ship        shipped   harness    Fix the SIGTERM race of harness inspect that turns … 
+ 11-09 10:40  ship        shipped   workflows  Move the workflows toolchain to Vite+                
+ 11-09 07:46  campaign    done      orda       Orda: move to Vite+ and build the page on Vite       
+ and 7 runs of a script from stdin                                                                  
+                                                                                                    
+ enter open · / filter · tab runs                                                                   
+```
+
+## Campaign map (100 columns)
+
+```text
+ campaign  Orda: move to Vite+ and build the page on Vite                 ✓ 1.00 · 2h 14m · 9e03423 
+                                                                                                    
+   ╭─────────╮   ┏━━━━━━━━━━━━━━━━━━┓   ╭──────────────────╮   ╭──────────────────╮   ╭─────────╮   
+   │ ✓ split │───┃ ✓ item 1         ┃───│ ✓ item 2         │───│ ✓ item 3         │───│ ✓ judge │   
+   │   59s   │   ┃ toolchain, shell ┃   │ board, keys      │   │ detail pane      │   │   1.00  │   
+   ╰─────────╯   ┃                  ┃   │                  │   │                  │   ╰─────────╯   
+                 ┃ ✗ try 1 0.00 39m ┃   │ ✓ try 1 0.83 30m │   │ ✓ try 1 1.00 25m │                 
+                 ┃ ✗ try 2 0.00 12m ┃   ╰──────────────────╯   ╰──────────────────╯                 
+                 ┃ ✓ try 3 1.00 10m ┃                                                               
+                 ┗━━━━━━━━━━━━━━━━━━┛                                                               
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ ←→ ↑↓ move · enter down · esc up                                                                   
+```
+
+## Ship map (100 columns)
+
+```text
+ campaign › item 1 › try 1 › ship                                        ✗ 0.00 · 39m 13s · 577d120 
+                                                                                                    
+   ╭────────────╮   ╭────────────╮   ┏━━━━━━━━━━━━━━┓   ╭────────────╮   ╭────────────╮             
+   │ ✓ research │───│ ✓ plan     │───┃ ✓ implement  ┃───│ ✓ review   │───│ ✓ judge    │             
+   │   5m 24s   │   │   10m 43s  │   ┃   10m 29s    ┃   │   FIX      │   │   0.00     │             
+   ╰────────────╯   ╰────────────╯   ┃   +3115 −736 ┃   ╰────────────╯   ╰────────────╯             
+                                     ┗━━━━━━━━━━━━━━┛                                               
+                                                          round 2                                   
+                                                        ╭─────────────╮   ╭────────────╮            
+                                                        │ ✓ implement │───│ ✓ review   │            
+                                                        │   5m 16s    │   │   SHIP     │            
+                                                        ╰─────────────╯   ╰────────────╯            
+                                                                                                    
+                                                                                                    
+ ←→ ↑↓ move · enter down · esc up                                                                   
+```
+
+## Agent (100 columns)
+
+```text
+ campaign › item 1 › try 1 › ship › implement                    ✓ 10m 29s · +3115 −736 in 67 files 
+                                                                                                    
+ implementer                                                     claude-pool/claude-opus-5-5 · high 
+                                                                                                    
+ prompt   Implement the plan of this item, then commit the change.                                  
+ todos    ✓ 1 Move the config to vite.config.ts                                                     
+          ✓ 2 Make npm run check pass                                                               
+ answer   The toolchain is on Vite+, and npm run check passes.                                      
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ o open in Pi, beside Orda · esc up                                                                 
+```
+
+## New (100 columns)
+
+```text
+ new                                                                                                
+                                                                                                    
+ work item                                                                                          
+ › Decide the levels and shades of the map▏                                                         
+   ○  todo      Give workflows the todo verbs                                                       
+   ○  todo      Archive librlm and pi-rlm                                                           
+   ✓  parley    orda: agents, a todo and a view                                            contract 
+                                                                                                    
+ with                                                                                               
+   parley       the questions first                                                                 
+   khan         it picks the workflows, and it lands                                                
+   campaign     split it into items, and ship each one                                              
+   ship         one item, onto a new branch                                                         
+   thermoloop   review a change, and fix it in rounds                                               
+   custom       an empty map                                                                        
+   rpi · implement · fix · judge · optimize                                                         
+                                                                                                    
+ type, or ↑↓ · tab · enter                                                                          
+```
+
+## Chain map before the run (100 columns)
+
+```text
+ new  orda: agents, a todo and a view                                      ~/Dev/harness · rounds 3 
+                                                                                                    
+   ╭─────────────────────────────────╮   ┏━━━━━━━━━━━━━━━━━━━━━━━━━┓                                
+   │ campaign                        │───┃ thermoloop              ┃───+                            
+   │ split ─ each item: ship ─ judge │   ┃ review ─ fix, in rounds ┃                                
+   ╰─────────────────────────────────╯   ┗━━━━━━━━━━━━━━━━━━━━━━━━━┛                                
+                                                                                                    
+ + add · - remove · enter down · R run · s save                                                     
+```
+
+## Ship map before the run (100 columns)
+
+```text
+ new › campaign › ship                                                      ● changed, for this run 
+                                                                                                    
+   ╭─────────────╮   ╭─────────────╮   ╭─────────────╮   ┏━━━━━━━━━━━━━┓   ╭─────────────╮          
+   │ research    │───│ plan        │───│ implement   │───┃ review      ┃───│ judge       │          
+   │ researcher  │   │ planner     │   │ implementer │   ┃ reviewer    ┃   │ judge       │          
+   │ opus-5-5    │   │ opus-5-5    │   │ opus-5-5    │   ┃ fable-5-2   ┃   │ opus-5-5    │          
+   │ high        │   │ high        │   │ high        │   ┃ xhigh       ┃   │ high        │          
+   ╰─────────────╯   ╰─────────────╯   ╰─────────────╯   ┗━━━━━━━━━━━━━┛   ╰─────────────╯          
+                                                                                                    
+ m model · p prompt · e editor · esc up · R run · s save                                            
+```
+
+## Parley (100 columns)
+
+```text
+ parley  Decide the levels and shades                                               question 3 of 4 
+                                                                                                    
+   campaign ── ship ── rpi ── implement ── agent                                                    
+   level 4     3       2      1            0                                                        
+                                                                                                    
+   How many levels get a shade in the map?                                                          
+                                                                                                    
+   a  5 levels, one shade each, as the workflows nest today                                 my plan 
+   b  3 levels: your chain, a workflow, an agent                                                    
+   c  your own words                                                                                
+                                                                                                    
+ a b c answer · ? explain · A artifact · esc back                                                   
+```
+
+## Home (40 columns)
+
+```text
+Orda  orda  main             1 needs you
+                                        
+? parley  Decide the levels and…  3 of 4
+◉ khan    orda: agents, a to…   campaign
+◉ ship    Fix the flaky loc…    research
+✓ ship    Add the todo v…    not on main
+                                        
+                                        
+                                        
+enter open · n new · tab library        
+```
+
+## Ship map (40 columns)
+
+```text
+campaign › item 1 › try 1 › ship        
+                                        
+✓ research                        5m 24s
+✓ plan                           10m 43s
+✓ implement                      10m 29s
+✓ review                             FIX
+   ✓ implement                    5m 16s
+   ✓ review                         SHIP
+✓ judge                             0.00
+enter down · esc up                     
+```
+
+## Campaign map (160 columns)
+
+```text
+ campaign  Orda: move to Vite+ and build the page on Vite                                                                             ✓ 1.00 · 2h 14m · 9e03423 
+                                                                                                                                                                
+                                                                                                                                                                
+         ╭─────────────╮       ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓       ╭──────────────────────────╮       ╭──────────────────────────╮       ╭─────────────╮         
+         │ ✓ split     │───────┃ ✓ item 1                 ┃───────│ ✓ item 2                 │───────│ ✓ item 3                 │───────│ ✓ judge     │         
+         │   59s       │       ┃ toolchain, shell         ┃       │ board, keys              │       │ detail pane              │       │   1.00      │         
+         ╰─────────────╯       ┃                          ┃       │                          │       │                          │       ╰─────────────╯         
+                               ┃ ✗ try 1    0.00    39m   ┃       │ ✓ try 1    0.83    30m   │       │ ✓ try 1    1.00    25m   │                               
+                               ┃ ✗ try 2    0.00    12m   ┃       ╰──────────────────────────╯       ╰──────────────────────────╯                               
+                               ┃ ✓ try 3    1.00    10m   ┃                                                                                                     
+                               ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                                                                     
+                                                                                                                                                                
+ ←→ ↑↓ move · enter down · esc up                                                                                                                               
+```

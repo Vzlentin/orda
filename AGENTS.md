@@ -1,21 +1,37 @@
-- Toolchain: Vite+ (`vite-plus`, the `vp` command). The config of every tool is in the root `vite.config.ts`: the Vite app, `fmt`, `lint`, `test` and `pack`.
-- Check: `npm run check` (`vp check --deny-warnings`, which formats with Oxfmt and lints with Oxlint and its type check, then the build, `tsc -p tsconfig.json`, `tsc -p web/tsconfig.json` and `vp test`). The judge session runs the checks listed here.
-- Lint: Oxlint with the anti-slop plugin, vendored in `tools/oxlint/anti-slop/`. Its rules apply to `src/`, `test/` and `web/src/`. Outside data is checked with TypeBox schemas, not `typeof`. Tests import from `vite-plus/test`.
-- `docs/spec.md` is the behaviour spec: CLI, exit codes, store schema, task lifecycle, HTTP routes and the UI. Update it in the same change as the behaviour. `docs/mock.html` is the UI that the user signed off: the UI matches it. `README.md` has only the install, a short usage and development.
-- The package `@vzlentin/orda` publishes `dist/` only; `dist/` is not in Git. `npm run build` runs `vp pack` (`src/` to `dist/`, one file for each source) and `vp build` (the page to `dist/web/`). `web/` is the Vite app of the page: `web/index.html`, and TypeScript and CSS in `web/src/`, with Lit template functions and keyed lists. Put text in the page with Lit text bindings, never as raw HTML. The page loads `mountInspect` at run time from `/assets/inspect.js`, which the build keeps external; the `paths` entry of `web/tsconfig.json` maps it to `web/src/inspect.d.ts`. The checkout runs from source with Node type stripping (`node src/cli.ts`), so keep `src/` runnable that way.
-- Dependency versions are pinned exactly, except `@vzlentin/harness` and `@vzlentin/workflows`, which are Git SHAs until their release. Keep `@earendil-works/*` versions equal to those of harness and workflows.
+- Toolchain: one Cargo package `orda` at the repository root, binary `orda`, edition 2024, `rust-version = "1.98"`. The Rust sources are in `src/`, next to the TypeScript code, and the Rust tests are in `tests/` (`test/` has the TypeScript tests).
+- Check: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`, and `npm run check` while the TypeScript code is in the repository. The last item of the change removes `npm run check`. The judge session runs the checks listed here.
+- `docs/spec.md` is the behaviour spec. Update it in the same change as the behaviour. `docs/screens.md` has the text screens of the design: the UI that the user signed off, and the app matches it. Each screen keeps its blank rows and the trailing spaces that pad each row to the width of the screen, because the view tests compare the screens line by line. `.gitattributes` keeps `git diff --check` from flagging these trailing spaces. `README.md` has only the install, a short usage and development.
+- Dependency versions are pinned exactly (`=x.y.z`), also the dev-dependencies, and `Cargo.lock` is in Git. Add as few crates as possible.
 
 ## Architecture
 
-- Orda composes `@vzlentin/harness` (projects, state paths, the client, `@vzlentin/harness/inspect`), `@vzlentin/workflows/runs` (runs and their actions) and XDG parley files. It never writes the host store `durable.sqlite`.
-- `src/` groups import one way: `parley` <- `store` <- `server` <- `cli`.
-  - `src/parley/`: reads, checks, lists and answers XDG parley files.
-  - `src/store/`: `orda.sqlite` of each project (`statePaths(project).dir`), the task lifecycle, decay, parley sync, run sync, drain and merge. It is the only code that writes the tables.
-  - `src/server/`: the `node:http` server with the inspect handler, the Host guard, the body checks and the routes.
-  - `src/cli.ts`: the `orda` command.
-- A status or a stage is a union of string literals with one place that computes it. A task has a reason if and only if it is in the inbox; the schema and the store both enforce it.
+- Orda holds no store and calls no model.
+- Orda finds the commands `harness` and `workflows` on `PATH`, or at the command lines of the environment variables `ORDA_HARNESS` and `ORDA_WORKFLOWS` (split on spaces), so that a checkout or a test gives its own.
+- Modules:
+  - `src/main.rs`: the arguments and the terminal.
+  - `src/lib.rs`: declares the modules, so that the tests in `tests/` reach them.
+  - `src/env.rs`: the process environment, read once into an `Env`. `Env::command` gives a child process the `HOME` and `XDG_CONFIG_HOME` of the `Env`.
+  - `src/projects.rs`: the harness projects: `projects.json`, the project of `orda [<project>]`, and the branch of a project directory.
+  - `src/app.rs`: the start of the app, and the update of the model by an event.
+  - `src/host.rs`: the socket client: hello, requests, the watch of the tree.
+  - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
+  - `src/model.rs`: the state of the app as types. A status or a mark is an enum computed in one place.
+  - `src/views/`: home, map, library, new, parley. Each view is a pure function of the model to ratatui widgets.
+  - `src/keys.rs`: keys to actions.
+- Views do no I/O. Outside data is parsed with serde at the boundary.
 
 ## Tests
 
-- Tests must not call a real model, a real `gh`, a real `hc`, a real `npm`, the user's configuration or the user's state. Set `HOME` and `XDG_STATE_HOME` to a temporary directory in each test.
-- Test the store against a real SQLite file, the server over a real port (port 0), and the CLI as a child process.
+- No real model, no real harness host of the user, no real `hc` or `gh`, and no configuration or state of the user. Each test sets `HOME`, `XDG_STATE_HOME` and `XDG_CONFIG_HOME` to a temporary directory: in the process, an `Env` with temporary directories; in each child process, the same directories in its environment. A test does not change the environment of the test process.
+- The Rust tests are one crate, `tests/orda/main.rs`, with one module for each area and the shared helpers in `tests/orda/support.rs`. Clippy refuses a helper that one crate of several does not use.
+- Test the socket client against a real Unix socket that the test serves with recorded JSON lines. Test the `workflows` boundary with a fake `workflows` script that prints recorded JSON. Test each view with ratatui's `TestBackend` at 40, 100 and 160 columns against `docs/screens.md`. Test the chain template with `node --check` on the script that it writes.
+- A test of the binary only takes the exits before the terminal starts. When stdin is not a TTY, raw mode opens `/dev/tty`, and takes the terminal of the test run.
+- Fixtures go in `tests/fixtures/`. Record real output read-only, from `/home/vzl/Dev/orda` (the project `orda`), with the reference CLI `node /home/vzl/Dev/.worktrees/orda-ref/workflows/src/cli.ts` (`list --json`, `show <run> --json`, `show <run> --agents --json`, `outline --json`). Never start, resume, stop or prune a run, and never send `spawn`, `input` or a todo change to the real host. The reference worktrees (`/home/vzl/Dev/.worktrees/orda-ref/harness` and `/home/vzl/Dev/.worktrees/orda-ref/workflows`, on `feat/orda`) are read-only.
+
+## The TypeScript web app, until the last item of the change
+
+- `src/**/*.ts`, `web/`, `test/`, `tools/oxlint/` and the npm and Vite files stay, and `npm run check` passes: `vp check --deny-warnings` (Oxfmt, then Oxlint with its type check), the build, `tsc -p tsconfig.json`, `tsc -p web/tsconfig.json` and `vp test`.
+- Vite+ (`vite-plus`, the `vp` command): the config of every tool is in the root `vite.config.ts`: the Vite app, `fmt`, `lint`, `test` and `pack`. Oxfmt and Oxlint ignore `target/` and `tests/fixtures/`, and Oxfmt also ignores `docs/screens.md`.
+- Oxlint has the anti-slop plugin, vendored in `tools/oxlint/anti-slop/`. Its rules apply to `src/`, `test/` and `web/src/`. Outside data is checked with TypeBox schemas, not `typeof`. Tests import from `vite-plus/test`.
+- `npm run build` runs `vp pack` (`src/` to `dist/`, one file for each source) and `vp build` (the page to `dist/web/`). `dist/` is not in Git. The page uses Lit template functions and keyed lists, and puts text in with Lit text bindings, never as raw HTML. It loads `mountInspect` at run time from `/assets/inspect.js`, which the build keeps external; the `paths` entry of `web/tsconfig.json` maps it to `web/src/inspect.d.ts`. The checkout runs from source with Node type stripping (`node src/cli.ts`), so keep `src/` runnable that way.
+- The npm versions are pinned exactly, except `@vzlentin/harness` and `@vzlentin/workflows`, which are Git SHAs until their release. Keep `@earendil-works/*` versions equal to those of harness and workflows.

@@ -1,6 +1,6 @@
 # Orda Specification
 
-Orda (`@vzlentin/orda`) is the project app of the harness stack. It keeps the tasks of each project in a database next to the durable host store of that project, places XDG parley state into it, and composes `@vzlentin/harness/inspect`, `@vzlentin/workflows/runs` and `parley` into one web page with three panes. The signed-off UI reference is `docs/mock.html`.
+Orda (`@vzlentin/orda`) is the project app of the harness stack. It keeps the tasks of each project in a database next to the durable host store of that project, places XDG parley state into it, and composes `@vzlentin/harness/inspect`, `@vzlentin/workflows/runs` and `parley` into one web page with three panes.
 
 ## Projects
 
@@ -197,7 +197,7 @@ The page is a Vite app in `web/`: `web/index.html`, and TypeScript and CSS in `w
 
 The page opens `GET /api/state/stream`, with no `project`, and filters on the client. It checks each frame with a TypeBox schema; a frame that the schema refuses shows a one-line status, and the page keeps the last state. While the stream is down, a status line shows it.
 
-The page has the top bar, the List or the Board, the center pane, the detail pane and the phone tabs, as in `docs/mock.html`. Before the first good frame, it shows only the status line.
+The page has the top bar, the List or the Board, the center pane, the detail pane and the phone tabs. Before the first good frame, it shows only the status line.
 
 - **Top bar:** one filter button for `all` and one for each project of `state.projects`, each with its inbox count; **List** / **Board**; **Auto-drain**, checked when it is on for the filtered project, or for every project with `all`, and a change sends `PATCH /api/settings` with `{ project, autoDrain }`, or `{ autoDrain }` with `all`; **Run ready queue** with the count of ready tasks in the filter, which sends `POST /api/queue/run` with `{ project }`, or `{}` with `all`.
 - **Left pane (List):** capture, with a project select next to the input. `Enter` sends `POST /api/tasks` with `{ project, title }`, the title with no white space at the start or the end, and selects the new task; a blank title sends nothing. A click on a filter button for a project selects that project in the capture. Then the five stages in order, inbox first; each task with its project, its age from `createdAt` (`today`, else `<n>d`), its note (`parked with b` for a move to the backlog, or `aged out of the inbox after <n> days` with the decay days of its project), and its badge (its reason, else `running` or `done` for those stages). The inbox header always shows `decay <n>d`: the decay days of the filtered project, or of `main` with `all`, else `7`. A todo (see the right pane) with no run (`runId === null`) has a checkbox, checked in `done`: a click moves it to `done`, or from `done` back to the inbox. A click on a task selects it.
@@ -241,3 +241,47 @@ A `spawn` request of `host.sock` has only `prompt`, with no `files` or `prompts`
 The roles need a harness with the `todo` tool and `harness page`.
 
 A file in `.workflows/prompts/` with the name of a workflows prompt, such as `judge.md`, replaces that prompt in every workflows run of this repository. `khan` and `parley` are not names of workflows prompts, so they replace nothing.
+
+## Terminal app (`Cargo.toml`, `src/*.rs`)
+
+The Cargo package `orda` builds the terminal app, the binary `orda`. It draws the screens of `docs/screens.md`.
+
+### Command line and exit codes
+
+`orda [<project>]`. One argument is a project name, also when it starts with `-`.
+
+- Two or more arguments print `usage: orda [<project>]` on stderr, and exit 2.
+- Orda reads the projects and finds the project before it changes the terminal. An error prints `orda: <message>` on stderr, and exits 1:
+  - `Unknown harness project: <name>`, for an argument or a `HARNESS_PROJECT` that is not a project.
+  - `<path>: <error>`, for a `projects.json` that does not read or does not parse as JSON.
+  - `<path> is not an object of project names to directories`.
+  - `<path> has an invalid project: <name>`.
+- `q` exits 0. An error of the terminal restores it, prints `orda: <error>` on stderr, and exits 1.
+
+### Projects
+
+The projects are those of `$XDG_CONFIG_HOME/harness/projects.json` (default `~/.config/harness/projects.json`), with the rules of `readProjects` of harness. An empty `XDG_CONFIG_HOME` or `HARNESS_PROJECT` counts as unset.
+
+- A missing file gives no project.
+- The file is an object of project names to absolute directories, in creation order. A name has 1 to 32 characters: `a-z` first, then `a-z`, `0-9` or `-`. It cannot be `main`.
+- `main` is always a project, after the others, with the home directory.
+
+The project is the argument, else `HARNESS_PROJECT`, else the project with the longest directory that is the current directory or contains it, else `main`. When two projects have the same directory, the first one wins.
+
+The branch of a project is the output of `git rev-parse --abbrev-ref HEAD` in its directory, `HEAD` when the head is detached. Orda reads it at the start and when a digit selects a project. `main` has no branch. A directory where `git` fails, such as one outside Git or a repository with no commit, has no branch.
+
+### Frame
+
+Orda puts the terminal in raw mode on the alternate screen, and restores it at exit and on a panic. A resize draws the frame again at the new size. The frame shows one view at a time, in three parts:
+
+- The top line, on the first row: `Orda` in bold and the accent color `#c0a172`, the project with one space on each side in `#ffffff` on the selected background `#54371d`, then one space and the branch. The right part of the top line is empty.
+- The view, from the third row. It is empty.
+- The key line, on the last row, in the muted color `#b2a492`: the keys that work, `q quit`.
+
+Below 100 columns, the frame has no margin, and one space follows `Orda`: `Orda  orda  main`. From 100 columns, the frame has a margin of one column on each side, and two spaces follow `Orda`: ` Orda   orda  main`.
+
+### Keys
+
+- `1` to `9` select the project at that place in the list of `harness projects`: the projects in creation order, then `main`. The top line follows. A digit with no project does nothing.
+- `q` quits.
+- A key with `Ctrl` or `Alt` does nothing, so `Ctrl-C` does not quit. The other keys do nothing.
