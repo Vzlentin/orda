@@ -1,10 +1,11 @@
 //! The sandbox, the Git repositories and the screens that the tests share.
 
+use std::cell::RefCell;
 use std::fs;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Seek, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -22,6 +23,63 @@ use tempfile::TempDir;
 
 /// The longest wait for a read: the timed read comes 5 s after the end of the read before it.
 pub const READ: Duration = Duration::from_secs(15);
+
+/// Calls `step` until it gives a value, and gives that value. After `READ`, it fails with the message of `failure`.
+pub fn until<T>(mut step: impl FnMut() -> Option<T>, failure: impl FnOnce() -> String) -> T {
+    let deadline = Instant::now() + READ;
+
+    loop {
+        if let Some(value) = step() {
+            return value;
+        }
+        if Instant::now() >= deadline {
+            panic!("{}", failure());
+        }
+    }
+}
+
+/// Runs `command` with no stdin, and gives its exit status and its output. It kills the child and fails after `READ`.
+pub fn output(command: &mut Command, what: &str) -> Output {
+    let mut stdout = tempfile::tempfile().unwrap();
+    let mut stderr = tempfile::tempfile().unwrap();
+    let child = RefCell::new(
+        command
+            .stdin(Stdio::null())
+            .stdout(stdout.try_clone().unwrap())
+            .stderr(stderr.try_clone().unwrap())
+            .spawn()
+            .unwrap(),
+    );
+    let status = until(
+        || {
+            let status = child.borrow_mut().try_wait().unwrap();
+            if status.is_none() {
+                thread::sleep(Duration::from_millis(10));
+            }
+            status
+        },
+        || {
+            let mut child = child.borrow_mut();
+            child.kill().unwrap();
+            child.wait().unwrap();
+            format!("{what} did not end in {}s", READ.as_secs())
+        },
+    );
+
+    Output {
+        status,
+        stdout: contents(&mut stdout),
+        stderr: contents(&mut stderr),
+    }
+}
+
+/// All the bytes of `file`, from its start.
+fn contents(file: &mut fs::File) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    file.rewind().unwrap();
+    file.read_to_end(&mut bytes).unwrap();
+    bytes
+}
 
 /// A temporary `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and temporary directory.
 pub struct Sandbox {
@@ -157,17 +215,20 @@ impl Sandbox {
     }
 
     pub fn git(&self, dir: &Path, args: &[&str]) {
-        let status = self
-            .env(dir)
-            .command("git")
-            .args(args)
-            .current_dir(dir)
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .stdin(Stdio::null())
-            .status()
-            .unwrap();
+        let output = output(
+            self.env(dir)
+                .command("git")
+                .args(args)
+                .current_dir(dir)
+                .env("GIT_CONFIG_NOSYSTEM", "1"),
+            &format!("git {args:?}"),
+        );
 
-        assert!(status.success(), "git {args:?}");
+        assert!(
+            output.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
 
     /// The `orda` binary in `cwd`, with the directories of the sandbox, and no `HARNESS_PROJECT` and no hc terminal.
@@ -198,21 +259,22 @@ pub fn in_hc(env: Env) -> Env {
 
 /// The calls of the fake `hc`, each one with its arguments, once `count` calls came. It fails after `READ`.
 pub fn hc_calls(sandbox: &Sandbox, app: &mut App, count: usize) -> Vec<Vec<String>> {
-    let deadline = Instant::now() + READ;
+    until(
+        || {
+            let log = fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
+            let calls: Vec<Vec<String>> = log
+                .split_terminator("\n\n")
+                .map(|call| call.lines().map(String::from).collect())
+                .collect();
 
-    loop {
-        let log = fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
-        let calls: Vec<Vec<String>> = log
-            .split_terminator("\n\n")
-            .map(|call| call.lines().map(String::from).collect())
-            .collect();
-
-        if calls.len() >= count {
-            return calls;
-        }
-        assert!(Instant::now() < deadline, "no {count} hc calls");
-        app.receive(Duration::from_millis(50));
-    }
+            if calls.len() >= count {
+                return Some(calls);
+            }
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || format!("no {count} hc calls"),
+    )
 }
 
 /// Writes `harness/projects.json` in the configuration directory `config`, and gives its path.
@@ -336,12 +398,16 @@ pub fn presses(app: &mut App, codes: &[KeyCode]) {
 
 /// Takes the messages of `app` until `done` holds for its model, and fails after `READ`.
 pub fn wait_until(app: &mut App, what: &str, done: impl Fn(&Model) -> bool) {
-    let deadline = Instant::now() + READ;
-
-    while !done(app.model()) {
-        assert!(Instant::now() < deadline, "no {what}");
-        app.receive(Duration::from_millis(50));
-    }
+    until(
+        || {
+            if done(app.model()) {
+                return Some(());
+            }
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || format!("no {what}"),
+    );
 }
 
 /// Copies the parley file `tests/fixtures/parley/<slug>.json` into the parley folder of the sandbox.
@@ -437,21 +503,22 @@ impl Host {
     /// The `input` requests that the host got, in order, once `count` came. It takes the messages of `app` while it
     /// waits, and fails after `READ`.
     pub fn inputs(&self, app: &mut App, count: usize) -> Vec<Value> {
-        let deadline = Instant::now() + READ;
+        until(
+            || {
+                let inputs: Vec<Value> = self
+                    .requests()
+                    .into_iter()
+                    .filter(|request| request["type"] == "input")
+                    .collect();
 
-        loop {
-            let inputs: Vec<Value> = self
-                .requests()
-                .into_iter()
-                .filter(|request| request["type"] == "input")
-                .collect();
-
-            if inputs.len() >= count {
-                return inputs;
-            }
-            assert!(Instant::now() < deadline, "no {count} inputs");
-            app.receive(Duration::from_millis(50));
-        }
+                if inputs.len() >= count {
+                    return Some(inputs);
+                }
+                app.receive(Duration::from_millis(50));
+                None
+            },
+            || format!("no {count} inputs"),
+        )
     }
 
     /// Closes each `watch-tree` connection.

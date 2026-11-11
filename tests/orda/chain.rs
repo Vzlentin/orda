@@ -9,7 +9,7 @@ use orda::model::agent::Note;
 use orda::model::chain::{self, Link, Meta};
 use orda::model::preview::{Text, Usage};
 
-use crate::support::{Sandbox, fixture};
+use crate::support::{Sandbox, fixture, output};
 
 /// The meta of the recorded script of `workflow`.
 fn recorded(workflow: &str) -> Meta {
@@ -31,11 +31,10 @@ pub fn node_check(script: &str, dir: &Path) {
     let body = script.replacen("export const meta", "const meta", 1);
     let path = dir.join("chain.cjs");
     fs::write(&path, format!("async function chain() {{\n{body}}}\n")).unwrap();
-    let output = Command::new("node")
-        .arg("--check")
-        .arg(&path)
-        .output()
-        .unwrap();
+    let output = output(
+        Command::new("node").arg("--check").arg(&path),
+        "node --check",
+    );
     assert!(
         output.status.success(),
         "{}",

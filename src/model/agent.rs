@@ -41,10 +41,10 @@ pub struct Leaf {
     pub answer: Option<String>,
 }
 
-/// What the host says of an agent: its name, its model, its todos and its last answer.
+/// What the host says of an agent: its model, its todos and its last answer. The name of the view stays the role of
+/// the agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
-    pub name: String,
     /// `<provider>/<model> · <thinking>`.
     pub model: String,
     pub todos: Vec<Task>,
@@ -117,10 +117,9 @@ impl AgentView {
         }
     }
 
-    /// Takes what the host says of the agent: its name and its model, its todos when the view has none, and its last
-    /// answer when the view has none.
+    /// Takes what the host says of the agent: its model, its todos when the view has none, and its last answer when the
+    /// view has none.
     fn see(&mut self, seen: Seen) {
-        self.name = seen.name;
         self.model = seen.model;
 
         if self.todos.is_empty() {

@@ -534,12 +534,11 @@ impl Todo {
 }
 
 impl Watched {
-    /// What its agent is: its label, its model, its todos and its last answer.
+    /// What its agent is: its model, its todos and its last answer.
     pub fn seen(&self) -> Seen {
         let child = &self.child;
 
         Seen {
-            name: child.label().to_owned(),
             model: format!("{}/{} · {}", child.provider, child.model, child.thinking),
             todos: self.view.todos().iter().map(Todo::task).collect(),
             answer: self.view.said().map(|said| said.text),

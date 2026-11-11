@@ -10,8 +10,8 @@ use ratatui::style::Color;
 use serde_json::json;
 
 use crate::support::{
-    Host, READ, Sandbox, copy, draw, fixture, rows, screen, screen_of, start, terminal, wait_until,
-    write_parley,
+    Host, READ, Sandbox, copy, draw, fixture, rows, screen, screen_of, start, terminal, until,
+    wait_until, write_parley,
 };
 
 /// The khan of the fixture tree, with `state` and `todos`.
@@ -387,11 +387,16 @@ fn while_the_watch_runs_the_runs_are_read_after_an_event_of_a_run_node_and_not_o
         ] } })
         .to_string(),
     );
-    let deadline = Instant::now() + READ;
-    while lists(&sandbox) == before {
-        assert!(Instant::now() < deadline, "no read after the run node");
-        app.receive(Duration::from_millis(50));
-    }
+    until(
+        || {
+            if lists(&sandbox) != before {
+                return Some(());
+            }
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || "no read after the run node".to_owned(),
+    );
     assert_eq!(lists(&sandbox), before + 1);
 }
 

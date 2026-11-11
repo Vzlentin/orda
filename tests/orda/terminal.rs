@@ -8,11 +8,11 @@ use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use unicode_width::UnicodeWidthChar;
 
-use crate::support::{Host, READ, Sandbox, fixture, screen};
+use crate::support::{Host, Sandbox, fixture, screen, until};
 
 const WIDTH: u16 = 100;
 const HEIGHT: u16 = 15;
@@ -99,12 +99,16 @@ impl Pty {
 
     /// Waits until `done` holds for the rows of the screen, and fails with `what` after `READ`.
     fn wait(&self, what: &str, done: impl Fn(&[String]) -> bool) {
-        let deadline = Instant::now() + READ;
-
-        while !done(&self.rows()) {
-            assert!(Instant::now() < deadline, "no {what}: {:#?}", self.rows());
-            thread::sleep(Duration::from_millis(20));
-        }
+        until(
+            || {
+                if done(&self.rows()) {
+                    return Some(());
+                }
+                thread::sleep(Duration::from_millis(20));
+                None
+            },
+            || format!("no {what}: {:#?}", self.rows()),
+        );
     }
 }
 
@@ -215,16 +219,17 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
     pty.wait("agent", |rows| rows == screen("Agent (100 columns)"));
 
     pty.send("o");
-    let deadline = Instant::now() + READ;
-    let run = loop {
-        let log = fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
-
-        if let Some(run) = log.split_terminator("\n\n").nth(1) {
-            break run.to_owned();
-        }
-        assert!(Instant::now() < deadline, "no hc run: {log}");
-        thread::sleep(Duration::from_millis(20));
-    };
+    let hc_log = || fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
+    let run = until(
+        || {
+            let run = hc_log().split_terminator("\n\n").nth(1).map(str::to_owned);
+            if run.is_none() {
+                thread::sleep(Duration::from_millis(20));
+            }
+            run
+        },
+        || format!("no hc run: {}", hc_log()),
+    );
     assert!(run.starts_with("run\n--bg\n"), "{run}");
     assert!(run.ends_with("\nattach\n--conversation\n769"), "{run}");
 
@@ -238,14 +243,16 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
     });
 
     pty.send("q");
-    let deadline = Instant::now() + READ;
-    let status = loop {
-        if let Some(status) = pty.child.try_wait().unwrap() {
-            break status;
-        }
-        assert!(Instant::now() < deadline, "orda did not quit");
-        thread::sleep(Duration::from_millis(20));
-    };
+    let status = until(
+        || {
+            let status = pty.child.try_wait().unwrap();
+            if status.is_none() {
+                thread::sleep(Duration::from_millis(20));
+            }
+            status
+        },
+        || "orda did not quit".to_owned(),
+    );
     assert!(status.success());
 }
 
@@ -282,11 +289,16 @@ fn the_binary_leaves_the_screen_to_the_editor_and_draws_the_change() {
     pty.wait("the level of ship", |rows| rows[0].contains("new › ship"));
     pty.send("e");
 
-    let deadline = Instant::now() + READ;
-    while !sandbox.home.join("editor.log").exists() {
-        assert!(Instant::now() < deadline, "no editor");
-        thread::sleep(Duration::from_millis(20));
-    }
+    until(
+        || {
+            if sandbox.home.join("editor.log").exists() {
+                return Some(());
+            }
+            thread::sleep(Duration::from_millis(20));
+            None
+        },
+        || "no editor".to_owned(),
+    );
     pty.wait("the mark", |rows| {
         rows[0].contains("● changed, for this run")
     });

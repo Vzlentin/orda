@@ -4,7 +4,7 @@
 use std::fs;
 use std::process::Output;
 
-use crate::support::{Sandbox, write};
+use crate::support::{Sandbox, output, write};
 
 /// The `text` block under the line `heading` of the file `file` of the repository.
 fn block(file: &str, heading: &str) -> String {
@@ -34,7 +34,7 @@ fn assert_exit(output: &Output, code: i32, stderr: &str) {
 #[test]
 fn exits_1_for_an_unknown_project_argument() {
     let sandbox = Sandbox::new();
-    let output = sandbox.orda(&sandbox.home).arg("nope").output().unwrap();
+    let output = output(sandbox.orda(&sandbox.home).arg("nope"), "orda");
 
     assert_exit(&output, 1, "orda: Unknown harness project: nope\n");
 }
@@ -43,11 +43,10 @@ fn exits_1_for_an_unknown_project_argument() {
 fn exits_1_for_an_unknown_harness_project() {
     let sandbox = Sandbox::new();
 
-    let output = sandbox
-        .orda(&sandbox.home)
-        .env("HARNESS_PROJECT", "nope")
-        .output()
-        .unwrap();
+    let output = output(
+        sandbox.orda(&sandbox.home).env("HARNESS_PROJECT", "nope"),
+        "orda",
+    );
 
     assert_exit(&output, 1, "orda: Unknown harness project: nope\n");
 }
@@ -57,11 +56,10 @@ fn exits_1_for_a_bad_projects_file_at_the_default_path() {
     let sandbox = Sandbox::new();
     let path = write(&sandbox.home.join(".config"), "[]");
 
-    let output = sandbox
-        .orda(&sandbox.home)
-        .env("XDG_CONFIG_HOME", "")
-        .output()
-        .unwrap();
+    let output = output(
+        sandbox.orda(&sandbox.home).env("XDG_CONFIG_HOME", ""),
+        "orda",
+    );
 
     assert_exit(
         &output,
@@ -77,11 +75,7 @@ fn exits_1_for_a_bad_projects_file_at_the_default_path() {
 fn exits_2_with_the_usage_of_the_readme_and_the_spec_for_two_arguments() {
     let sandbox = Sandbox::new();
 
-    let output = sandbox
-        .orda(&sandbox.home)
-        .args(["orda", "main"])
-        .output()
-        .unwrap();
+    let output = output(sandbox.orda(&sandbox.home).args(["orda", "main"]), "orda");
 
     for (file, heading) in [
         ("README.md", "## Usage"),

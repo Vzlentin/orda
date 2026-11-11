@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use orda::app::App;
 use orda::env::{Env, Program};
@@ -15,7 +15,7 @@ use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, READ, Sandbox, copy, draw, fixture, press, presses, rows, screen, screen_of, terminal,
+    Host, Sandbox, copy, draw, fixture, press, presses, rows, screen, screen_of, terminal, until,
     wait_until, write_parley,
 };
 
@@ -114,15 +114,16 @@ fn requests(host: &Host, types: &[&str]) -> Vec<Value> {
 
 /// The spawn request that the host got, once it came.
 fn spawned(host: &Host, app: &mut App) -> Value {
-    let deadline = Instant::now() + READ;
-
-    loop {
-        if let Some(spawn) = requests(host, &["spawn"]).pop() {
-            return spawn;
-        }
-        assert!(Instant::now() < deadline, "no spawn");
-        app.receive(Duration::from_millis(50));
-    }
+    until(
+        || {
+            let spawn = requests(host, &["spawn"]).pop();
+            if spawn.is_none() {
+                app.receive(Duration::from_millis(50));
+            }
+            spawn
+        },
+        || "no spawn".to_owned(),
+    )
 }
 
 /// Checks the fields of `spawn` that come from the project agent and the project, and that its prompt is the prompt
@@ -372,20 +373,22 @@ fn khan_on_a_contract_gets_the_path_of_the_contract() {
 
 /// The calls of the fake `harness`, each one with its arguments, once one came. It fails after `READ`.
 fn harness_calls(sandbox: &Sandbox, app: &mut App) -> Vec<Vec<String>> {
-    let deadline = Instant::now() + READ;
+    until(
+        || {
+            let log = fs::read_to_string(sandbox.home.join("harness.log")).unwrap_or_default();
 
-    loop {
-        let log = fs::read_to_string(sandbox.home.join("harness.log")).unwrap_or_default();
-
-        if !log.is_empty() {
-            return log
-                .split_terminator("\n\n")
-                .map(|call| call.lines().map(String::from).collect())
-                .collect();
-        }
-        assert!(Instant::now() < deadline, "no harness call");
-        app.receive(Duration::from_millis(50));
-    }
+            if !log.is_empty() {
+                return Some(
+                    log.split_terminator("\n\n")
+                        .map(|call| call.lines().map(String::from).collect())
+                        .collect(),
+                );
+            }
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || "no harness call".to_owned(),
+    )
 }
 
 #[test]

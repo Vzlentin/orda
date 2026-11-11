@@ -180,7 +180,7 @@ The view has the name of the agent in bold `#ffffff`, with its model `<provider>
 
 A text that is wider than its room is cut with `…`.
 
-When the view opens, Orda watches its target once on a thread: the conversation of the agent, or the handle of khan. The name is the `name` of the child, else its handle, and the model is that of the child. The todos are those of the tree for khan, else those of the view. While the watch has not answered, or when it fails, the name is the role of the agent (`khan` for khan), with the model of the agent line, and no todo. The model of the agent lines of workflows is empty.
+When the view opens, Orda watches its target once on a thread: the conversation of the agent, or the handle of khan. The name is always the role of the agent (`khan` for khan), and the watch does not change it: the `name` of the child of a conversation is its key, such as `wf:<run>/<call key>`. The model is that of the child. The todos are those of the tree for khan, else those of the view. While the watch has not answered, or when it fails, the view has the model of the agent line, and no todo. The model of the agent lines of workflows is empty.
 
 `esc` goes back to the map, on the box and the try that opened the agent, or to home. A digit that changes the project goes back to home or to the library. `tab`, `enter` and the arrows do nothing on an agent.
 

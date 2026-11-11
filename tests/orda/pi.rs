@@ -104,7 +104,7 @@ fn in_hc_o_runs_harness_attach_in_a_terminal_beside_orda() {
             "--cwd",
             "/home/vzl/Dev/orda",
             "--name",
-            "implementer",
+            "wf-20261109t081150-b3e5e5ca-7736",
             "--label",
             "herdr.space=orda",
             "--label",
