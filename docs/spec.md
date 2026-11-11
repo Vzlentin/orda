@@ -32,7 +32,7 @@ The branch of a project is the output of `git rev-parse --abbrev-ref HEAD` in it
 
 ## Frame
 
-Orda puts the terminal in raw mode on the alternate screen, and restores it at exit and on a panic. A resize draws the frame again at the new size. The frame shows one view at a time, in three parts:
+Orda puts the terminal in raw mode on the alternate screen, and restores it at exit and on a panic. A resize draws the frame again at the new size. Orda keeps the size of the terminal from each draw and each resize, for the room of the parley view (see [Parley](#parley)). The frame shows one view at a time, in three parts:
 
 - The top line, on the first row. On home and in the library, its left part is `Orda` in bold and the accent color `#c0a172`, the project with one space on each side in `#ffffff` on the selected background `#54371d`, then one space and the branch. On a map and on an agent, its left part is the place in the run (see [Map](#map) and [Agent](#agent)), on a parley, `parley` and its work item (see [Parley](#parley)), on the new screen, `new` in bold `#ffffff`, with no right part, and on a map before a run, `new` and its place (see [Map before the run](#map-before-the-run)). The view gives the right part of the top line, which ends at the last column of the frame.
 - The view, from the third row to the row above the key line: home, the library, a map, an agent, a parley, the new screen or a map before a run.
@@ -191,14 +191,14 @@ The parley view shows the last question of a parley agent, and sends the keys th
 An answer is an entry of the kind `pi.assistant` whose first message has the role `assistant`, when its text is not empty. The view takes the answers of the reply, and after the reply, the answers of an event whose last answer has a new entry ID, only while the agent waits, so the text of a turn that runs does not show. The question is the last answer with options, else the last answer when no answer has options. A last answer after the question, such as the link of `A` or the read-back of a contract, shows on the key line in the muted color until the next key, and the view keeps its question. An entry ID is a number or a string. The answer, with no blank line at its ends, is parsed as follows: its last block of lines that are not blank are the options when each line is a letter from `a` to `z`, one or more spaces, and a label that is not empty. A label that ends with `my plan` after two or more spaces is the plan. When a line of that block is not an option, the answer has no options. The lines before the options, with no blank line at their end, are its text: the sketch and the question. The key of your own words is the letter after the last option, `a` with no options, and there is none after `z`.
 
 - The top line is `parley` in bold `#ffffff`, two spaces and the work item of its line of home, cut with `…` so that its place fits after two spaces. Its right part is the place of its line of home, `question <n> of <m>` (`<n> of <m>` below 60 columns) or the state, in the color of the mark of the agent. Orda takes the line again at each event of the tree.
-- The view, 2 columns in: the lines of the text, each wrapped at the last space that fits, else at the last character that fits. Then a blank line, one line for each option, `<key>  <label>`, with `my plan` in the muted color at the end of the line of the plan, and the line `<key>  your own words`. A label that is wider than its room is cut with `…`. When the lines do not fit, the first ones drop, so the options stay in view.
+- The view, 2 columns in: the lines of the text, each wrapped at the last space that fits, else at the last character that fits. Then a blank line, the lines of each option, `<key>  <label>`, with `my plan` in the muted color at the end of the first line of the plan, and the line `<key>  your own words`. A label that is wider than its room wraps as the text does: its next lines start at the column of the label, 3 columns after the key, and use the whole room. Only the first line of the plan leaves room for two spaces and `my plan`. No label is cut. When the lines do not fit, the first ones drop, so the options stay in view.
 - The key line: `<keys> answer · ? explain · A artifact · esc back` while the agent waits, where `<keys>` are the keys of the options and of your own words, joined with a space. `the parley works · esc back` while it is busy, and `esc back` before the reply. While it is busy after an answer of the view, the key line is `sent <x> · the parley works · esc back`, where `<x>` is the key of the option, `?`, `A`, or `your words` for a draft.
-- The sent answer: from the send of the key of an option, the line of that option has the selected background across the view, and from the send of a draft, the line of your own words has it. `?` and `A` mark no line. The mark goes when the view takes a new last answer, or when a send to its agent fails. A turn that ends with no new answer keeps it.
-- A send from the view (the key of an option, `?`, `A` or a draft) makes the agent busy at once, before the watch tells it, and a send to its agent that fails makes it wait again. While the agent is busy, the text and the options of the view are in the muted color, and the line of the sent answer keeps the selected background. The top line and the key line keep their colors. When the agent waits again, the view has its own colors.
+- The sent answer: from the send of the key of an option, the lines of that option have the selected background across the view, and from the send of a draft, the lines of your own words have it. `?` and `A` mark no line. The mark goes when the view takes a new last answer, or when a send to its agent fails. A turn that ends with no new answer keeps it.
+- A send from the view (the key of an option, `?`, `A` or a draft) makes the agent busy at once, before the watch tells it, and a send to its agent that fails makes it wait again. While the agent is busy, the text and the options of the view are in the muted color, and the lines of the sent answer keep the selected background. The top line and the key line keep their colors. When the agent waits again, the view has its own colors.
 
-While the agent waits, each key is an answer, sent with `input` (see [Answer](#answer)):
+While the agent waits, each key is an answer, sent with `input` (see [Answer](#answer)). Each send from the view, also a draft, ends with a line break and `view: <columns>x<rows>`: the room where the view draws the answer of the agent, which is the view after its 2 columns. The columns are the width of the terminal, less the margins and the 2 columns. The rows are the height of the terminal less 3: the top line, the blank row under it, and the key line. So 100x30 gives `view: 96x27`, 40x20 gives `view: 38x17` and 160x40 gives `view: 156x37`. Before the first draw, it is `view: 0x0`.
 
-- The key of an option sends that key.
+- The key of an option sends that key, then the `view:` line.
 - The key of your own words opens an empty draft line with the prompt `your own words`. Another letter, except `A`, opens it with that letter typed.
 - `?` sends `?<n>`, with the place `<n>` of `question <n> of <m>`, or `?` when no decision is open.
 - `A` sends `A`, which asks for the page of the open questions. Its answer, the link of the page, has no options, so it shows on the key line, and the view keeps its question.
@@ -225,9 +225,9 @@ Every character types on the typed line, also `q`, `n`, `o`, `t` and the digits,
 `enter` on a workflow opens its map before the run on the selected work item, and `enter` on `custom` opens the map with an empty chain (see [Map before the run](#map-before-the-run)). `enter` on an agent starts it on the selected work item, whatever the focus, on a thread of its own:
 
 - When no host listens at the socket, Orda starts it with `<harness> --project <project> tree --json`, which starts the host when none runs, and then connects again (see [Host](#host)).
-- `parley` spawns the child `parley: <slug>`. Its work item is the slug and the question: the slug of the typed text and the text, the slug of the text of a todo and the text, or the slug of a contract and the path of its file.
+- `parley` spawns the child `parley: <slug>`. Its work item is the slug, the question and the `view:` line of the parley view (see [Parley](#parley)): the slug of the typed text and the text, the slug of the text of a todo and the text, or the slug of a contract and the path of its file.
 - `khan` spawns the child `khan`. Its work item is `todo <id>: <text>` for a todo, or the path of the file of a contract. A typed text first goes into the list of the project with a `todo` add, and khan gets the ID and the text of its reply. Khan gets no target branch.
-- The prompt of the spawn is the text of the prompt file of the role, `.workflows/prompts/parley.md` or `.workflows/prompts/khan.md` of the checkout that built Orda, which the binary holds, as the `subagent` tool builds it: `<file name="<path>">`, a line break, the text of the file, a line break, `</file>`, a line break, then `Task:`, a line break and the work item. Its `cwd` is the directory of the project.
+- The prompt of the spawn is the text of the prompt files of the role, `.workflows/prompts/parley.md` then `.workflows/prompts/show-me.md` for a parley, and `.workflows/prompts/khan.md` for khan, of the checkout that built Orda, which the binary holds, as the `subagent` tool builds it: for each file, `<file name="<path>">`, a line break, the text of the file, a line break, `</file>` and a line break, then `Task:`, a line break and the work item. Its `cwd` is the directory of the project.
 - The model and the thinking level of the spawn are those of the role `parley` or `khan` in the tables `agents.json` of the saved folder, `$XDG_STATE_HOME/orda/.workflows/agents.json`, then of the user, with the rule of the map before the run (see [Map before the run](#map-before-the-run)). A table model `<provider>/<id>` is split on its first `/` into the provider and the model. With no table model, the spawn takes the provider and the model of the project agent. With no table thinking level, the spawn sends no `thinking`. A table that does not parse fails the start with `<path>: <error>`, and a table model with no `/`, or with an empty provider or ID, fails it with `agents.json: <role>.model must be <provider>/<id>, not <model>`.
 - A parley that starts opens its parley view (see [Parley](#parley)), with the title of the contract, else the slug, at the state of the child of the reply. After khan, Orda goes back to home, where khan shows. A child that the reply gives closed is the error `The parley stopped` or `The khan stopped`.
 - A start that succeeds while no watch of the tree runs starts the watch again at once.
@@ -299,24 +299,25 @@ The note shows until the next key. `o` runs on a thread, so it blocks no key and
 
 ## Roles
 
-Two prompt files in `.workflows/prompts/` give the roles that work under the project agent:
+Two prompt files in `.workflows/prompts/` give the roles that work under the project agent, and a third one gives the sketches of a parley agent:
 
 - `khan.md`: khan, the chief of staff. It takes one work item, delegates it with the `workflow` tool to the workflow that fits its size (`ship`, `campaign` or `thermoloop`), answers the small questions of its runs, and lands them.
 - `parley.md`: a parley agent. It asks the user what only he can decide, one question at a time, and keeps the decisions in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json` until the contract.
+- `show-me.md`: the plain-text views that a parley agent draws for the size of the parley view, `columns` and `rows`, which come as the line `view: <columns>x<rows>`.
 
-The files start as copies of the chief-of-staff and parley skills, which stay in the skill repository.
+The files start as copies of the chief-of-staff, parley and show-me skills, which stay in the skill repository.
 
 An agent starts a role as a child, with a `subagent` spawn or `harness spawn --name <name> --cwd <dir> --file <path> --prompt <text>`:
 
 - `name`: `khan`, or `parley: <slug>`.
-- `files`: the absolute path of the prompt file in a checkout of Orda. A relative path resolves against the working directory of the caller.
+- `files`: the absolute path of the prompt file in a checkout of Orda, and for a parley agent, then the path of `show-me.md`. A relative path resolves against the working directory of the caller.
 - `prompts`: the work item.
   - For khan: the path of a contract (a parley file with `status: "contract"`), or the ID and the text of a todo of the project list, and the target branch when it is not `main`.
-  - For a parley agent: the slug and the question, as two lines, `slug: <slug>` and `question: <text>`.
+  - For a parley agent: the slug, the question and the size of the parley view, as three lines, `slug: <slug>`, `question: <text>` and `view: <columns>x<rows>`.
 - `cwd`: the repository of the work item, because the `workflow` tool starts its runs in the working directory of the agent.
 
-A `spawn` request of `host.sock` has only `prompt`, with no `files` or `prompts`. Build it as the tool does: the text of the prompt file in a `<file name="<path>">` block, then a line `Task:`, then the work item.
+A `spawn` request of `host.sock` has only `prompt`, with no `files` or `prompts`. Build it as the tool does: the text of each prompt file in a `<file name="<path>">` block, then a line `Task:`, then the work item.
 
 The roles need a harness with the `todo` tool and `harness page`.
 
-A file in `.workflows/prompts/` with the name of a workflows prompt, such as `judge.md`, replaces that prompt in every workflows run of this repository. `khan` and `parley` are not names of workflows prompts, so they replace nothing.
+A file in `.workflows/prompts/` with the name of a workflows prompt, such as `judge.md`, replaces that prompt in every workflows run of this repository. `khan`, `parley` and `show-me` are not names of workflows prompts, so they replace nothing.

@@ -49,6 +49,20 @@ pub struct Ask {
     pub options: Vec<Choice>,
 }
 
+/// The room of the body of the parley view, where the parley agent draws: its columns and its rows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ViewSize {
+    pub columns: u16,
+    pub rows: u16,
+}
+
+impl ViewSize {
+    /// The line that tells the parley agent the room of the view: `view: <columns>x<rows>`.
+    pub fn line(self) -> String {
+        format!("view: {}x{}", self.columns, self.rows)
+    }
+}
+
 /// The words after the label of the plan.
 pub const MY_PLAN: &str = "my plan";
 
@@ -192,10 +206,16 @@ impl ParleyView {
         Recipient::Agent(Target::Handle(self.agent.id.clone()))
     }
 
-    /// Keeps `sent` as the answer that it sent, and makes its agent busy until the watch tells otherwise.
-    pub(super) fn send(&mut self, sent: Sent) {
+    /// Keeps `sent` as the answer that it sent, makes its agent busy until the watch tells otherwise, and gives the
+    /// answer `text` to its agent, which ends with the line of `size`, the room of the view.
+    pub(super) fn send(&mut self, sent: Sent, text: &str, size: ViewSize) -> Reply {
         self.sent = Some(sent);
         self.state = ParleyState::Busy;
+
+        Reply {
+            to: self.target(),
+            text: format!("{text}\n{}", size.line()),
+        }
     }
 }
 
@@ -271,8 +291,9 @@ impl Model {
 
     /// The answer of the key `key` in the parley view, while its agent waits: the key of an option, `?<n>` for `?` on
     /// the question `n`, and `A`. The view keeps the answer that it sent. The key of your own words opens an empty
-    /// draft, and another letter opens a draft with that letter. A send makes the agent busy at once.
-    pub fn parley_key(&mut self, key: char) -> Option<Reply> {
+    /// draft, and another letter opens a draft with that letter. A send makes the agent busy at once. Each send ends with
+    /// the line of `size`, the room of the view.
+    pub fn parley_key(&mut self, key: char, size: ViewSize) -> Option<Reply> {
         let View::Parley(view) = &mut self.view else {
             return None;
         };
@@ -308,11 +329,6 @@ impl Model {
                 return None;
             }
         };
-        view.send(sent);
-
-        Some(Reply {
-            to: view.target(),
-            text,
-        })
+        Some(view.send(sent, &text, size))
     }
 }

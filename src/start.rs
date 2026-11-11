@@ -10,6 +10,7 @@ use crate::agents::{KHAN, PARLEY};
 use crate::env::{self, Env};
 use crate::host::{self, Caller, Engine};
 use crate::model::new::{Begun, Khan, Start};
+use crate::model::parley::ViewSize;
 use crate::model::{Project, Role};
 use crate::preview;
 
@@ -24,6 +25,11 @@ const PARLEY_PROMPT: Prompt = Prompt {
     text: include_str!("../.workflows/prompts/parley.md"),
 };
 
+const SHOW_ME_PROMPT: Prompt = Prompt {
+    path: concat!(env!("CARGO_MANIFEST_DIR"), "/.workflows/prompts/show-me.md"),
+    text: include_str!("../.workflows/prompts/show-me.md"),
+};
+
 const KHAN_PROMPT: Prompt = Prompt {
     path: concat!(env!("CARGO_MANIFEST_DIR"), "/.workflows/prompts/khan.md"),
     text: include_str!("../.workflows/prompts/khan.md"),
@@ -36,24 +42,33 @@ pub struct Started {
     pub begun: Result<Begun, String>,
 }
 
-/// The first message of a child with the prompt file `prompt` and the work item `item`, as the `subagent` tool builds it
-/// from a file and a prompt: the text of the file in a `<file>` block, then `Task:` and the work item.
-fn message(prompt: &Prompt, item: &str) -> String {
-    format!(
-        "<file name=\"{}\">\n{}\n</file>\nTask:\n{item}",
-        prompt.path, prompt.text
-    )
+/// The first message of a child with the prompt files `prompts` and the work item `item`, as the `subagent` tool builds
+/// it from files and a prompt: the text of each file in a `<file>` block, then `Task:` and the work item.
+fn message(prompts: &[&Prompt], item: &str) -> String {
+    let files: String = prompts
+        .iter()
+        .map(|prompt| {
+            format!(
+                "<file name=\"{}\">\n{}\n</file>\n",
+                prompt.path, prompt.text
+            )
+        })
+        .collect();
+
+    format!("{files}Task:\n{item}")
 }
 
-/// Starts `start` on the host of `project` on a thread of its own, and sends its end to `sender`.
+/// Starts `start` on the host of `project` on a thread of its own, and sends its end to `sender`. A parley gets `view`,
+/// the room of the parley view.
 pub fn spawn<M: From<Started> + Send + 'static>(
     env: Env,
     project: Project,
     start: Start,
+    view: ViewSize,
     sender: Sender<M>,
 ) {
     thread::spawn(move || {
-        let begun = run(&env, &project, &start);
+        let begun = run(&env, &project, &start, view);
         // The send fails only when the app ended, and then no one waits for the start.
         let _ = sender.send(M::from(Started {
             project: project.name,
@@ -63,8 +78,9 @@ pub fn spawn<M: From<Started> + Send + 'static>(
 }
 
 /// One start: the project agent as the caller, after a start of the host when no host listens, the todo of a typed
-/// work item of khan, then the spawn. A child that the spawn gives closed is an error.
-fn run(env: &Env, project: &Project, start: &Start) -> Result<Begun, String> {
+/// work item of khan, then the spawn. A parley gets its prompt files and the room `view` of the parley view. A child
+/// that the spawn gives closed is an error.
+fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Begun, String> {
     let caller = match host::project_agent(env, &project.name) {
         Err(host::Error::Absent) => {
             launch_host(env, &project.name)?;
@@ -78,8 +94,8 @@ fn run(env: &Env, project: &Project, start: &Start) -> Result<Begun, String> {
             Role::Parley,
             format!("{PARLEY}{slug}"),
             message(
-                &PARLEY_PROMPT,
-                &format!("slug: {slug}\nquestion: {question}"),
+                &[&PARLEY_PROMPT, &SHOW_ME_PROMPT],
+                &format!("slug: {slug}\nquestion: {question}\n{}", view.line()),
             ),
         ),
         Start::Khan(khan) => {
@@ -91,7 +107,7 @@ fn run(env: &Env, project: &Project, start: &Start) -> Result<Begun, String> {
                 }
                 Khan::Item(item) => item.clone(),
             };
-            (Role::Khan, KHAN.to_owned(), message(&KHAN_PROMPT, &item))
+            (Role::Khan, KHAN.to_owned(), message(&[&KHAN_PROMPT], &item))
         }
     };
 

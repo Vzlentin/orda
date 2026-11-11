@@ -2,7 +2,7 @@
 //! line where you type one, or the model of a role of a map before a run.
 
 use super::agent::Target;
-use super::parley::{ParleyState, Sent};
+use super::parley::{ParleyState, Sent, ViewSize};
 use super::{AgentState, HomeLine, Model, Open, Place, Role, Status, View};
 
 /// The prompt of the draft of an answer to khan.
@@ -112,8 +112,8 @@ impl Model {
     /// `enter` on the draft line: it closes the draft, and gives the answer to send. A draft whose text is blank sends
     /// nothing, and in the parley view a draft sends only while the agent waits. The draft of a model closes, and gives
     /// the write of the model of its role (see `set_role`). A draft in the parley view marks the answer as sent in your
-    /// own words, and makes the agent busy.
-    pub fn submit(&mut self) -> Option<Submit> {
+    /// own words, makes the agent busy, and ends with the line of `size`, the room of the view.
+    pub fn submit(&mut self, size: ViewSize) -> Option<Submit> {
         let draft = self.draft.as_ref()?;
         let waits = match &self.view {
             View::Parley(view) => view.state == ParleyState::Idle,
@@ -126,16 +126,13 @@ impl Model {
         let draft = self.draft.take()?;
 
         match draft.to {
-            To::Answer(to) => {
-                if let View::Parley(view) = &mut self.view {
-                    view.send(Sent::Own);
-                }
-
-                Some(Submit::Reply(Reply {
+            To::Answer(to) => Some(Submit::Reply(match &mut self.view {
+                View::Parley(parley) => parley.send(Sent::Own, &draft.text, size),
+                _ => Reply {
                     to,
                     text: draft.text,
-                }))
-            }
+                },
+            })),
             To::Role { id, role } => self.set_role(id, role, &draft.text).map(Submit::Open),
         }
     }

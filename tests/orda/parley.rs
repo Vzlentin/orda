@@ -3,13 +3,13 @@ use std::fs;
 use orda::app::App;
 use orda::host::{View as HostView, ViewChange};
 use orda::model::agent::{Note, Target};
-use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent};
+use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent, ViewSize};
 use orda::model::reply::Recipient;
 use orda::model::{
     Agent, AgentPlace, AgentState, Classifier, Host as Tree, Model, Project, Role, View, Watch,
 };
 use orda::workflows::Id;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::Color;
 use serde_json::{Value, json};
 
@@ -42,10 +42,12 @@ fn idle(host: &Host, app: &mut App) {
     wait_until(app, "an idle parley", parley_in(ParleyState::Idle));
 }
 
-/// The app on the project `orda` with the fake host, on home with its two agents.
+/// The app on the project `orda` with the fake host, in a terminal of 100 columns and 30 rows, on home with its two
+/// agents.
 fn home(sandbox: &Sandbox) -> (Host, App) {
     let host = Host::serve(sandbox, "orda", &fixture("host"));
     let mut app = crate::support::start(sandbox);
+    app.update(&Event::Resize(100, 30));
     wait_until(&mut app, "agents", |model| model.agents().len() == 2);
 
     (host, app)
@@ -104,14 +106,14 @@ fn t_on_the_parley_opens_its_view_at_40_and_160_columns() {
             "parley  Decide the levels and s…  3 of 4",
             "",
             // The first lines drop, as the wrapped lines do not fit.
-            "  level 4     3       2      1",
-            "  0",
             "",
             "  How many levels get a shade in the",
             "  map?",
             "",
-            "  a  5 levels, one shade each,…  my plan",
-            "  b  3 levels: your chain, a workflow,…",
+            "  a  5 levels, one shade each,   my plan",
+            "     as the workflows nest today",
+            "  b  3 levels: your chain, a workflow,",
+            "     an agent",
             "  c  your own words",
             "a b c answer · ? explain · A artifact · ",
         ]
@@ -312,7 +314,7 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
 
     // An option sends its letter.
     press(&mut app, KeyCode::Char('a'));
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["a"]);
+    assert_eq!(messages(&host.inputs(&mut app, 1)), ["a\nview: 96x27"]);
     idle(&host, &mut app);
 
     // The key of your own words opens an empty draft; a blank draft sends nothing.
@@ -334,24 +336,24 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
         ],
     );
     assert_eq!(app.model().draft(), None);
-    assert_eq!(messages(&host.inputs(&mut app, 2))[1], "qo");
+    assert_eq!(messages(&host.inputs(&mut app, 2))[1], "qo\nview: 96x27");
     idle(&host, &mut app);
 
     // Another letter opens a draft with that letter.
     presses(&mut app, &[KeyCode::Char('x'), KeyCode::Char('y')]);
     assert_eq!(app.model().draft().unwrap().text, "xy");
     press(&mut app, KeyCode::Enter);
-    assert_eq!(messages(&host.inputs(&mut app, 3))[2], "xy");
+    assert_eq!(messages(&host.inputs(&mut app, 3))[2], "xy\nview: 96x27");
     idle(&host, &mut app);
 
     // `?` asks about the open decision of the parley file: its third.
     press(&mut app, KeyCode::Char('?'));
-    assert_eq!(messages(&host.inputs(&mut app, 4))[3], "?3");
+    assert_eq!(messages(&host.inputs(&mut app, 4))[3], "?3\nview: 96x27");
     idle(&host, &mut app);
 
     // `A` asks for the page; its answer goes to the key line, and the view keeps its question.
     press(&mut app, KeyCode::Char('A'));
-    assert_eq!(messages(&host.inputs(&mut app, 5))[4], "A");
+    assert_eq!(messages(&host.inputs(&mut app, 5))[4], "A\nview: 96x27");
     let question = screen_of(&app, 100, 12);
 
     let event = json!({
@@ -394,7 +396,84 @@ fn a_busy_parley_takes_no_key() {
     assert_eq!(screen_of(&app, 100, 12), screen("Parley (100 columns)"));
     press(&mut app, KeyCode::Char('b'));
 
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b"]);
+    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b\nview: 96x27"]);
+}
+
+#[test]
+fn a_send_gives_the_room_of_the_view_at_the_last_resize() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    app.update(&Event::Resize(40, 20));
+    press(&mut app, KeyCode::Char('b'));
+
+    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b\nview: 38x17"]);
+}
+
+/// A question whose options are wider than the view at 100 columns.
+const LONG: &str = "Which one do you pick for the long run of the test?\n\n\
+    a  alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november oscar papa quebec \
+    romeo sierra tango   my plan\n\
+    b  uniform victor whiskey xray yankee zulu, then the long tail of the second option that wraps too";
+
+#[test]
+fn long_options_wrap_under_their_label_and_keep_every_word() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+    let event = json!({
+        "event": {
+            "change": { "entries": { "from": 2, "items": [answer(49, LONG)] } },
+            "child": child("idle"),
+        },
+    });
+    host.push_watch("c0ffee02", &event.to_string());
+    wait_until(
+        &mut app,
+        "the long question",
+        |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.options[0].label.starts_with("alpha"))),
+    );
+
+    let mut rows = vec![screen_of(&app, 100, 12)[0].clone(), " ".repeat(100)];
+    rows.extend(
+        [
+            "  Which one do you pick for the long run of the test?",
+            "",
+            "  a  alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike        my plan",
+            "     november oscar papa quebec romeo sierra tango",
+            "  b  uniform victor whiskey xray yankee zulu, then the long tail of the second option that wraps",
+            "     too",
+            "  c  your own words",
+            "",
+            "",
+            "a b c answer · ? explain · A artifact · esc back",
+        ]
+        .map(|row| format!(" {row:98} ")),
+    );
+    assert_eq!(screen_of(&app, 100, 12), rows);
+
+    let rows = screen_of(&app, 40, 15);
+    assert_eq!(
+        rows[2..14],
+        [
+            "  Which one do you pick for the long run",
+            "  of the test?",
+            "",
+            "  a  alpha bravo charlie delta   my plan",
+            "     echo foxtrot golf hotel india",
+            "     juliett kilo lima mike november",
+            "     oscar papa quebec romeo sierra",
+            "     tango",
+            "  b  uniform victor whiskey xray yankee",
+            "     zulu, then the long tail of the",
+            "     second option that wraps too",
+            "  c  your own words",
+        ]
+        .map(|row| format!("{row:40}"))
+    );
+
+    // The send of an option marks each of its lines.
+    press(&mut app, KeyCode::Char('a'));
+    assert_eq!(marked_rows(&app), [4, 5]);
 }
 
 /// The background of the selected line.
@@ -441,7 +520,7 @@ fn a_send_mutes_the_view_until_the_parley_waits_again() {
     );
     presses(&mut app, &[KeyCode::Char('a'), KeyCode::Char('?')]);
     assert_eq!(app.model().draft(), None);
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b"]);
+    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b\nview: 96x27"]);
 
     // A turn that ends with no new answer gives the own colors back, and keeps the mark.
     idle(&host, &mut app);
@@ -479,7 +558,7 @@ fn a_sent_answer_shows_on_the_key_line_and_on_its_option_until_the_next_answer()
     assert_eq!(marked_rows(&app), Vec::<u16>::new());
 
     press(&mut app, KeyCode::Char('b'));
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b"]);
+    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b\nview: 96x27"]);
     assert_eq!(marked_rows(&app), [8]);
 
     let busy = json!({ "event": { "change": {}, "child": child("busy") } });
@@ -525,13 +604,13 @@ fn own_words_mark_their_line_and_explain_marks_only_the_key_line() {
         &mut app,
         &[KeyCode::Char('c'), KeyCode::Char('n'), KeyCode::Enter],
     );
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["n"]);
+    assert_eq!(messages(&host.inputs(&mut app, 1)), ["n\nview: 96x27"]);
     assert_eq!(marked_rows(&app), [9]);
     idle(&host, &mut app);
     assert_eq!(marked_rows(&app), [9]);
 
     press(&mut app, KeyCode::Char('?'));
-    assert_eq!(messages(&host.inputs(&mut app, 2))[1], "?3");
+    assert_eq!(messages(&host.inputs(&mut app, 2))[1], "?3\nview: 96x27");
     assert_eq!(marked_rows(&app), Vec::<u16>::new());
 
     let busy = json!({ "event": { "change": {}, "child": child("busy") } });
@@ -612,7 +691,13 @@ fn sent_b() -> Model {
         text: "Which?\n\na  yes\nb  no".to_owned(),
     };
     model.heard(ParleyState::Idle, vec![said]);
-    model.parley_key('b');
+    model.parley_key(
+        'b',
+        ViewSize {
+            columns: 96,
+            rows: 27,
+        },
+    );
 
     model
 }

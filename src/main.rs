@@ -47,7 +47,8 @@ fn start(arg: Option<&str>) -> Result<(), Box<dyn Error>> {
 
 fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     loop {
-        terminal.draw(|frame| views::draw(frame, app.model()))?;
+        let area = terminal.draw(|frame| views::draw(frame, app.model()))?.area;
+        app.resize(area.as_size());
 
         if event::poll(TICK)? {
             match app.update(&event::read()?) {

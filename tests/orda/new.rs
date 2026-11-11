@@ -10,7 +10,7 @@ use orda::model::new::{self, Begun, Khan, Parleys, Start, With};
 use orda::model::parley::ParleyState;
 use orda::model::{AgentState, Model, Open, Project, View};
 use orda::views;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
@@ -126,14 +126,19 @@ fn spawned(host: &Host, app: &mut App) -> Value {
     )
 }
 
-/// Checks the fields of `spawn` that come from the project agent and the project, and that its prompt is the prompt
-/// file of `role` in a `<file>` block, then `Task:` and `item`.
-fn check_spawn(spawn: &Value, sandbox: &Sandbox, name: &str, role: &str, item: &str) {
-    let path = format!(
-        "{}/.workflows/prompts/{role}.md",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let text = fs::read_to_string(&path).unwrap();
+/// Checks the fields of `spawn` that come from the project agent and the project, and that its prompt is each prompt
+/// file of `prompts`, in order, in a `<file>` block, then `Task:` and `item`.
+fn check_spawn(spawn: &Value, sandbox: &Sandbox, name: &str, prompts: &[&str], item: &str) {
+    let mut files = String::new();
+
+    for prompt in prompts {
+        let path = format!(
+            "{}/.workflows/prompts/{prompt}.md",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let text = fs::read_to_string(&path).unwrap();
+        files.push_str(&format!("<file name=\"{path}\">\n{text}\n</file>\n"));
+    }
 
     assert_eq!(spawn["name"], name);
     assert_eq!(spawn["caller"], "512");
@@ -147,10 +152,7 @@ fn check_spawn(spawn: &Value, sandbox: &Sandbox, name: &str, role: &str, item: &
         sandbox.home.join("orda").display().to_string()
     );
     assert!(spawn["requestId"].as_str().unwrap().starts_with("orda-"));
-    assert_eq!(
-        spawn["prompt"],
-        format!("<file name=\"{path}\">\n{text}\n</file>\nTask:\n{item}")
-    );
+    assert_eq!(spawn["prompt"], format!("{files}Task:\n{item}"));
 }
 
 #[test]
@@ -278,6 +280,7 @@ fn the_entries_scroll_and_with_keeps_its_rows() {
 fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox);
+    app.update(&Event::Resize(160, 40));
     type_text(&mut app, TYPED);
     press(&mut app, KeyCode::Enter);
 
@@ -286,8 +289,8 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
         &spawn,
         &sandbox,
         "parley: decide-the-levels-and-shades-of-the-map",
-        "parley",
-        &format!("slug: decide-the-levels-and-shades-of-the-map\nquestion: {TYPED}"),
+        &["parley", "show-me"],
+        &format!("slug: decide-the-levels-and-shades-of-the-map\nquestion: {TYPED}\nview: 156x37"),
     );
     assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
 
@@ -306,14 +309,15 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
 fn a_parley_on_a_todo_has_the_slug_and_the_text_of_the_todo() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox);
+    app.update(&Event::Resize(160, 40));
     presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
 
     check_spawn(
         &spawned(&host, &mut app),
         &sandbox,
         "parley: give-workflows-the-todo-verbs",
-        "parley",
-        "slug: give-workflows-the-todo-verbs\nquestion: Give workflows the todo verbs",
+        &["parley", "show-me"],
+        "slug: give-workflows-the-todo-verbs\nquestion: Give workflows the todo verbs\nview: 156x37",
     );
 }
 
@@ -321,6 +325,8 @@ fn a_parley_on_a_todo_has_the_slug_and_the_text_of_the_todo() {
 fn enter_with_khan_adds_a_typed_work_item_to_the_list_then_spawns_khan() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox);
+    // Khan takes no room of the parley view.
+    app.update(&Event::Resize(160, 40));
     type_text(&mut app, &format!("  {TYPED} "));
     presses(&mut app, &[KeyCode::Tab, KeyCode::Down, KeyCode::Enter]);
 
@@ -329,7 +335,7 @@ fn enter_with_khan_adds_a_typed_work_item_to_the_list_then_spawns_khan() {
         &spawn,
         &sandbox,
         "khan",
-        "khan",
+        &["khan"],
         &format!("todo 7: {TYPED}"),
     );
 
@@ -366,7 +372,7 @@ fn khan_on_a_contract_gets_the_path_of_the_contract() {
         &spawned(&host, &mut app),
         &sandbox,
         "khan",
-        "khan",
+        &["khan"],
         &path.display().to_string(),
     );
     assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());

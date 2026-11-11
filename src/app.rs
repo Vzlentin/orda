@@ -8,6 +8,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use ratatui::crossterm::event::Event;
+use ratatui::layout::Size;
 
 use crate::agents::{Report, Update, Watcher};
 use crate::answer::{self, Heard, Listener, Unsent};
@@ -16,6 +17,7 @@ use crate::env::{Env, Program};
 use crate::keys::{self, Action};
 use crate::model::agent::{Note, Noted};
 use crate::model::edit::Part;
+use crate::model::parley::ViewSize;
 use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, Project, View};
 use crate::parley;
@@ -24,6 +26,7 @@ use crate::preview::{self, Folder, Outlined, Previewed, Ran};
 use crate::projects::{self, Error};
 use crate::runs::{self, Ask, Opened, Read, Reader};
 use crate::start::{self, Started};
+use crate::views;
 
 /// What the loop does after an update.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -152,6 +155,8 @@ pub struct App {
     threads: Vec<JoinHandle<()>>,
     /// The file that the editor opens in the terminal of Orda at the next `edit`, with that editor.
     editing: Option<(File, Program)>,
+    /// The room of the parley view at the last draw or resize, 0x0 before the first.
+    view: ViewSize,
     /// The files of the folder that an editor beside Orda has open, each one read for its changes.
     watched: BTreeSet<PathBuf>,
     sender: Sender<Message>,
@@ -179,6 +184,7 @@ impl App {
             folder: None,
             threads: Vec::new(),
             editing: None,
+            view: ViewSize::default(),
             watched: BTreeSet::new(),
             sender,
             messages,
@@ -189,18 +195,29 @@ impl App {
         &self.model
     }
 
-    /// Applies the action of `event`. A key clears the note. A digit selects the project at its place and reads its
-    /// branch, and does nothing when no project is there. A digit that changes the project asks for a read of its
-    /// runs, and watches its tree. `enter` on a run reads its map on a thread, `enter` on an agent looks at it on a
-    /// thread, and `enter` or `t` on a parley watches it on a thread until its view closes. `o` opens an agent in Pi on
-    /// a thread, and an answer is sent on a thread. `n` reads the parley files for the new screen, and its workflows on a
-    /// thread. `enter` there starts its agent, or reads the map before a run of its workflow, on a thread. `R` on that
-    /// map starts the run on a thread, `enter` in its list of `+` and `-` write the script of its chain, `enter` on the
-    /// draft line of `m` writes the table of the models of its roles, and `s` saves its changes. `p` and `e` open a
-    /// file of its folder in the editor beside Orda in hc, else they give `Flow::Edit`.
+    /// Keeps the room of the parley view in a terminal of `size`, for the line that its answers and its start give.
+    pub fn resize(&mut self, size: Size) {
+        self.view = views::parley_size(size);
+    }
+
+    /// Applies the action of `event`. A resize keeps the room of the parley view. A key clears the note. A digit selects
+    /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
+    /// the project asks for a read of its runs, and watches its tree. `enter` on a run reads its map on a thread,
+    /// `enter` on an agent looks at it on a thread, and `enter` or `t` on a parley watches it on a thread until its
+    /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent on a thread. `n` reads the parley files
+    /// for the new screen, and its workflows on a thread. `enter` there starts its agent, or reads the map before a run
+    /// of its workflow, on a thread. `R` on that map starts the run on a thread, `enter` in its list of `+` and `-`
+    /// write the script of its chain, `enter` on the draft line of `m` writes the table of the models of its roles, and
+    /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
+    /// `Flow::Edit`.
     pub fn update(&mut self, event: &Event) -> Flow {
-        let Event::Key(key) = event else {
-            return Flow::Continue;
+        let key = match event {
+            Event::Key(key) => key,
+            Event::Resize(columns, rows) => {
+                self.resize(Size::new(*columns, *rows));
+                return Flow::Continue;
+            }
+            _ => return Flow::Continue,
         };
         self.model.clear_note();
 
@@ -239,13 +256,13 @@ impl App {
                 let open = self.model.run();
                 self.read(open);
             }
-            Some(Action::Submit) => match self.model.submit() {
+            Some(Action::Submit) => match self.model.submit(self.view) {
                 Some(Submit::Reply(reply)) => self.send(Some(reply)),
                 Some(Submit::Open(open)) => self.read(Some(open)),
                 None => {}
             },
             Some(Action::Parley(key)) => {
-                let reply = self.model.parley_key(key);
+                let reply = self.model.parley_key(key, self.view);
                 self.send(reply);
             }
             Some(Action::Pi) => {
@@ -410,7 +427,13 @@ impl App {
                 ));
             }
             Some(Open::Start(begin)) => {
-                start::spawn(self.env.clone(), project, begin, self.sender.clone());
+                start::spawn(
+                    self.env.clone(),
+                    project,
+                    begin,
+                    self.view,
+                    self.sender.clone(),
+                );
             }
             Some(Open::Preview { id, workflow }) => {
                 let thread =

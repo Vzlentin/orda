@@ -10,12 +10,13 @@ mod parley;
 mod preview;
 
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect, Size};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::model::agent::Note;
+use crate::model::parley::ViewSize;
 use crate::model::reply::Draft;
 use crate::model::{Classifier, Host, Mark, Model, View};
 
@@ -50,9 +51,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     }
 
     let wide = area.width >= WIDE;
-    let margin = u16::from(wide);
-    let width = area.width.saturating_sub(2 * margin);
-    let x = area.x + margin;
+    let Rect { x, width, .. } = inner(area);
 
     let short = width < SHORT;
     let (top, parts, keys) = match model.view() {
@@ -115,9 +114,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         frame.render_widget(keys, Rect::new(x, area.bottom() - 1, width, 1));
     }
 
-    if area.height > 3 {
-        let body = Rect::new(x, area.y + 2, width, area.height - 3);
-
+    if let Some(body) = body(area) {
         match model.view() {
             View::Home => home::draw(frame, body, model, wide),
             View::Library(library) => library::draw(frame, body, model, library, wide),
@@ -128,6 +125,32 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             View::Preview(preview) => preview::draw(frame, body, preview, short),
         }
     }
+}
+
+/// The frame in `area` inside its margins: one column on each side from `WIDE` columns, else none.
+fn inner(area: Rect) -> Rect {
+    let margin = u16::from(area.width >= WIDE);
+
+    Rect::new(
+        area.x + margin,
+        area.y,
+        area.width.saturating_sub(2 * margin),
+        area.height,
+    )
+}
+
+/// The body of the frame in `area`: the rows between the top line and its blank row, and the key line, inside the
+/// margins. A frame of 3 rows or fewer has none.
+fn body(area: Rect) -> Option<Rect> {
+    let inner = inner(area);
+
+    (inner.height > 3).then(|| Rect::new(inner.x, inner.y + 2, inner.width, inner.height - 3))
+}
+
+/// The room where the parley view draws the answer of its agent in a terminal of `terminal`. A terminal with no body
+/// gives no room.
+pub fn parley_size(terminal: Size) -> ViewSize {
+    body(Rect::from((Position::ORIGIN, terminal))).map_or_else(ViewSize::default, parley::room)
 }
 
 /// The draft line in `width` columns: its prompt in the muted color, two spaces, and its text. A text that does not fit

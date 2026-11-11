@@ -3,7 +3,7 @@ use std::fs;
 use orda::app::App;
 use orda::model::View;
 use orda::model::agent::Note;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{Event, KeyCode};
 
 use crate::support::{
     Host, READ, Sandbox, copy, fixture, press, presses, replace, screen_of, wait_until,
@@ -137,6 +137,8 @@ fn t_on_an_idle_khan_sends_the_answer_as_input() {
     let host = Host::serve(&sandbox, "orda", &fixtures);
     let mut app = crate::support::start(&sandbox);
     wait_until(&mut app, "agents", |model| model.agents().len() == 2);
+    // An answer to khan has no line of the room of the parley view.
+    app.update(&Event::Resize(100, 30));
 
     // Both agents need you, so they keep their tree order: khan comes first.
     press(&mut app, KeyCode::Char('t'));
