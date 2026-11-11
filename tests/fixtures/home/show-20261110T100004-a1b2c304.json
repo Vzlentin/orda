@@ -1,0 +1,1 @@
+{"runId":"20261110T100004-a1b2c304","workflow":"khan","title":"orda: agents, a todo and a view","status":"running","todos":[{"id":1,"text":"Add the todo tool","state":"done"},{"id":2,"text":"Add the view","state":"doing"}],"steps":["✓ split  59s","  2 items","✓ item 1/2: Add the todo tool  30m12s","◉ item 2/2: Add the view","  ✓ research  6m40s","  ◉ implement"],"calls":[]}

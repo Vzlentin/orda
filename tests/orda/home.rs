@@ -1,0 +1,266 @@
+use std::fs;
+use std::time::Duration;
+
+use orda::app::{App, Flow};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use ratatui::style::{Color, Modifier};
+
+use crate::support::{Sandbox, copy, draw, fixture, replace, rows, screen, terminal};
+
+/// The longest wait for a read: the timed read comes 5 s after the end of the read before it.
+const READ: Duration = Duration::from_secs(15);
+
+/// The app on the project `orda` of the fixtures of `home`, with its first read taken.
+fn start(sandbox: &Sandbox) -> App {
+    let repo = sandbox.home_project();
+    let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
+
+    assert!(app.receive(READ));
+    assert_eq!(app.model().error(), None);
+    app
+}
+
+fn screen_of(app: &App, width: u16, height: u16) -> Vec<String> {
+    let mut terminal = terminal(width, height);
+    draw(&mut terminal, app);
+    rows(&terminal)
+}
+
+/// `row` with its right part replaced by `right` and the margin.
+fn with_right(row: &str, right: &str) -> String {
+    let left = split(row).0.trim_end();
+    let width = row.chars().count();
+    let gap = width - left.chars().count() - right.chars().count() - 1;
+
+    format!("{left}{}{right} ", " ".repeat(gap))
+}
+
+/// `row` cut at its right part: after the last two spaces of the row without its margin.
+fn split(row: &str) -> (&str, &str) {
+    let at = row.trim_end().rfind("  ").unwrap() + 2;
+    row.split_at(at)
+}
+
+/// The home screen of 100 columns, with the data of the fixtures: the steps of the running runs, and only the key
+/// `q quit`.
+fn expected_100() -> Vec<String> {
+    let mut rows = screen("Home (100 columns)");
+    rows[3] = with_right(&rows[3], "item 2/2: Add the view › implement");
+    rows[4] = with_right(&rows[4], "research");
+    rows[7] = format!("{:100}", " q quit");
+    rows
+}
+
+#[test]
+fn draws_home_at_100_columns() {
+    let sandbox = Sandbox::new();
+    let app = start(&sandbox);
+
+    assert_eq!(screen_of(&app, 100, 8), expected_100());
+}
+
+#[test]
+fn draws_home_at_160_columns_with_more_room() {
+    let sandbox = Sandbox::new();
+    let app = start(&sandbox);
+
+    let expected: Vec<String> = expected_100()
+        .iter()
+        .enumerate()
+        .map(|(index, row)| match index {
+            0 | 2..=5 => {
+                let (left, right) = split(row);
+                format!("{left}{}{right}", " ".repeat(60))
+            }
+            _ => format!("{row:160}"),
+        })
+        .collect();
+
+    assert_eq!(screen_of(&app, 160, 8), expected);
+}
+
+#[test]
+fn draws_home_at_40_columns_with_cut_titles_and_short_places() {
+    let sandbox = Sandbox::new();
+    let app = start(&sandbox);
+
+    let expected: Vec<String> = [
+        "Orda  orda  main             1 needs you",
+        "",
+        "? parley  Decide the l…  question 3 of 4",
+        "◉ khan    orda: agents, a to…  implement",
+        "◉ ship    Fix the flaky lock…   research",
+        "✓ ship    Add the todo ver…  not on main",
+        "",
+        "",
+        "",
+        "q quit",
+    ]
+    .iter()
+    .map(|row| format!("{row:40}"))
+    .collect();
+
+    assert_eq!(screen_of(&app, 40, 10), expected);
+}
+
+#[test]
+fn draws_home_at_60_columns_with_the_full_titles_first() {
+    let sandbox = Sandbox::new();
+    let app = start(&sandbox);
+
+    assert_eq!(
+        screen_of(&app, 60, 8)[2..6],
+        [
+            "? parley  Decide the levels and shades       question 3 of 4",
+            "◉ khan    orda: agents, a todo and a view  item 2/2: Add th…",
+            "◉ ship    Fix the flaky lock test of harness        research",
+            "✓ ship    Add the todo verbs to a script   judge 1.00 · not…",
+        ]
+    );
+}
+
+#[test]
+fn a_title_that_fills_the_room_from_60_columns_leaves_no_room_for_the_place() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox);
+    replace(
+        &fixtures.join("list.json"),
+        "Fix the flaky lock test of harness",
+        "Fix the flaky lock test of harness, and the slow one of workflows",
+    );
+    let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
+    assert!(app.receive(READ));
+
+    assert_eq!(
+        screen_of(&app, 60, 8)[4],
+        "◉ ship    Fix the flaky lock test of harness, and the slo…  "
+    );
+}
+
+#[test]
+fn draws_the_colors_of_the_design() {
+    let sandbox = Sandbox::new();
+    let app = start(&sandbox);
+    let mut terminal = terminal(100, 8);
+    draw(&mut terminal, &app);
+    let buffer = terminal.backend().buffer();
+    let rows = rows(&terminal);
+
+    let warning = Color::Rgb(0xb3, 0xa9, 0x50);
+    let accent = Color::Rgb(0xc0, 0xa1, 0x72);
+    let success = Color::Rgb(0xa2, 0xaf, 0x5f);
+    let muted = Color::Rgb(0xb2, 0xa4, 0x92);
+    let white = Color::Rgb(0xff, 0xff, 0xff);
+
+    // The column of the first character of `text` in row `y`.
+    let column = |y: usize, text: &str| -> u16 {
+        let at = rows[y].find(text).unwrap();
+        rows[y][..at].chars().count() as u16
+    };
+
+    assert_eq!(buffer[(column(0, "1 needs"), 0)].fg, warning);
+    assert_eq!(buffer[(column(0, "·"), 0)].fg, muted);
+    assert_eq!(buffer[(column(0, "2 at"), 0)].fg, accent);
+
+    for (y, mark, place) in [
+        (2, warning, warning),
+        (3, accent, accent),
+        (5, success, muted),
+    ] {
+        assert_eq!(buffer[(1, y)].fg, mark, "row {y}");
+        assert_eq!(buffer[(98, y)].fg, place, "row {y}");
+        assert_eq!(buffer[(4, y)].fg, white, "row {y}");
+        assert!(buffer[(4, y)].modifier.contains(Modifier::BOLD), "row {y}");
+        assert_eq!(buffer[(14, y)].fg, Color::Reset, "row {y}");
+    }
+}
+
+#[test]
+fn a_read_blocks_no_key() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let wait = sandbox.home.join("workflows.wait");
+    fs::write(&wait, "").unwrap();
+
+    let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
+    let q = Event::Key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
+
+    assert_eq!(app.update(&q), Flow::Quit);
+    assert!(!app.receive(Duration::ZERO));
+    assert!(app.model().runs().is_empty());
+
+    fs::remove_file(&wait).unwrap();
+    assert!(app.receive(READ));
+    assert_eq!(app.model().runs().len(), 4);
+}
+
+#[test]
+fn a_failed_read_shows_its_error_on_the_key_line_and_keeps_the_runs() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox);
+    let before = screen_of(&app, 100, 8);
+
+    fs::write(
+        sandbox.home.join("workflows.fail"),
+        "workflows: the store of orda is locked\n",
+    )
+    .unwrap();
+    assert!(app.receive(READ));
+
+    let mut terminal = terminal(100, 8);
+    draw(&mut terminal, &app);
+    let after = rows(&terminal);
+
+    assert_eq!(after[..7], before[..7]);
+    assert_eq!(
+        after[7],
+        format!("{:100}", " workflows: the store of orda is locked")
+    );
+    assert_eq!(
+        terminal.backend().buffer()[(1, 7)].fg,
+        Color::Rgb(0xe9, 0x87, 0x7f)
+    );
+}
+
+#[test]
+fn a_project_change_empties_home_and_reads_the_new_project() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox);
+    let two = Event::Key(KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE));
+
+    app.update(&two);
+    assert_eq!(app.model().project().name, "main");
+    assert!(app.model().runs().is_empty());
+
+    assert!(app.receive(READ));
+    assert_eq!(app.model().runs().len(), 4);
+    assert!(
+        sandbox
+            .log()
+            .iter()
+            .any(|line| line.starts_with(&format!("{} main ", sandbox.home.display())))
+    );
+}
+
+#[test]
+fn draws_the_runs_at_any_size() {
+    let sandbox = Sandbox::new();
+    let app = start(&sandbox);
+
+    for (width, height) in [
+        (0, 0),
+        (0, 4),
+        (1, 1),
+        (1, 8),
+        (5, 3),
+        (12, 4),
+        (30, 8),
+        (59, 8),
+        (99, 3),
+        (100, 1),
+        (100, 4),
+    ] {
+        screen_of(&app, width, height);
+    }
+}

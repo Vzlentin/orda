@@ -3,12 +3,16 @@
 use std::error::Error;
 use std::io;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use orda::app::{App, Flow};
 use orda::env::Env;
 use orda::views;
 use ratatui::DefaultTerminal;
 use ratatui::crossterm::event;
+
+/// The longest wait for a key before the loop takes the reads of the runs and draws again.
+const TICK: Duration = Duration::from_millis(100);
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args_os()
@@ -44,8 +48,10 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     loop {
         terminal.draw(|frame| views::draw(frame, app.model()))?;
 
-        if app.update(&event::read()?) == Flow::Quit {
+        if event::poll(TICK)? && app.update(&event::read()?) == Flow::Quit {
             return Ok(());
         }
+
+        app.receive(Duration::ZERO);
     }
 }

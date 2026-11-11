@@ -1,5 +1,7 @@
 //! The frame of every view: the top line, the view, and the key line on the last line. Views do no I/O.
 
+mod home;
+
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
@@ -12,11 +14,13 @@ pub const WIDE: u16 = 100;
 
 const ACCENT: Color = Color::Rgb(0xc0, 0xa1, 0x72);
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
-const SELECTED: Style = Style::new()
-    .fg(Color::Rgb(0xff, 0xff, 0xff))
-    .bg(Color::Rgb(0x54, 0x37, 0x1d));
+const WARNING: Color = Color::Rgb(0xb3, 0xa9, 0x50);
+const SUCCESS: Color = Color::Rgb(0xa2, 0xaf, 0x5f);
+const ERROR: Color = Color::Rgb(0xe9, 0x87, 0x7f);
+const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
+const SELECTED: Style = Style::new().fg(TEXT).bg(Color::Rgb(0x54, 0x37, 0x1d));
 
-/// Draws the frame of `model` on the whole terminal.
+/// Draws the frame of `model` on the whole terminal, with home as its view.
 pub fn draw(frame: &mut Frame, model: &Model) {
     let area = frame.area();
 
@@ -27,6 +31,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     let wide = area.width >= WIDE;
     let margin = u16::from(wide);
     let width = area.width.saturating_sub(2 * margin);
+    let x = area.x + margin;
 
     let mut top = vec![
         Span::styled("Orda", Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
@@ -38,15 +43,50 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         top.extend([Span::raw(" "), Span::raw(branch)]);
     }
 
-    frame.render_widget(
-        Line::from(top),
-        Rect::new(area.x + margin, area.y, width, 1),
-    );
+    let top = Line::from(top);
+    let right = right_part(top.width(), home::counts(model), usize::from(width));
+
+    frame.render_widget(top, Rect::new(x, area.y, width, 1));
+    frame.render_widget(right.right_aligned(), Rect::new(x, area.y, width, 1));
 
     if area.height > 1 {
-        frame.render_widget(
-            Line::styled("q quit", Style::new().fg(MUTED)),
-            Rect::new(area.x + margin, area.bottom() - 1, width, 1),
+        let keys = match model.error() {
+            Some(error) => Line::styled(error, Style::new().fg(ERROR)),
+            None => Line::styled("q quit", Style::new().fg(MUTED)),
+        };
+
+        frame.render_widget(keys, Rect::new(x, area.bottom() - 1, width, 1));
+    }
+
+    if area.height > 3 {
+        home::draw(
+            frame,
+            Rect::new(x, area.y + 2, width, area.height - 3),
+            model,
+            wide,
         );
     }
+}
+
+/// The parts of the right of the top line, joined with ` · `. It drops parts from the end while they do not fit in
+/// `width` with two spaces after the left part of `left` columns.
+fn right_part(left: usize, mut parts: Vec<Span<'static>>, width: usize) -> Line<'static> {
+    let joined = |parts: &[Span]| -> usize {
+        parts.iter().map(Span::width).sum::<usize>() + 3 * parts.len().saturating_sub(1)
+    };
+
+    while !parts.is_empty() && left + 2 + joined(&parts) > width {
+        parts.pop();
+    }
+
+    let mut spans = Vec::with_capacity(2 * parts.len());
+
+    for (index, part) in parts.into_iter().enumerate() {
+        if index > 0 {
+            spans.push(Span::styled(" · ", Style::new().fg(MUTED)));
+        }
+        spans.push(part);
+    }
+
+    Line::from(spans)
 }

@@ -1,0 +1,212 @@
+//! The runs of home: one read of `workflows list` and `workflows show` with the Git checks of the runs that ended, and
+//! the thread that reads them, so that a read blocks no key and no draw.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::Stdio;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::Duration;
+
+use crate::env::Env;
+use crate::model::{self, Mark, Project, Run};
+use crate::workflows::{self, Listed, Shown};
+
+/// The time from the end of a read to the start of the next one.
+const PERIOD: Duration = Duration::from_secs(5);
+
+/// The most `workflows show` commands that run at the same time.
+const SHOWS: usize = 4;
+
+/// The last show of each run, by run ID, for the whole session. A run ID is unique across projects, so the shows
+/// outlive a project change.
+#[derive(Debug, Default)]
+pub struct Cache(HashMap<String, Shown>);
+
+impl Cache {
+    /// The kept show of `run`, when the show ended and the list gives its status.
+    fn get(&self, run: &Listed) -> Option<&Shown> {
+        self.0
+            .get(&run.run_id)
+            .filter(|shown| shown.status.ended() && shown.status == run.status)
+    }
+}
+
+/// The runs of home for `project`: what needs you first, then the newest run first. It reads the show of each run
+/// whose place needs it, except a run that ended whose show `cache` has, and keeps the new shows in `cache`.
+pub fn read(env: &Env, project: &Project, cache: &mut Cache) -> Result<Vec<Run>, workflows::Error> {
+    let listed = workflows::list(env, project)?;
+
+    let missing: Vec<&str> = listed
+        .iter()
+        .filter(|run| {
+            model::needs_show(&run.status, run.repository.is_some()) && cache.get(run).is_none()
+        })
+        .map(|run| run.run_id.as_str())
+        .collect();
+
+    let fresh = show_all(env, project, &missing)?;
+
+    let mut runs: Vec<Run> = listed
+        .into_iter()
+        .filter_map(|run| {
+            let shown = fresh.get(&run.run_id).or_else(|| cache.get(&run));
+            line(env, run, shown)
+        })
+        .collect();
+
+    cache.0.extend(fresh);
+
+    runs.sort_by(|a, b| {
+        needs_you(b)
+            .cmp(&needs_you(a))
+            .then_with(|| b.id.cmp(&a.id))
+    });
+
+    Ok(runs)
+}
+
+fn needs_you(run: &Run) -> bool {
+    run.status.mark() == Mark::NeedsYou
+}
+
+/// The line of home of `run`, or nothing when it is not on home. Its status is the one of its show when it has one,
+/// which is newer than the one of the list.
+fn line(env: &Env, run: Listed, shown: Option<&Shown>) -> Option<Run> {
+    let status = shown.map_or(run.status, |shown| shown.status.clone());
+    let (report, steps) = shown.map_or((&[][..], &[][..]), |shown| {
+        (shown.report.as_slice(), shown.steps.as_slice())
+    });
+
+    let place = model::place(&status, report, steps, || {
+        let branch = model::branch(report, &run.workflow, &run.run_id);
+        on_main(env, run.repository.as_deref(), &branch)
+    })?;
+
+    Some(Run {
+        id: run.run_id,
+        workflow: run.workflow,
+        title: run.title,
+        status,
+        place,
+    })
+}
+
+/// Whether a run that ended is on main: it has no repository, or `branch` does not exist in its repository, or
+/// `branch` is merged into `main` there.
+pub fn on_main(env: &Env, repository: Option<&Path>, branch: &str) -> bool {
+    let Some(dir) = repository else {
+        return true;
+    };
+    let head = format!("refs/heads/{branch}");
+
+    !git(env, dir, &["rev-parse", "--verify", "--quiet", &head])
+        || git(env, dir, &["merge-base", "--is-ancestor", &head, "main"])
+}
+
+/// The shows of the runs `ids`, with at most `SHOWS` commands at the same time. The first error fails them all.
+fn show_all(
+    env: &Env,
+    project: &Project,
+    ids: &[&str],
+) -> Result<HashMap<String, Shown>, workflows::Error> {
+    let next = AtomicUsize::new(0);
+
+    thread::scope(|scope| {
+        let workers: Vec<_> = (0..SHOWS.min(ids.len()))
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut shows = Vec::new();
+
+                    while let Some(id) = ids.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        shows.push((id.to_string(), workflows::show(env, project, id)));
+                    }
+
+                    shows
+                })
+            })
+            .collect();
+
+        workers
+            .into_iter()
+            .flat_map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .map(|(id, shown)| shown.map(|shown| (id, shown)))
+            .collect()
+    })
+}
+
+/// Runs Git with `args` in `dir`, with no input and no output, and gives whether it succeeded.
+fn git(env: &Env, dir: &Path, args: &[&str]) -> bool {
+    env.command("git")
+        .args(args)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+/// A read of the runs of the project `project`: its runs, or the error line of the read.
+#[derive(Debug)]
+pub struct Read {
+    pub project: String,
+    pub runs: Result<Vec<Run>, String>,
+}
+
+/// The thread that reads the runs: at its start, at a request, and `PERIOD` after the end of each read. It ends with
+/// its `Reader`.
+#[derive(Debug)]
+pub struct Reader {
+    requests: Sender<Project>,
+    reads: Receiver<Read>,
+}
+
+impl Reader {
+    /// Starts the thread with a read of `project`.
+    pub fn start(env: Env, project: Project) -> Reader {
+        let (requests, asked) = mpsc::channel();
+        let (done, reads) = mpsc::channel();
+        thread::spawn(move || serve(&env, project, &asked, &done));
+
+        Reader { requests, reads }
+    }
+
+    /// Asks for a read of `project` after the read that runs. Only the last request that waits is read.
+    pub fn request(&self, project: Project) {
+        // The send fails only after a panic of the thread, and then no read comes.
+        let _ = self.requests.send(project);
+    }
+
+    /// The next read, after a wait of at most `timeout`.
+    pub fn receive(&self, timeout: Duration) -> Option<Read> {
+        self.reads.recv_timeout(timeout).ok()
+    }
+}
+
+fn serve(env: &Env, mut project: Project, requests: &Receiver<Project>, reads: &Sender<Read>) {
+    let mut cache = Cache::default();
+
+    loop {
+        let runs = read(env, &project, &mut cache).map_err(|error| error.to_string());
+        let read = Read {
+            project: project.name.clone(),
+            runs,
+        };
+
+        if reads.send(read).is_err() {
+            return;
+        }
+
+        match requests.recv_timeout(PERIOD) {
+            Ok(asked) => project = requests.try_iter().last().unwrap_or(asked),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}

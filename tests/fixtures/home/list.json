@@ -1,0 +1,10 @@
+[
+{"runId":"20261110T100008-a1b2c308","workflow":"-","title":"-","status":"unstarted","repository":null},
+{"runId":"20261110T100007-a1b2c307","workflow":"judge","title":"Judge the todo verbs","status":"judged","repository":null},
+{"runId":"20261110T100006-a1b2c306","workflow":"ship","title":"Remove the old todo file","status":"shipped","repository":"@HOME@/orda"},
+{"runId":"20261110T100005-a1b2c305","workflow":"ship","title":"Rename the todo states","status":"shipped","repository":"@HOME@/orda"},
+{"runId":"20261110T100004-a1b2c304","workflow":"khan","title":"orda: agents, a todo and a view","status":"running","repository":"@HOME@/orda"},
+{"runId":"20261110T100003-a1b2c303","workflow":"ship","title":"Fix the flaky lock test of harness","status":"running","repository":"@HOME@/harness"},
+{"runId":"20261110T100002-a1b2c302","workflow":"ship","title":"Add the todo verbs to a script","status":"shipped","repository":"@HOME@/orda"},
+{"runId":"20261110T100001-a1b2c301","workflow":"parley","title":"Decide the levels and shades","status":"waiting","repository":"@HOME@/orda"}
+]

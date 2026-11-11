@@ -274,14 +274,49 @@ The branch of a project is the output of `git rev-parse --abbrev-ref HEAD` in it
 
 Orda puts the terminal in raw mode on the alternate screen, and restores it at exit and on a panic. A resize draws the frame again at the new size. The frame shows one view at a time, in three parts:
 
-- The top line, on the first row: `Orda` in bold and the accent color `#c0a172`, the project with one space on each side in `#ffffff` on the selected background `#54371d`, then one space and the branch. The right part of the top line is empty.
-- The view, from the third row. It is empty.
-- The key line, on the last row, in the muted color `#b2a492`: the keys that work, `q quit`.
+- The top line, on the first row: `Orda` in bold and the accent color `#c0a172`, the project with one space on each side in `#ffffff` on the selected background `#54371d`, then one space and the branch. The view gives the right part of the top line, which ends at the last column of the frame.
+- The view, from the third row to the row above the key line. Home is the only view.
+- The key line, on the last row, in the muted color `#b2a492`: the keys that work, `q quit`. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds.
 
 Below 100 columns, the frame has no margin, and one space follows `Orda`: `Orda  orda  main`. From 100 columns, the frame has a margin of one column on each side, and two spaces follow `Orda`: ` Orda   orda  main`.
 
+### Runs
+
+Orda reads the runs of the selected project with the `workflows` command: the words of `ORDA_WORKFLOWS`, split on spaces, else `workflows` on `PATH`. The command runs in the directory of the project (the home directory for `main`), with `HARNESS_PROJECT=<project>`, the `HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` of Orda, and no input.
+
+- `workflows list --json` gives the root runs of the project, the newest first. Orda uses `runId`, `workflow`, `title`, `status` and `repository`.
+- `workflows show <run> --json` gives one run. Orda uses `status`, `report` and `steps`. It reads the show only of a run whose place needs it: at each read for a run that runs or waits, and once for a run that ended with a repository. Orda keeps the last show of each run until it exits, also after a project change. It reuses that show only for a run that ended, while the list gives the status of the show. So it reads the show of a run that ended again when the list gives it another status, and after a resume when the run ends again. Up to 4 shows run at the same time.
+- A command that fails gives one error line: its stderr lines joined with a space, else `workflows <args> exited with <code>`. Output that does not parse gives `workflows <args>: <error>`. One error fails the whole read, and Orda keeps the runs of the last read that succeeded.
+
+Orda reads the runs at the start, after a digit that changes the project, and 5 s after the end of each read. A thread reads them, so a read blocks no key and no draw. A project change empties home, and Orda drops a read of another project.
+
+The status of a run is the one of its show when Orda read it, else the one of the list: `running`, `waiting`, `failed`, `aborted`, `orphaned`, `earlier-version`, `later-version`, `unstarted`, or the `status` of the result of a finished run, such as `shipped`, `done` or `blocked`. A run ended when it finished, failed, or was aborted or orphaned. A waiting run did not end. The mark of a run comes from its status:
+
+- `◉` at work: `running`.
+- `?` needs you: `waiting`.
+- `✗` failed: `failed`, `aborted`, `orphaned`, `earlier-version`, `later-version`, and the results `blocked`, `stopped` and `unjudged`, for which the scripts of the package workflows exit 1.
+- `✓` ended well: the other results.
+- `○` open: `unstarted`.
+
+A run is on main when it ended, and it has no repository, or its branch does not exist in its repository, or `git merge-base --is-ancestor <branch> main` succeeds there. Its branch is the last line of its report that is exactly `branch <name>`, with a name of one word, else `<workflow>/<run-id>`. Orda checks it with Git at each read.
+
+### Home
+
+Home is the first view. It has one line for each run of the project that is not `unstarted` and not on main: what needs you first, then the newest run first. A line has the mark of the run, what runs it (the workflow), its work item (the title), and where it is, at the end of the line:
+
+- A running run: its status chain, the text of each step that runs (`◉` in `steps`), outermost first, joined with a space, `›` and a space, such as `item 2/2: Add the view › implement`.
+- A waiting run: the first line of its question, which is its report.
+- A run that ended: the first judge score of its report, such as `judge 1.00`, when it has one, else its status, then ` · not on main`.
+- A running run with no step that runs, a waiting run with no question, and a run that another version saved: its status.
+
+The right part of the top line has the counts `<n> needs you · <m> at work`, without a part of 0. A part that does not fit, with two spaces after the left part of the top line, drops from the end.
+
+From 100 columns, a line has the mark, 2 spaces, and a workflow field of 10 columns. Below 100, it has the mark, 1 space, and a workflow field of 8 columns. The field is wider for a longer workflow: the longest workflow and 2 spaces. The rest of the line is the room of the title and the place, with 2 spaces between them. From 60 columns, the title comes first: it is cut only when it is wider than the room less 2 columns, and the place gets what the title leaves. Below 60 columns, the place keeps up to half of the room, the title gets the rest, and the place gets what the title leaves. Below 60 columns, the place also has its short form: the innermost step that runs, the question line, `not on main`, or the status. A text that is cut loses its trailing spaces and ends with `…`. So more columns give more room, not more data.
+
+The colors of the marks are `#b3a950` for `?`, the accent color for `◉`, `#a2af5f` for `✓`, `#e9877f` for `✗`, and the muted color for `○`. The place has the color of the mark, and the muted color for a run that ended. The workflow is bold `#ffffff`. In the counts, `needs you` has the color of `?`, `at work` the color of `◉`, and `·` is muted.
+
 ### Keys
 
-- `1` to `9` select the project at that place in the list of `harness projects`: the projects in creation order, then `main`. The top line follows. A digit with no project does nothing.
+- `1` to `9` select the project at that place in the list of `harness projects`: the projects in creation order, then `main`. The top line and home follow. A digit with no project does nothing.
 - `q` quits.
 - A key with `Ctrl` or `Alt` does nothing, so `Ctrl-C` does not quit. The other keys do nothing.

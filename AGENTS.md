@@ -10,11 +10,12 @@
 - Modules:
   - `src/main.rs`: the arguments and the terminal.
   - `src/lib.rs`: declares the modules, so that the tests in `tests/` reach them.
-  - `src/env.rs`: the process environment, read once into an `Env`. `Env::command` gives a child process the `HOME` and `XDG_CONFIG_HOME` of the `Env`.
+  - `src/env.rs`: the process environment, read once into an `Env`. `Env::command` gives a child process the `HOME`, `XDG_CONFIG_HOME` and `XDG_STATE_HOME` of the `Env`.
   - `src/projects.rs`: the harness projects: `projects.json`, the project of `orda [<project>]`, and the branch of a project directory.
   - `src/app.rs`: the start of the app, and the update of the model by an event.
   - `src/host.rs`: the socket client: hello, requests, the watch of the tree.
   - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
+  - `src/runs.rs`: the runs of home: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw.
   - `src/model.rs`: the state of the app as types. A status or a mark is an enum computed in one place.
   - `src/views/`: home, map, library, new, parley. Each view is a pure function of the model to ratatui widgets.
   - `src/keys.rs`: keys to actions.
@@ -24,7 +25,7 @@
 
 - No real model, no real harness host of the user, no real `hc` or `gh`, and no configuration or state of the user. Each test sets `HOME`, `XDG_STATE_HOME` and `XDG_CONFIG_HOME` to a temporary directory: in the process, an `Env` with temporary directories; in each child process, the same directories in its environment. A test does not change the environment of the test process.
 - The Rust tests are one crate, `tests/orda/main.rs`, with one module for each area and the shared helpers in `tests/orda/support.rs`. Clippy refuses a helper that one crate of several does not use.
-- Test the socket client against a real Unix socket that the test serves with recorded JSON lines. Test the `workflows` boundary with a fake `workflows` script that prints recorded JSON. Test each view with ratatui's `TestBackend` at 40, 100 and 160 columns against `docs/screens.md`. Test the chain template with `node --check` on the script that it writes.
+- Test the socket client against a real Unix socket that the test serves with recorded JSON lines. Test the `workflows` boundary with the fake `workflows` script `tests/fixtures/workflows.sh`, which prints recorded or hand-written JSON. Test each view with ratatui's `TestBackend` at 40, 100 and 160 columns against `docs/screens.md`. Test the chain template with `node --check` on the script that it writes.
 - A test of the binary only takes the exits before the terminal starts. When stdin is not a TTY, raw mode opens `/dev/tty`, and takes the terminal of the test run.
 - Fixtures go in `tests/fixtures/`. Record real output read-only, from `/home/vzl/Dev/orda` (the project `orda`), with the reference CLI `node /home/vzl/Dev/.worktrees/orda-ref/workflows/src/cli.ts` (`list --json`, `show <run> --json`, `show <run> --agents --json`, `outline --json`). Never start, resume, stop or prune a run, and never send `spawn`, `input` or a todo change to the real host. The reference worktrees (`/home/vzl/Dev/.worktrees/orda-ref/harness` and `/home/vzl/Dev/.worktrees/orda-ref/workflows`, on `feat/orda`) are read-only.
 

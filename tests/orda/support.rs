@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use orda::app::App;
-use orda::env::Env;
+use orda::env::{Env, Program};
 use orda::views;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
@@ -38,14 +38,57 @@ impl Sandbox {
         }
     }
 
-    /// The environment of a process in `cwd`, with no `HARNESS_PROJECT`.
+    /// The environment of a process in `cwd`, with no `HARNESS_PROJECT`, and a `workflows` command that prints `[]`.
     pub fn env(&self, cwd: &Path) -> Env {
         Env {
             home: self.home.clone(),
             config_home: Some(self.config.clone()),
+            state_home: Some(self.state.clone()),
             harness_project: None,
             cwd: cwd.to_owned(),
+            workflows: Program {
+                name: "sh".to_owned(),
+                args: vec!["-c".to_owned(), "printf '[]'".to_owned()],
+            },
         }
+    }
+
+    /// The environment of `env(cwd)`, with the fake `workflows` command that prints the fixtures of the directory
+    /// `fixtures`.
+    pub fn fake(&self, cwd: &Path, fixtures: &Path) -> Env {
+        Env {
+            workflows: Program {
+                name: "sh".to_owned(),
+                args: vec![
+                    fixture("workflows.sh").display().to_string(),
+                    fixtures.display().to_string(),
+                ],
+            },
+            ..self.env(cwd)
+        }
+    }
+
+    /// The lines that the fake `workflows` command logged, one for each call: the directory, `HARNESS_PROJECT`,
+    /// `XDG_STATE_HOME`, `XDG_CONFIG_HOME` and the arguments.
+    pub fn log(&self) -> Vec<String> {
+        fs::read_to_string(self.home.join("workflows.log"))
+            .unwrap_or_default()
+            .lines()
+            .map(String::from)
+            .collect()
+    }
+
+    /// The project `orda` of the fixtures of `home`, a Git repository on `main`: `ship/add-the-todo-verbs` has a
+    /// commit that `main` does not have, and the default branch of the run `...05` is merged into `main`.
+    pub fn home_project(&self) -> PathBuf {
+        let repo = self.dir("orda");
+        self.repo(&repo, "main");
+        self.git(&repo, &["branch", "ship/20261110T100005-a1b2c305"]);
+        self.git(&repo, &["switch", "-q", "-c", "ship/add-the-todo-verbs"]);
+        self.commit(&repo, "add the todo verbs");
+        self.git(&repo, &["switch", "-q", "main"]);
+        self.write_projects(&serde_json::json!({ "orda": repo }).to_string());
+        repo
     }
 
     /// Writes `projects.json` under `XDG_CONFIG_HOME`, and gives its path.
@@ -63,6 +106,11 @@ impl Sandbox {
     /// Makes `dir` a Git repository with one empty commit on `branch`.
     pub fn repo(&self, dir: &Path, branch: &str) {
         self.git(dir, &["init", "-q", "-b", branch]);
+        self.commit(dir, "start");
+    }
+
+    /// An empty commit on the branch of `dir`.
+    pub fn commit(&self, dir: &Path, message: &str) {
         self.git(
             dir,
             &[
@@ -76,7 +124,7 @@ impl Sandbox {
                 "-q",
                 "--allow-empty",
                 "-m",
-                "start",
+                message,
             ],
         );
     }
@@ -115,6 +163,32 @@ pub fn write(config: &Path, text: &str) -> PathBuf {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, text).unwrap();
     path
+}
+
+/// A copy of the fixtures of `home` in the sandbox, for a test that changes them.
+pub fn copy(sandbox: &Sandbox) -> PathBuf {
+    let copy = sandbox.dir("fixtures");
+
+    for entry in fs::read_dir(fixture("home")).unwrap() {
+        let path = entry.unwrap().path();
+        fs::copy(&path, copy.join(path.file_name().unwrap())).unwrap();
+    }
+
+    copy
+}
+
+/// Replaces `from` with `to` in the file `path`, which has `from`.
+pub fn replace(path: &Path, from: &str, to: &str) {
+    let text = fs::read_to_string(path).unwrap();
+    assert!(text.contains(from), "{from}");
+    fs::write(path, text.replace(from, to)).unwrap();
+}
+
+/// The path of `tests/fixtures/<path>`.
+pub fn fixture(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(path)
 }
 
 /// The headings of the screens of `docs/screens.md`.
