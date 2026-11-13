@@ -1,12 +1,14 @@
 use std::fs;
 use std::os::unix::net::UnixListener;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use orda::agents;
 use orda::host::{self, Connection, Error, Tree, TreeEvent};
 use orda::model::agent::Target;
 use serde_json::json;
 
-use crate::support::{Host, Sandbox, fixture, fixtures_with};
+use crate::support::{Host, READ, Sandbox, fixture, fixtures_with};
 
 /// Opens a connection to the host of `orda` in `sandbox`, and sends a `watch` of `handle`.
 fn watch(sandbox: &Sandbox, handle: &str) -> Result<host::View, Error> {
@@ -141,7 +143,16 @@ fn no_socket_and_a_socket_with_no_listener_give_no_host() {
     drop(UnixListener::bind(&socket).unwrap());
 
     assert!(socket.exists());
-    assert_eq!(Connection::open(&env, "orda").unwrap_err(), Error::Absent);
+    // On macOS, a child process of another test can inherit the listener before it is close-on-exec, and keep it
+    // open until that child ends.
+    let deadline = Instant::now() + READ;
+    loop {
+        match Connection::open(&env, "orda").unwrap_err() {
+            Error::Absent => break,
+            error => assert!(Instant::now() < deadline, "{error:?}"),
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 #[test]
