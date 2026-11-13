@@ -27,9 +27,18 @@ const WORKING: &str = "working…";
 /// of the mark of the agent on a question, `read-back` in that color on the read-back, and `contract` in the color of a
 /// run that ended well.
 pub fn top(view: &ParleyView, width: usize, short: bool) -> (Line<'static>, Vec<Span<'static>>) {
-    let agent = color(view.agent.state.mark());
+    let agent = view
+        .agent
+        .as_ref()
+        .map_or(MUTED, |agent| color(agent.state.mark()));
     let (place, place_color) = match view.stage() {
-        Stage::Question { .. } => (agent_place(&view.agent, short), agent),
+        Stage::Question { .. } => (
+            view.agent
+                .as_ref()
+                .map(|agent| agent_place(agent, short))
+                .unwrap_or_default(),
+            agent,
+        ),
         Stage::ReadBack => (READ_BACK.to_owned(), agent),
         Stage::Contract => (CONTRACT.to_owned(), color(Mark::EndedWell)),
     };

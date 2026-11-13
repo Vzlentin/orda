@@ -105,6 +105,7 @@ impl Model {
             HomeLine::Agent(_)
             | HomeLine::Run(_)
             | HomeLine::Starting(_)
+            | HomeLine::Contract(_)
             | HomeLine::Todo(_)
             | HomeLine::Store(_) => return None,
         };
@@ -133,15 +134,15 @@ impl Model {
         let draft = self.draft.take()?;
 
         match draft.to {
-            To::Answer(to) => Some(Submit::Reply(match &mut self.view {
-                View::Parley(parley) => {
-                    parley.send(Sent::Own(draft.text.clone()), &draft.text, size)
-                }
-                _ => Reply {
+            To::Answer(to) => match &mut self.view {
+                View::Parley(parley) => parley
+                    .send(Sent::Own(draft.text.clone()), &draft.text, size)
+                    .map(Submit::Reply),
+                _ => Some(Submit::Reply(Reply {
                     to,
                     text: draft.text,
-                },
-            })),
+                })),
+            },
             To::Role { id, role } => self.set_role(id, role, &draft.text).map(Submit::Open),
         }
     }

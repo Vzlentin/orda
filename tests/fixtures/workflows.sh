@@ -1,6 +1,7 @@
 # The fake `workflows` command of the tests: `sh workflows.sh <dir> list --json` prints `<dir>/list.json`,
 # `sh workflows.sh <dir> show <run> --json` prints `<dir>/show-<run>.json`, and
-# `sh workflows.sh <dir> show <run> --agents --json` prints `<dir>/agents-<run>.json`, with `@HOME@` replaced by `$HOME`.
+# `sh workflows.sh <dir> show <run> --agents --json` prints `<dir>/agents-<run>.json`, with `@HOME@` replaced by `$HOME`
+# and `@STATE@` by `$XDG_STATE_HOME`.
 # `sh workflows.sh <dir> resume <run> ...` writes its arguments to `$HOME/resume.args`, one on each line.
 # `sh workflows.sh <dir> outline --json` prints `<dir>/outline.json`, `sh workflows.sh <dir> outline <workflow> --json`
 # prints `<dir>/outline-<workflow>.json`, and `sh workflows.sh <dir> <workflow> --help` prints `<dir>/help-<workflow>.txt`.
@@ -82,4 +83,4 @@ if [ ! -f "$file" ]; then
 	exit 1
 fi
 
-sed "s|@HOME@|$HOME|g" "$file"
+sed -e "s|@HOME@|$HOME|g" -e "s|@STATE@|${XDG_STATE_HOME-}|g" "$file"

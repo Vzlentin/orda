@@ -1,6 +1,7 @@
 {
   "slug": "orda-agents-a-todo-and-a-view",
   "status": "contract",
+  "project": "orda",
   "title": "orda: agents, a todo and a view",
   "decisions": [
     { "n": 1, "title": "Who does what", "answer": "a" },

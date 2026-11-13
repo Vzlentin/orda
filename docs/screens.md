@@ -1040,3 +1040,33 @@ enter open · n new · tab library · no ho
                                                                                                                                                                 
  enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                                                                              
 ```
+
+## Home with a contract (40 columns)
+
+```text
+Orda  orda  main                        
+                                        
+✓ parley  Decide the levels…   not built
+                                        
+enter open · n new · tab library · no ho
+```
+
+## Home with a contract (100 columns)
+
+```text
+ Orda   orda  main                                                                                  
+                                                                                                    
+ ✓  parley    Decide the levels and shades                                     contract · not built 
+                                                                                                    
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                  
+```
+
+## Home with a contract (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                              
+                                                                                                                                                                
+ ✓  parley    Decide the levels and shades                                                                                                 contract · not built 
+                                                                                                                                                                
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                                                                              
+```

@@ -1,15 +1,17 @@
 use std::fs;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use orda::app::App;
 use orda::day::Zone;
 use orda::env::{Env, Program};
 use orda::model::agent::Note;
+use orda::model::contract::{Parleys, Shelved};
 use orda::model::map::Move;
-use orda::model::new::{self, Begun, Khan, Parleys, Start, With};
+use orda::model::new::{self, Begun, Item, Khan, Start, With};
 use orda::model::parley::ParleyState;
-use orda::model::{AgentState, Model, Open, Project, View};
+use orda::model::{AgentState, Model, Open, Project, Runs, View};
+use orda::parley::File;
 use orda::views;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::{Color, Modifier};
@@ -89,6 +91,12 @@ fn open_on(sandbox: &Sandbox, outline: bool) -> (Host, App) {
     let mut app = start_on(sandbox, outline);
     wait_until(&mut app, "the todos", |model| model.todos().len() == 4);
     press(&mut app, KeyCode::Char('n'));
+    wait_until(&mut app, "the contract", |model| {
+        model
+            .items()
+            .iter()
+            .any(|item| matches!(item, Item::Contract(_)))
+    });
 
     (host, app)
 }
@@ -305,7 +313,7 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
     let View::Parley(view) = app.model().view() else {
         unreachable!()
     };
-    assert_eq!(view.agent.id, "c0ffee02");
+    assert_eq!(view.agent.as_ref().unwrap().id, "c0ffee02");
 }
 
 #[test]
@@ -638,14 +646,22 @@ fn model() -> Model {
         dir: PathBuf::from("/orda"),
     };
     let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
-    model.open_new(Parleys {
-        slugs: vec!["c".to_owned()],
-        contracts: vec![new::Contract {
+    model.read("orda", Ok(Runs::default()));
+    model.shelve(Parleys {
+        started: Instant::now(),
+        dir: PathBuf::from("/state/parley"),
+        files: vec![Shelved {
             slug: "c".to_owned(),
-            title: "The c".to_owned(),
-            path: "/state/parley/c.json".to_owned(),
+            path: PathBuf::from("/state/parley/c.json"),
+            file: Some(File {
+                status: Some("contract".to_owned()),
+                title: Some("The c".to_owned()),
+                project: Some("orda".to_owned()),
+                decisions: Vec::new(),
+            }),
         }],
     });
+    model.open_new();
     model
 }
 
@@ -716,8 +732,11 @@ fn a_parley_that_starts_opens_with_the_title_of_its_contract() {
         panic!("no parley view")
     };
     assert_eq!(
-        (view.title.as_str(), view.agent.state),
-        ("The c", AgentState::Busy)
+        (
+            view.title.as_str(),
+            view.agent.as_ref().map(|agent| agent.state)
+        ),
+        ("The c", Some(AgentState::Busy))
     );
 }
 

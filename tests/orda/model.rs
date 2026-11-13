@@ -245,6 +245,7 @@ fn read(id: &str) -> Runs {
     Runs {
         home: vec![run(id)],
         ended: vec![ended(id)],
+        works: Vec::new(),
     }
 }
 
@@ -253,6 +254,7 @@ fn library(ids: &[&str]) -> Runs {
     Runs {
         home: Vec::new(),
         ended: ids.iter().map(|id| ended(id)).collect(),
+        works: Vec::new(),
     }
 }
 
@@ -329,6 +331,7 @@ fn home() -> Model {
         Ok(Runs {
             home: vec![run("2"), run("1")],
             ended: Vec::new(),
+            works: Vec::new(),
         }),
     );
     model.set_host(Host::Watched(Watch {
@@ -362,6 +365,7 @@ fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
         Ok(Runs {
             home: vec![run("3"), run("2"), run("1")],
             ended: Vec::new(),
+            works: Vec::new(),
         }),
     );
     assert_eq!(model.home_cursor(), 3);

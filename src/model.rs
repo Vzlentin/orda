@@ -2,7 +2,9 @@
 
 pub mod agent;
 pub mod chain;
+pub mod contract;
 pub mod edit;
+pub mod home;
 pub mod library;
 pub mod map;
 pub mod new;
@@ -17,13 +19,14 @@ pub mod thread;
 pub mod todo;
 pub mod walk;
 
-use std::borrow::Cow;
 use std::path::PathBuf;
 
 use serde::Deserialize;
 
 use agent::{AgentView, Note, Target, Task};
+use contract::Parleys;
 use edit::{Changes, Part};
+pub use home::{HomeKey, HomeLine};
 use library::Library;
 use map::Move;
 use new::{NewView, Start};
@@ -39,7 +42,7 @@ use walk::{Map, Origin};
 
 use crate::day::Zone;
 use crate::parley::Stage;
-use crate::project::{MessageState, Store};
+use crate::project::Store;
 use crate::watch::Link;
 
 /// A harness project.
@@ -223,11 +226,13 @@ fn library(ended: &[Ended]) -> impl Iterator<Item = &Ended> {
     ended.iter().filter(|run| run.workflow != STDIN)
 }
 
-/// The runs of one read: the lines of home, and the runs that ended for the library, the newest first.
+/// The runs of one read: the lines of home, the runs that ended for the library, the newest first, and the work item of
+/// each run of the list, as it gives it, in any state.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Runs {
     pub home: Vec<Run>,
     pub ended: Vec<Ended>,
+    pub works: Vec<String>,
 }
 
 /// The view that the frame shows.
@@ -512,72 +517,6 @@ pub struct ParleyNode {
 /// The watch of the tree of the host, with the agents and the todos of home while it runs.
 pub type Host = Link<Watch>;
 
-/// A line of home: an agent, a run, a run that `R` starts, a todo, or a held action or a wait of the store.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HomeLine<'a> {
-    Agent(&'a Agent),
-    Run(&'a Run),
-    Starting(&'a RunStart),
-    Todo(&'a Todo),
-    Store(StoreLine<'a>),
-}
-
-/// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
-/// run, the map before the run of a start, the ID of a todo, of a held action, or of the message of a wait.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum HomeKey {
-    Agent(String),
-    Run(String),
-    Starting(u64),
-    Todo(u64),
-    Held(u64),
-    Message(u64),
-}
-
-impl HomeLine<'_> {
-    pub fn key(self) -> HomeKey {
-        match self {
-            HomeLine::Agent(agent) => HomeKey::Agent(agent.id.clone()),
-            HomeLine::Run(run) => HomeKey::Run(run.id.clone()),
-            HomeLine::Starting(start) => HomeKey::Starting(start.preview),
-            HomeLine::Todo(todo) => HomeKey::Todo(todo.id),
-            HomeLine::Store(line) => line.key(),
-        }
-    }
-
-    pub fn mark(self) -> Mark {
-        match self {
-            HomeLine::Agent(agent) => agent.state.mark(),
-            HomeLine::Run(run) => run.status.mark(),
-            HomeLine::Starting(_) => Mark::Open,
-            HomeLine::Todo(todo) => todo.mark(),
-            HomeLine::Store(line) => line.mark(),
-        }
-    }
-
-    /// What runs it: the workflow of a run, the role of an agent, `todo`, `held`, `draft` or `sent`.
-    pub fn what(&self) -> &str {
-        match self {
-            HomeLine::Agent(agent) => agent.role.name(),
-            HomeLine::Run(run) => &run.workflow,
-            HomeLine::Starting(start) => &start.workflow,
-            HomeLine::Todo(_) => "todo",
-            HomeLine::Store(line) => line.what(),
-        }
-    }
-
-    /// Its work item: the text of a todo, the command of a held action, or the persons and the topic of a wait.
-    pub fn title(&self) -> Cow<'_, str> {
-        match self {
-            HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
-            HomeLine::Run(run) => Cow::Borrowed(&run.title),
-            HomeLine::Starting(start) => Cow::Borrowed(&start.title),
-            HomeLine::Todo(todo) => Cow::Borrowed(&todo.text),
-            HomeLine::Store(line) => line.title(),
-        }
-    }
-}
-
 /// The state that the views draw.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Model {
@@ -587,6 +526,8 @@ pub struct Model {
     listing: Listing,
     /// The runs that `R` started, the newest first, until a read has them.
     starts: Vec<RunStart>,
+    /// The parley files of the last read of the parley folder.
+    parleys: Parleys,
     error: Option<String>,
     host: Host,
     /// The watch of the store of the host.
@@ -625,6 +566,7 @@ impl Model {
             branch,
             listing: Listing::Reading,
             starts: Vec::new(),
+            parleys: Parleys::default(),
             error: None,
             host: Link::default(),
             store: Link::default(),
@@ -671,28 +613,6 @@ impl Model {
     /// The watch of the tree of the host.
     pub fn host(&self) -> &Host {
         &self.host
-    }
-
-    /// The lines of home: what needs you first, then the held actions, the drafts, the agents, the runs, the sent
-    /// messages and the todos, each in their order.
-    pub fn home(&self) -> Vec<HomeLine<'_>> {
-        let mut lines: Vec<HomeLine> = self
-            .held_lines()
-            .chain(self.waits(MessageState::Draft).map(StoreLine::Draft))
-            .map(HomeLine::Store)
-            .chain(self.agents().iter().map(HomeLine::Agent))
-            .chain(self.starts.iter().map(HomeLine::Starting))
-            .chain(self.runs().iter().map(HomeLine::Run))
-            .chain(
-                self.waits(MessageState::Sent)
-                    .map(StoreLine::Sent)
-                    .map(HomeLine::Store),
-            )
-            .chain(sort(self.todos()).into_iter().map(HomeLine::Todo))
-            .collect();
-
-        lines.sort_by_key(|line| line.mark() != Mark::NeedsYou);
-        lines
     }
 
     /// The view that the frame shows.
@@ -809,7 +729,8 @@ impl Model {
     /// gives what to read for it. On a map, it goes down to the level under the selected try, or opens the agent under
     /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
     /// a run, it goes down into the workflow of the box of the cursor, or adds the workflow of the list of `+` to the
-    /// chain and gives the change of its script. A draft and a sent message of home open the thread view, and on the
+    /// chain and gives the change of its script. A contract of home opens its contract screen, with no agent, and gives
+    /// nothing. A draft and a sent message of home open the thread view, and on the
     /// page, a line opens as `open_on_page` says. It gives nothing on a todo and a held action of home, on an agent, on a
     /// parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
@@ -838,6 +759,11 @@ impl Model {
                             self.show_parley(agent, slug, title)
                         }
                     });
+                }
+                HomeLine::Contract(shelved) => {
+                    let shelved = (*shelved).clone();
+                    self.show_contract(shelved);
+                    return None;
                 }
                 HomeLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
                     let (thread, title) = (wait.thread.id, wait.title());
@@ -965,9 +891,10 @@ impl Model {
         self.host = host;
 
         if let (View::Parley(view), Host::Watched(watch)) = (&mut self.view, &self.host)
-            && let Some(agent) = watch.agents.iter().find(|agent| agent.id == view.agent.id)
+            && let Some(line) = &mut view.agent
+            && let Some(agent) = watch.agents.iter().find(|agent| agent.id == line.id)
         {
-            view.agent = agent.clone();
+            *line = agent.clone();
         }
     }
 }

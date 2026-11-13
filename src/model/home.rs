@@ -1,0 +1,114 @@
+//! The lines of home, and their order.
+
+use std::borrow::Cow;
+
+use super::contract::Shelved;
+use super::runs::RunStart;
+use super::store::StoreLine;
+use super::todo::{Todo, sort};
+use super::{Agent, Mark, Model, Role, Run};
+use crate::project::MessageState;
+
+/// A line of home: an agent, a run, a run that `R` starts, a contract that no run has built, a todo, or a held action or
+/// a wait of the store.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HomeLine<'a> {
+    Agent(&'a Agent),
+    Run(&'a Run),
+    Starting(&'a RunStart),
+    Contract(&'a Shelved),
+    Todo(&'a Todo),
+    Store(StoreLine<'a>),
+}
+
+/// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
+/// run, the map before the run of a start, the slug of a contract, the ID of a todo, of a held action, or of the message
+/// of a wait.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum HomeKey {
+    Agent(String),
+    Run(String),
+    Starting(u64),
+    Contract(String),
+    Todo(u64),
+    Held(u64),
+    Message(u64),
+}
+
+impl HomeLine<'_> {
+    pub fn key(self) -> HomeKey {
+        match self {
+            HomeLine::Agent(agent) => HomeKey::Agent(agent.id.clone()),
+            HomeLine::Run(run) => HomeKey::Run(run.id.clone()),
+            HomeLine::Starting(start) => HomeKey::Starting(start.preview),
+            HomeLine::Contract(shelved) => HomeKey::Contract(shelved.slug.clone()),
+            HomeLine::Todo(todo) => HomeKey::Todo(todo.id),
+            HomeLine::Store(line) => line.key(),
+        }
+    }
+
+    pub fn mark(self) -> Mark {
+        match self {
+            HomeLine::Agent(agent) => agent.state.mark(),
+            HomeLine::Run(run) => run.status.mark(),
+            HomeLine::Starting(_) => Mark::Open,
+            HomeLine::Contract(_) => Mark::EndedWell,
+            HomeLine::Todo(todo) => todo.mark(),
+            HomeLine::Store(line) => line.mark(),
+        }
+    }
+
+    /// What runs it: the workflow of a run, the role of an agent, `parley` for a contract, `todo`, `held`, `draft` or
+    /// `sent`.
+    pub fn what(&self) -> &str {
+        match self {
+            HomeLine::Agent(agent) => agent.role.name(),
+            HomeLine::Run(run) => &run.workflow,
+            HomeLine::Starting(start) => &start.workflow,
+            HomeLine::Contract(_) => Role::Parley.name(),
+            HomeLine::Todo(_) => "todo",
+            HomeLine::Store(line) => line.what(),
+        }
+    }
+
+    /// Its work item: the title of a contract, the text of a todo, the command of a held action, or the persons and the
+    /// topic of a wait.
+    pub fn title(&self) -> Cow<'_, str> {
+        match self {
+            HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
+            HomeLine::Run(run) => Cow::Borrowed(&run.title),
+            HomeLine::Starting(start) => Cow::Borrowed(&start.title),
+            HomeLine::Contract(shelved) => Cow::Borrowed(shelved.title()),
+            HomeLine::Todo(todo) => Cow::Borrowed(&todo.text),
+            HomeLine::Store(line) => line.title(),
+        }
+    }
+}
+
+impl Model {
+    /// The lines of home: the held actions, the contracts that no run has built, then the drafts, the agents, the runs,
+    /// the sent messages and the todos, those that need you first, each in their order.
+    pub fn home(&self) -> Vec<HomeLine<'_>> {
+        let mut rest: Vec<HomeLine> = self
+            .waits(MessageState::Draft)
+            .map(StoreLine::Draft)
+            .map(HomeLine::Store)
+            .chain(self.agents().iter().map(HomeLine::Agent))
+            .chain(self.starts.iter().map(HomeLine::Starting))
+            .chain(self.runs().iter().map(HomeLine::Run))
+            .chain(
+                self.waits(MessageState::Sent)
+                    .map(StoreLine::Sent)
+                    .map(HomeLine::Store),
+            )
+            .chain(sort(self.todos()).into_iter().map(HomeLine::Todo))
+            .collect();
+        rest.sort_by_key(|line| line.mark() != Mark::NeedsYou);
+
+        self.held_lines()
+            .map(HomeLine::Store)
+            .chain(self.contracts().into_iter().map(HomeLine::Contract))
+            .chain(rest)
+            .collect()
+    }
+}

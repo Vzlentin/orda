@@ -3,11 +3,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::thread;
+use std::time::Instant;
 
 use serde::Deserialize;
 
 use crate::env::Env;
-use crate::model::new::{Contract, Parleys};
+use crate::model::contract::{Parleys, Shelved};
 
 /// The status of a parley that ended with its contract.
 pub const CONTRACT: &str = "contract";
@@ -34,13 +35,16 @@ impl Stage {
     }
 }
 
-/// A parley file: its status, its title, and its decisions.
+/// A parley file: its status, its title, its project, and its decisions.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct File {
     #[serde(default)]
     pub status: Option<String>,
     #[serde(default)]
     pub title: Option<String>,
+    /// The name of the harness project of the parley, which the parley tool writes.
+    #[serde(default)]
+    pub project: Option<String>,
     #[serde(default)]
     pub decisions: Vec<Decision>,
 }
@@ -149,7 +153,7 @@ pub fn load<M: From<Loaded> + Send + 'static>(env: Env, slug: String, sender: Se
 }
 
 /// Whether `slug` is lowercase words of letters and digits, joined by hyphens.
-fn valid(slug: &str) -> bool {
+pub fn valid(slug: &str) -> bool {
     !slug.is_empty()
         && slug.split('-').all(|word| {
             !word.is_empty()
@@ -176,9 +180,10 @@ fn parse(path: &Path) -> Option<File> {
     serde_json::from_str(&text).ok()
 }
 
-/// The parley files of the parley folder, in slug order: the slug of each file with a valid slug, and the contracts.
-/// A folder that does not read has none.
+/// The parley files of the parley folder, in slug order: the slug, the path and the parse of each file with a valid
+/// slug, with the time that the read started. A folder that does not read has none.
 pub fn shelf(env: &Env) -> Parleys {
+    let started = Instant::now();
     let dir = env.state().join("parley");
     let mut files: Vec<(String, PathBuf)> = std::fs::read_dir(&dir)
         .into_iter()
@@ -193,19 +198,26 @@ pub fn shelf(env: &Env) -> Parleys {
         .collect();
     files.sort();
 
-    let contracts = files
-        .iter()
-        .filter_map(|(slug, path)| {
-            let file = parse(path)?;
-
-            (file.status.as_deref() == Some(CONTRACT)).then(|| Contract {
-                slug: slug.clone(),
-                title: file.title.unwrap_or_else(|| slug.clone()),
-                path: path.display().to_string(),
-            })
+    let files = files
+        .into_iter()
+        .map(|(slug, path)| Shelved {
+            file: parse(&path),
+            slug,
+            path,
         })
         .collect();
-    let slugs = files.into_iter().map(|(slug, _)| slug).collect();
 
-    Parleys { slugs, contracts }
+    Parleys {
+        started,
+        dir,
+        files,
+    }
+}
+
+/// Reads the parley files of the parley folder on a thread of its own, and sends them to `sender`.
+pub fn shelve<M: From<Parleys> + Send + 'static>(env: Env, sender: Sender<M>) {
+    thread::spawn(move || {
+        // The send fails only when the app ended, and then no one waits for the files.
+        let _ = sender.send(M::from(shelf(&env)));
+    });
 }

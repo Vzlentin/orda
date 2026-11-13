@@ -14,8 +14,10 @@ use crate::day;
 use crate::env::Env;
 use crate::host::Todo;
 use crate::model::agent::Leaf;
+use crate::model::contract::{self, Parleys};
 use crate::model::map::{self, Child, Phase, Session, Source, Took, Tree};
 use crate::model::{self, Ended, Mark, Project, Run, Runs, Status};
+use crate::parley;
 use crate::workflows::{self, Call, Conversations, Entry, Listed, SUMMARIZER, Shown, Time};
 
 /// The time from the end of a read to the start of the next one.
@@ -41,8 +43,14 @@ impl Cache {
 /// The runs of `project`: home, with what needs you first, then the newest run first, and the runs that ended, the
 /// newest first. It reads the show of each run whose place needs it, except a run that ended whose show `cache` has,
 /// and keeps the new shows in `cache`. The status of a run is the one of its show when it has one, which is newer than
-/// the one of the list.
-pub fn read(env: &Env, project: &Project, cache: &mut Cache) -> Result<Runs, workflows::Error> {
+/// the one of the list. The title of a run whose work item is a parley file of `parleys` is the title of that file, and
+/// `works` keeps the work item of each run of the list.
+pub fn read(
+    env: &Env,
+    project: &Project,
+    parleys: &Parleys,
+    cache: &mut Cache,
+) -> Result<Runs, workflows::Error> {
     let listed = workflows::list(env, project)?;
 
     let missing: Vec<&str> = listed
@@ -60,13 +68,15 @@ pub fn read(env: &Env, project: &Project, cache: &mut Cache) -> Result<Runs, wor
     for run in listed {
         let shown = fresh.get(&run.run_id).or_else(|| cache.get(&run));
         let status = shown.map_or_else(|| run.status.clone(), |shown| shown.status.clone());
+        let title = contract::run_title(parleys, &run.title);
+        runs.works.push(run.title.clone());
 
         if status.ended() {
             runs.ended.push(Ended {
                 id: run.run_id.clone(),
                 when: day::when(&run.run_id, env.zone),
                 workflow: run.workflow.clone(),
-                title: run.title.clone(),
+                title: title.clone(),
                 status: status.clone(),
                 folder: run
                     .repository
@@ -76,7 +86,7 @@ pub fn read(env: &Env, project: &Project, cache: &mut Cache) -> Result<Runs, wor
             });
         }
 
-        runs.home.extend(line(env, run, status, shown));
+        runs.home.extend(line(env, run, title, status, shown));
     }
 
     cache.0.extend(fresh);
@@ -95,8 +105,14 @@ fn needs_you(run: &Run) -> bool {
     run.status.mark() == Mark::NeedsYou
 }
 
-/// The line of home of `run` with `status`, or nothing when it is not on home.
-fn line(env: &Env, run: Listed, status: Status, shown: Option<&Shown>) -> Option<Run> {
+/// The line of home of `run` with `title` and `status`, or nothing when it is not on home.
+fn line(
+    env: &Env,
+    run: Listed,
+    title: String,
+    status: Status,
+    shown: Option<&Shown>,
+) -> Option<Run> {
     let (report, steps) = shown.map_or((&[][..], &[][..]), |shown| {
         (shown.report.as_slice(), shown.steps.as_slice())
     });
@@ -109,7 +125,7 @@ fn line(env: &Env, run: Listed, status: Status, shown: Option<&Shown>) -> Option
     Some(Run {
         id: run.run_id,
         workflow: run.workflow,
-        title: run.title,
+        title,
         status,
         place,
     })
@@ -174,11 +190,13 @@ fn git(env: &Env, dir: &Path, args: &[&str]) -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// A read of the runs of the project `project`: its runs, or the error line of the read.
+/// A read of the runs of the project `project`: its runs, or the error line of the read, and the parley files that the
+/// read used.
 #[derive(Debug)]
 pub struct Read {
     pub project: String,
     pub runs: Result<Runs, String>,
+    pub parleys: Parleys,
 }
 
 /// What the app asks of the thread that reads the runs.
@@ -192,8 +210,8 @@ pub enum Ask {
     Timed(bool),
 }
 
-/// The thread that reads the runs: at its start, at a request, and `PERIOD` after the end of each read while its timer
-/// is on. It ends with its `Reader`.
+/// The thread that reads the parley files and the runs: at its start, at a request, and `PERIOD` after the end of each
+/// read while its timer is on. It ends with its `Reader`.
 #[derive(Debug)]
 pub struct Reader {
     asks: Sender<Ask>,
@@ -224,10 +242,12 @@ fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, r
     let mut timed = true;
 
     loop {
-        let runs = read(env, &project, &mut cache).map_err(|error| error.to_string());
+        let parleys = parley::shelf(env);
+        let runs = read(env, &project, &parleys, &mut cache).map_err(|error| error.to_string());
         let read = Read {
             project: project.name.clone(),
             runs,
+            parleys,
         };
 
         if reads.send(M::from(read)).is_err() {

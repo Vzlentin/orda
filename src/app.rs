@@ -17,6 +17,7 @@ use crate::env::{Env, Program};
 use crate::keys::{self, Action};
 use crate::link;
 use crate::model::agent::{Note, Noted};
+use crate::model::contract::Parleys;
 use crate::model::edit::Part;
 use crate::model::parley::Kept;
 use crate::model::reply::{Reply, Submit};
@@ -66,6 +67,8 @@ pub enum Message {
     Unsent(Unsent),
     /// The read of the parley file of the parley view.
     Loaded(Loaded),
+    /// A read of the parley folder.
+    Shelved(Parleys),
     /// The end of a start from the new screen.
     Started(Started),
     /// The workflows of the new screen.
@@ -123,6 +126,12 @@ impl From<Noted> for Message {
 impl From<Heard> for Message {
     fn from(heard: Heard) -> Message {
         Message::Heard(heard)
+    }
+}
+
+impl From<Parleys> for Message {
+    fn from(parleys: Parleys) -> Message {
+        Message::Shelved(parleys)
     }
 }
 
@@ -264,7 +273,7 @@ impl App {
     /// the project asks for a read of its runs, watches its tree and its store, and makes its folder. `enter` on a run reads its map on a thread,
     /// `enter` on an agent looks at it on a thread, and `enter` or `t` on a parley watches it on a thread until its
     /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent on a thread. `n` reads the parley files
-    /// for the new screen, and its workflows on a thread. `enter` there starts its agent, or reads the map before a run
+    /// for the new screen, and its workflows, each on a thread. `enter` there starts its agent, or reads the map before a run
     /// of its workflow, on a thread. `R` on that map starts the run on a thread, `enter` in its list of `+` and `-`
     /// write the script of its chain, `enter` on the draft line of `m` writes the table of the models of its roles, and
     /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
@@ -308,7 +317,8 @@ impl App {
             }
             Some(Action::New) => {
                 if *self.model.view() == View::Home {
-                    self.model.open_new(parley::shelf(&self.env));
+                    self.model.open_new();
+                    parley::shelve(self.env.clone(), self.sender.clone());
                     let project = self.model.project().clone();
                     preview::list(self.env.clone(), project, self.sender.clone());
                 }
@@ -485,8 +495,9 @@ impl App {
     }
 
     /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a parley, the read of a
-    /// thread, the search of the source of a rule, or the start of an agent, which first starts the host when none runs. The script of a chain goes into the folder of its map at
-    /// once, as the new screen reads the parley files.
+    /// thread, the search of the source of a rule, or the start of an agent, which first starts the host when none runs.
+    /// The new screen on a contract reads the parley files and the workflows on threads. The script of a chain goes into
+    /// the folder of its map at once.
     fn read(&mut self, open: Option<Open>) {
         let project = self.model.project().clone();
 
@@ -524,7 +535,8 @@ impl App {
                 ));
             }
             Some(Open::Contract(slug)) => {
-                self.model.open_contract(&slug, parley::shelf(&self.env));
+                self.model.open_contract(&slug);
+                parley::shelve(self.env.clone(), self.sender.clone());
                 preview::list(self.env.clone(), project, self.sender.clone());
             }
             Some(Open::Start(begin)) => {
@@ -606,9 +618,10 @@ impl App {
         }
     }
 
-    /// Takes a read of the runs, and gives whether it is of the selected project. Each read that it takes reads the map
-    /// of a run that has not ended again, on a thread.
+    /// Takes a read of the runs, and gives whether it is of the selected project. The parley files of the read are kept,
+    /// whatever its project. Each read that it takes reads the map of a run that has not ended again, on a thread.
     fn read_runs(&mut self, read: Read) -> bool {
+        self.model.shelve(read.parleys);
         let took = self.model.read(&read.project, read.runs);
 
         if took && let Some(id) = self.model.follow() {
@@ -654,6 +667,10 @@ impl App {
                 Message::Note(noted) => self.model.noted(&noted.project, noted.note),
                 Message::Heard(heard) => self.heard(heard),
                 Message::Loaded(loaded) => self.loaded(loaded),
+                Message::Shelved(parleys) => {
+                    self.model.shelve(parleys);
+                    true
+                }
                 Message::Unsent(unsent) => {
                     self.model.unsent(&unsent.project, &unsent.to, unsent.error)
                 }

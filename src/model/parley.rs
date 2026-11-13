@@ -223,8 +223,8 @@ fn link(text: &str) -> Option<String> {
 /// The parley view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParleyView {
-    /// Its line of home.
-    pub agent: Agent,
+    /// Its line of home, or none for a contract that home opened from its file.
+    pub agent: Option<Agent>,
     /// The work item of its top line.
     pub title: String,
     /// The slug of its parley file.
@@ -245,7 +245,12 @@ pub struct ParleyView {
 }
 
 impl ParleyView {
-    fn new(agent: Agent, slug: String, title: String) -> ParleyView {
+    pub(super) fn new(
+        agent: Option<Agent>,
+        slug: String,
+        title: String,
+        file: Option<File>,
+    ) -> ParleyView {
         ParleyView {
             agent,
             title,
@@ -255,7 +260,7 @@ impl ParleyView {
             aside: None,
             shown: None,
             sent: None,
-            file: None,
+            file,
             scroll: 0,
         }
     }
@@ -277,21 +282,25 @@ impl ParleyView {
         options.map(|option| option.key).chain(self.own()).collect()
     }
 
-    /// The target of its answers.
-    fn target(&self) -> Recipient {
-        Recipient::Agent(Target::Handle(self.agent.id.clone()))
+    /// The target of its answers, when it has an agent.
+    fn target(&self) -> Option<Recipient> {
+        let agent = self.agent.as_ref()?;
+
+        Some(Recipient::Agent(Target::Handle(agent.id.clone())))
     }
 
     /// Keeps `sent` as the answer that it sent, makes its agent busy until the watch tells otherwise, and gives the
-    /// answer `text` to its agent, which ends with the line of `size`, the room of the view.
-    pub(super) fn send(&mut self, sent: Sent, text: &str, size: ViewSize) -> Reply {
+    /// answer `text` to its agent, which ends with the line of `size`, the room of the view. A view with no agent sends
+    /// nothing.
+    pub(super) fn send(&mut self, sent: Sent, text: &str, size: ViewSize) -> Option<Reply> {
+        let to = self.target()?;
         self.sent = Some(sent);
         self.state = ParleyState::Busy;
 
-        Reply {
-            to: self.target(),
+        Some(Reply {
+            to,
             text: format!("{text}\n{}", size.line()),
-        }
+        })
     }
 }
 
@@ -300,7 +309,12 @@ impl Model {
     /// watch and the parley file to read.
     pub(super) fn show_parley(&mut self, agent: Agent, slug: String, title: String) -> Open {
         let handle = agent.id.clone();
-        self.view = View::Parley(Box::new(ParleyView::new(agent, slug.clone(), title)));
+        self.view = View::Parley(Box::new(ParleyView::new(
+            Some(agent),
+            slug.clone(),
+            title,
+            None,
+        )));
 
         Open::Parley { handle, slug }
     }
@@ -319,7 +333,7 @@ impl Model {
             return false;
         }
         if let View::Parley(view) = &mut self.view
-            && view.target() == *to
+            && view.target().as_ref() == Some(to)
         {
             view.sent = None;
             if view.state == ParleyState::Busy {
@@ -387,10 +401,11 @@ impl Model {
         view.file = file;
         let contract = view.stage() == Stage::Contract;
 
-        if contract && before.is_some_and(|stage| stage != Stage::Contract) {
-            Kept::Stop(view.agent.id.clone())
-        } else {
-            Kept::Yes
+        match &view.agent {
+            Some(agent) if contract && before.is_some_and(|stage| stage != Stage::Contract) => {
+                Kept::Stop(agent.id.clone())
+            }
+            _ => Kept::Yes,
         }
     }
 
@@ -403,7 +418,7 @@ impl Model {
 
         match view.stage() {
             Stage::ReadBack if view.state == ParleyState::Idle => {
-                Some(Submit::Reply(view.send(Sent::Ok, OK, size)))
+                view.send(Sent::Ok, OK, size).map(Submit::Reply)
             }
             Stage::Contract => Some(Submit::Open(Open::Contract(view.slug.clone()))),
             Stage::Question { .. } | Stage::ReadBack => None,
@@ -441,9 +456,9 @@ impl Model {
         };
 
         match answer {
-            Answer::Send(text, sent) => Some(view.send(sent, &text, size)),
+            Answer::Send(text, sent) => view.send(sent, &text, size),
             Answer::Draft(text) => {
-                self.draft = Some(Draft::new(view.target(), OWN_WORDS, text));
+                self.draft = Some(Draft::new(view.target()?, OWN_WORDS, text));
                 None
             }
             Answer::Nothing => None,
@@ -456,9 +471,9 @@ impl Model {
 /// does nothing.
 fn question_answer(view: &ParleyView, key: char) -> Answer {
     match key {
-        EXPLAIN => match view.agent.place {
-            AgentPlace::Question { n, .. } => Answer::Send(format!("?{n}"), Sent::Explain),
-            AgentPlace::Doing(_) | AgentPlace::ReadBack | AgentPlace::State => {
+        EXPLAIN => match view.agent.as_ref().map(|agent| &agent.place) {
+            Some(AgentPlace::Question { n, .. }) => Answer::Send(format!("?{n}"), Sent::Explain),
+            Some(AgentPlace::Doing(_) | AgentPlace::ReadBack | AgentPlace::State) | None => {
                 Answer::Send("?".to_owned(), Sent::Explain)
             }
         },

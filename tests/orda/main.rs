@@ -6,6 +6,7 @@ mod answer;
 mod app;
 mod binary;
 mod chain;
+mod contract;
 mod day;
 mod edit;
 mod frame;

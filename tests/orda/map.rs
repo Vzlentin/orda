@@ -538,6 +538,7 @@ pub fn at_work() -> Model {
                 place: Place::Steps(vec!["implement".to_owned()]),
             }],
             ended: Vec::new(),
+            works: Vec::new(),
         }),
     );
     model.open();

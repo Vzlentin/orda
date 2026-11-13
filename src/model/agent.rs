@@ -200,7 +200,10 @@ impl Model {
             View::Home => match self.home().get(self.home_cursor())? {
                 HomeLine::Agent(agent) => Some(Pick::Agent(Target::Handle(agent.id.clone()))),
                 HomeLine::Run(run) => Some(Pick::Run(run.id.clone())),
-                HomeLine::Todo(_) | HomeLine::Starting(_) | HomeLine::Store(_) => None,
+                HomeLine::Todo(_)
+                | HomeLine::Starting(_)
+                | HomeLine::Contract(_)
+                | HomeLine::Store(_) => None,
             },
             View::Library(_)
             | View::Map(_)

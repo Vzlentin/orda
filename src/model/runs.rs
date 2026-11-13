@@ -16,6 +16,7 @@ pub enum Listing {
 static NONE: Runs = Runs {
     home: Vec::new(),
     ended: Vec::new(),
+    works: Vec::new(),
 };
 
 impl Listing {

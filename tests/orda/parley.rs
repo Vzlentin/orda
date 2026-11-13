@@ -1127,6 +1127,7 @@ fn the_contract_stops_the_parley_and_enter_opens_the_new_screen_on_it() {
     assert_eq!(host.requests_of("input", &mut app, 1).len(), 1);
 
     press(&mut app, KeyCode::Enter);
+    wait_until(&mut app, "the contract", |model| !model.items().is_empty());
     let View::New(view) = app.model().view() else {
         panic!("no new screen");
     };

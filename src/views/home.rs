@@ -1,5 +1,5 @@
-//! Home: one line for each held action, each wait, each agent, each run and each open todo of the project, with its
-//! mark, what runs it, its work item and where it is, and the counts of the top line.
+//! Home: one line for each held action, each contract that no run has built, each wait, each agent, each run and each
+//! open todo of the project, with its mark, what runs it, its work item and where it is, and the counts of the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -36,7 +36,13 @@ pub fn keys(model: &Model, short: bool) -> String {
                 STORE_END[usize::from(short)]
             )
         }
-        Some(HomeLine::Agent(_) | HomeLine::Run(_) | HomeLine::Starting(_) | HomeLine::Todo(_))
+        Some(
+            HomeLine::Agent(_)
+            | HomeLine::Run(_)
+            | HomeLine::Starting(_)
+            | HomeLine::Contract(_)
+            | HomeLine::Todo(_),
+        )
         | None => KEYS[usize::from(short)].to_owned(),
     }
 }
@@ -204,8 +210,12 @@ impl Columns {
 /// The place of a run that `R` starts, until a read has it.
 const STARTING: &str = "starting…";
 
-/// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main and
-/// for a run that starts, else the color of the mark of the line. A todo is nowhere. A held action is at the name of the rule that it breaks, else
+/// The place of a contract that no run has built, in its short form.
+const NOT_BUILT: &str = "not built";
+
+/// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, for a
+/// run that starts and for a contract, else the color of the mark of the line. A contract is at `contract · not built`,
+/// `not built` in its short form. A todo is nowhere. A held action is at the name of the rule that it breaks, else
 /// at its reason, a draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its
 /// short form.
 fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
@@ -236,6 +246,8 @@ fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
             (format!("sent {}", day_time(wait.message.at, zone)), mark)
         }
         HomeLine::Starting(_) => (STARTING.to_owned(), MUTED),
+        HomeLine::Contract(_) if short => (NOT_BUILT.to_owned(), MUTED),
+        HomeLine::Contract(_) => (format!("contract · {NOT_BUILT}"), MUTED),
         HomeLine::Todo(_) => return None,
     };
 

@@ -1,6 +1,7 @@
 {
   "slug": "levels-and-shades",
   "status": "contract",
+  "project": "orda",
   "title": "Decide the levels and shades",
   "decisions": [
     {

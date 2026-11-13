@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use orda::model::contract::Parleys;
 use orda::model::{Ended, Place, Project, Run, Runs, Status};
 use orda::runs::{self, Cache};
 use serde_json::json;
@@ -53,7 +54,13 @@ fn reads_the_runs_of_home() {
     let repo = sandbox.home_project();
     let env = sandbox.fake(&repo, &fixture("home"));
 
-    let runs = runs::read(&env, &orda(repo), &mut Cache::default()).unwrap();
+    let runs = runs::read(
+        &env,
+        &orda(repo),
+        &Parleys::default(),
+        &mut Cache::default(),
+    )
+    .unwrap();
 
     assert_eq!(
         runs.home,
@@ -99,7 +106,13 @@ fn reads_the_runs_that_ended_the_newest_first() {
     let repo = sandbox.home_project();
     let env = sandbox.fake(&repo, &fixture("home"));
 
-    let runs = runs::read(&env, &orda(repo), &mut Cache::default()).unwrap();
+    let runs = runs::read(
+        &env,
+        &orda(repo),
+        &Parleys::default(),
+        &mut Cache::default(),
+    )
+    .unwrap();
 
     let ended = |id: &str, workflow: &str, title: &str, folder: Option<&str>| Ended {
         id: id.to_owned(),
@@ -165,7 +178,13 @@ fn sorts_the_runs_that_ended_by_run_id() {
     )
     .unwrap();
 
-    let runs = runs::read(&env, &orda(repo), &mut Cache::default()).unwrap();
+    let runs = runs::read(
+        &env,
+        &orda(repo),
+        &Parleys::default(),
+        &mut Cache::default(),
+    )
+    .unwrap();
 
     assert_eq!(
         ended_ids(&runs.ended),
@@ -186,7 +205,7 @@ fn reads_the_show_of_a_run_that_ended_once() {
     let project = orda(repo);
     let mut cache = Cache::default();
 
-    let first = runs::read(&env, &project, &mut cache).unwrap();
+    let first = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
     let log = sandbox.log();
     assert_eq!(
         shows(&log),
@@ -200,7 +219,7 @@ fn reads_the_show_of_a_run_that_ended_once() {
         ]
     );
 
-    let second = runs::read(&env, &project, &mut cache).unwrap();
+    let second = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
     assert_eq!(second, first);
     assert_eq!(
         shows(&sandbox.log()[log.len()..]),
@@ -224,15 +243,15 @@ fn a_project_change_keeps_the_shows_of_the_runs_that_ended() {
     };
     let mut cache = Cache::default();
 
-    let first = runs::read(&env, &project, &mut cache).unwrap();
+    let first = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
     // The `workflows` command of `sandbox.env` prints no run, for every project.
     assert_eq!(
-        runs::read(&sandbox.env(&repo), &main, &mut cache).unwrap(),
+        runs::read(&sandbox.env(&repo), &main, &Parleys::default(), &mut cache).unwrap(),
         Runs::default()
     );
     let log = sandbox.log().len();
 
-    let third = runs::read(&env, &project, &mut cache).unwrap();
+    let third = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
     assert_eq!(third, first);
     assert_eq!(
         shows(&sandbox.log()[log..]),
@@ -253,7 +272,7 @@ fn reads_again_the_show_of_a_run_that_ended_with_another_status() {
     let project = orda(repo);
     let mut cache = Cache::default();
 
-    runs::read(&env, &project, &mut cache).unwrap();
+    runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
     let log = sandbox.log().len();
 
     for file in ["list.json", "show-20261110T100002-a1b2c302.json"] {
@@ -264,7 +283,7 @@ fn reads_again_the_show_of_a_run_that_ended_with_another_status() {
         );
     }
 
-    let runs = runs::read(&env, &project, &mut cache).unwrap();
+    let runs = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
     assert_eq!(
         shows(&sandbox.log()[log..]),
         [
@@ -298,13 +317,13 @@ fn reads_again_the_show_of_a_run_that_ended_again_after_a_resume() {
     replace(&list, &listed("shipped"), &listed("failed"));
     let failed = json!({ "status": "failed", "steps": ["✗ implement  1m"] });
     fs::write(&show, failed.to_string()).unwrap();
-    let first = runs::read(&env, &project, &mut cache).unwrap();
+    let first = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
     assert_eq!(place(&first.home, id), Some(&Place::NotOnMain(None)));
 
     replace(&list, &listed("failed"), &listed("running"));
     let running = json!({ "status": "running", "steps": ["◉ implement"] });
     fs::write(&show, running.to_string()).unwrap();
-    let second = runs::read(&env, &project, &mut cache).unwrap();
+    let second = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
     assert_eq!(
         place(&second.home, id),
         Some(&Place::Steps(vec!["implement".to_owned()]))
@@ -318,7 +337,7 @@ fn reads_again_the_show_of_a_run_that_ended_again_after_a_resume() {
     });
     fs::write(&show, failed_again.to_string()).unwrap();
     let log = sandbox.log().len();
-    let third = runs::read(&env, &project, &mut cache).unwrap();
+    let third = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
     assert!(shows(&sandbox.log()[log..]).contains(&id));
     assert_eq!(
         place(&third.home, id),
@@ -339,7 +358,13 @@ fn a_run_that_runs_has_the_status_of_its_show() {
         r#""status":"shipped","report":["branch ship/gone"],"todos":[],"steps":["✓ research  2m"]"#,
     );
 
-    let runs = runs::read(&env, &orda(repo), &mut Cache::default()).unwrap();
+    let runs = runs::read(
+        &env,
+        &orda(repo),
+        &Parleys::default(),
+        &mut Cache::default(),
+    )
+    .unwrap();
 
     assert_eq!(
         ids(&runs.home),
@@ -387,7 +412,13 @@ fn a_failed_show_fails_the_read() {
     let env = sandbox.fake(&repo, &fixtures);
     fs::remove_file(fixtures.join("show-20261110T100003-a1b2c303.json")).unwrap();
 
-    let error = runs::read(&env, &orda(repo), &mut Cache::default()).unwrap_err();
+    let error = runs::read(
+        &env,
+        &orda(repo),
+        &Parleys::default(),
+        &mut Cache::default(),
+    )
+    .unwrap_err();
 
     assert_eq!(
         error.to_string(),

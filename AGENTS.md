@@ -17,10 +17,10 @@
   - `src/follow.rs`: the stop of a thread that follows a socket of the host: the app keeps a `Handle`, whose drop shuts the socket, and the thread sends with a `Post`.
   - `src/watch.rs`: the skeleton of a watch of the host: the `Link` state of a watch, the `Watcher` thread that opens, follows and tries again, and its outbox, which drops a repeated no-host state or error. Each watch gives only its open and its event loop.
   - `src/agents.rs`: the khan and parley lines of home from the tree, and the event loop of the watch of the tree, so that a watch blocks no key and no draw.
-  - `src/parley.rs`: the parley files, read only, parsed with serde at the boundary, their terms, the read of the file of the parley view on a thread of its own, and the contracts of the new screen.
+  - `src/parley.rs`: the parley files, read only, parsed with serde at the boundary, their terms, the read of the file of the parley view on a thread of its own, and the read of the parley folder, on the thread of the runs or on a thread of its own.
   - `src/start.rs`: the start of an agent from the new screen on a thread of its own: the start of the host, the `todo` add and the `spawn`, with the prompt files built into the binary, and the model and the thinking level of the role `parley` or `khan` from the saved and the user tables `agents.json`.
   - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
-  - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw. Also the read of the map of a run, on a thread of its own.
+  - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks and the titles of the runs on a parley file, and the thread that reads the parley folder and the runs so that a read blocks no key and no draw. Also the read of the map of a run, on a thread of its own.
   - `src/project.rs`: the store of the project from `watch-project`: its typed lists, the group of a rule, the apply of an event, the event loop of its watch, the send of a `held` or `message mark` request and the `thread read` of a thread, each on a thread of its own, and the search of the source of a rule in the threads, on a thread of its own.
   - `src/day.rs`: the day in UTC of a time and its form `YYYY-MM-DD`, the time zone (`Zone`, local from `libc` or a fixed offset), and the display forms `13 Nov`, `13 Nov 13:12` and `11-09 07:46` in a time zone, also the start of a run from its run ID in UTC.
   - `src/todos.rs`: the open todos of the project, and the answers of the classifier that sort them.
@@ -34,12 +34,14 @@
   - `src/model/agent.rs`: the agent view, what `o` opens in Pi, and the note of the key line.
   - `src/model/parley.rs`: the parley view: its stage from the parley file (question, read-back, contract), the question parsed from the last answer, and the keys that answer it.
   - `src/model/reply.rs`: the draft line, and the answers to send to an agent or to a waiting run.
+  - `src/model/home.rs`: the lines of home, their keys, and their order.
   - `src/model/library.rs`: the library: its cursor and its filter line.
   - `src/model/runs.rs`: the runs of the project in the model: the state of their first read, the take of a read, and the lines of the runs that `R` starts until a read has them.
   - `src/model/store.rs`: the store of the project in the model: the state of its watch, the lines of home and of the page for the held actions and the waits, the names of persons, authors and threads, and the requests of their keys.
   - `src/model/page.rs`: the views of the store as one view (the page, a thread, a source), and the page of the project: its lines, its lists of the rules, terms, threads and parts, and their cursors.
   - `src/model/thread.rs`: the thread view and the view of the source of a rule, and the reads that they take.
   - `src/model/todo.rs`: the open todos of the project with the answers of the classifier, and their order on home.
+  - `src/model/contract.rs`: the parley files in the model, the contracts of the project that no run has built, the title of a run on a parley file, and the contract view that home opens with no agent.
   - `src/model/new.rs`: the new screen: the work items, `with`, the slug of a work item, and the start that `enter` gives.
   - `src/views/`: home, map, agent, library, new, parley, page (the page and its lists), thread (the thread view and the source view). Each view is a pure function of the model to ratatui widgets.
   - `src/keys.rs`: keys to actions.

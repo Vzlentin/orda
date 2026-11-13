@@ -105,6 +105,9 @@ pub fn start_with(sandbox: &Sandbox, fixtures: &Path, change: impl FnOnce(Env) -
     write_parley(sandbox, "orda-agents-a-todo-and-a-view");
     let mut app = App::start(change(sandbox.fake(&repo, fixtures)), None).unwrap();
     open_new(&mut app);
+    wait_until(&mut app, "the contract", |model| {
+        !model.contracts().is_empty()
+    });
 
     app
 }
@@ -730,6 +733,13 @@ pub fn starting(sandbox: &Sandbox) -> (PathBuf, App) {
     pick(&mut app, 3);
     press(&mut app, KeyCode::Char('R'));
     assert_eq!(app.model().starts().len(), 1);
+    // Home shows no contract.
+    fs::remove_file(
+        sandbox
+            .state
+            .join("parley/orda-agents-a-todo-and-a-view.json"),
+    )
+    .unwrap();
 
     let lists = |sandbox: &Sandbox| {
         sandbox
@@ -740,7 +750,7 @@ pub fn starting(sandbox: &Sandbox) -> (PathBuf, App) {
     };
     let before = lists(sandbox);
     wait_until(&mut app, "home and a read", |model| {
-        *model.view() == View::Home && lists(sandbox) > before
+        *model.view() == View::Home && lists(sandbox) > before && model.contracts().is_empty()
     });
     app.receive(Duration::from_millis(200));
 
