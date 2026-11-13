@@ -171,10 +171,11 @@ fn o_on_a_run_of_home_opens_its_last_agent_and_a_run_with_no_agent_is_an_error()
     let sandbox = Sandbox::new();
     let mut app = start(campaign_env(&sandbox));
 
+    // The run ended, and its last agent is the summarizer 5163: o opens the judge 5094, which started before it.
     press(&mut app, KeyCode::Char('o'));
     assert_eq!(
         note(&mut app),
-        Note::Hint("not in hc: run harness --project orda attach --conversation 5163".to_owned())
+        Note::Hint("not in hc: run harness --project orda attach --conversation 5094".to_owned())
     );
 
     let sandbox = Sandbox::new();

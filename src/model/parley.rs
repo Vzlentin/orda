@@ -419,11 +419,7 @@ impl Model {
             return;
         }
 
-        view.scroll = match to {
-            Move::Up => view.scroll.min(overflow).saturating_sub(1),
-            Move::Down => (view.scroll + 1).min(overflow),
-            Move::Left | Move::Right => view.scroll,
-        };
+        view.scroll = to.scroll(view.scroll, overflow);
     }
 
     /// The answer of the key `key` in the parley view, while its agent waits: on a question, see `question_answer`; on

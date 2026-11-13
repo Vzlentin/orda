@@ -684,6 +684,18 @@ pub enum Move {
     Right,
 }
 
+impl Move {
+    /// The first row of a view that shows from the row `at` after this move: `↑` and `↓` move it by a row, from the top
+    /// to `overflow`, the rows that do not fit.
+    pub fn scroll(self, at: usize, overflow: usize) -> usize {
+        match self {
+            Move::Up => at.min(overflow).saturating_sub(1),
+            Move::Down => (at + 1).min(overflow),
+            Move::Left | Move::Right => at,
+        }
+    }
+}
+
 /// A step down from `level` at `cursor`, on the box `stage` and the try `attempt`, to the level `under`.
 struct Down<'a> {
     level: &'a Level,

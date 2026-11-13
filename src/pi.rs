@@ -8,7 +8,7 @@ use std::thread;
 use crate::env::Env;
 use crate::model::agent::{Note, Noted, Pick, Seen, Target};
 use crate::model::{Mark, Project};
-use crate::workflows::{self, Entry};
+use crate::workflows::{self, Entry, SUMMARIZER};
 use crate::{hc, host};
 
 /// What the host of the project `project` says of the agent `target`, or nothing when its watch failed.
@@ -100,9 +100,21 @@ fn open(env: &Env, project: &Project, pick: &Pick) -> Result<Option<String>, Str
     hc::run(env, &args).map(|_| None)
 }
 
-/// The agent of the run `id` that works, else the last one that started, as `workflows attach` picks it.
+/// The agent of the run `id` that works, else the last one that started, as `workflows attach` picks it. On a run that
+/// ended, the agents of the role `summarizer` do not count: the roles come from `workflows show <run> --json`.
 fn agent_of(env: &Env, project: &Project, id: &str) -> Result<Target, String> {
     let agents = workflows::agents(env, project, id).map_err(|error| error.to_string())?;
+    let conversations = if agents.ended {
+        let detail = workflows::detail(env, project, id).map_err(|error| error.to_string())?;
+        Some(workflows::conversations(&detail.calls))
+    } else {
+        None
+    };
+    let summarizer = |conversation: u64| {
+        conversations.as_ref().is_some_and(|conversations| {
+            conversations.role(&conversation.to_string()) == Some(SUMMARIZER)
+        })
+    };
     let sessions: Vec<(Mark, u64, workflows::Time)> = agents
         .agents
         .iter()
@@ -112,7 +124,7 @@ fn agent_of(env: &Env, project: &Project, id: &str) -> Result<Target, String> {
                 conversation: Some(conversation),
                 started_at,
                 ..
-            } => Some((*mark, *conversation, *started_at)),
+            } if !summarizer(*conversation) => Some((*mark, *conversation, *started_at)),
             Entry::Agent { .. } | Entry::Phase { .. } | Entry::Run { .. } => None,
         })
         .collect();

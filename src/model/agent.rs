@@ -1,7 +1,9 @@
 //! The agent view: an agent of a run at the last level of its map, or khan from home, with its name, its model, its
 //! prompt, its todos and its answer. Also what `o` opens in Pi, and the note that it leaves on the key line.
 
-use super::map::{Map, Try};
+use serde_json::Value;
+
+use super::map::{Map, Move, Try};
 use super::{Agent, HomeLine, Mark, Model, Open, Role, View};
 
 /// The target of a `watch` and of `harness attach`: a child by handle, or a conversation by ID.
@@ -27,18 +29,25 @@ pub struct Task {
     pub text: String,
 }
 
+/// The answer of an agent: a text, or a result of an `ask` that is JSON with no string `text`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Text(String),
+    Json(Value),
+}
+
 /// An agent of a run, as workflows gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Leaf {
     pub conversation: String,
     /// The role of its session, such as `implementer`, else `conversation <id>`.
     pub role: String,
-    /// The first line of its first prompt.
-    pub prompt: String,
+    /// The prompt of its last ask that has one.
+    pub prompt: Option<String>,
     /// Its model, empty when workflows gives none.
     pub model: String,
     /// The answer of its last ask, if it has one.
-    pub answer: Option<String>,
+    pub answer: Option<Answer>,
 }
 
 /// What the host says of an agent: its model, its todos and its last answer. The name of the view stays the role of
@@ -49,7 +58,7 @@ pub struct Seen {
     pub model: String,
     pub todos: Vec<Task>,
     /// The text of its last assistant message.
-    pub answer: Option<String>,
+    pub answer: Option<Answer>,
 }
 
 /// The view that `esc` goes back to from the agent view.
@@ -73,9 +82,12 @@ pub struct AgentView {
     pub name: String,
     /// Its model, empty when it is not known.
     pub model: String,
-    pub prompt: String,
+    /// Its prompt, or the work item of khan. An agent of a run whose asks have no prompt has none.
+    pub prompt: Option<String>,
     pub todos: Vec<Task>,
-    pub answer: Option<String>,
+    pub answer: Option<Answer>,
+    /// The first row of the view that shows.
+    pub scroll: usize,
 }
 
 impl AgentView {
@@ -89,9 +101,10 @@ impl AgentView {
             status: vec![agent.state.as_str().to_owned()],
             name: Role::Khan.name().to_owned(),
             model: String::new(),
-            prompt: agent.title.clone(),
+            prompt: Some(agent.title.clone()),
             todos: agent.todos.clone(),
             answer: None,
+            scroll: 0,
         }
     }
 
@@ -114,6 +127,7 @@ impl AgentView {
             prompt: leaf.prompt.clone(),
             todos: Vec::new(),
             answer: leaf.answer.clone(),
+            scroll: 0,
         }
     }
 
@@ -167,6 +181,13 @@ impl Model {
             },
             view => view,
         };
+    }
+
+    /// `↑` or `↓` in the agent view: scrolls it by a row, from the top to `overflow`, the rows that do not fit.
+    pub fn scroll_agent(&mut self, to: Move, overflow: usize) {
+        if let View::Agent(view) = &mut self.view {
+            view.scroll = to.scroll(view.scroll, overflow);
+        }
     }
 
     /// What `o` opens in Pi: the agent of the agent view, or of the line of the cursor of home: khan, a parley, or the

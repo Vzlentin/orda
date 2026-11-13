@@ -18,7 +18,7 @@ use crate::keys::{self, Action};
 use crate::link;
 use crate::model::agent::{Note, Noted};
 use crate::model::edit::Part;
-use crate::model::parley::{Kept, ViewSize};
+use crate::model::parley::Kept;
 use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, Project, View};
 use crate::parley::{self, Loaded};
@@ -210,8 +210,8 @@ pub struct App {
     threads: Vec<JoinHandle<()>>,
     /// The file that the editor opens in the terminal of Orda at the next `edit`, with that editor.
     editing: Option<(File, Program)>,
-    /// The room of the parley view at the last draw or resize, 0x0 before the first.
-    view: ViewSize,
+    /// The size of the terminal at the last resize, 0x0 before the first.
+    size: Size,
     /// The files of the folder that an editor beside Orda has open, each one read for its changes.
     watched: BTreeSet<PathBuf>,
     sender: Sender<Message>,
@@ -242,7 +242,7 @@ impl App {
             folder: None,
             threads: Vec::new(),
             editing: None,
-            view: ViewSize::default(),
+            size: Size::default(),
             watched: BTreeSet::new(),
             sender,
             messages,
@@ -253,12 +253,13 @@ impl App {
         &self.model
     }
 
-    /// Keeps the room of the parley view in a terminal of `size`, for the line that its answers and its start give.
+    /// Keeps the terminal `size`: the room of the parley view, for the line that its answers and its start give, and
+    /// the rows of the parley and agent views that do not fit, for their scroll.
     pub fn resize(&mut self, size: Size) {
-        self.view = views::parley_size(size);
+        self.size = size;
     }
 
-    /// Applies the action of `event`. A resize keeps the room of the parley view. A key clears the note. A digit selects
+    /// Applies the action of `event`. A resize keeps the size of the terminal. A key clears the note. A digit selects
     /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
     /// the project asks for a read of its runs, watches its tree and its store, and makes its folder. `enter` on a run reads its map on a thread,
     /// `enter` on an agent looks at it on a thread, and `enter` or `t` on a parley watches it on a thread until its
@@ -317,11 +318,11 @@ impl App {
                 self.read(open);
             }
             Some(Action::Submit) => {
-                let submit = self.model.submit(self.view);
+                let submit = self.model.submit(views::parley_size(self.size));
                 self.submit(submit);
             }
             Some(Action::Parley(key)) => {
-                let reply = self.model.parley_key(key, self.view);
+                let reply = self.model.parley_key(key, views::parley_size(self.size));
                 self.send(reply);
             }
             Some(Action::Pi) => {
@@ -359,8 +360,12 @@ impl App {
             Some(Action::Back) => self.model.back(),
             Some(Action::Move(to)) => match self.model.view() {
                 View::Parley(view) => {
-                    let overflow = views::parley::overflow(view, self.view);
+                    let overflow = views::parley::overflow(view, views::parley_size(self.size));
                     self.model.scroll_parley(to, overflow);
+                }
+                View::Agent(view) => {
+                    let overflow = views::agent::overflow(view, self.size);
+                    self.model.scroll_agent(to, overflow);
                 }
                 _ => self.model.move_cursor(to),
             },
@@ -526,7 +531,7 @@ impl App {
                     self.env.clone(),
                     project,
                     begin,
-                    self.view,
+                    views::parley_size(self.size),
                     self.sender.clone(),
                 );
             }

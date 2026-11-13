@@ -94,6 +94,31 @@ The text screens of the design: the UI that the user signed off. Each block is o
  ←→ ↑↓ move · enter down · esc up                                                                   
 ```
 
+## Agent (40 columns)
+
+```text
+campaign › item 1 › try 1 › ship › impl…
+                                        
+implementer                             
+                                        
+todos    ✓ 1 Move the config to         
+             vite.config.ts             
+         ✓ 2 Make npm run check pass    
+answer   summary: The toolchain is on   
+                  Vite+, and npm run    
+                  check passes.         
+         checks:                        
+           - npm run check              
+           - npm test                   
+         commit:                        
+           sha: 9e03423                 
+           files: 67                    
+prompt   ## memory                      
+         #0 item 1 planner: the         
+         toolchain moves to Vite+ before
+o open in Pi, beside Orda · esc up      
+```
+
 ## Agent (100 columns)
 
 ```text
@@ -101,17 +126,40 @@ The text screens of the design: the UI that the user signed off. Each block is o
                                                                                                     
  implementer                                                     claude-pool/claude-opus-5-5 · high 
                                                                                                     
- prompt   Implement the plan of this item, then commit the change.                                  
  todos    ✓ 1 Move the config to vite.config.ts                                                     
           ✓ 2 Make npm run check pass                                                               
- answer   The toolchain is on Vite+, and npm run check passes.                                      
-                                                                                                    
-                                                                                                    
-                                                                                                    
-                                                                                                    
-                                                                                                    
-                                                                                                    
+ answer   summary: The toolchain is on Vite+, and npm run check passes.                             
+          checks:                                                                                   
+            - npm run check                                                                         
+            - npm test                                                                              
+          commit:                                                                                   
+            sha: 9e03423                                                                            
+            files: 67                                                                               
+ prompt   ## memory                                                                                 
  o open in Pi, beside Orda · esc up                                                                 
+```
+
+## Agent (160 columns)
+
+```text
+ campaign › item 1 › try 1 › ship › implement                                                                                ✓ 10m 29s · +3115 −736 in 67 files 
+                                                                                                                                                                
+ implementer                                                                                                                 claude-pool/claude-opus-5-5 · high 
+                                                                                                                                                                
+ todos    ✓ 1 Move the config to vite.config.ts                                                                                                                 
+          ✓ 2 Make npm run check pass                                                                                                                           
+ answer   summary: The toolchain is on Vite+, and npm run check passes.                                                                                         
+          checks:                                                                                                                                               
+            - npm run check                                                                                                                                     
+            - npm test                                                                                                                                          
+          commit:                                                                                                                                               
+            sha: 9e03423                                                                                                                                        
+            files: 67                                                                                                                                           
+ prompt   ## memory                                                                                                                                             
+          #0 item 1 planner: the toolchain moves to Vite+ before the page.                                                                                      
+                                                                                                                                                                
+          Implement the plan of this item with the smallest correct change, then commit the change and run npm run check.                                       
+ o open in Pi, beside Orda · esc up                                                                                                                             
 ```
 
 ## New (100 columns)

@@ -1,6 +1,6 @@
 //! The frame of every view: the top line, the view, and the key line on the last line. Views do no I/O.
 
-mod agent;
+pub mod agent;
 mod boxes;
 mod home;
 mod library;
@@ -409,4 +409,20 @@ fn wrap(line: &str, first: usize, width: usize) -> Vec<String> {
 
     lines.push(rest.to_owned());
     lines
+}
+
+/// `line` in lines of at most `width` columns, as `wrap` breaks it, with each next line at the column of the first
+/// character of `line` that is not a space.
+fn wrap_kept(line: &str, width: usize) -> Vec<String> {
+    let indent = line.len() - line.trim_start_matches(' ').len();
+
+    if indent == 0 || indent >= width {
+        return wrap(line, width, width);
+    }
+    let pad = " ".repeat(indent);
+
+    wrap(&line[indent..], width - indent, width - indent)
+        .into_iter()
+        .map(|part| format!("{pad}{part}"))
+        .collect()
 }

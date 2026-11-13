@@ -1,6 +1,6 @@
 use orda::app::App;
 use orda::env::Env;
-use orda::model::agent::{Above, Target, Task};
+use orda::model::agent::{Above, Answer, Target, Task};
 use orda::model::read::Read;
 use orda::model::{Mark, Model, View};
 use ratatui::crossterm::event::{Event, KeyCode};
@@ -94,50 +94,8 @@ fn draws_the_agent_at_40_and_160_columns() {
     implement(&mut app);
     wait_until(&mut app, "look at the agent", looked);
 
-    assert_eq!(
-        screen_of(&app, 40, 10),
-        padded(
-            &[
-                "campaign › item 1 › try 1 › ship › impl…",
-                "",
-                "implementer",
-                "",
-                "prompt   Implement the plan of this ite…",
-                "todos    ✓ 1 Move the config to vite.co…",
-                "         ✓ 2 Make npm run check pass",
-                "answer   The toolchain is on Vite+, and…",
-                "",
-                "o open in Pi, beside Orda · esc up",
-            ],
-            40
-        )
-    );
-
-    let wide = screen_of(&app, 160, 10);
-    assert_eq!(
-        wide,
-        padded(
-            &[
-                &format!(
-                    " campaign › item 1 › try 1 › ship › implement{}✓ 10m 29s · +3115 −736 in 67 files ",
-                    " ".repeat(80)
-                ),
-                "",
-                &format!(
-                    " implementer{}claude-pool/claude-opus-5-5 · high",
-                    " ".repeat(113)
-                ),
-                "",
-                " prompt   Implement the plan of this item, then commit the change.",
-                " todos    ✓ 1 Move the config to vite.config.ts",
-                "          ✓ 2 Make npm run check pass",
-                " answer   The toolchain is on Vite+, and npm run check passes.",
-                "",
-                " o open in Pi, beside Orda · esc up",
-            ],
-            160
-        )
-    );
+    assert_eq!(screen_of(&app, 40, 20), screen("Agent (40 columns)"));
+    assert_eq!(screen_of(&app, 160, 18), screen("Agent (160 columns)"));
 }
 
 #[test]
@@ -165,25 +123,26 @@ fn draws_the_styles_of_the_agent() {
 }
 
 #[test]
-fn with_no_host_the_agent_has_its_role_its_prompt_and_its_answer() {
+fn with_no_host_the_agent_has_its_role_its_answer_and_its_prompt() {
     let sandbox = Sandbox::new();
     let mut app = start(campaign_env(&sandbox));
 
     implement(&mut app);
 
-    let rows = screen_of(&app, 100, 9);
+    let rows = screen_of(&app, 100, 15);
     assert_eq!(
         rows[2..6],
         padded(
             &[
                 " implementer",
                 "",
-                " prompt   Implement the plan of this item, then commit the change.",
-                " answer   The toolchain is on Vite+, and npm run check passes.",
+                " answer   summary: The toolchain is on Vite+, and npm run check passes.",
+                "          checks:",
             ],
             100
         )
     );
+    assert_eq!(rows[11], format!("{:100}", " prompt   ## memory"));
 }
 
 #[test]
@@ -203,12 +162,12 @@ fn esc_goes_back_to_the_map_on_the_same_box() {
     assert_eq!(*app.model().view(), map);
     assert_eq!(screen_of(&app, 100, 15), screen("Ship map (100 columns)"));
 
-    // Tab, the arrows and enter do nothing on an agent.
+    // Tab, left, right and enter do nothing on an agent.
     press(&mut app, KeyCode::Enter);
     let agent = app.model().view().clone();
     presses(
         &mut app,
-        &[KeyCode::Tab, KeyCode::Left, KeyCode::Down, KeyCode::Enter],
+        &[KeyCode::Tab, KeyCode::Left, KeyCode::Right, KeyCode::Enter],
     );
     assert_eq!(*app.model().view(), agent);
 
@@ -241,10 +200,10 @@ fn enter_on_khan_opens_its_agent_with_the_todos_of_the_tree_and_its_last_answer(
                 "",
                 &format!(" khan{}anthropic/claude-opus-4-5 · high ", " ".repeat(62)),
                 "",
-                " prompt   orda: agents, a todo and a view",
                 " todos    ✓ 1 campaign · item 1 of 2",
                 "          ◉ 2 campaign · item 2 of 2",
                 " answer   I start the campaign.",
+                " prompt   orda: agents, a todo and a view",
                 "",
                 " o open in Pi, beside Orda · esc up",
             ],
@@ -286,7 +245,10 @@ fn an_idle_khan_with_no_todo_waits_for_you_on_home() {
         panic!("no agent view");
     };
     assert_eq!(agent.mark, Mark::NeedsYou);
-    assert_eq!(agent.answer.as_deref(), Some("I start the campaign."));
+    assert_eq!(
+        agent.answer,
+        Some(Answer::Text("I start the campaign.".to_owned()))
+    );
     assert!(agent.todos.is_empty());
 
     presses(&mut app, &[KeyCode::Esc, KeyCode::Char('t')]);
@@ -299,4 +261,121 @@ fn an_idle_khan_with_no_todo_waits_for_you_on_home() {
     let inputs = host.requests_of("input", &mut app, 1);
     assert_eq!(inputs[0]["handle"], "7f3a9c01");
     assert_eq!(inputs[0]["message"], "go on");
+}
+
+#[test]
+fn up_and_down_scroll_the_agent_by_a_row_and_stop_at_its_ends() {
+    let sandbox = Sandbox::new();
+    let mut app = start(campaign_env(&sandbox));
+    implement(&mut app);
+    app.update(&Event::Resize(40, 10));
+
+    // With no host, the agent has no todo: the body has 7 rows for 20 lines, and the last line shows after 13 rows down.
+    let top = screen_of(&app, 40, 10);
+    assert_eq!(top[2], format!("{:40}", "implementer"));
+
+    press(&mut app, KeyCode::Down);
+    assert_eq!(screen_of(&app, 40, 10)[2], format!("{:40}", ""));
+
+    for _ in 0..20 {
+        press(&mut app, KeyCode::Down);
+    }
+    let View::Agent(agent) = app.model().view() else {
+        panic!("no agent");
+    };
+    assert_eq!(agent.scroll, 13);
+    let bottom = screen_of(&app, 40, 10);
+    assert_eq!(
+        bottom[8],
+        format!("{:40}", "         and run npm run check.")
+    );
+
+    press(&mut app, KeyCode::Up);
+    assert_eq!(
+        screen_of(&app, 40, 10)[8],
+        format!("{:40}", "         change, then commit the change")
+    );
+    for _ in 0..20 {
+        press(&mut app, KeyCode::Up);
+    }
+    assert_eq!(screen_of(&app, 40, 10), top);
+}
+
+#[test]
+fn a_string_answer_shows_as_its_lines_with_no_blank_row_after_it() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "map");
+    replace(
+        &fixtures.join("show-20261109T074611-83f4987b.json"),
+        r#""result":{"summary":"The toolchain is on Vite+, and npm run check passes.","checks":["npm run check","npm test"],"commit":{"sha":"9e03423","files":67}}"#,
+        r#""result":"The toolchain is on Vite+.\n\n  - npm run check passes, and the page builds on Vite.\n\n""#,
+    );
+    let mut app = start(sandbox.fake(&repo, &fixtures));
+    implement(&mut app);
+
+    assert_eq!(
+        screen_of(&app, 40, 14)[4..10],
+        padded(
+            &[
+                "answer   The toolchain is on Vite+.",
+                "",
+                "           - npm run check passes, and",
+                "           the page builds on Vite.",
+                "prompt   ## memory",
+                "         #0 item 1 planner: the",
+            ],
+            40
+        )
+    );
+}
+
+#[test]
+fn a_json_answer_shows_its_fields_and_the_items_of_its_lists_under_their_keys() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "map");
+    replace(
+        &fixtures.join("show-20261109T074611-83f4987b.json"),
+        r#""result":{"summary":"The toolchain is on Vite+, and npm run check passes.","checks":["npm run check","npm test"],"commit":{"sha":"9e03423","files":67}}"#,
+        r#""result":{"verdicts":[{"item":1,"verdict":"PASS"},["a","b"]],"notes":[],"the name of a long key":"its value"}"#,
+    );
+    let mut app = start(sandbox.fake(&repo, &fixtures));
+    implement(&mut app);
+
+    assert_eq!(
+        screen_of(&app, 40, 14)[4..12],
+        padded(
+            &[
+                "answer   verdicts:",
+                "           - item: 1",
+                "             verdict: PASS",
+                "           - - a",
+                "             - b",
+                "         notes: []",
+                "         the name of a long key:",
+                "           its value",
+            ],
+            40
+        )
+    );
+}
+
+#[test]
+fn a_json_answer_that_ends_with_blank_lines_has_no_blank_row_before_the_prompt() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "map");
+    replace(
+        &fixtures.join("show-20261109T074611-83f4987b.json"),
+        r#""result":{"summary":"The toolchain is on Vite+, and npm run check passes.","checks":["npm run check","npm test"],"commit":{"sha":"9e03423","files":67}}"#,
+        r#""result":{"summary":"done\n\n"}"#,
+    );
+    let mut app = start(sandbox.fake(&repo, &fixtures));
+    implement(&mut app);
+
+    assert_eq!(
+        screen_of(&app, 40, 14)[4..6],
+        padded(&["answer   summary: done", "prompt   ## memory"], 40)
+    );
 }

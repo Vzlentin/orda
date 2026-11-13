@@ -1,5 +1,6 @@
 //! The `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -10,6 +11,7 @@ use serde_json::Value;
 
 use crate::env::{self, Env};
 use crate::host::Todo;
+use crate::model::agent::Answer;
 use crate::model::preview::{Outline, Text, Usage};
 use crate::model::{Mark, Project, Status};
 
@@ -94,25 +96,84 @@ impl Call {
     }
 
     /// The answer of an `ask`: its result when it is a string, else the string `text` of its result, else its result as
-    /// compact JSON.
-    pub fn answer(&self) -> Option<String> {
+    /// JSON.
+    pub fn answer(&self) -> Option<Answer> {
         match self.result.as_ref()? {
-            Value::String(text) => Some(text.clone()),
+            Value::String(text) => Some(Answer::Text(text.clone())),
             result => Some(match result.get("text") {
-                Some(Value::String(text)) => text.clone(),
-                _ => result.to_string(),
+                Some(Value::String(text)) => Answer::Text(text.clone()),
+                _ => Answer::Json(result.clone()),
             }),
         }
     }
 }
 
-/// The arguments of a call that Orda uses: the role of a `session`, and the conversation of an `ask`.
+/// The arguments of a call that Orda uses: the role of a `session`, and the conversation and the prompt of an `ask`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Args {
     #[serde(default)]
     pub profile: Option<String>,
     #[serde(default)]
     pub conversation: Option<Id>,
+    #[serde(default)]
+    pub prompt: Option<String>,
+}
+
+/// The role of a summarizer, which compresses the notes of the run memory: its sessions are no session of a step.
+pub const SUMMARIZER: &str = "summarizer";
+
+/// The role, the last prompt and the last answer of each conversation of some calls, by conversation ID.
+#[derive(Debug, Default)]
+pub struct Conversations {
+    roles: HashMap<String, String>,
+    prompts: HashMap<String, String>,
+    answers: HashMap<String, Answer>,
+}
+
+impl Conversations {
+    /// The role of the `session` of the conversation `id`.
+    pub fn role(&self, id: &str) -> Option<&str> {
+        self.roles.get(id).map(String::as_str)
+    }
+
+    /// The prompt of the last `ask` of the conversation `id` that has one.
+    pub fn prompt(&self, id: &str) -> Option<&str> {
+        self.prompts.get(id).map(String::as_str)
+    }
+
+    /// The answer of the last `ask` of the conversation `id` that has one.
+    pub fn answer(&self, id: &str) -> Option<&Answer> {
+        self.answers.get(id)
+    }
+
+    fn add(&mut self, calls: &[Call]) {
+        for call in calls {
+            match (call.kind.as_str(), call.conversation()) {
+                ("session", Some(id)) => {
+                    if let Some(role) = call.role() {
+                        self.roles.insert(id, role.to_owned());
+                    }
+                }
+                ("ask", Some(id)) => {
+                    if let Some(prompt) = &call.args.prompt {
+                        self.prompts.insert(id.clone(), prompt.clone());
+                    }
+                    if let Some(answer) = call.answer() {
+                        self.answers.insert(id, answer);
+                    }
+                }
+                _ => {}
+            }
+            self.add(&call.calls);
+        }
+    }
+}
+
+/// The conversations of `calls` and of the calls under them, in the order of the calls.
+pub fn conversations(calls: &[Call]) -> Conversations {
+    let mut conversations = Conversations::default();
+    conversations.add(calls);
+    conversations
 }
 
 /// A conversation ID, which a call writes as a number or as a string.

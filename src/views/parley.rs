@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::home::{READ_BACK, agent_place};
-use super::{BACKGROUND, MUTED, TEXT, color, cut, wrap};
+use super::{BACKGROUND, MUTED, TEXT, color, cut, wrap, wrap_kept};
 use crate::model::parley::{Ask, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize};
 use crate::model::{Mark, Role};
 use crate::parley::{Stage, Term};
@@ -81,22 +81,6 @@ fn sent_text(sent: &Sent) -> String {
         Sent::Own(_) => "your words".to_owned(),
         Sent::Ok => "ok".to_owned(),
     }
-}
-
-/// `line` in lines of at most `width` columns, as `wrap` breaks it, with each next line at the column of the first
-/// character of `line` that is not a space.
-fn wrap_kept(line: &str, width: usize) -> Vec<String> {
-    let indent = line.len() - line.trim_start_matches(' ').len();
-
-    if indent == 0 || indent >= width {
-        return wrap(line, width, width);
-    }
-    let pad = " ".repeat(indent);
-
-    wrap(&line[indent..], width - indent, width - indent)
-        .into_iter()
-        .map(|part| format!("{pad}{part}"))
-        .collect()
 }
 
 /// The lines of `text` in `width` columns, each wrapped as `wrap_kept` wraps it, and each with `mark`, whether it has

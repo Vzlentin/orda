@@ -11,7 +11,7 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::{Map, Value, json};
 
 use crate::env::{self, Env};
-use crate::model::agent::{Seen, Target, Task};
+use crate::model::agent::{Answer, Seen, Target, Task};
 use crate::model::parley::Said;
 use crate::model::{AgentState, Mark};
 use crate::project::{self, Decision, Held, Store, ThreadMessages};
@@ -575,7 +575,7 @@ impl Watched {
         Seen {
             model: format!("{}/{} · {}", child.provider, child.model, child.thinking),
             todos: self.view.todos().iter().map(Todo::task).collect(),
-            answer: self.view.said().map(|said| said.text),
+            answer: self.view.said().map(|said| Answer::Text(said.text)),
         }
     }
 }

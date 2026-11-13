@@ -276,17 +276,23 @@ The agent view shows one agent: the session of a step at the last level of a map
 - The top line of the agent of a map is the place of the level of its step, then the label of the box of the step, and `try <n>` when the box has more than one try, joined with `›`, with the workflow in bold. Its right part is the mark of the try with its duration, in the color of the mark, then its diff `+<i> −<d> in <n> files`, muted. Below 60 columns, it has no right part.
 - The top line of khan is `khan` in bold, and its right part is its mark and its state, such as `◉ busy`.
 
-The view has the name of the agent in bold `#ffffff`, with its model `<provider>/<model> · <thinking>` in the muted color at the end of the line when it fits after two spaces. A blank line follows, then these lines, each after its label in the muted color in a column of 9 columns:
+The view has the name of the agent in bold `#ffffff`, with its model `<provider>/<model> · <thinking>` in the muted color at the end of the line when it fits after two spaces. A name that does not fit wraps, with no model. A blank line follows, then these lines, each after its label in the muted color in a column of 9 columns:
 
-- `prompt`: the first line of the prompt of the agent, as workflows cuts it at 80 characters, or the work item of khan.
 - `todos`: one line for each todo, with the mark of its state (`○` open, `◉` doing, `✓` done, `✗` dropped), its ID and its text. There is no line when it has no todo.
-- `answer`: the lines of its answer, as many as fit: the result of the last `ask` of its conversation when it is a string, else the string `text` of the result, else the result as JSON. For khan, the last answer of the view of its `watch` (see [Host](#host)). There is no line when it has no answer.
+- `answer`: the whole answer: the result of the last `ask` of its conversation when it is a string, else the string `text` of the result, else the result as JSON fields. For khan, the last answer of the view of its `watch` (see [Host](#host)). There is no line when it has no answer. The blank lines at the end of the answer drop, so that `prompt` comes on the next row.
+- `prompt`: the whole `prompt` of the last `ask` of the conversation of the agent that has one, in `workflows show <run> --json`, or the work item of khan. There is no line when no `ask` has a prompt: the text of the agent line is never the prompt.
 
-A text that is wider than its room is cut with `…`.
+An answer or a prompt that is a string shows as its lines. A JSON answer shows as fields:
+
+- An object has one line `key: value` for each of its keys, in their order. When `key: ` takes more than half of the room after the column of the key, the value goes on the next line, 2 columns in.
+- A list or an object that is not empty comes on the lines after `key:`, 2 columns in. A list has one line for each item, after `- `. An item that is an object or a list starts after `- `, and its next lines are 2 columns in.
+- An empty list or object shows as `[]` or `{}`, and another value as JSON. A list at the top shows its items, and another value at the top that is not an object shows as JSON.
+
+Each text wraps at the room of the view, and no text is cut. A line that wraps goes on at the column where its text started: after the mark and the ID of a todo, after `key: ` or `- ` of a field, and at the start of the line of a string, after its spaces. `↑` and `↓` scroll the view by a line, and stop when the first line or the last line shows.
 
 When the view opens, Orda watches its target once on a thread: the conversation of the agent, or the handle of khan. The name is always the role of the agent (`khan` for khan), and the watch does not change it: the `name` of the child of a conversation is its key, such as `wf:<run>/<call key>`. The model is that of the child. The todos are those of the tree for khan, else those of the view. While the watch has not answered, or when it fails, the view has the model of the agent line, and no todo. The model of the agent lines of workflows is empty.
 
-`esc` goes back to the map, on the box and the try that opened the agent, or to home. A digit that changes the project goes back to home or to the library. `tab`, `enter` and the arrows do nothing on an agent.
+`esc` goes back to the map, on the box and the try that opened the agent, or to home. A digit that changes the project goes back to home or to the library. `tab`, `enter`, `←` and `→` do nothing on an agent.
 
 ## Parley
 
@@ -386,7 +392,7 @@ Each change of the map goes into its folder, for this run, and leaves the saved 
 
 ## Open in Pi
 
-`o` opens an agent in Pi with the `harness` command: the words of `ORDA_HARNESS`, split on spaces, else `harness`. On an agent, it opens that agent. On home, it opens the agent of the line of the cursor: khan or a parley by its handle, or for a run, its last agent that works (the last `◉` in `workflows show <run> --agents --json`), else the agent that started last. A run with no agent gives the error `The run <id> has no agent`. The command is `<harness> --project <project> attach <handle>` for a handle, and `<harness> --project <project> attach --conversation <id>` for a conversation.
+`o` opens an agent in Pi with the `harness` command: the words of `ORDA_HARNESS`, split on spaces, else `harness`. On an agent, it opens that agent. On home, it opens the agent of the line of the cursor: khan or a parley by its handle, or for a run, its last agent that works (the last `◉` in `workflows show <run> --agents --json`), else the agent that started last. On a run that ended (`ended` in that output), the agents of the role `summarizer` do not count: Orda reads their roles from `workflows show <run> --json`, as the map does. A run with no agent gives the error `The run <id> has no agent`. The command is `<harness> --project <project> attach <handle>` for a handle, and `<harness> --project <project> attach --conversation <id>` for a conversation.
 
 - Outside an hc terminal (no `HC_TERMINAL_ID`), the key line shows `not in hc: run <command>` in the muted color.
 - In an hc terminal, Orda watches the target for its child, and runs `hc get --json $HC_TERMINAL_ID` for the labels `herdr.space` and `herdr.tab` of its terminal. A label that the terminal does not have, or has empty, is the error `The hc terminal <id> has no <label> label`. Then it runs `hc run --bg --keep --no-parent --cwd <cwd> [--name <name>] --label herdr.space=<space> --label herdr.tab=<tab> -- [env XDG_STATE_HOME=<dir> XDG_CONFIG_HOME=<dir>] <command>`, so that herdr-app shows Pi in a new pane to the right of Orda. The cwd is that of the child, and the name is the name of the child, else its handle, in lowercase, with `-` in place of each character other than `a-z`, `0-9`, `-` and `_`, without the characters before the first letter or digit, and cut to 32 characters. There is no name when nothing is left or when it has the shape of an hc terminal ID, such as `t7`. When the watch fails, the cwd is the directory of the project and there is no name. The `env` part has the `XDG_STATE_HOME` and `XDG_CONFIG_HOME` of Orda that are set, and is not there when none is. A run that succeeds shows nothing.

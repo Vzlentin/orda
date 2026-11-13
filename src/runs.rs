@@ -15,7 +15,7 @@ use crate::host::Todo;
 use crate::model::agent::Leaf;
 use crate::model::map::{self, Child, Phase, Session, Source, Took, Tree};
 use crate::model::{self, Ended, Mark, Project, Run, Runs, Status};
-use crate::workflows::{self, Call, Entry, Listed, Shown, Time};
+use crate::workflows::{self, Call, Conversations, Entry, Listed, SUMMARIZER, Shown, Time};
 
 /// The time from the end of a read to the start of the next one.
 const PERIOD: Duration = Duration::from_secs(5);
@@ -343,44 +343,12 @@ fn took(start: Time, end: Time) -> Option<Took> {
     u64::try_from(end.0 - start.0).ok().map(Took)
 }
 
-/// The role of a summarizer, which compresses the notes of the run memory: its sessions are no session of a step.
-const SUMMARIZER: &str = "summarizer";
-
-/// The role and the last answer of each conversation of `calls` and of the calls under them, by conversation ID.
-#[derive(Default)]
-struct Conversations {
-    roles: HashMap<String, String>,
-    answers: HashMap<String, String>,
-}
-
-impl Conversations {
-    fn add(&mut self, calls: &[Call]) {
-        for call in calls {
-            match (call.kind.as_str(), call.conversation()) {
-                ("session", Some(id)) => {
-                    if let Some(role) = call.role() {
-                        self.roles.insert(id, role.to_owned());
-                    }
-                }
-                ("ask", Some(id)) => {
-                    if let Some(answer) = call.answer() {
-                        self.answers.insert(id, answer);
-                    }
-                }
-                _ => {}
-            }
-            self.add(&call.calls);
-        }
-    }
-}
-
-/// The phases of the tree of the agents `entries`, each with its child run and its sessions, with the roles and the
-/// answers of `calls`. The child run is the `run` line at its depth that comes after it, before any other line at that
-/// depth or less. The sessions are the agent lines after it, before a line at a lower depth or a phase line at its
-/// depth, except those of summarizers. A conversation with no `session` call has the role `conversation <id>`.
+/// The phases of the tree of the agents `entries`, each with its child run and its sessions, with the roles, the prompts
+/// and the answers of `calls`. The child run is the `run` line at its depth that comes after it, before any other line
+/// at that depth or less. The sessions are the agent lines after it, before a line at a lower depth or a phase line at
+/// its depth, except those of summarizers. A conversation with no `session` call has the role `conversation <id>`.
 fn phases(entries: &[Entry], calls: &[Call]) -> Vec<Phase> {
-    let mut conversations = Conversations::default();
-    conversations.add(calls);
+    let conversations = workflows::conversations(calls);
 
     entries
         .iter()
@@ -418,12 +386,11 @@ fn phases(entries: &[Entry], calls: &[Call]) -> Vec<Phase> {
         .collect()
 }
 
-/// The session of the agent line `entry`, with the role and the answer of its conversation in `conversations`. A line
-/// that is not an agent, an agent with no conversation, and a summarizer give none.
+/// The session of the agent line `entry`, with the role, the prompt and the answer of its conversation in
+/// `conversations`. A line that is not an agent, an agent with no conversation, and a summarizer give none.
 fn session(entry: &Entry, conversations: &Conversations) -> Option<Session> {
     let Entry::Agent {
         mark,
-        text,
         model,
         conversation: Some(id),
         started_at,
@@ -435,10 +402,8 @@ fn session(entry: &Entry, conversations: &Conversations) -> Option<Session> {
     };
     let id = id.to_string();
     let role = conversations
-        .roles
-        .get(&id)
-        .cloned()
-        .unwrap_or_else(|| format!("conversation {id}"));
+        .role(&id)
+        .map_or_else(|| format!("conversation {id}"), str::to_owned);
 
     if role == SUMMARIZER {
         return None;
@@ -448,10 +413,10 @@ fn session(entry: &Entry, conversations: &Conversations) -> Option<Session> {
         mark: *mark,
         took: ended_at.and_then(|end| took(*started_at, end)),
         leaf: Leaf {
-            answer: conversations.answers.get(&id).cloned(),
+            answer: conversations.answer(&id).cloned(),
+            prompt: conversations.prompt(&id).map(str::to_owned),
             conversation: id,
             role,
-            prompt: text.clone(),
             model: model.clone(),
         },
     })

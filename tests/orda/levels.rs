@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fs;
 
-use orda::model::agent::Leaf;
+use orda::model::agent::{Answer, Leaf};
 use orda::model::map::{self, Below, Child, Level, Phase, Session, Source, Stage, Took, Tree};
 use orda::model::{Mark, Project, Status};
 use orda::runs;
@@ -281,6 +281,14 @@ fn a_duration_parses_in_order_and_has_a_long_and_a_short_form() {
     }
 }
 
+/// The text of `answer`.
+fn text(answer: &Option<Answer>) -> &str {
+    match answer {
+        Some(Answer::Text(text)) => text,
+        answer => panic!("no text answer: {answer:?}"),
+    }
+}
+
 /// The agent under the try `attempt` of the box `label` of the main row of `level`.
 fn agent<'a>(level: &'a Level, label: &str, attempt: usize) -> &'a Leaf {
     let stage = level.row.iter().find(|stage| stage.label == label).unwrap();
@@ -297,18 +305,19 @@ fn a_step_with_one_session_that_is_no_summarizer_has_its_agent_under_it() {
 
     let implement = agent(ship, "implement", 0);
     assert_eq!(
-        (
-            implement.conversation.as_str(),
-            implement.role.as_str(),
-            implement.prompt.as_str()
-        ),
-        ("769", "implementer", "## memory")
+        (implement.conversation.as_str(), implement.role.as_str()),
+        ("769", "implementer")
     );
+    // The prompt is that of its last ask, not the first line of its agent line.
     assert!(
         implement
-            .answer
+            .prompt
             .as_deref()
             .unwrap()
+            .starts_with("## memory\n#0 item 1 planner: Do not call mountInspect")
+    );
+    assert!(
+        text(&implement.answer)
             .starts_with("Item 1 is done in the worktree, and nothing is committed.")
     );
 
@@ -318,11 +327,12 @@ fn a_step_with_one_session_that_is_no_summarizer_has_its_agent_under_it() {
         (plan.conversation.as_str(), plan.role.as_str()),
         ("413", "planner")
     );
+    assert!(text(&plan.answer).starts_with("# Handoff: Vite+ toolchain"));
     assert!(
-        plan.answer
+        plan.prompt
             .as_deref()
             .unwrap()
-            .starts_with("# Handoff: Vite+ toolchain")
+            .starts_with("Write a handoff document")
     );
 
     // The judge of the whole campaign has its judge, and not the summarizer that distils the lessons.
@@ -338,7 +348,7 @@ fn a_step_with_two_sessions_has_a_level_of_their_agents() {
         leaf: Leaf {
             conversation: conversation.to_owned(),
             role: role.to_owned(),
-            prompt: format!("the prompt of {conversation}"),
+            prompt: Some(format!("the prompt of {conversation}")),
             model: String::new(),
             answer: None,
         },

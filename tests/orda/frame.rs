@@ -40,7 +40,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
 #[test]
 fn every_screen_has_the_width_of_its_heading() {
     let headings = headings();
-    assert_eq!(headings.len(), 49);
+    assert_eq!(headings.len(), 51);
 
     for heading in headings {
         screen(&heading);

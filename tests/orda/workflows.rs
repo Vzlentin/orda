@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use orda::env::{Env, Program};
+use orda::model::agent::Answer;
 use orda::model::{self, Mark, Project, Status};
 use orda::runs;
 use orda::workflows::{self, Call, Entry, Listed, Time};
@@ -363,22 +364,24 @@ fn a_call_gives_the_role_of_its_session_and_the_answer_of_its_ask() {
         serde_json::json!("Done."),
     );
     assert_eq!(text.conversation().as_deref(), Some("253"));
-    assert_eq!(text.answer().as_deref(), Some("Done."));
+    assert_eq!(text.answer(), Some(Answer::Text("Done.".to_owned())));
 
     let object = call(
         serde_json::json!({ "conversation": "253" }),
         serde_json::json!({ "text": "Done.", "notes": ["a note"] }),
     );
     assert_eq!(object.conversation().as_deref(), Some("253"));
-    assert_eq!(object.answer().as_deref(), Some("Done."));
+    assert_eq!(object.answer(), Some(Answer::Text("Done.".to_owned())));
 
     let other = call(
         serde_json::json!({}),
         serde_json::json!({ "subject": "feat: a", "items": [1] }),
     );
     assert_eq!(
-        other.answer().as_deref(),
-        Some(r#"{"subject":"feat: a","items":[1]}"#)
+        other.answer(),
+        Some(Answer::Json(
+            serde_json::json!({ "subject": "feat: a", "items": [1] })
+        ))
     );
     assert_eq!(other.role(), None);
 }
