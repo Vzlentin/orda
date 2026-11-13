@@ -182,6 +182,212 @@ The text screens of the design: the UI that the user signed off. Each block is o
  a b c answer · ? explain · A artifact · esc back                                                   
 ```
 
+## Parley with an answer (40 columns)
+
+```text
+parley  Decide the levels and s…  3 of 4
+                                        
+  The page:                             
+  http://100.64.0.1:8484/parley/levels-a
+  nd-shades                             
+                                        
+  campaign ── ship ── rpi ── implement  
+  ── agent                              
+  level 4     3       2      1          
+  0                                     
+                                        
+  How many levels get a shade in the    
+  map?                                  
+                                        
+  a  5 levels, one shade each,   my plan
+     as the workflows nest today        
+  b  3 levels: your chain, a workflow,  
+     an agent                           
+  c  your own words                     
+a b c answer · ? explain · A artifact · 
+```
+
+## Parley with an answer (100 columns)
+
+```text
+ parley  Decide the levels and shades                                               question 3 of 4 
+                                                                                                    
+   The page: http://100.64.0.1:8484/parley/levels-and-shades                                        
+                                                                                                    
+   campaign ── ship ── rpi ── implement ── agent                                                    
+   level 4     3       2      1            0                                                        
+                                                                                                    
+   How many levels get a shade in the map?                                                          
+                                                                                                    
+   a  5 levels, one shade each, as the workflows nest today                                 my plan 
+   b  3 levels: your chain, a workflow, an agent                                                    
+   c  your own words                                                                                
+                                                                                                    
+ a b c answer · ? explain · A artifact · esc back                                                   
+```
+
+## Parley with an answer (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                           question 3 of 4 
+                                                                                                                                                                
+   The page: http://100.64.0.1:8484/parley/levels-and-shades                                                                                                    
+                                                                                                                                                                
+   campaign ── ship ── rpi ── implement ── agent                                                                                                                
+   level 4     3       2      1            0                                                                                                                    
+                                                                                                                                                                
+   How many levels get a shade in the map?                                                                                                                      
+                                                                                                                                                                
+   a  5 levels, one shade each, as the workflows nest today                                                                                             my plan 
+   b  3 levels: your chain, a workflow, an agent                                                                                                                
+   c  your own words                                                                                                                                            
+                                                                                                                                                                
+ a b c answer · ? explain · A artifact · esc back                                                                                                               
+```
+
+## Parley read-back (40 columns)
+
+```text
+parley  Decide the levels an…  read-back
+                                        
+  1  The levels: 5 levels, one shade    
+     each, as the workflows nest today  
+                                        
+  2  The shades: the theme colors, one  
+     for each level                     
+                                        
+  3  The accent: the accent of the theme
+                                        
+  4  The muted color: the muted color of
+     the theme, a step darker on the    
+     selected line                      
+     darker on the selected line, so the
+     cursor reads                       
+enter ok · type to correct · ? explain ·
+```
+
+## Parley read-back (100 columns)
+
+```text
+ parley  Decide the levels and shades                                                     read-back 
+                                                                                                    
+   1  The levels: 5 levels, one shade each, as the workflows nest today                             
+                                                                                                    
+   2  The shades: the theme colors, one for each level                                              
+                                                                                                    
+   3  The accent: the accent of the theme                                                           
+                                                                                                    
+   4  The muted color: the muted color of the theme, a step darker on the selected line             
+      darker on the selected line, so the cursor reads                                              
+                                                                                                    
+ enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                         
+```
+
+## Parley read-back (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                                 read-back 
+                                                                                                                                                                
+   1  The levels: 5 levels, one shade each, as the workflows nest today                                                                                         
+                                                                                                                                                                
+   2  The shades: the theme colors, one for each level                                                                                                          
+                                                                                                                                                                
+   3  The accent: the accent of the theme                                                                                                                       
+                                                                                                                                                                
+   4  The muted color: the muted color of the theme, a step darker on the selected line                                                                         
+      darker on the selected line, so the cursor reads                                                                                                          
+                                                                                                                                                                
+ enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                     
+```
+
+## Parley contract (40 columns)
+
+```text
+parley  Decide the levels and…  contract
+                                        
+  1  The levels: 5 levels, one shade    
+     each, as the workflows nest today  
+                                        
+  2  The shades: the theme colors, one  
+     for each level                     
+                                        
+  3  The accent: the accent of the theme
+                                        
+  4  The muted color: the muted color of
+     the theme, a step darker on the    
+     selected line                      
+     darker on the selected line, so the
+     cursor reads                       
+enter build · esc back                  
+```
+
+## Parley contract (100 columns)
+
+```text
+ parley  Decide the levels and shades                                                      contract 
+                                                                                                    
+   1  The levels: 5 levels, one shade each, as the workflows nest today                             
+                                                                                                    
+   2  The shades: the theme colors, one for each level                                              
+                                                                                                    
+   3  The accent: the accent of the theme                                                           
+                                                                                                    
+   4  The muted color: the muted color of the theme, a step darker on the selected line             
+      darker on the selected line, so the cursor reads                                              
+                                                                                                    
+ enter build · esc back                                                                             
+```
+
+## Parley contract (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                                  contract 
+                                                                                                                                                                
+   1  The levels: 5 levels, one shade each, as the workflows nest today                                                                                         
+                                                                                                                                                                
+   2  The shades: the theme colors, one for each level                                                                                                          
+                                                                                                                                                                
+   3  The accent: the accent of the theme                                                                                                                       
+                                                                                                                                                                
+   4  The muted color: the muted color of the theme, a step darker on the selected line                                                                         
+      darker on the selected line, so the cursor reads                                                                                                          
+                                                                                                                                                                
+ enter build · esc back                                                                                                                                         
+```
+
+## Parley at work (40 columns)
+
+```text
+parley  Decide the levels and s…  3 of 4
+                                        
+  working…                              
+                                        
+                                        
+the parley works · esc back             
+```
+
+## Parley at work (100 columns)
+
+```text
+ parley  Decide the levels and shades                                               question 3 of 4 
+                                                                                                    
+   working…                                                                                         
+                                                                                                    
+                                                                                                    
+ the parley works · esc back                                                                        
+```
+
+## Parley at work (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                           question 3 of 4 
+                                                                                                                                                                
+   working…                                                                                                                                                     
+                                                                                                                                                                
+                                                                                                                                                                
+ the parley works · esc back                                                                                                                                    
+```
+
 ## Home (40 columns)
 
 ```text

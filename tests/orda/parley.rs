@@ -1,19 +1,25 @@
+use std::ffi::OsString;
 use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use orda::app::App;
 use orda::host::{View as HostView, ViewChange};
 use orda::model::agent::{Note, Target};
+use orda::model::new::{Item, Section, With};
 use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent, ViewSize};
 use orda::model::reply::Recipient;
 use orda::model::todo::Classifier;
 use orda::model::{Agent, AgentPlace, AgentState, Host as Tree, Model, Project, Role, View, Watch};
+use orda::parley::Stage;
 use orda::workflows::Id;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::Color;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, copy, draw, fixture, press, presses, screen, screen_of, terminal, wait_until,
+    Host, Sandbox, copy, draw, fixture, model_screen, press, presses, safe_path, screen, screen_of,
+    start_on, terminal, until, wait_until, write_parley_as,
 };
 
 /// The child of the parley in the watch events, in `state`.
@@ -162,28 +168,40 @@ fn answer(id: u64, text: &str) -> Value {
     })
 }
 
-#[test]
-fn a_reply_whose_last_answer_has_no_options_keeps_the_question_and_shows_the_answer_on_the_key_line()
- {
-    let sandbox = Sandbox::new();
-    let fixtures = copy(&sandbox, "host");
+/// The fixtures of `host` in the sandbox, whose reply of the watch of the parley ends with the answer `text`.
+fn reply_with(sandbox: &Sandbox, text: &str) -> PathBuf {
+    let fixtures = copy(sandbox, "host");
     let path = fixtures.join("watch-c0ffee02.jsonl");
     let mut reply: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
     reply["value"]["view"]["entries"]
         .as_array_mut()
         .unwrap()
-        .push(answer(49, LINK));
+        .push(answer(49, text));
     fs::write(&path, format!("{reply}\n")).unwrap();
-    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    fixtures
+}
+
+#[test]
+fn a_reply_whose_last_answer_has_no_options_shows_it_above_the_question() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &reply_with(&sandbox, LINK));
     let mut app = crate::support::start(&sandbox);
     wait_until(&mut app, "agents", |model| model.agents().len() == 2);
 
     press(&mut app, KeyCode::Enter);
-    wait_until(&mut app, "the question", |model| model.note().is_some());
+    wait_until(
+        &mut app,
+        "the question",
+        |model| matches!(model.view(), View::Parley(view) if view.aside.is_some()),
+    );
 
-    let mut rows = screen("Parley (100 columns)");
-    rows[11] = format!(" {LINK:98} ");
-    assert_eq!(screen_of(&app, 100, 12), rows);
+    // The answer goes nowhere else: the key line keeps the keys.
+    assert_eq!(app.model().note(), None);
+    for width in [40, 100, 160] {
+        let heading = format!("Parley with an answer ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
 }
 
 #[test]
@@ -362,13 +380,12 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
     );
     idle(&host, &mut app);
 
-    // `A` asks for the page; its answer goes to the key line, and the view keeps its question.
+    // `A` asks for the page; its answer shows above the question, and the key line keeps the keys.
     press(&mut app, KeyCode::Char('A'));
     assert_eq!(
         messages(&host.requests_of("input", &mut app, 5))[4],
         "A\nview: 96x27"
     );
-    let question = screen_of(&app, 100, 12);
 
     let event = json!({
         "event": {
@@ -377,17 +394,23 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
         },
     });
     host.push_watch("c0ffee02", &event.to_string());
-    wait_until(&mut app, "the link", |model| model.note().is_some());
+    wait_until(
+        &mut app,
+        "the link",
+        |model| matches!(model.view(), View::Parley(view) if view.aside.is_some()),
+    );
 
-    assert_eq!(app.model().note(), Some(&Note::Hint(LINK.to_owned())));
-    let mut rows = question.clone();
-    rows[11] = format!(" {LINK:98} ");
-    assert_eq!(screen_of(&app, 100, 12), rows);
+    assert_eq!(app.model().note(), None);
+    assert_eq!(
+        screen_of(&app, 100, 14),
+        screen("Parley with an answer (100 columns)")
+    );
 
-    // The next key clears the link; esc goes back to home.
+    // A character that is not a letter answers nothing on a question; esc goes back to home.
+    press(&mut app, KeyCode::Char('-'));
+    assert_eq!(app.model().draft(), None);
     press(&mut app, KeyCode::Esc);
     assert_eq!(*app.model().view(), View::Home);
-    assert_eq!(app.model().note(), None);
     assert_eq!(host.requests_of("input", &mut app, 5).len(), 5);
 }
 
@@ -565,12 +588,18 @@ fn a_send_mutes_the_view_until_the_parley_waits_again() {
 /// The rows of the parley view of `app` at 100 columns whose cells across the view, from column 1 to column 98, have the
 /// selected background.
 fn marked_rows(app: &App) -> Vec<u16> {
-    let mut terminal = terminal(100, 12);
+    marked_rows_of(app, 100, 12)
+}
+
+/// The rows of the parley view of `app` in a terminal of `width` columns and `height` rows whose cells across the view
+/// have the selected background.
+fn marked_rows_of(app: &App, width: u16, height: u16) -> Vec<u16> {
+    let mut terminal = terminal(width, height);
     draw(&mut terminal, app);
     let buffer = terminal.backend().buffer();
 
-    (0..12)
-        .filter(|y| (1..99).all(|x| buffer[(x, *y)].bg == BACKGROUND))
+    (0..height)
+        .filter(|y| (1..width - 1).all(|x| buffer[(x, *y)].bg == BACKGROUND))
         .collect()
 }
 
@@ -635,6 +664,8 @@ fn own_words_mark_their_line_and_explain_marks_only_the_key_line() {
         ["n\nview: 96x27"]
     );
     assert_eq!(marked_rows(&app), [9]);
+    // The row of your own words shows the sent text.
+    assert_eq!(screen_of(&app, 100, 12)[9].trim(), "c  n");
     idle(&host, &mut app);
     assert_eq!(marked_rows(&app), [9]);
 
@@ -737,7 +768,7 @@ fn sent_b() -> Model {
 /// The sent answer of the parley view of `model`.
 fn sent(model: &Model) -> Option<Sent> {
     match model.view() {
-        View::Parley(view) => view.sent,
+        View::Parley(view) => view.sent.clone(),
         _ => panic!("the parley view is not open"),
     }
 }
@@ -838,4 +869,375 @@ fn a_change_replaces_the_entries_from_its_index_and_the_docs_it_names() {
     view.apply(serde_json::from_value::<ViewChange>(whole).unwrap());
     assert_eq!(view.entries, []);
     assert_eq!(view.said(), None);
+}
+
+/// The links that the fake `open` and `xdg-open` of `tests/fixtures/browser` opened, once `count` came. It fails after
+/// `READ`.
+fn opened(sandbox: &Sandbox, app: &mut App, count: usize) -> Vec<String> {
+    until(
+        || {
+            let log = fs::read_to_string(sandbox.home.join("open.log")).unwrap_or_default();
+            let links: Vec<String> = log.lines().map(String::from).collect();
+
+            if links.len() >= count {
+                return Some(links);
+            }
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || format!("no {count} links opened"),
+    )
+}
+
+/// The app on the parley view with its question, with `path` as the `PATH` of its `Env`.
+fn open_on(sandbox: &Sandbox, path: OsString) -> (Host, App) {
+    let host = Host::serve(sandbox, "orda", &fixture("host"));
+    let mut app = start_on(sandbox, Some(path));
+    app.update(&Event::Resize(100, 30));
+    wait_until(&mut app, "agents", |model| model.agents().len() == 2);
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the question",
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask.is_some()),
+    );
+
+    (host, app)
+}
+
+/// The event of the watch of the parley that brings the answer `text` with the entry `id`, after which it waits.
+fn answered(id: u64, text: &str) -> String {
+    json!({
+        "event": {
+            "change": { "entries": { "from": 2, "items": [answer(id, text)] } },
+            "child": child("idle"),
+        },
+    })
+    .to_string()
+}
+
+#[test]
+fn the_link_of_an_answer_to_a_opens_in_the_browser_of_the_machine() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open_on(&sandbox, safe_path());
+
+    // An answer with a link that does not answer `A` opens nothing.
+    press(&mut app, KeyCode::Char('?'));
+    host.requests_of("input", &mut app, 1);
+    host.push_watch("c0ffee02", &answered(49, LINK));
+    wait_until(
+        &mut app,
+        "the explanation",
+        |model| matches!(model.view(), View::Parley(view) if view.aside.is_some()),
+    );
+
+    press(&mut app, KeyCode::Char('A'));
+    host.requests_of("input", &mut app, 2);
+    host.push_watch(
+        "c0ffee02",
+        &answered(
+            50,
+            "Here: https://100.64.0.1:8484/parley/levels-and-shades.",
+        ),
+    );
+
+    assert_eq!(
+        opened(&sandbox, &mut app, 1),
+        ["https://100.64.0.1:8484/parley/levels-and-shades"]
+    );
+}
+
+#[test]
+fn a_machine_with_no_command_to_open_a_link_shows_it_in_the_view_only() {
+    let sandbox = Sandbox::new();
+    // `sh` alone, for the fake `workflows`, and no `open` or `xdg-open`.
+    let bin = sandbox.dir("bin");
+    std::os::unix::fs::symlink("/bin/sh", bin.join("sh")).unwrap();
+    let (host, mut app) = open_on(&sandbox, bin.into_os_string());
+
+    press(&mut app, KeyCode::Char('A'));
+    host.requests_of("input", &mut app, 1);
+    host.push_watch("c0ffee02", &answered(49, LINK));
+    wait_until(
+        &mut app,
+        "the link",
+        |model| matches!(model.view(), View::Parley(view) if view.aside.is_some()),
+    );
+    app.receive(Duration::from_millis(200));
+
+    assert_eq!(app.model().note(), None);
+    assert!(
+        screen_of(&app, 100, 14)
+            .iter()
+            .any(|row| row.trim() == LINK)
+    );
+    assert!(!sandbox.home.join("open.log").exists());
+}
+
+/// The app on the parley view on the read-back: the parley file of the fixtures `name` replaces the file of the parley
+/// once home shows its line.
+fn read_back(sandbox: &Sandbox, fixtures: &Path, name: &str) -> (Host, App) {
+    let host = Host::serve(sandbox, "orda", fixtures);
+    let mut app = crate::support::start(sandbox);
+    app.update(&Event::Resize(100, 30));
+    wait_until(&mut app, "agents", |model| model.agents().len() == 2);
+    write_parley_as(sandbox, name, "levels-and-shades");
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the read-back",
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.stage() == Stage::ReadBack),
+    );
+
+    (host, app)
+}
+
+#[test]
+fn the_read_back_shows_the_terms_and_enter_sends_ok() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-read-back");
+
+    for width in [40, 100, 160] {
+        let heading = format!("Parley read-back ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+
+    // A key of an option of the old question answers nothing: it opens the draft of a correction, as any character.
+    press(&mut app, KeyCode::Char('b'));
+    assert_eq!(app.model().draft().unwrap().text, "b");
+    press(&mut app, KeyCode::Esc);
+    // A digit selects a project, as everywhere.
+    press(&mut app, KeyCode::Char('1'));
+    assert_eq!(app.model().draft(), None);
+    press(&mut app, KeyCode::Char('-'));
+    assert_eq!(app.model().draft().unwrap().text, "-");
+    press(&mut app, KeyCode::Esc);
+
+    // `?` asks about the terms, with no decision open.
+    press(&mut app, KeyCode::Char('?'));
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 1)),
+        ["?\nview: 96x27"]
+    );
+    idle(&host, &mut app);
+
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 2))[1],
+        "ok\nview: 96x27"
+    );
+    assert_eq!(
+        screen_of(&app, 100, 12)[11],
+        format!(" {:98} ", "sent ok · the parley works · esc back")
+    );
+}
+
+#[test]
+fn a_correction_on_the_read_back_shows_under_the_terms() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-read-back");
+
+    presses(
+        &mut app,
+        &[
+            KeyCode::Char('n'),
+            KeyCode::Char('o'),
+            KeyCode::Char(' '),
+            KeyCode::Char('3'),
+            KeyCode::Enter,
+        ],
+    );
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 1)),
+        ["no 3\nview: 96x27"]
+    );
+
+    let rows = screen_of(&app, 100, 30);
+    let at = rows.iter().position(|row| row.trim() == "no 3").unwrap();
+    assert_eq!(marked_rows_of(&app, 100, 30), [at as u16]);
+}
+
+#[test]
+fn the_arrows_scroll_the_terms_and_stop_at_their_ends() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-read-back");
+    // A terminal of 40 columns and 10 rows has 7 rows for the 13 lines of the terms.
+    app.update(&Event::Resize(40, 10));
+    let body = |app: &App| screen_of(app, 40, 10)[2..9].to_vec();
+    let top = body(&app);
+    assert_eq!(top[0].trim(), "1  The levels: 5 levels, one shade");
+
+    press(&mut app, KeyCode::Up);
+    assert_eq!(body(&app), top);
+
+    for _ in 0..10 {
+        press(&mut app, KeyCode::Down);
+    }
+    let bottom = body(&app);
+    assert_eq!(bottom[6].trim(), "cursor reads");
+
+    press(&mut app, KeyCode::Up);
+    assert_eq!(body(&app)[6].trim(), bottom[5].trim());
+}
+
+#[test]
+fn the_contract_stops_the_parley_and_enter_opens_the_new_screen_on_it() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-read-back");
+
+    press(&mut app, KeyCode::Enter);
+    host.requests_of("input", &mut app, 1);
+    write_parley_as(&sandbox, "levels-and-shades-contract", "levels-and-shades");
+    host.push_watch(
+        "c0ffee02",
+        &answered(50, "/state/parley/levels-and-shades.json"),
+    );
+
+    let stop = host.requests_of("stop", &mut app, 1);
+    assert_eq!(stop.len(), 1);
+    assert_eq!(
+        (stop[0]["caller"].as_str(), stop[0]["handle"].as_str()),
+        (Some("512"), Some("c0ffee02"))
+    );
+
+    // The parley stops; its view keeps the terms, with no error.
+    host.push_watch("c0ffee02", r#"{"event":{"stopped":true}}"#);
+    wait_until(
+        &mut app,
+        "a stopped parley",
+        parley_in(ParleyState::Ended("The parley stopped".to_owned())),
+    );
+    assert_eq!(app.model().alert(), None);
+    for width in [40, 100, 160] {
+        let heading = format!("Parley contract ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+
+    // No key sends to the parley.
+    presses(
+        &mut app,
+        &[KeyCode::Char('a'), KeyCode::Char('?'), KeyCode::Char('A')],
+    );
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(host.requests_of("input", &mut app, 1).len(), 1);
+
+    press(&mut app, KeyCode::Enter);
+    let View::New(view) = app.model().view() else {
+        panic!("no new screen");
+    };
+    assert_eq!((view.focus, &view.with), (Section::With, &With::Khan));
+    let items = app.model().items();
+    let item = view.cursor(&items).map(|index| items[index]);
+    assert!(
+        matches!(item, Some(Item::Contract(contract)) if contract.slug == "levels-and-shades"),
+        "{item:?}"
+    );
+    assert_eq!(host.requests_of("stop", &mut app, 1).len(), 1);
+}
+
+#[test]
+fn a_stop_that_fails_shows_its_error() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "host");
+    fs::remove_file(fixtures.join("stop.jsonl")).unwrap();
+    let (host, mut app) = read_back(&sandbox, &fixtures, "levels-and-shades-read-back");
+
+    press(&mut app, KeyCode::Enter);
+    host.requests_of("input", &mut app, 1);
+    write_parley_as(&sandbox, "levels-and-shades-contract", "levels-and-shades");
+    host.push_watch("c0ffee02", &answered(50, "the contract"));
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed("Unknown request: stop".to_owned()))
+    );
+}
+
+#[test]
+fn a_parley_that_works_before_its_first_answer_says_so() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "host");
+    let path = fixtures.join("watch-c0ffee02.jsonl");
+    let mut reply: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    reply["value"]["view"]["entries"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(1);
+    reply["value"]["child"]["state"] = json!("busy");
+    fs::write(&path, format!("{reply}\n")).unwrap();
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = crate::support::start(&sandbox);
+    wait_until(&mut app, "agents", |model| model.agents().len() == 2);
+
+    press(&mut app, KeyCode::Enter);
+    wait_until(&mut app, "a busy parley", parley_in(ParleyState::Busy));
+
+    for width in [40, 100, 160] {
+        let heading = format!("Parley at work ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+    let mut terminal = terminal(100, 6);
+    draw(&mut terminal, &app);
+    assert_eq!(terminal.backend().buffer()[(3, 2)].fg, MUTED);
+}
+
+#[test]
+fn a_wrapped_line_of_an_answer_starts_at_the_column_of_its_first_line() {
+    let sandbox = Sandbox::new();
+    let text = "README.md\n    an indented line that is much wider than the room of the view at forty columns\n\nWhich?\n\na  yes\nb  no";
+    let _host = Host::serve(&sandbox, "orda", &reply_with(&sandbox, text));
+    let mut app = crate::support::start(&sandbox);
+    wait_until(&mut app, "agents", |model| model.agents().len() == 2);
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the question",
+        |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.text[0] == "README.md")),
+    );
+
+    assert_eq!(
+        screen_of(&app, 40, 16)[2..7],
+        [
+            "  README.md",
+            "      an indented line that is much",
+            "      wider than the room of the view at",
+            "      forty columns",
+            "",
+        ]
+        .map(|row| format!("{row:40}"))
+    );
+}
+
+#[test]
+fn home_shows_a_parley_that_reads_its_terms_back() {
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: "/orda".into(),
+    };
+    let mut model = Model::new(vec![project], 0, None);
+    model.set_host(Tree::Watched(Watch {
+        agents: vec![Agent {
+            id: "c0ffee02".to_owned(),
+            role: Role::Parley,
+            title: "Decide the levels and shades".to_owned(),
+            state: AgentState::Idle,
+            place: AgentPlace::ReadBack,
+            todos: Vec::new(),
+        }],
+        todos: Vec::new(),
+        classifier: Classifier::Working,
+        parleys: Vec::new(),
+    }));
+
+    assert_eq!(
+        model_screen(&model, 100, 5)[2],
+        format!(
+            " ?  parley    Decide the levels and shades{}read-back ",
+            " ".repeat(48)
+        )
+    );
 }

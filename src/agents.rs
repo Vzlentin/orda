@@ -10,8 +10,8 @@ use crate::host::{
     self, Connection, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View,
 };
 use crate::model::agent::Target;
-use crate::model::{Agent, AgentPlace, AgentState, Host, Role, Watch};
-use crate::parley::{self, CONTRACT};
+use crate::model::{Agent, AgentPlace, AgentState, Host, ParleyNode, Role, Watch};
+use crate::parley::{self, Stage};
 use crate::todos::{self, Sorter};
 use crate::watch::{self, Outbox, Report, Watcher};
 
@@ -76,29 +76,20 @@ pub fn khan(node: &Node, task: Option<&str>) -> Option<Agent> {
 }
 
 /// The line of the parley `slug` of `node`, with its parley file `file`. Its work item is the title of the file, else
-/// the slug. It is at its first decision with no answer, else at its state. A parley whose file has the status
-/// `contract`, and a closed parley, have no line.
+/// the slug. It is at its first decision with no answer, at the read-back when the file is open and each decision has
+/// an answer, else at its state. A parley whose file has the status `contract`, and a closed parley, have no line.
 pub fn parley(node: &Node, slug: &str, file: Option<&parley::File>) -> Option<Agent> {
     let state = state(node)?;
 
-    if file.is_some_and(|file| file.status.as_deref() == Some(CONTRACT)) {
-        return None;
-    }
-
+    let place = match Stage::of(file) {
+        Stage::Contract => return None,
+        Stage::ReadBack => AgentPlace::ReadBack,
+        Stage::Question { at: Some((n, m)) } => AgentPlace::Question { n, m },
+        Stage::Question { at: None } => AgentPlace::State,
+    };
     let title = file
         .and_then(|file| file.title.clone())
         .unwrap_or_else(|| slug.to_owned());
-    let place = file
-        .and_then(|file| {
-            let m = file.decisions.len();
-            let at = file
-                .decisions
-                .iter()
-                .position(|decision| decision.answer.is_none())?;
-
-            Some(AgentPlace::Question { n: at + 1, m })
-        })
-        .unwrap_or(AgentPlace::State);
 
     Some(Agent {
         id: node.id.clone(),
@@ -152,13 +143,19 @@ pub fn lines(env: &Env, tree: &Tree, tasks: &HashMap<String, Option<String>>) ->
         .collect()
 }
 
-/// The slugs of the parley nodes under the project agent of `tree`, in any state.
-fn parleys(tree: &Tree) -> Vec<String> {
+/// The parley nodes under the project agent of `tree`, in any state.
+fn parleys(tree: &Tree) -> Vec<ParleyNode> {
     tree.nodes()
         .iter()
         .filter(|node| node.parent.as_deref() == Some(PROJECT_AGENT))
-        .filter_map(|node| node.name.strip_prefix(PARLEY))
-        .map(String::from)
+        .filter_map(|node| {
+            let slug = node.name.strip_prefix(PARLEY)?;
+
+            Some(ParleyNode {
+                id: node.id.clone(),
+                slug: slug.to_owned(),
+            })
+        })
         .collect()
 }
 

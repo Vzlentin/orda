@@ -10,6 +10,7 @@ pub mod follow;
 pub mod hc;
 pub mod host;
 pub mod keys;
+pub mod link;
 pub mod meta;
 pub mod model;
 pub mod parley;

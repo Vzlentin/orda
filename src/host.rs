@@ -7,7 +7,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::{Map, Value, json};
 
 use crate::env::{self, Env};
@@ -505,6 +505,13 @@ pub fn spawn(
     }
 
     Connection::open(env, project)?.request(&line)
+}
+
+/// Stops the child `handle` of `caller`, and the children that it spawned, from a `stop` that closes after its reply.
+pub fn stop(env: &Env, project: &str, caller: &Caller, handle: &str) -> Result<(), Error> {
+    Connection::open(env, project)?
+        .request::<IgnoredAny>(&json!({ "type": "stop", "caller": caller.id, "handle": handle }))
+        .map(|_| ())
 }
 
 /// Adds the todo `text` to the list of the project as `caller`, from a `todo` that closes after its reply, and gives the

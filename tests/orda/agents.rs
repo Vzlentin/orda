@@ -116,7 +116,7 @@ fn parley_file(status: &str, answers: &[Option<&str>]) -> File {
 }
 
 #[test]
-fn a_parley_has_the_title_of_its_file_and_its_first_question_with_no_answer() {
+fn a_parley_has_the_title_of_its_file_and_its_first_question_with_no_answer_or_the_read_back() {
     let file = parley_file("open", &[Some("a"), None, Some("b"), None]);
     let line = agents::parley(&parley_node("idle"), "levels-and-shades", Some(&file)).unwrap();
 
@@ -125,9 +125,10 @@ fn a_parley_has_the_title_of_its_file_and_its_first_question_with_no_answer() {
     assert_eq!(line.state, AgentState::Idle);
     assert_eq!(line.place, AgentPlace::Question { n: 2, m: 4 });
 
+    // An open file whose decisions all have an answer reads the terms back.
     let answered = parley_file("open", &[Some("a"), Some("own")]);
     let line = agents::parley(&parley_node("busy"), "levels-and-shades", Some(&answered)).unwrap();
-    assert_eq!(line.place, AgentPlace::State);
+    assert_eq!(line.place, AgentPlace::ReadBack);
     assert_eq!(line.state, AgentState::Busy);
 
     let line = agents::parley(&parley_node("error"), "levels-and-shades", None).unwrap();

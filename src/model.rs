@@ -34,6 +34,7 @@ use store::StoreLine;
 use thread::ThreadAbove;
 use todo::{Classifier, Todo, sort};
 
+use crate::parley::Stage;
 use crate::project::{MessageState, Store};
 use crate::watch::Link;
 
@@ -247,8 +248,10 @@ pub enum Open {
     Map(String),
     /// The view of this agent.
     Agent(Target),
-    /// The parley view of the parley with this handle.
-    Parley(String),
+    /// The parley view of the parley with this handle, and the read of the parley file of its slug.
+    Parley { handle: String, slug: String },
+    /// The new screen on the contract with this slug.
+    Contract(String),
     /// The spawn of an agent on a work item of the new screen.
     Start(Start),
     /// The read of the map before a run of a workflow, or of the empty map of `custom`.
@@ -286,7 +289,8 @@ pub enum Mode {
     Line,
     /// The draft line is open: a character types in it, and `enter` sends it.
     Draft,
-    /// The parley view: a letter or `?` answers the parley.
+    /// The parley view with no draft: a character answers the parley, and `enter` confirms the read-back or opens the
+    /// new screen on the contract.
     Letters,
 }
 
@@ -481,6 +485,8 @@ pub enum AgentPlace {
     Doing(String),
     /// The first decision of a parley with no answer: the `n`th of `m`.
     Question { n: usize, m: usize },
+    /// A parley whose decisions all have an answer, before its contract: it reads the terms back.
+    ReadBack,
     /// Its state.
     State,
 }
@@ -507,8 +513,15 @@ pub struct Watch {
     /// The open todos of the list of the project, in ID order.
     pub todos: Vec<Todo>,
     pub classifier: Classifier,
-    /// The slugs of the parley nodes under the project agent, in any state.
-    pub parleys: Vec<String>,
+    /// The parley nodes under the project agent, in any state.
+    pub parleys: Vec<ParleyNode>,
+}
+
+/// A parley node under the project agent: its ID in the tree, and the slug of its parley.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParleyNode {
+    pub id: String,
+    pub slug: String,
 }
 
 /// The watch of the tree of the host, with the agents and the todos of home while it runs.
@@ -817,7 +830,16 @@ impl Model {
                         Role::Khan => self.show_agent(AgentView::khan(agent)),
                         Role::Parley => {
                             let agent = (*agent).clone();
-                            self.show_parley(agent)
+                            let slug = self
+                                .host
+                                .watched()
+                                .and_then(|watch| {
+                                    watch.parleys.iter().find(|node| node.id == agent.id)
+                                })
+                                .map(|node| node.slug.clone())
+                                .unwrap_or_default();
+                            let title = agent.title.clone();
+                            self.show_parley(agent, slug, title)
                         }
                     });
                 }
@@ -888,13 +910,14 @@ impl Model {
     }
 
     /// The alert of the view: on a map, on a map before a run, on a thread and on a source, the error of its read first,
-    /// and on a parley, the error that ended its watch.
+    /// and on a parley, the error that ended its watch, except on a contract, whose parley stops.
     /// Then the error of the last read of the runs, else on home the error that ended the watch of the tree, else on home
     /// and on the page the error that ended the watch of the store.
     pub fn alert(&self) -> Option<&str> {
         let map = match &self.view {
             View::Map(map) => map.state.error(),
             View::Parley(view) => match &view.state {
+                ParleyState::Ended(_) if view.stage() == Stage::Contract => None,
                 ParleyState::Ended(error) => Some(error.as_str()),
                 ParleyState::Opening | ParleyState::Idle | ParleyState::Busy => None,
             },

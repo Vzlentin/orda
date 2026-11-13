@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use unicode_width::UnicodeWidthChar;
 
-use crate::support::{Host, Sandbox, fixture, screen, until};
+use crate::support::{Host, Sandbox, fixture, safe_path, screen, until};
 
 const WIDTH: u16 = 100;
 const HEIGHT: u16 = 15;
@@ -191,7 +191,7 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
     let _host = Host::serve(&sandbox, "orda", &fixture("host"));
-    let path = std::env::var("PATH").unwrap_or_default();
+    let path = safe_path();
     let mut command = sandbox.orda(&repo);
     command
         .env(
@@ -202,7 +202,10 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
                 fixture("map").display()
             ),
         )
-        .env("PATH", format!("{}:{path}", fixture("bin").display()))
+        .env(
+            "PATH",
+            format!("{}:{}", fixture("bin").display(), path.display()),
+        )
         .env("HC_TERMINAL_ID", "t1")
         .env("TERM", "xterm-256color");
     let mut pty = Pty::spawn(command);

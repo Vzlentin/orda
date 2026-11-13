@@ -7,7 +7,7 @@ mod library;
 mod map;
 mod new;
 mod page;
-mod parley;
+pub mod parley;
 mod preview;
 mod thread;
 

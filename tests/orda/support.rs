@@ -1,6 +1,7 @@
 //! The sandbox, the Git repositories and the screens that the tests share.
 
 use std::cell::RefCell;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Seek, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -131,7 +132,7 @@ impl Sandbox {
                 args: Vec::new(),
             },
             hc_terminal: None,
-            path: None,
+            path: Some(safe_path()),
             temp: self.temp.clone(),
             editor: None,
         }
@@ -244,18 +245,30 @@ impl Sandbox {
             .env("HOME", &self.home)
             .env("XDG_CONFIG_HOME", &self.config)
             .env("XDG_STATE_HOME", &self.state)
+            .env("PATH", safe_path())
             .stdin(Stdio::null());
         command
     }
 }
 
-/// `env` in the hc terminal `t1`, with the fake `hc` first on its `PATH`.
+/// The `PATH` of the test process with the fake `open` and `xdg-open` of `tests/fixtures/browser` first, so that no
+/// test opens a link in the real browser.
+pub fn safe_path() -> OsString {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs = std::iter::once(fixture("browser")).chain(std::env::split_paths(&path));
+
+    std::env::join_paths(dirs).unwrap()
+}
+
+/// `env` in the hc terminal `t1`, with the fake `hc` first on its `PATH`, then the fake `open` and `xdg-open`.
 pub fn in_hc(env: Env) -> Env {
-    let path = std::env::var("PATH").unwrap_or_default();
+    let mut path = OsString::from(fixture("bin"));
+    path.push(":");
+    path.push(safe_path());
 
     Env {
         hc_terminal: Some("t1".to_owned()),
-        path: Some(format!("{}:{path}", fixture("bin").display()).into()),
+        path: Some(path),
         ..env
     }
 }
@@ -445,10 +458,16 @@ pub fn wait_until(app: &mut App, what: &str, done: impl Fn(&Model) -> bool) {
 
 /// Copies the parley file `tests/fixtures/parley/<slug>.json` into the parley folder of the sandbox.
 pub fn write_parley(sandbox: &Sandbox, slug: &str) {
+    write_parley_as(sandbox, slug, slug);
+}
+
+/// Copies the parley file `tests/fixtures/parley/<name>.json` into the parley folder of the sandbox, as the file of
+/// `slug`.
+pub fn write_parley_as(sandbox: &Sandbox, name: &str, slug: &str) {
     let dir = sandbox.state.join("parley");
     fs::create_dir_all(&dir).unwrap();
     fs::copy(
-        fixture(&format!("parley/{slug}.json")),
+        fixture(&format!("parley/{name}.json")),
         dir.join(format!("{slug}.json")),
     )
     .unwrap();
@@ -469,12 +488,21 @@ pub fn write_views(sandbox: &Sandbox, slug: &str) {
 
 /// The app on the project `orda`, a repository on `main` whose runs are `[]`, with the parley file of the fixtures.
 pub fn start(sandbox: &Sandbox) -> App {
+    start_on(sandbox, None)
+}
+
+/// The app of `start`, with `path` as the `PATH` of its `Env` when it is given.
+pub fn start_on(sandbox: &Sandbox, path: Option<OsString>) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
     write_parley(sandbox, "levels-and-shades");
+    let env = Env {
+        path,
+        ..sandbox.env(&repo)
+    };
 
-    App::start(sandbox.env(&repo), None).unwrap()
+    App::start(env, None).unwrap()
 }
 
 /// The app on the project `orda`, a repository on `main` with no run, and a host with the store of the fixtures of

@@ -153,8 +153,8 @@ On `A`:
 1. Read the section "Page" of `/home/vzl/.agents/skills/parley/SKILL.md`. Load the skills `artifacts` (`/home/vzl/.agents/skills/artifacts/SKILL.md`) and `show-me` (`/home/vzl/.agents/skills/show-me/SKILL.md`) only when you must draw a view: `today.html`, or the view of an open decision that has no view file.
 2. Write `/tmp/pages/<slug>/page.html`. Start it with the text of `today.html`. Write `today.html` first when it is missing, or when an answer changed what is true today. Then write one `<decision n="N">…</decision>` for each open decision, at most 5. Inside its tag, put the text of `<n>.html`, else the lines of `<n>.txt` after its first line in `<pre>`, with `&` as `&amp;`, `<` as `&lt;` and `>` as `&gt;`. Do not write an option, a plan or an answer in the file: the build takes them from the decisions file.
 3. Run `node /home/vzl/.agents/skills/parley/build.mjs <slug>`. It builds the page into `/tmp/pages/<slug>/index.html`. When it prints an error line, correct `page.html` and run it again.
-4. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`.
-5. Answer with the link only. When the command prints more than one link, give the one with the Tailscale address.
+4. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`. When its line of the link ends with `(no server listens: harness inspect serves the pages)`, start `harness inspect --tailscale`, with the same address options, detached from your turn: `nohup harness inspect --tailscale >/dev/null 2>&1 &`.
+5. Send a GET to the link, such as `curl -fsS -o /dev/null <link>`, and try again for some seconds until it succeeds. Answer with the link only, after a GET of it succeeded. When the command prints more than one link, give the one with the Tailscale address.
 
 ## The contract
 

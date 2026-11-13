@@ -31,9 +31,9 @@ pub enum Action {
     Answer,
     /// Open the new screen.
     New,
-    /// Send the draft line.
+    /// Send the draft line, or in the parley view confirm the read-back or open the new screen on the contract.
     Submit,
-    /// Answer the parley of the parley view with this letter, or `?`.
+    /// Answer the parley of the parley view with this character.
     Parley(char),
     /// Run the workflow of the map before a run.
     Run,
@@ -59,8 +59,8 @@ pub enum Action {
 
 /// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, a character types and
 /// `backspace` erases. In the other modes, `tab`, `enter`, `esc` and the arrows always give their action. On the filter
-/// line and the work item line, a character types and `backspace` erases. In the parley view, a letter and `?` answer,
-/// and `1` to `9` select a project. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an
+/// line and the work item line, a character types and `backspace` erases. In the parley view, `enter` submits, `1` to
+/// `9` select a project, and another character answers. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an
 /// agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow of the map before a run, `+` and `-`
 /// add a workflow to its chain and remove its last one, `m` sets the model of a role, `p` and `e` open a prompt and a
 /// script in the editor, `s` saves the changes, `y`, `x` and `u` act on a held action or a wait, `P` opens the page,
@@ -93,6 +93,7 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
 
     match (key.code, mode) {
         (KeyCode::Tab, _) => Some(Action::Tab),
+        (KeyCode::Enter, Mode::Letters) => Some(Action::Submit),
         (KeyCode::Enter, _) => Some(Action::Open),
         (KeyCode::Esc, _) => Some(Action::Back),
         (KeyCode::Up, _) => Some(Action::Move(Move::Up)),
@@ -102,9 +103,7 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char(char), Mode::Line) => Some(Action::Edit(Edit::Type(char))),
         (KeyCode::Backspace, Mode::Line) => Some(Action::Edit(Edit::Erase)),
         (KeyCode::Char(char @ ('1'..='9')), Mode::Letters | Mode::Commands) => digit(char),
-        (KeyCode::Char(char), Mode::Letters) if char.is_ascii_alphabetic() || char == '?' => {
-            Some(Action::Parley(char))
-        }
+        (KeyCode::Char(char), Mode::Letters) => Some(Action::Parley(char)),
         (KeyCode::Char('q'), Mode::Commands) => Some(Action::Quit),
         (KeyCode::Char('/'), Mode::Commands) => Some(Action::Filter),
         (KeyCode::Char('o'), Mode::Commands) => Some(Action::Pi),

@@ -225,9 +225,14 @@ fn place(line: HomeLine, short: bool) -> Option<(String, Color)> {
     Some(place)
 }
 
-/// Where `agent` is, in its short form when `short`: the text of its `doing` todo, its question, or its state.
+/// The place of a parley that reads its terms back.
+pub(super) const READ_BACK: &str = "read-back";
+
+/// Where `agent` is, in its short form when `short`: the text of its `doing` todo, its question, the read-back, or its
+/// state.
 pub(super) fn agent_place(agent: &Agent, short: bool) -> String {
     match &agent.place {
+        AgentPlace::ReadBack => READ_BACK.to_owned(),
         AgentPlace::Doing(text) => text.clone(),
         AgentPlace::Question { n, m } if short => format!("{n} of {m}"),
         AgentPlace::Question { n, m } => format!("question {n} of {m}"),

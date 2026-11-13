@@ -1,5 +1,6 @@
 //! The answers of Orda: the watch of the parley of the parley view, on a thread that follows it until the view closes,
-//! and the send of an answer, on a thread of its own, so that no request blocks a key or a draw.
+//! the send of an answer, and the stop of a parley at its contract, each on a thread of its own, so that no request
+//! blocks a key or a draw.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
@@ -9,7 +10,7 @@ use crate::env::Env;
 use crate::follow::{self, Handle, Post};
 use crate::host::{self, ChildState, WatchEvent, Watched};
 use crate::model::Project;
-use crate::model::agent::Target;
+use crate::model::agent::{Note, Noted, Target};
 use crate::model::parley::{ParleyState, Said};
 use crate::model::reply::{Recipient, Reply};
 use crate::workflows;
@@ -136,6 +137,28 @@ pub fn send<M: From<Unsent> + Send + 'static>(
                 project: project.name,
                 to: reply.to,
                 error,
+            }));
+        }
+    });
+}
+
+/// Stops the parley `handle` on the host of `project` on a thread of its own, as the project agent, which spawned it.
+/// It sends the error to `sender` when the stop fails.
+pub fn stop<M: From<Noted> + Send + 'static>(
+    env: Env,
+    project: String,
+    handle: String,
+    sender: Sender<M>,
+) {
+    thread::spawn(move || {
+        let stopped = host::project_agent(&env, &project)
+            .and_then(|caller| host::stop(&env, &project, &caller, &handle));
+
+        if let Err(error) = stopped {
+            // The send fails only when the app ended, and then no one waits for the failure.
+            let _ = sender.send(M::from(Noted {
+                project,
+                note: Note::Failed(error.to_string()),
             }));
         }
     });

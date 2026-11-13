@@ -563,6 +563,17 @@ fn the_parley_prompt_writes_the_views_of_the_page_before_its_build() {
 }
 
 #[test]
+fn the_parley_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
+    let page = parley_section("The page");
+
+    let serve = page.find("harness inspect").unwrap();
+    let load = page.find("GET").unwrap();
+    let answer = page.find("Answer with the link only").unwrap();
+    assert!(page.contains("no server listens"));
+    assert!(serve < load && load < answer);
+}
+
+#[test]
 fn the_parley_prompt_asks_and_builds_the_page_from_the_views_files() {
     assert!(parley_section("The views").contains("parley/<slug>.views/"));
     assert!(parley_section("Ask").contains("<n>.txt"));
@@ -665,7 +676,7 @@ fn enter_starts_once_until_the_start_ends() {
     let start = Start::Parley {
         slug: "x".to_owned(),
         question: "-x".to_owned(),
-        title: "x".to_owned(),
+        title: "-x".to_owned(),
     };
     assert_eq!(model.open(), Some(Open::Start(start)));
     assert!(model.starting());
@@ -712,13 +723,16 @@ fn a_parley_that_starts_opens_with_the_title_of_its_contract() {
     };
     assert_eq!(
         model.started("orda", Ok(begun)),
-        Some(Open::Parley("p".to_owned()))
+        Some(Open::Parley {
+            handle: "p".to_owned(),
+            slug: "c".to_owned()
+        })
     );
     let View::Parley(view) = model.view() else {
         panic!("no parley view")
     };
     assert_eq!(
-        (view.agent.title.as_str(), view.agent.state),
+        (view.title.as_str(), view.agent.state),
         ("The c", AgentState::Busy)
     );
 }

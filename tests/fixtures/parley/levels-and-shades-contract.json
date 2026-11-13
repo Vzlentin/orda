@@ -1,0 +1,71 @@
+{
+  "slug": "levels-and-shades",
+  "status": "contract",
+  "title": "Decide the levels and shades",
+  "decisions": [
+    {
+      "n": 1,
+      "title": "The levels",
+      "options": [
+        {
+          "key": "a",
+          "label": "5 levels, one shade each, as the workflows nest today"
+        },
+        {
+          "key": "b",
+          "label": "3 levels: your chain, a workflow, an agent"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "n": 2,
+      "title": "The shades",
+      "options": [
+        {
+          "key": "a",
+          "label": "one hue, lighter at each level"
+        },
+        {
+          "key": "b",
+          "label": "the theme colors, one for each level"
+        }
+      ],
+      "answer": "b"
+    },
+    {
+      "n": 3,
+      "title": "The accent",
+      "options": [
+        {
+          "key": "a",
+          "label": "the accent of the theme"
+        },
+        {
+          "key": "b",
+          "label": "no accent"
+        }
+      ],
+      "answer": "a"
+    },
+    {
+      "n": 4,
+      "title": "The muted color",
+      "options": [
+        {
+          "key": "a",
+          "label": "the muted color of the theme"
+        },
+        {
+          "key": "b",
+          "label": "a gray"
+        }
+      ],
+      "answer": "own",
+      "label": "the muted color of the theme, a step darker on the selected line",
+      "words": [
+        "darker on the selected line, so the cursor reads"
+      ]
+    }
+  ]
+}

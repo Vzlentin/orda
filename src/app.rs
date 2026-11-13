@@ -15,12 +15,13 @@ use crate::answer::{self, Heard, Listener, Unsent};
 use crate::edit::{self, Beside, Edited, File};
 use crate::env::{Env, Program};
 use crate::keys::{self, Action};
+use crate::link;
 use crate::model::agent::{Note, Noted};
 use crate::model::edit::Part;
-use crate::model::parley::ViewSize;
+use crate::model::parley::{Kept, ViewSize};
 use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, Project, View};
-use crate::parley;
+use crate::parley::{self, Loaded};
 use crate::pi::{self, Looked};
 use crate::preview::{self, Folder, Outlined, Previewed, Ran};
 use crate::project::{self, ReadThread, Search, Store};
@@ -63,6 +64,8 @@ pub enum Message {
     Heard(Heard),
     /// The failure of the send of an answer.
     Unsent(Unsent),
+    /// The read of the parley file of the parley view.
+    Loaded(Loaded),
     /// The end of a start from the new screen.
     Started(Started),
     /// The workflows of the new screen.
@@ -120,6 +123,12 @@ impl From<Noted> for Message {
 impl From<Heard> for Message {
     fn from(heard: Heard) -> Message {
         Message::Heard(heard)
+    }
+}
+
+impl From<Loaded> for Message {
+    fn from(loaded: Loaded) -> Message {
+        Message::Loaded(loaded)
     }
 }
 
@@ -307,11 +316,10 @@ impl App {
                 let open = self.model.run();
                 self.read(open);
             }
-            Some(Action::Submit) => match self.model.submit(self.view) {
-                Some(Submit::Reply(reply)) => self.send(Some(reply)),
-                Some(Submit::Open(open)) => self.read(Some(open)),
-                None => {}
-            },
+            Some(Action::Submit) => {
+                let submit = self.model.submit(self.view);
+                self.submit(submit);
+            }
             Some(Action::Parley(key)) => {
                 let reply = self.model.parley_key(key, self.view);
                 self.send(reply);
@@ -349,7 +357,13 @@ impl App {
             Some(Action::Page) => self.model.open_page(),
             Some(Action::List(kind)) => self.model.open_list(kind),
             Some(Action::Back) => self.model.back(),
-            Some(Action::Move(to)) => self.model.move_cursor(to),
+            Some(Action::Move(to)) => match self.model.view() {
+                View::Parley(view) => {
+                    let overflow = views::parley::overflow(view, self.view);
+                    self.model.scroll_parley(to, overflow);
+                }
+                _ => self.model.move_cursor(to),
+            },
             Some(Action::Filter) => self.model.open_filter(),
             Some(Action::Edit(edit)) => self.model.edit(edit),
             None => {}
@@ -494,13 +508,18 @@ impl App {
             Some(Open::Agent(target)) => {
                 pi::look(self.env.clone(), project.name, target, self.sender.clone());
             }
-            Some(Open::Parley(handle)) => {
+            Some(Open::Parley { handle, slug }) => {
+                parley::load(self.env.clone(), slug, self.sender.clone());
                 self.listener = Some(answer::listen(
                     self.env.clone(),
                     project.name,
                     handle,
                     self.sender.clone(),
                 ));
+            }
+            Some(Open::Contract(slug)) => {
+                self.model.open_contract(&slug, parley::shelf(&self.env));
+                preview::list(self.env.clone(), project, self.sender.clone());
             }
             Some(Open::Start(begin)) => {
                 start::spawn(
@@ -564,6 +583,15 @@ impl App {
         self.threads.push(thread);
     }
 
+    /// Takes what `enter` gives on the draft line or in the parley view: an answer to send, or what to open.
+    fn submit(&mut self, submit: Option<Submit>) {
+        match submit {
+            Some(Submit::Reply(reply)) => self.send(Some(reply)),
+            Some(Submit::Open(open)) => self.read(Some(open)),
+            None => {}
+        }
+    }
+
     /// Sends `reply`, when there is one, on a thread.
     fn send(&self, reply: Option<Reply>) {
         if let Some(reply) = reply {
@@ -606,12 +634,8 @@ impl App {
                     .seen
                     .is_some_and(|seen| self.model.looked(&looked.project, &looked.target, seen)),
                 Message::Note(noted) => self.model.noted(&noted.project, noted.note),
-                Message::Heard(heard) => {
-                    self.listener
-                        .as_ref()
-                        .is_some_and(|listener| listener.id() == heard.listener)
-                        && self.model.heard(heard.state, heard.answers)
-                }
+                Message::Heard(heard) => self.heard(heard),
+                Message::Loaded(loaded) => self.loaded(loaded),
                 Message::Unsent(unsent) => {
                     self.model.unsent(&unsent.project, &unsent.to, unsent.error)
                 }
@@ -635,6 +659,45 @@ impl App {
                 }
             };
             self.keep_folder();
+        }
+    }
+
+    /// Takes what the watch of the parley of the parley view says, when it is of the watch that runs, and gives whether
+    /// it took it. A new answer reads the parley file again on a thread, and the link of an answer to `A` opens.
+    fn heard(&mut self, heard: Heard) -> bool {
+        if !self
+            .listener
+            .as_ref()
+            .is_some_and(|listener| listener.id() == heard.listener)
+        {
+            return false;
+        }
+        let Some(took) = self.model.heard(heard.state, heard.answers) else {
+            return false;
+        };
+
+        if took.load
+            && let View::Parley(view) = self.model.view()
+        {
+            parley::load(self.env.clone(), view.slug.clone(), self.sender.clone());
+        }
+        if let Some(url) = took.link {
+            link::open(&self.env, url);
+        }
+        true
+    }
+
+    /// Takes the read of the parley file of the parley view, and gives whether it took it. A file that comes to the
+    /// contract stops its parley on a thread.
+    fn loaded(&mut self, loaded: Loaded) -> bool {
+        match self.model.loaded(&loaded.slug, loaded.file) {
+            Kept::No => false,
+            Kept::Yes => true,
+            Kept::Stop(handle) => {
+                let project = self.model.project().name.clone();
+                answer::stop(self.env.clone(), project, handle, self.sender.clone());
+                true
+            }
         }
     }
 

@@ -13,11 +13,11 @@
   - `src/env.rs`: the process environment, read once into an `Env`. `Env::command` gives a child process the `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH` of the `Env`, and finds its program on that `PATH`.
   - `src/projects.rs`: the harness projects: `projects.json`, the project of `orda [<project>]`, and the branch of a project directory.
   - `src/app.rs`: the start of the app, and the update of the model by an event.
-  - `src/host.rs`: the socket client: hello, requests, the watch of the tree, the watch of a conversation and its changes, `input`, the `todo` add and the `spawn` of a start, and the `watch-project`, `held`, `message mark` and `thread read` requests.
+  - `src/host.rs`: the socket client: hello, requests, the watch of the tree, the watch of a conversation and its changes, `input`, the `todo` add and the `spawn` of a start, the `stop` of a parley, and the `watch-project`, `held`, `message mark` and `thread read` requests.
   - `src/follow.rs`: the stop of a thread that follows a socket of the host: the app keeps a `Handle`, whose drop shuts the socket, and the thread sends with a `Post`.
   - `src/watch.rs`: the skeleton of a watch of the host: the `Link` state of a watch, the `Watcher` thread that opens, follows and tries again, and its outbox, which drops a repeated no-host state or error. Each watch gives only its open and its event loop.
   - `src/agents.rs`: the khan and parley lines of home from the tree, and the event loop of the watch of the tree, so that a watch blocks no key and no draw.
-  - `src/parley.rs`: the parley files, read only, parsed with serde at the boundary, and the contracts of the new screen.
+  - `src/parley.rs`: the parley files, read only, parsed with serde at the boundary, their terms, the read of the file of the parley view on a thread of its own, and the contracts of the new screen.
   - `src/start.rs`: the start of an agent from the new screen on a thread of its own: the start of the host, the `todo` add and the `spawn`, with the prompt files built into the binary, and the model and the thinking level of the role `parley` or `khan` from the saved and the user tables `agents.json`.
   - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
   - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw. Also the read of the map of a run, on a thread of its own.
@@ -25,12 +25,13 @@
   - `src/day.rs`: the day in UTC of a time, and its display forms `YYYY-MM-DD`, `13 Nov` and `13 Nov 13:12`.
   - `src/todos.rs`: the open todos of the project, and the answers of the classifier that sort them.
   - `src/vault.rs`: the folder of a project, `$XDG_STATE_HOME/orda/projects/<name>/`, and the files `vault/rules.md` and `vault/glossary.md` that it writes from the store, whole and read-only, on the thread of the `Writer`.
-  - `src/answer.rs`: the thread that watches the parley of the parley view, and the send of an answer (`input` or `workflows resume`) on a thread of its own.
+  - `src/answer.rs`: the thread that watches the parley of the parley view, the send of an answer (`input` or `workflows resume`), and the stop of a parley at its contract, each on a thread of its own.
+  - `src/link.rs`: the open of a link in the default browser (`open` on macOS, `xdg-open` elsewhere), on a thread of its own.
   - `src/pi.rs`: an agent in Pi: the look at an agent for its view, and `o`, which opens it with `harness attach` in an hc terminal, each on a thread of its own.
   - `src/model.rs`: the state of the app as types. A status or a mark is an enum computed in one place.
   - `src/model/map.rs`: the levels of the map of a run, built from its steps and its phases, and the walk of the levels.
   - `src/model/agent.rs`: the agent view, what `o` opens in Pi, and the note of the key line.
-  - `src/model/parley.rs`: the parley view: the question parsed from the last answer, and the keys that answer it.
+  - `src/model/parley.rs`: the parley view: its stage from the parley file (question, read-back, contract), the question parsed from the last answer, and the keys that answer it.
   - `src/model/reply.rs`: the draft line, and the answers to send to an agent or to a waiting run.
   - `src/model/library.rs`: the library: its cursor and its filter line.
   - `src/model/store.rs`: the store of the project in the model: the state of its watch, the lines of home and of the page for the held actions and the waits, the names of persons, authors and threads, and the requests of their keys.
@@ -49,5 +50,6 @@
 - Every `cargo test` ends. A test that waits on a poll, a join or a child process has a deadline, and fails with a message when the deadline passes.
 - Test the socket client against a real Unix socket that the test serves with recorded JSON lines. Test the `workflows` boundary with the fake `workflows` script `tests/fixtures/workflows.sh`, which prints recorded or hand-written JSON. Test each view with ratatui's `TestBackend` at 40, 100 and 160 columns against `docs/screens.md`. Test the chain template with `node --check` on the script that it writes.
 - A test of the binary with no terminal only takes the exits before the terminal starts. When stdin is not a TTY, raw mode opens `/dev/tty`, and takes the terminal of the test run. A test of the binary in its terminal runs it in a pseudo-terminal, in a session of its own whose controlling terminal is that pseudo-terminal (`tests/orda/terminal.rs`).
+- No test opens the real browser: the `PATH` of each `Env` of a test, and of each child process, has the fake `open` and `xdg-open` of `tests/fixtures/browser` first (`support::safe_path`), or no such command.
 - Test `hc` with the fake `tests/fixtures/bin/hc`, first on the `PATH` of the `Env` (or of the child process), never on the `PATH` of the test process.
 - Fixtures go in `tests/fixtures/`. Record real output read-only, from `/home/vzl/Dev/orda` (the project `orda`), with the reference CLI `node /home/vzl/Dev/.worktrees/orda-ref/workflows/src/cli.ts` (`list --json`, `show <run> --json`, `show <run> --agents --json`, `outline --json`). Never start, resume, stop or prune a run, and never send `spawn`, `input` or a todo change to the real host. The reference worktrees (`/home/vzl/Dev/.worktrees/orda-ref/harness` and `/home/vzl/Dev/.worktrees/orda-ref/workflows`, on `feat/orda`) are read-only.

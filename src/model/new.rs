@@ -280,6 +280,38 @@ impl Model {
         }
     }
 
+    /// `enter` on the contract of the parley view: opens the new screen on the contract `slug` of the parley files
+    /// `parleys`, with the focus on `with`, and the first entry of `with` that is not `parley` selected. A contract that
+    /// is not in `parleys` leaves the typed line selected. It does nothing in another view.
+    pub fn open_contract(&mut self, slug: &str, parleys: Parleys) {
+        if !matches!(self.view, View::Parley(_)) {
+            return;
+        }
+        let item = parleys
+            .contracts
+            .iter()
+            .any(|contract| contract.slug == slug)
+            .then(|| Key::Contract(slug.to_owned()));
+        let mut view = NewView {
+            text: String::new(),
+            focus: Section::With,
+            with: With::Parley,
+            parleys,
+            workflows: Vec::new(),
+            item,
+        };
+
+        if let Some(with) = view
+            .rows()
+            .iter()
+            .filter_map(Row::first)
+            .find(|with| *with != With::Parley)
+        {
+            view.with = with;
+        }
+        self.view = View::New(Box::new(view));
+    }
+
     /// The work items of the list of the new screen: the open todos of the project in their order, without those that
     /// have a parley, then the contracts. A todo has a parley when the slug of its text is the slug of a parley file or
     /// of a parley node of the tree.
@@ -290,7 +322,7 @@ impl Model {
         let nodes = self.host.watched().map_or(&[][..], |watch| &watch.parleys);
         let has_parley = |todo: &Todo| {
             let slug = slug(&todo.text);
-            view.parleys.slugs.contains(&slug) || nodes.contains(&slug)
+            view.parleys.slugs.contains(&slug) || nodes.iter().any(|node| node.slug == slug)
         };
 
         sort(self.todos())
@@ -421,7 +453,7 @@ impl Model {
                     return None;
                 }
                 Start::Parley {
-                    title: slug.clone(),
+                    title: question.to_owned(),
                     slug,
                     question: question.to_owned(),
                 }
@@ -464,14 +496,18 @@ impl Model {
         }
 
         match start {
-            Start::Parley { title, .. } => Some(self.show_parley(Agent {
-                id: begun.handle,
-                role: Role::Parley,
+            Start::Parley { slug, title, .. } => Some(self.show_parley(
+                Agent {
+                    id: begun.handle,
+                    role: Role::Parley,
+                    title: title.clone(),
+                    state: begun.state,
+                    place: AgentPlace::State,
+                    todos: Vec::new(),
+                },
+                slug,
                 title,
-                state: begun.state,
-                place: AgentPlace::State,
-                todos: Vec::new(),
-            })),
+            )),
             Start::Khan(_) => {
                 self.view = View::Home;
                 None

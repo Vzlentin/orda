@@ -183,6 +183,7 @@ fn the_package_is_the_parent_of_the_parent_of_the_real_path_of_the_last_word() {
     fs::create_dir(&bin).unwrap();
     symlink(package.join("dist/cli.js"), bin.join("workflows")).unwrap();
     env.workflows = Program::parse(None, "workflows");
+    env.path = Some(sandbox.temp.clone().into());
     assert_eq!(meta::package(&env), None);
     env.path = Some(format!("{}:{}", sandbox.temp.display(), bin.display()).into());
     assert_eq!(meta::package(&env), Some(package.clone()));
