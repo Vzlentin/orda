@@ -28,7 +28,7 @@ impl Pty {
     /// Starts `command` in a new pseudo-terminal of `WIDTH` columns and `HEIGHT` rows, in a session of its own.
     fn spawn(mut command: Command) -> Pty {
         let (mut master, mut slave) = (0, 0);
-        let mut size = libc::winsize {
+        let size = libc::winsize {
             ws_row: HEIGHT,
             ws_col: WIDTH,
             ws_xpixel: 0,
@@ -41,7 +41,8 @@ impl Pty {
                 &mut slave,
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),
-                &mut size,
+                // The size is `*const` on Linux and `*mut` on macOS.
+                &raw const size as _,
             )
         };
         assert_eq!(opened, 0, "openpty: {}", io::Error::last_os_error());
