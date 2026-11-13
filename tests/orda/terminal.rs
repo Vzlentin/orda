@@ -28,7 +28,7 @@ impl Pty {
     /// Starts `command` in a new pseudo-terminal of `WIDTH` columns and `HEIGHT` rows, in a session of its own.
     fn spawn(mut command: Command) -> Pty {
         let (mut master, mut slave) = (0, 0);
-        let size = libc::winsize {
+        let mut size = libc::winsize {
             ws_row: HEIGHT,
             ws_col: WIDTH,
             ws_xpixel: 0,
@@ -40,8 +40,8 @@ impl Pty {
                 &mut master,
                 &mut slave,
                 std::ptr::null_mut(),
-                std::ptr::null(),
-                &size,
+                std::ptr::null_mut(),
+                &mut size,
             )
         };
         assert_eq!(opened, 0, "openpty: {}", io::Error::last_os_error());
@@ -55,7 +55,7 @@ impl Pty {
         // SAFETY: setsid and ioctl are async-signal-safe, so they can run between fork and exec.
         unsafe {
             command.pre_exec(|| {
-                if libc::setsid() == -1 || libc::ioctl(0, libc::TIOCSCTTY, 0) == -1 {
+                if libc::setsid() == -1 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) == -1 {
                     return Err(io::Error::last_os_error());
                 }
                 Ok(())
