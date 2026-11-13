@@ -8,7 +8,7 @@ use super::map::Move;
 use super::store::StoreLine;
 use super::thread::{SourceView, ThreadAbove, ThreadView};
 use super::{HomeKey, Model, Open, View, step};
-use crate::project::{Part, ProjectThread, Rule, RuleKind, RuleStatus, Term};
+use crate::project::{Part, ProjectThread, Rule, RuleStatus, Term, grouped};
 
 /// The most rules that the page shows.
 const RULES: usize = 5;
@@ -114,17 +114,6 @@ impl ListLine<'_> {
     }
 }
 
-/// The group of `rule` in the list of the rules: the decided conduct rules, the decided domain rules, then the open
-/// rules. A retired rule has no group.
-fn group(rule: &Rule) -> Option<u8> {
-    match (rule.status, rule.kind) {
-        (RuleStatus::Decided, RuleKind::Conduct) => Some(0),
-        (RuleStatus::Decided, RuleKind::Domain) => Some(1),
-        (RuleStatus::Open, _) => Some(2),
-        (RuleStatus::Retired, _) => None,
-    }
-}
-
 impl Model {
     /// Opens the page from home, on its first line. It does nothing in another view.
     pub fn open_page(&mut self) {
@@ -191,18 +180,10 @@ impl Model {
         };
 
         match kind {
-            ListKind::Rules => {
-                let mut rules: Vec<(u8, &Rule)> = store
-                    .rules
-                    .iter()
-                    .filter_map(|rule| group(rule).map(|group| (group, rule)))
-                    .collect();
-                rules.sort_by_key(|(group, rule)| (*group, rule.id));
-                rules
-                    .into_iter()
-                    .map(|(_, rule)| ListLine::Rule(rule))
-                    .collect()
-            }
+            ListKind::Rules => grouped(&store.rules)
+                .into_iter()
+                .map(|(_, rule)| ListLine::Rule(rule))
+                .collect(),
             ListKind::Terms => store.terms.iter().map(ListLine::Term).collect(),
             ListKind::Threads => self.threads().into_iter().map(ListLine::Thread).collect(),
             ListKind::Parts => store.parts.iter().map(ListLine::Part).collect(),

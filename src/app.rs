@@ -27,6 +27,7 @@ use crate::project::{self, ReadThread, Search, Store};
 use crate::projects::{self, Error};
 use crate::runs::{self, Ask, Opened, Read, Reader};
 use crate::start::{self, Started};
+use crate::vault::Writer;
 use crate::views;
 use crate::watch::{Link, Report, Watcher};
 
@@ -190,6 +191,8 @@ pub struct App {
     model: Model,
     reader: Reader,
     watches: Watches,
+    /// The thread that makes the folders of the projects and writes their vault files.
+    writer: Writer,
     listener: Option<Listener>,
     /// The folder of the map before a run that shows, with the ID of the map.
     folder: Option<(u64, Arc<Folder>)>,
@@ -207,8 +210,8 @@ pub struct App {
 }
 
 impl App {
-    /// The app on the project of `orda [<project>]`, with its branch, a first read of its runs that runs, and the watches
-    /// of its tree and its store.
+    /// The app on the project of `orda [<project>]`, with its branch, a first read of its runs that runs, the watches
+    /// of its tree and its store, and the make of its folder on the thread of the writer.
     pub fn start(env: Env, arg: Option<&str>) -> Result<App, Error> {
         let projects = projects::read(&env)?;
         let current = projects::resolve(&projects, arg, &env)?;
@@ -217,12 +220,15 @@ impl App {
         let (sender, messages) = mpsc::channel();
         let reader = Reader::start(env.clone(), model.project().clone(), sender.clone());
         let watches = Watches::start(&env, &model.project().name, &sender);
+        let writer = Writer::start(env.clone(), sender.clone());
+        writer.make(&model.project().name);
 
         Ok(App {
             env,
             model,
             reader,
             watches,
+            writer,
             listener: None,
             folder: None,
             threads: Vec::new(),
@@ -245,7 +251,7 @@ impl App {
 
     /// Applies the action of `event`. A resize keeps the room of the parley view. A key clears the note. A digit selects
     /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
-    /// the project asks for a read of its runs, and watches its tree and its store. `enter` on a run reads its map on a thread,
+    /// the project asks for a read of its runs, watches its tree and its store, and makes its folder. `enter` on a run reads its map on a thread,
     /// `enter` on an agent looks at it on a thread, and `enter` or `t` on a parley watches it on a thread until its
     /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent on a thread. `n` reads the parley files
     /// for the new screen, and its workflows on a thread. `enter` there starts its agent, or reads the map before a run
@@ -277,6 +283,7 @@ impl App {
                 if self.model.select(index, branch) {
                     let project = self.model.project().clone();
                     self.watches = Watches::start(&self.env, &project.name, &self.sender);
+                    self.writer.make(&project.name);
                     self.reader.ask(Ask::Project(project));
                 }
             }
@@ -700,11 +707,16 @@ impl App {
         true
     }
 
-    /// Takes `report` when it is of the watcher of the store of the selected project, and gives whether it took it.
+    /// Takes `report` when it is of the watcher of the store of the selected project, and gives whether it took it. Each
+    /// watched store writes the vault files, and the writer changes only a file whose text differs.
     fn take_store(&mut self, report: Report<Link<Store>>) -> bool {
         let Some(store) = self.watches.store.take(report) else {
             return false;
         };
+
+        if let Link::Watched(new) = &store {
+            self.writer.write(&self.model.project().name, new);
+        }
         self.model.set_store(store);
 
         true

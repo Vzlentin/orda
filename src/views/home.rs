@@ -10,6 +10,7 @@ use unicode_width::UnicodeWidthStr;
 use super::{MUTED, SHORT, TEXT, color, cut, draw_rows};
 use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
+use crate::project::Day;
 
 /// The key line of home, then its short form below `SHORT` columns.
 const KEYS: [&str; 2] = [
@@ -263,14 +264,7 @@ pub fn day_time(at: u64) -> String {
 
 /// `<day> <month>` in UTC of the epoch milliseconds `at`, such as `13 Nov`.
 pub fn day(at: u64) -> String {
-    // The civil date of a count of days since 1970-01-01, in eras of 400 years that start on 1 March.
-    let shifted = at / 86_400_000 + 719_468;
-    let of_era = shifted % 146_097;
-    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
-    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let from_march = (5 * of_year + 2) / 153;
-    let day = of_year - (153 * from_march + 2) / 5 + 1;
-    let month = (from_march + 2) % 12;
+    let day = Day::of(at);
 
-    format!("{day} {}", MONTHS[month as usize])
+    format!("{} {}", day.day, MONTHS[(day.month - 1) as usize])
 }

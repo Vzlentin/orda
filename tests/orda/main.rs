@@ -27,4 +27,5 @@ mod support;
 mod terminal;
 mod thread;
 mod todos;
+mod vault;
 mod workflows;

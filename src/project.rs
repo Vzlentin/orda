@@ -2,6 +2,7 @@
 //! `watch-project` of the host, and the thread that watches it, so that the watch blocks no key and no draw. Also the
 //! requests that change the store or read a thread, and the search of the source of a rule, each on a thread of its own.
 
+use std::fmt;
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -79,6 +80,73 @@ pub struct Rule {
     pub replaces: Option<u64>,
     pub at: u64,
     pub by: String,
+}
+
+/// The group of a rule that is not retired, in the order of the list of the rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RuleGroup {
+    DecidedConduct,
+    DecidedDomain,
+    Open,
+}
+
+impl Rule {
+    /// Its group: the decided conduct rules, the decided domain rules, then the open rules. A retired rule has none.
+    pub fn group(&self) -> Option<RuleGroup> {
+        match (self.status, self.kind) {
+            (RuleStatus::Decided, RuleKind::Conduct) => Some(RuleGroup::DecidedConduct),
+            (RuleStatus::Decided, RuleKind::Domain) => Some(RuleGroup::DecidedDomain),
+            (RuleStatus::Open, _) => Some(RuleGroup::Open),
+            (RuleStatus::Retired, _) => None,
+        }
+    }
+}
+
+/// `rules` that are not retired, in their groups, each group in ID order.
+pub fn grouped(rules: &[Rule]) -> Vec<(RuleGroup, &Rule)> {
+    let mut grouped: Vec<(RuleGroup, &Rule)> = rules
+        .iter()
+        .filter_map(|rule| rule.group().map(|group| (group, rule)))
+        .collect();
+    grouped.sort_by_key(|(group, rule)| (*group, rule.id));
+    grouped
+}
+
+/// A day of the civil calendar in UTC. It shows as `YYYY-MM-DD`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Day {
+    pub year: u64,
+    /// From 1 for January to 12 for December.
+    pub month: u64,
+    pub day: u64,
+}
+
+impl Day {
+    /// The day in UTC of the epoch milliseconds `at`.
+    pub fn of(at: u64) -> Day {
+        // The civil date of a count of days since 1970-01-01, in eras of 400 years that start on 1 March.
+        let shifted = at / 86_400_000 + 719_468;
+        let era = shifted / 146_097;
+        let of_era = shifted % 146_097;
+        let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+        let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+        let from_march = (5 * of_year + 2) / 153;
+        let day = of_year - (153 * from_march + 2) / 5 + 1;
+        let month = (from_march + 2) % 12 + 1;
+        let year = era * 400 + year_of_era + u64::from(month <= 2);
+
+        Day { year, month, day }
+    }
+}
+
+impl fmt::Display for Day {
+    fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        write!(
+            formatter,
+            "{:04}-{:02}-{:02}",
+            self.year, self.month, self.day
+        )
+    }
 }
 
 /// A term of the project, its meaning and the words not to use for it.

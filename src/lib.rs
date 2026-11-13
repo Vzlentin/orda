@@ -19,6 +19,7 @@ pub mod projects;
 pub mod runs;
 pub mod start;
 pub mod todos;
+pub mod vault;
 pub mod views;
 pub mod watch;
 pub mod workflows;

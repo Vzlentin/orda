@@ -36,7 +36,7 @@ Orda puts the terminal in raw mode on the alternate screen, and restores it at e
 
 - The top line, on the first row. On home, in the library, on the page and in its lists, its left part is `Orda` in bold and the accent color `#c0a172`, the project with one space on each side in `#ffffff` on the selected background `#54371d`, then one space and the branch. On a map and on an agent, its left part is the place in the run (see [Map](#map) and [Agent](#agent)), on a parley, `parley` and its work item (see [Parley](#parley)), on the new screen, `new` in bold `#ffffff`, with no right part, on a map before a run, `new` and its place (see [Map before the run](#map-before-the-run)), on a thread, `thread` and its title (see [Thread](#thread)), and on a source, `source` and the name of its rule (see [Source of a rule](#source-of-a-rule)). The view gives the right part of the top line, which ends at the last column of the frame.
 - The view, from the third row to the row above the key line: home, the library, a map, an agent, a parley, the new screen, a map before a run, the page, a list of the page, a thread or a source.
-- The key line, on the last row, in the muted color `#b2a492`: the keys of the view, `enter open · n new · P page · t answer · o in Pi · tab library · q quit` on home (`enter open · n new · tab library` below 60 columns), or the keys of a held action or a wait of the cursor (see [Home](#home)), `enter open · / filter · tab runs` in the library, `←→ ↑↓ move · enter down · esc up` on a map (`enter down · esc up` below 60 columns), `o open in Pi, beside Orda · esc up` on an agent, the keys of the parley on a parley (see [Parley](#parley)), `type, or ↑↓ · tab · enter` on the new screen, and on a map before a run, `+ add · - remove · enter down · R run · s save` on its chain (`+ add · - remove · R run · s save` below 60 columns), `↑↓ select · enter add · esc back` while the list of `+` is open, and `m model · p prompt · e editor · esc up · R run · s save` on a level under the chain (`m model · p prompt · e editor · s save` below 60 columns), the keys of the page and of its lists (see [Page](#page) and [Lists](#lists)), and `esc back` on a thread and on a source. On home with no host, ` · no host` follows the keys, on the page and in its lists while no watch of the store runs, ` · no host` follows them too, and while the watch runs, ` · no classifier` follows them when the last request to the classifier of the todos failed. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds. On a map and on a map before a run, the error of the read of the map comes first. On a thread and on a source, the error of its read comes first. On home, the error that ended the watch of the tree, such as a version mismatch, shows the same way while no watch runs, then the error that ended the watch of the store, which also shows on the page and in its lists. The error of the read wins. On a parley, the error that ended its watch comes first. A note comes before all of them, until the next key: the note of `o` (see [Open in Pi](#open-in-pi)), the error of a send (see [Answer](#answer)), the link of the page of a parley, the error of a start (see [New](#new)), or what `R`, `m`, `p`, `e` and `s` say on a map before a run (see [Map before the run](#map-before-the-run)).
+- The key line, on the last row, in the muted color `#b2a492`: the keys of the view, `enter open · n new · P page · t answer · o in Pi · tab library · q quit` on home (`enter open · n new · tab library` below 60 columns), or the keys of a held action or a wait of the cursor (see [Home](#home)), `enter open · / filter · tab runs` in the library, `←→ ↑↓ move · enter down · esc up` on a map (`enter down · esc up` below 60 columns), `o open in Pi, beside Orda · esc up` on an agent, the keys of the parley on a parley (see [Parley](#parley)), `type, or ↑↓ · tab · enter` on the new screen, and on a map before a run, `+ add · - remove · enter down · R run · s save` on its chain (`+ add · - remove · R run · s save` below 60 columns), `↑↓ select · enter add · esc back` while the list of `+` is open, and `m model · p prompt · e editor · esc up · R run · s save` on a level under the chain (`m model · p prompt · e editor · s save` below 60 columns), the keys of the page and of its lists (see [Page](#page) and [Lists](#lists)), and `esc back` on a thread and on a source. On home with no host, ` · no host` follows the keys, on the page and in its lists while no watch of the store runs, ` · no host` follows them too, and while the watch runs, ` · no classifier` follows them when the last request to the classifier of the todos failed. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds. On a map and on a map before a run, the error of the read of the map comes first. On a thread and on a source, the error of its read comes first. On home, the error that ended the watch of the tree, such as a version mismatch, shows the same way while no watch runs, then the error that ended the watch of the store, which also shows on the page and in its lists. The error of the read wins. On a parley, the error that ended its watch comes first. A note comes before all of them, until the next key: the note of `o` (see [Open in Pi](#open-in-pi)), the error of a send (see [Answer](#answer)), the link of the page of a parley, the error of a start (see [New](#new)), the error of a make or a write of the project folder (see [Project folder](#project-folder)), or what `R`, `m`, `p`, `e` and `s` say on a map before a run (see [Map before the run](#map-before-the-run)).
 - The draft line (see [Answer](#answer)) comes before the note and the keys while it is open: its prompt in the muted color, two spaces, then the typed text in `#ffffff`. A text that does not fit shows its end after `…`. `m` on a map before a run opens it too.
 
 Outside an hc terminal, the editor of `p` and `e` takes the terminal: Orda leaves raw mode and the alternate screen while the editor runs, then takes the terminal again and draws the whole frame.
@@ -100,6 +100,44 @@ Orda sends three requests to the store, each on a connection of its own and on a
 - `{"type":"thread","action":"read","id":<id>}` reads a thread. Its reply `{ thread, messages }` is the thread without `waits`, and all its messages, oldest first. The thread view reads its thread with it (see [Thread](#thread)), and the view of a source reads the threads with it until one has its message (see [Source of a rule](#source-of-a-rule)).
 
 An error reply of an approve, a drop or a mark is a failed note on the key line. An error reply of a read is the error of its view. An approve, a drop and a mark that succeed change nothing at once: the event of the watch of the store brings the change.
+
+## Project folder
+
+Each project, `main` too, has a folder `$XDG_STATE_HOME/orda/projects/<name>/` (default `~/.local/state/orda/projects/<name>/`), with the folders `vault/`, `memory/` and `.workflows/`. The store is not there: it stays with the host.
+
+- Orda makes the folder of the project and its missing folders at the start, and when a digit changes the project. It changes nothing in a folder that exists.
+- Orda writes `vault/rules.md` and `vault/glossary.md` from the store: after the reply of the watch of the store, and after each of its events. One thread does the makes and the writes in order, so that an older text never replaces a newer one. A write first makes the folders, and changes a file only when its text differs from the file.
+- A write is whole: Orda writes the text to a temporary file `.<file>.<unique>.tmp` in `vault/`, makes it read-only, and renames it over the file. A file with no text, as a project with no rule that is not retired or with no term gives, is removed. Orda never changes or removes another file of the vault.
+- An error of a make or a write is a failed note on the key line, `<path>: <error>`, as an error of the store is.
+
+The first line of both files is `Orda writes this file from the store of the project <name>. An edit by hand is lost at the next write.`, then a blank line. Values and meanings are written as they are.
+
+`rules.md` has `# Rules`, then the sections `## Decided conduct`, `## Decided domain` and `## Open`, with no empty section and no retired rule. A section has its rules in ID order, as `- **<name>**: <value> (<author>, <YYYY-MM-DD>, message <source>)`, with the author as the page shows it and the day of the change of the rule in UTC:
+
+```markdown
+Orda writes this file from the store of the project orda. An edit by hand is lost at the next write.
+
+# Rules
+
+## Decided conduct
+
+- **no-push**: Do not push without asking. (user, 2026-11-12, message 16)
+
+## Open
+
+- **own-brand**: Own brand is C+P. (Sam, 2026-11-13, message 99)
+```
+
+`glossary.md` has `# Glossary`, then the terms in ID order, as `- **<name>**: <meaning> Avoid: <word>, <word>.`, without `Avoid:` for a term with no word to avoid:
+
+```markdown
+Orda writes this file from the store of the project orda. An edit by hand is lost at the next write.
+
+# Glossary
+
+- **store**: The lists of the project. Avoid: db.
+- **held action**: A command that the gate stopped.
+```
 
 ## Home
 
