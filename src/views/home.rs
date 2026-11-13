@@ -77,7 +77,7 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
 /// the cursor has the selected background, and keeps its colors.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     let lines = model.home();
-    let columns = Columns::new(area.width, wide, lines.iter().map(HomeLine::what));
+    let columns = Columns::new(area.width, wide, true, lines.iter().map(HomeLine::what));
     let rows = lines.into_iter().map(|line| columns.line(line)).collect();
 
     draw_rows(frame, area, rows, model.home_cursor());
@@ -85,7 +85,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
 
 /// The columns of the lines of home, of the page and its lists, and of the work items of the new screen.
 pub(super) struct Columns {
-    /// The spaces between the mark and what runs it, none for lines with no mark.
+    /// The spaces between the mark and what runs it, or none when the lines have no mark column.
     gap: Option<usize>,
     /// The columns of what runs it, with the spaces after it.
     field: usize,
@@ -95,38 +95,27 @@ pub(super) struct Columns {
 }
 
 impl Columns {
-    /// The columns of lines with a mark and what runs them `whats` in `width` columns, with the short places below
-    /// `SHORT`: the field of what runs it has 10 columns when `wide`, else 8, or more for a longer one, with 2 spaces
-    /// after it.
-    pub(super) fn new<'a>(width: u16, wide: bool, whats: impl Iterator<Item = &'a str>) -> Columns {
-        Columns::with(Some(if wide { 2 } else { 1 }), width, wide, whats)
-    }
-
-    /// The columns of lines with no mark, as `new` gives them without the mark and its gap.
-    pub(super) fn bare<'a>(
+    /// The columns of lines with what runs them `whats` in `width` columns, with the short places below `SHORT`. Lines
+    /// with `marks` start with a mark and 2 spaces when `wide`, else 1. The field of what runs it has 10 columns when
+    /// `wide`, else 8, or more for a longer one, with 2 spaces after it.
+    pub(super) fn new<'a>(
         width: u16,
         wide: bool,
+        marks: bool,
         whats: impl Iterator<Item = &'a str>,
     ) -> Columns {
-        Columns::with(None, width, wide, whats)
-    }
-
-    fn with<'a>(
-        gap: Option<usize>,
-        width: u16,
-        wide: bool,
-        whats: impl Iterator<Item = &'a str>,
-    ) -> Columns {
+        let gap = marks.then_some(if wide { 2 } else { 1 });
         let longest = whats.map(|what| what.width() + 2).max();
         let field = longest.unwrap_or(0).max(if wide { 10 } else { 8 });
-        let mark = gap.map_or(0, |gap| 1 + gap);
-
-        Columns {
+        let mut columns = Columns {
             gap,
             field,
-            room: usize::from(width).saturating_sub(mark + field),
+            room: 0,
             short: width < SHORT,
-        }
+        };
+        columns.room = usize::from(width).saturating_sub(columns.before());
+
+        columns
     }
 
     /// The columns before the work item: the mark, the gap and the field of what runs it.
@@ -137,7 +126,7 @@ impl Columns {
     /// The line of `line`.
     pub(super) fn line(&self, line: HomeLine) -> Line<'static> {
         self.row(
-            line.mark(),
+            Some(line.mark()),
             line.what(),
             &line.title(),
             place(line, self.short),
@@ -146,31 +135,27 @@ impl Columns {
 
     /// The line of a work item with `mark`, what runs it `what`, and `title`, with 2 spaces between the work item and
     /// where it is, `place`, with its color, when it is somewhere. Where it is keeps up to half of the room, the work
-    /// item gets the rest, and where it is gets what the work item leaves. Where it is ends at the last column.
+    /// item gets the rest, and where it is gets what the work item leaves. Where it is ends at the last column. With no
+    /// mark column, the line has no mark, and with one, a line with no mark has a space in its place.
     pub(super) fn row(
         &self,
-        mark: Mark,
+        mark: Option<Mark>,
         what: &str,
         title: &str,
         place: Option<(String, Color)>,
     ) -> Line<'static> {
-        let mut spans = vec![
-            Span::styled(mark.symbol(), color(mark)),
-            Span::raw(" ".repeat(self.gap.unwrap_or(1))),
-        ];
+        let mut spans = Vec::new();
+
+        if let Some(gap) = self.gap {
+            spans.push(match mark {
+                Some(mark) => Span::styled(mark.symbol(), color(mark)),
+                None => Span::raw(" "),
+            });
+            spans.push(Span::raw(" ".repeat(gap)));
+        }
         spans.extend(self.cells(what, title, place));
 
         Line::from(spans)
-    }
-
-    /// The line of `what`, `title` and `place` with no mark, as `row` gives it.
-    pub(super) fn bare_row(
-        &self,
-        what: &str,
-        title: &str,
-        place: Option<(String, Color)>,
-    ) -> Line<'static> {
-        Line::from(self.cells(what, title, place))
     }
 
     /// The spans of a line after its mark: what runs it in its field, the title, and where it is at the end.

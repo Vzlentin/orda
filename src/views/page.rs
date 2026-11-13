@@ -112,6 +112,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, page: &Page, wide: boo
     let columns = Columns::new(
         area.width,
         wide,
+        true,
         lines.iter().map(|line| match line {
             PageLine::Store(line) => line.what(),
             PageLine::Rule(rule) => kind(rule.kind),
@@ -151,12 +152,9 @@ fn draw_list(frame: &mut Frame, area: Rect, model: &Model, list: &List, wide: bo
         return;
     }
 
+    let marks = list.kind == ListKind::Rules;
     let whats = cells.iter().map(|cell| cell.what.as_str());
-    let columns = if cells.iter().any(|cell| cell.mark.is_some()) {
-        Columns::new(area.width, wide, whats)
-    } else {
-        Columns::bare(area.width, wide, whats)
-    };
+    let columns = Columns::new(area.width, wide, marks, whats);
     let rows = cells.iter().map(|cell| cell.row(&columns)).collect();
 
     draw_rows(frame, area, rows, model.list_cursor(list));
@@ -180,14 +178,9 @@ struct Cells {
 }
 
 impl Cells {
-    /// The row of the cells in `columns`, with its mark when it has one.
+    /// The row of the cells in `columns`.
     fn row(&self, columns: &Columns) -> Line<'static> {
-        let place = self.place.clone();
-
-        match self.mark {
-            Some(mark) => columns.row(mark, &self.what, &self.title, place),
-            None => columns.bare_row(&self.what, &self.title, place),
-        }
+        columns.row(self.mark, &self.what, &self.title, self.place.clone())
     }
 }
 
