@@ -92,13 +92,14 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         View::Store(view) => match view.as_ref() {
             StoreView::Page(page) => (
                 orda(model, wide),
-                page::counts(model, page),
+                page::right(page),
                 page::keys(model, page, short),
             ),
-            StoreView::Thread(view) => {
-                let (top, count) = thread::thread_top(view, usize::from(width));
-                (top, count, thread::KEYS.to_owned())
-            }
+            StoreView::Thread(view) => (
+                thread::thread_top(view, usize::from(width)),
+                Vec::new(),
+                thread::KEYS.to_owned(),
+            ),
             StoreView::Source(view) => (
                 thread::source_top(view, usize::from(width)),
                 Vec::new(),

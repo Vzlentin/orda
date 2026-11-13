@@ -7,7 +7,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::home::{Columns, store_keys};
-use super::{MUTED, TEXT, WARNING, color, draw_rows};
+use super::{MUTED, TEXT, WARNING, draw_rows};
 use crate::day::day;
 use crate::model::page::{List, ListKind, ListLine, Page, PageLine};
 use crate::model::store::{author_name, thread_title};
@@ -29,46 +29,24 @@ const ENDS: [&str; 2] = [
 /// The line that the page shows when its store has nothing for it.
 const NOTHING: &str = "Nothing needs you here.";
 
-/// The name of the list `kind`, and the words of its count for one and for more.
-fn words(kind: ListKind) -> (&'static str, &'static str, &'static str) {
+/// The name of the list `kind`.
+fn name(kind: ListKind) -> &'static str {
     match kind {
-        ListKind::Rules => ("rules", "rule", "rules"),
-        ListKind::Terms => ("terms", "term", "terms"),
-        ListKind::Threads => ("threads", "thread", "threads"),
-        ListKind::Parts => ("parts", "part", "parts"),
+        ListKind::Rules => "rules",
+        ListKind::Terms => "terms",
+        ListKind::Threads => "threads",
+        ListKind::Parts => "parts",
     }
 }
 
-/// The right part of the top line: `page` and the count of the lines that need you, or the name of the open list and
-/// the count of its lines. A count of 0 that needs you is left out.
-pub fn counts(model: &Model, page: &Page) -> Vec<Span<'static>> {
-    let bold = Style::new().fg(TEXT).add_modifier(Modifier::BOLD);
+/// The right part of the top line: the name of the open list, else `page`.
+pub fn right(page: &Page) -> Vec<Span<'static>> {
+    let name = page.list().map_or("page", |list| name(list.kind));
 
-    if let Some(list) = page.list() {
-        let (name, one, more) = words(list.kind);
-        let count = model.list(list.kind).len();
-        let things = if count == 1 { one } else { more };
-
-        return vec![
-            Span::styled(name, bold),
-            Span::styled(format!("{count} {things}"), Style::new().fg(MUTED)),
-        ];
-    }
-
-    let needs = model
-        .page()
-        .iter()
-        .filter(|line| matches!(line, PageLine::Store(line) if line.mark() == Mark::NeedsYou))
-        .count();
-    let mut parts = vec![Span::styled("page", bold)];
-
-    if needs > 0 {
-        parts.push(Span::styled(
-            format!("{needs} needs you"),
-            color(Mark::NeedsYou),
-        ));
-    }
-    parts
+    vec![Span::styled(
+        name,
+        Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
+    )]
 }
 
 /// The key line of `page`, in its short form when `short`: the keys of the line of the cursor and those of the lists,
@@ -148,7 +126,7 @@ fn draw_list(frame: &mut Frame, area: Rect, model: &Model, list: &List, wide: bo
         .collect();
 
     if cells.is_empty() {
-        draw_empty(frame, area, format!("No {}.", words(list.kind).0));
+        draw_empty(frame, area, format!("No {}.", name(list.kind)));
         return;
     }
 

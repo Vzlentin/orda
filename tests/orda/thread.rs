@@ -182,7 +182,7 @@ fn the_model_takes_a_read_only_for_the_thread_that_shows_and_reads() {
     assert!(!model.read_thread("orda", 8, Ok(read())));
     assert!(model.read_thread("orda", 9, Ok(read())));
     assert!(!model.read_thread("orda", 9, Err("late".to_owned())));
-    assert!(model_screen(&model, 100, 9)[0].ends_with(" 2 messages "));
+    assert!(model_screen(&model, 100, 9)[2].starts_with(" Benoit  12 Nov 10:45 "));
 
     model.back();
     assert!(!model.read_thread("orda", 9, Ok(read())));

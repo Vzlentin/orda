@@ -25,10 +25,9 @@ const INDENT: usize = 2;
 /// The columns of a label of the view of a source, with the spaces after it.
 const LABEL: usize = 9;
 
-/// The left part of the top line, in `width` columns, with room for `right` columns after it: `word` in bold, two
-/// spaces and `title`, cut with `…`.
-fn top(word: &'static str, title: &str, width: usize, right: usize) -> Line<'static> {
-    let room = width.saturating_sub(word.width() + 2 + if right > 0 { right + 2 } else { 0 });
+/// The top line in `width` columns: `word` in bold, two spaces and `title`, cut with `…`.
+fn top(word: &'static str, title: &str, width: usize) -> Line<'static> {
+    let room = width.saturating_sub(word.width() + 2);
 
     Line::from(vec![
         Span::styled(word, Style::new().fg(TEXT).add_modifier(Modifier::BOLD)),
@@ -37,25 +36,14 @@ fn top(word: &'static str, title: &str, width: usize, right: usize) -> Line<'sta
     ])
 }
 
-/// The top line of the thread view in `width` columns: `thread` and its title, then the count of its messages, muted,
-/// after the read.
-pub fn thread_top(view: &ThreadView, width: usize) -> (Line<'static>, Vec<Span<'static>>) {
-    let count = view.read.ready().map(|read| match read.messages.len() {
-        1 => "1 message".to_owned(),
-        count => format!("{count} messages"),
-    });
-    let right = count.as_deref().map_or(0, UnicodeWidthStr::width);
-    let parts = count
-        .into_iter()
-        .map(|count| Span::styled(count, Style::new().fg(MUTED)))
-        .collect();
-
-    (top("thread", &view.title, width, right), parts)
+/// The top line of the thread view in `width` columns: `thread` and its title.
+pub fn thread_top(view: &ThreadView, width: usize) -> Line<'static> {
+    top("thread", &view.title, width)
 }
 
 /// The top line of the view of a source in `width` columns: `source` and the name of its rule.
 pub fn source_top(view: &SourceView, width: usize) -> Line<'static> {
-    top("source", &view.rule.name, width, 0)
+    top("source", &view.rule.name, width)
 }
 
 /// Draws the messages of `view` in `area`: for each one, its author in bold, its time, and the state of a message out,

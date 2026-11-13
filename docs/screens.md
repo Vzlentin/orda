@@ -234,7 +234,7 @@ enter down · esc up
 ## Page (40 columns)
 
 ```text
-Orda  orda  main      page · 2 needs you
+Orda  orda  main                    page
                                         
 ? held     git push origin main  no-push
 ? draft    Benoit · double lo…  not sent
@@ -252,7 +252,7 @@ y approve · x drop · esc home
 ## Page (100 columns)
 
 ```text
- Orda   orda  main                                                               page · 2 needs you 
+ Orda   orda  main                                                                             page 
                                                                                                     
  ?  held      git push origin main                                                          no-push 
  ?  draft     Benoit · double loyalty                                                      not sent 
@@ -270,7 +270,7 @@ y approve · x drop · esc home
 ## Page (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                           page · 2 needs you 
+ Orda   orda  main                                                                                                                                         page 
                                                                                                                                                                 
  ?  held      git push origin main                                                                                                                      no-push 
  ?  draft     Benoit · double loyalty                                                                                                                  not sent 
@@ -318,7 +318,7 @@ r rules · g terms · c threads · v parts
 ## Rules (40 columns)
 
 ```text
-Orda  orda  main         rules · 6 rules
+Orda  orda  main                   rules
                                         
 ✓ conduct  no-push · Do…   user · 12 Nov
 ✓ conduct  read-the-mr ·…  user · 12 Nov
@@ -333,7 +333,7 @@ enter source · esc page
 ## Rules (100 columns)
 
 ```text
- Orda   orda  main                                                                  rules · 6 rules 
+ Orda   orda  main                                                                            rules 
                                                                                                     
  ✓  conduct   no-push · Do not push without asking.                                   user · 12 Nov 
  ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.     user · 12 Nov 
@@ -348,7 +348,7 @@ enter source · esc page
 ## Rules (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                              rules · 6 rules 
+ Orda   orda  main                                                                                                                                        rules 
                                                                                                                                                                 
  ✓  conduct   no-push · Do not push without asking.                                                                                               user · 12 Nov 
  ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.                                                                 user · 12 Nov 
@@ -363,7 +363,7 @@ enter source · esc page
 ## Terms (40 columns)
 
 ```text
-Orda  orda  main         terms · 2 terms
+Orda  orda  main                   terms
                                         
 store        The lists of the…  avoid db
 held action  A command that the gate st…
@@ -374,7 +374,7 @@ esc page
 ## Terms (100 columns)
 
 ```text
- Orda   orda  main                                                                  terms · 2 terms 
+ Orda   orda  main                                                                            terms 
                                                                                                     
  store        The lists of the project.                                                    avoid db 
  held action  A command that the gate stopped.                                                      
@@ -385,7 +385,7 @@ esc page
 ## Terms (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                              terms · 2 terms 
+ Orda   orda  main                                                                                                                                        terms 
                                                                                                                                                                 
  store        The lists of the project.                                                                                                                avoid db 
  held action  A command that the gate stopped.                                                                                                                  
@@ -396,7 +396,7 @@ esc page
 ## Threads (40 columns)
 
 ```text
-Orda  orda  main     threads · 4 threads
+Orda  orda  main                 threads
                                         
 13 Nov  Benoit · double loyalty         
 13 Nov  Sam · own brand                 
@@ -409,7 +409,7 @@ enter open · esc page
 ## Threads (100 columns)
 
 ```text
- Orda   orda  main                                                              threads · 4 threads 
+ Orda   orda  main                                                                          threads 
                                                                                                     
  13 Nov    Benoit · double loyalty                                                                  
  13 Nov    Sam · own brand                                                                          
@@ -422,7 +422,7 @@ enter open · esc page
 ## Threads (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                          threads · 4 threads 
+ Orda   orda  main                                                                                                                                      threads 
                                                                                                                                                                 
  13 Nov    Benoit · double loyalty                                                                                                                              
  13 Nov    Sam · own brand                                                                                                                                      
@@ -435,7 +435,7 @@ enter open · esc page
 ## Parts (40 columns)
 
 ```text
-Orda  orda  main         parts · 2 parts
+Orda  orda  main                   parts
                                         
 table    Orda/store.md    no-push, store
 diagram  Orda/gate.md  stale · go-for-s…
@@ -446,7 +446,7 @@ esc page
 ## Parts (100 columns)
 
 ```text
- Orda   orda  main                                                                  parts · 2 parts 
+ Orda   orda  main                                                                            parts 
                                                                                                     
  table     Orda/store.md                                                             no-push, store 
  diagram   Orda/gate.md                                 stale · go-for-shared, rule 12, held action 
@@ -457,7 +457,7 @@ esc page
 ## Parts (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                              parts · 2 parts 
+ Orda   orda  main                                                                                                                                        parts 
                                                                                                                                                                 
  table     Orda/store.md                                                                                                                         no-push, store 
  diagram   Orda/gate.md                                                                                             stale · go-for-shared, rule 12, held action 
@@ -468,7 +468,7 @@ esc page
 ## Thread (40 columns)
 
 ```text
-thread  Benoit · double loy…  2 messages
+thread  Benoit · double loyalty         
                                         
 Benoit  12 Nov 10:45                    
   Sales start at J+1 and end at J+35.   
@@ -482,7 +482,7 @@ esc back
 ## Thread (100 columns)
 
 ```text
- thread  Benoit · double loyalty                                                         2 messages 
+ thread  Benoit · double loyalty                                                                    
                                                                                                     
  Benoit  12 Nov 10:45                                                                               
    Sales start at J+1 and end at J+35.                                                              
@@ -496,7 +496,7 @@ esc back
 ## Thread (160 columns)
 
 ```text
- thread  Benoit · double loyalty                                                                                                                     2 messages 
+ thread  Benoit · double loyalty                                                                                                                                
                                                                                                                                                                 
  Benoit  12 Nov 10:45                                                                                                                                           
    Sales start at J+1 and end at J+35.                                                                                                                          

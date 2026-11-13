@@ -182,7 +182,7 @@ The lines have the columns of home, with the short places below 60 columns. The 
 
 On the line of a held action or a wait, `y`, `x` and `u` act as on home (see [Home](#home)), and `enter` on a draft or a sent message opens its thread (see [Thread](#thread)). `enter` on a rule opens its source (see [Source of a rule](#source-of-a-rule)), and does nothing on a held action. `r`, `g`, `c` and `v` open the lists of the rules, the terms, the threads and the parts (see [Lists](#lists)). `tab`, `t`, `o` and `n` do nothing on the page. A digit that changes the project goes back to home.
 
-The right part of the top line is `page` in bold `#ffffff`, then `<n> needs you` in the color of `?`, without a count of 0. The key line has the keys of the line of the cursor, then `r rules · g terms · c threads · v parts · esc home`: `y approve · x drop` on a held action, `y mark sent · x drop · enter open` on a draft, `u mark draft · enter open` on a sent message, and `enter source` on a rule. Below 60 columns, it has the keys of the line without `enter open`, then ` · esc home`. With no line, it is `r rules · g terms · c threads · v parts · esc home` (`r rules · g terms · c threads · v parts` below 60 columns).
+The right part of the top line is `page` in bold `#ffffff`. The key line has the keys of the line of the cursor, then `r rules · g terms · c threads · v parts · esc home`: `y approve · x drop` on a held action, `y mark sent · x drop · enter open` on a draft, `u mark draft · enter open` on a sent message, and `enter source` on a rule. Below 60 columns, it has the keys of the line without `enter open`, then ` · esc home`. With no line, it is `r rules · g terms · c threads · v parts · esc home` (`r rules · g terms · c threads · v parts` below 60 columns).
 
 ## Lists
 
@@ -195,13 +195,13 @@ A key of the page opens one list of the store in place of its lines, on its firs
 
 The lines of the terms, the threads and the parts have no mark: what runs them starts at the first column. The cursor stays on the object of its line after an event of the store, and is on the first line while that object is not there. It moves and scrolls as on home. An empty list has one muted line: `No rules.`, `No terms.`, `No threads.` or `No parts.`
 
-`enter` on a thread opens it (see [Thread](#thread)), and on a rule opens its source (see [Source of a rule](#source-of-a-rule)). It does nothing on a term and a part. The right part of the top line is the name of the list in bold `#ffffff`, then the count of its lines, muted, such as `rules · 6 rules` (`1 rule` for one). The key line is `enter source · esc page` for the rules, `enter open · esc page` for the threads, and `esc page` for the terms and the parts. `y`, `x`, `u`, `r`, `g`, `c` and `v` do nothing in a list.
+`enter` on a thread opens it (see [Thread](#thread)), and on a rule opens its source (see [Source of a rule](#source-of-a-rule)). It does nothing on a term and a part. The right part of the top line is the name of the list in bold `#ffffff`, such as `rules`. The key line is `enter source · esc page` for the rules, `enter open · esc page` for the threads, and `esc page` for the terms and the parts. `y`, `x`, `u`, `r`, `g`, `c` and `v` do nothing in a list.
 
 ## Thread
 
 The thread view shows the messages of one thread. `enter` on a draft or a sent message, of home or of the page, or on a line of the list of the threads opens it, and `esc` goes back to the view that opened it. When it opens, Orda reads the thread with `thread read` on a thread of its own (see [Host](#host)), once: `esc` then `enter` reads it again.
 
-- The top line is `thread` in bold `#ffffff`, two spaces, and the title of the thread, as the list of the threads gives it, cut with `…`. After the read, its right part is the count of the messages, muted, such as `2 messages` (`1 message` for one).
+- The top line is `thread` in bold `#ffffff`, two spaces, and the title of the thread, as the list of the threads gives it, cut with `…`, with no right part.
 - The view: for each message, oldest first, a header with its author in bold `#ffffff` (`user`, the name of a person, or `person <id>`), two spaces and its time, as `13 Nov 13:12` in UTC, muted, and for a message out, two spaces and its state (`draft`, `sent`, `answered` or `dropped`), muted. Then the lines of its text, each wrapped 2 columns in as the parley view wraps them. A blank row comes between two messages. When the rows do not fit, the first ones drop.
 - Until the read ends, the view shows `reading…` in the muted color on its first row. A read that fails shows its error on the key line in the error color, and the view is empty.
 - The key line is `esc back`. `tab`, `enter`, the arrows, `t`, `o` and `n` do nothing. A digit that changes the project goes back to home.
