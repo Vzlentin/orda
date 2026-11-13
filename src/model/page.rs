@@ -136,7 +136,8 @@ impl Model {
     /// retired, the latest change first, and the higher ID first for the same time.
     pub fn page(&self) -> Vec<PageLine<'_>> {
         let mut rules: Vec<&Rule> = self
-            .watched_store()
+            .store
+            .watched()
             .map(|store| {
                 store
                     .rules
@@ -175,7 +176,7 @@ impl Model {
     /// The lines of the list `kind`: the rules in their groups, each in ID order, the terms and the parts in ID order,
     /// and the threads with the newest last message first, then those with no message in ID order.
     pub fn list(&self, kind: ListKind) -> Vec<ListLine<'_>> {
-        let Some(store) = self.watched_store() else {
+        let Some(store) = self.store.watched() else {
             return Vec::new();
         };
 
@@ -193,7 +194,8 @@ impl Model {
     /// The threads of the store: the newest last message first, then those with no message in ID order.
     pub(super) fn threads(&self) -> Vec<&ProjectThread> {
         let mut threads: Vec<&ProjectThread> = self
-            .watched_store()
+            .store
+            .watched()
             .map(|store| store.threads.iter().collect())
             .unwrap_or_default();
 

@@ -645,17 +645,12 @@ impl Model {
 
     /// The agents of home, in tree order.
     pub fn agents(&self) -> &[Agent] {
-        self.watch().map_or(&[], |watch| &watch.agents)
+        self.host.watched().map_or(&[], |watch| &watch.agents)
     }
 
     /// The open todos of the list of the project, in ID order.
     pub fn todos(&self) -> &[Todo] {
-        self.watch().map_or(&[], |watch| &watch.todos)
-    }
-
-    /// The watch of the tree, while the host is watched.
-    fn watch(&self) -> Option<&Watch> {
-        self.host.watched()
+        self.host.watched().map_or(&[], |watch| &watch.todos)
     }
 
     /// The watch of the tree of the host.

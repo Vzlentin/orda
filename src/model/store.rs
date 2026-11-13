@@ -117,14 +117,9 @@ impl Model {
         self.store = store;
     }
 
-    /// The store, while it is watched.
-    pub(super) fn watched_store(&self) -> Option<&Store> {
-        self.store.watched()
-    }
-
     /// The lines of the held actions in the state `held`, in ID order.
     pub fn held_lines(&self) -> impl Iterator<Item = StoreLine<'_>> {
-        self.watched_store().into_iter().flat_map(|store| {
+        self.store.watched().into_iter().flat_map(|store| {
             store
                 .held
                 .iter()
@@ -135,7 +130,7 @@ impl Model {
 
     /// The waits in the state `state`, in thread ID order and oldest first in a thread.
     pub fn waits(&self, state: MessageState) -> impl Iterator<Item = Wait<'_>> {
-        self.watched_store().into_iter().flat_map(move |store| {
+        self.store.watched().into_iter().flat_map(move |store| {
             store.threads.iter().flat_map(move |thread| {
                 thread
                     .waits
@@ -159,7 +154,8 @@ impl Model {
 
     /// The rule `id` of the store, while it is watched and has it.
     pub fn rule(&self, id: u64) -> Option<&Rule> {
-        self.watched_store()?
+        self.store
+            .watched()?
             .rules
             .iter()
             .find(|rule| rule.id == id)
@@ -167,7 +163,8 @@ impl Model {
 
     /// The term `id` of the store, while it is watched and has it.
     pub fn term(&self, id: u64) -> Option<&Term> {
-        self.watched_store()?
+        self.store
+            .watched()?
             .terms
             .iter()
             .find(|term| term.id == id)
@@ -175,7 +172,7 @@ impl Model {
 
     /// The persons of the store, while it is watched.
     pub fn persons(&self) -> &[Person] {
-        self.watched_store().map_or(&[], |store| &store.persons)
+        self.store.watched().map_or(&[], |store| &store.persons)
     }
 
     /// The request of `key` on the line of the cursor of home or of the page: `y` approves a held action and marks a

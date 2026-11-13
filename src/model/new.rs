@@ -287,7 +287,7 @@ impl Model {
         let View::New(view) = &self.view else {
             return Vec::new();
         };
-        let nodes = self.watch().map_or(&[][..], |watch| &watch.parleys);
+        let nodes = self.host.watched().map_or(&[][..], |watch| &watch.parleys);
         let has_parley = |todo: &Todo| {
             let slug = slug(&todo.text);
             view.parleys.slugs.contains(&slug) || nodes.contains(&slug)
