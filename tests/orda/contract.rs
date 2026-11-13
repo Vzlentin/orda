@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -15,7 +16,8 @@ use ratatui::crossterm::event::KeyCode;
 use serde_json::json;
 
 use crate::support::{
-    Sandbox, fixture, press, screen, screen_of, wait_until, write_parley, write_parley_as,
+    Host as Served, Sandbox, fixture, fixtures_with, press, screen, screen_of, wait_until,
+    write_parley, write_parley_as,
 };
 
 /// The parley folder of the sandbox: the contract `levels-and-shades` of `orda`, the contract
@@ -63,6 +65,36 @@ fn home_shows_the_contracts_of_the_project_that_no_run_built() {
         let rows = screen(&heading);
         assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
     }
+}
+
+#[test]
+fn the_close_of_the_contract_screen_reads_the_parley_folder() {
+    let sandbox = Sandbox::new();
+    // A host with no agent stops the timer of the runs, so that only the close reads the parley folder.
+    let tree = json!({
+        "ok": true,
+        "value": {
+            "nodes": [
+                { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": [] }
+            ]
+        }
+    });
+    let fixtures = fixtures_with(&sandbox, "watch-tree", &format!("{tree}\n"));
+    let _host = Served::serve(&sandbox, "orda", &fixtures);
+    let mut app = start(&sandbox);
+    wait_until(&mut app, "the watch of the tree", |model| {
+        matches!(model.host(), Host::Watched(_))
+    });
+    press(&mut app, KeyCode::Enter);
+    assert!(matches!(app.model().view(), View::Parley(_)));
+    app.receive(Duration::from_millis(300));
+
+    fs::remove_file(sandbox.state.join("parley/levels-and-shades.json")).unwrap();
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(*app.model().view(), View::Home);
+    wait_until(&mut app, "no contract", |model| {
+        model.contracts().is_empty()
+    });
 }
 
 #[test]

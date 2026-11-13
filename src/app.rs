@@ -290,6 +290,7 @@ impl App {
             _ => return Flow::Continue,
         };
         self.model.clear_note();
+        let was_parley = matches!(self.model.view(), View::Parley(_));
 
         match keys::action(key, self.model.mode()) {
             Some(Action::Quit) => return Flow::Quit,
@@ -387,6 +388,10 @@ impl App {
 
         if !matches!(self.model.view(), View::Parley(_)) {
             self.listener = None;
+
+            if was_parley {
+                parley::shelve(self.env.clone(), self.sender.clone());
+            }
         }
         self.keep_folder();
 
@@ -536,7 +541,6 @@ impl App {
             }
             Some(Open::Contract(slug)) => {
                 self.model.open_contract(&slug);
-                parley::shelve(self.env.clone(), self.sender.clone());
                 preview::list(self.env.clone(), project, self.sender.clone());
             }
             Some(Open::Start(begin)) => {
@@ -800,6 +804,7 @@ impl App {
                 self.model.set_host(host);
             }
             Update::Runs => self.reader.ask(Ask::Again),
+            Update::Parleys => parley::shelve(self.env.clone(), self.sender.clone()),
         }
 
         true

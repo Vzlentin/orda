@@ -125,18 +125,26 @@ fn is_khan(node: &Node) -> bool {
     node.parent.as_deref() == Some(PROJECT_AGENT) && node.name == KHAN
 }
 
+/// The slug of `node` when it is a parley under the project agent.
+fn parley_slug(node: &Node) -> Option<&str> {
+    if node.parent.as_deref() != Some(PROJECT_AGENT) {
+        return None;
+    }
+
+    node.name.strip_prefix(PARLEY)
+}
+
 /// The lines of the agents of `tree`, in tree order: khan, with the work items of `tasks` by node ID, and each parley,
 /// with its parley file.
 pub fn lines(env: &Env, tree: &Tree, tasks: &HashMap<String, Option<String>>) -> Vec<Agent> {
     tree.nodes()
         .iter()
-        .filter(|node| node.parent.as_deref() == Some(PROJECT_AGENT))
         .filter_map(|node| {
             if is_khan(node) {
                 return khan(node, tasks.get(&node.id).and_then(Option::as_deref));
             }
 
-            let slug = node.name.strip_prefix(PARLEY)?;
+            let slug = parley_slug(node)?;
 
             parley(node, slug, parley::read(env, slug).as_ref())
         })
@@ -147,9 +155,8 @@ pub fn lines(env: &Env, tree: &Tree, tasks: &HashMap<String, Option<String>>) ->
 fn parleys(tree: &Tree) -> Vec<ParleyNode> {
     tree.nodes()
         .iter()
-        .filter(|node| node.parent.as_deref() == Some(PROJECT_AGENT))
         .filter_map(|node| {
-            let slug = node.name.strip_prefix(PARLEY)?;
+            let slug = parley_slug(node)?;
 
             Some(ParleyNode {
                 id: node.id.clone(),
@@ -167,6 +174,8 @@ pub enum Update {
     Host(Host),
     /// A run node came, changed or went: the runs need a read.
     Runs,
+    /// A parley node came, changed or went, and no run node: the parley folder needs a read.
+    Parleys,
 }
 
 impl From<Host> for Update {
@@ -200,10 +209,10 @@ pub fn watch<M: From<Report<Update>> + Send + 'static>(
     )
 }
 
-/// One watch of the tree: it reports the agents and the todos after the reply and after each event, and `Runs` after
-/// an event of a run node of workflows or of a node under one. It watches each new khan once for its work item. It
-/// asks the classifier about the open todos with no answer, and reports again after its reply. It gives the error that
-/// ends the watch, and breaks after the drop of the `Watcher`.
+/// One watch of the tree: it reports the agents and the todos after the reply and after each event, `Runs` after an
+/// event of a run node of workflows or of a node under one, and else `Parleys` after an event of a parley node. It
+/// watches each new khan once for its work item. It asks the classifier about the open todos with no answer, and
+/// reports again after its reply. It gives the error that ends the watch, and breaks after the drop of the `Watcher`.
 fn follow<M: From<Report<Update>>>(
     env: &Env,
     project: &str,
@@ -247,14 +256,38 @@ fn follow<M: From<Report<Update>>>(
             Ok(event) => event,
             Err(error) => return ControlFlow::Continue(error),
         };
-        let gone = match &event {
-            TreeEvent::Removed { removed } => removed.iter().any(|id| tree.under(id, RUN)),
-            TreeEvent::Nodes { .. } => false,
-        };
-        let changed = tree.apply(event);
-
-        if gone || changed.iter().any(|id| tree.under(id, RUN)) {
-            outbox.post(Update::Runs)?;
+        if let Some(update) = apply(&mut tree, event) {
+            outbox.post(update)?;
         }
     }
+}
+
+/// Applies `event` to `tree`, and gives the read that it needs: `Runs` when a touched node is a run node or under one,
+/// else `Parleys` when a touched node is a parley node, else nothing. `Runs` wins, because a read of the runs also
+/// reads the parley folder. A removed node is tested in the tree before the event, and a changed node after it.
+fn apply(tree: &mut Tree, event: TreeEvent) -> Option<Update> {
+    let removed = match &event {
+        TreeEvent::Removed { removed } => touched(tree, removed),
+        TreeEvent::Nodes { .. } => None,
+    };
+    let changed = tree.apply(event);
+    let changed = touched(tree, &changed);
+
+    match (removed, changed) {
+        (Some(Update::Runs), _) | (_, Some(Update::Runs)) => Some(Update::Runs),
+        (removed, changed) => removed.or(changed),
+    }
+}
+
+/// The read that the nodes `ids` of `tree` need: `Runs` when one is a run node or under one, else `Parleys` when one is
+/// a parley node, else nothing.
+fn touched(tree: &Tree, ids: &[String]) -> Option<Update> {
+    if ids.iter().any(|id| tree.under(id, RUN)) {
+        return Some(Update::Runs);
+    }
+
+    tree.nodes()
+        .iter()
+        .any(|node| ids.contains(&node.id) && parley_slug(node).is_some())
+        .then_some(Update::Parleys)
 }

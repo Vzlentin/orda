@@ -11,7 +11,7 @@ use serde_json::json;
 
 use crate::support::{
     Host, READ, Sandbox, copy, draw, fixture, replace, rows, screen, screen_of, start, terminal,
-    until, wait_until, write_parley, write_views,
+    until, wait_until, write_parley, write_parley_as, write_views,
 };
 
 /// The khan of the fixture tree, with `state` and `todos`.
@@ -534,4 +534,25 @@ fn an_error_of_the_host_shows_on_the_key_line_in_red() {
         terminal.backend().buffer()[(1, 7)].fg,
         Color::Rgb(0xe9, 0x87, 0x7f)
     );
+}
+
+#[test]
+fn an_event_of_a_parley_node_reads_the_parley_folder_and_not_the_runs() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
+    wait_until(&mut app, "runs and agents", |model| {
+        !model.reading() && model.agents().len() == 2
+    });
+    assert!(app.model().contracts().is_empty());
+
+    let before = lists(&sandbox);
+    write_parley_as(&sandbox, "levels-and-shades-contract", "levels-and-shades");
+    host.push("watch-tree", r#"{"event":{"removed":["c0ffee02"]}}"#);
+    wait_until(&mut app, "the contract", |model| {
+        !model.contracts().is_empty()
+    });
+
+    assert_eq!(lists(&sandbox), before);
 }

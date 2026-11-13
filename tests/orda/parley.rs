@@ -1037,6 +1037,21 @@ fn the_read_back_shows_the_terms_and_enter_sends_ok() {
 }
 
 #[test]
+fn the_close_of_the_parley_view_reads_the_parley_folder() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-read-back");
+    wait_until(&mut app, "the runs", |model| !model.reading());
+    assert!(app.model().contracts().is_empty());
+
+    write_parley_as(&sandbox, "levels-and-shades-contract", "levels-and-shades");
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(*app.model().view(), View::Home);
+    wait_until(&mut app, "the contract", |model| {
+        !model.contracts().is_empty()
+    });
+}
+
+#[test]
 fn a_correction_on_the_read_back_shows_under_the_terms() {
     let sandbox = Sandbox::new();
     let (host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-read-back");
