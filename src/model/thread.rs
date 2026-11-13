@@ -73,6 +73,18 @@ impl Model {
         open
     }
 
+    /// The view of the store that shows, while `project` is the selected project.
+    fn shown_store(&mut self, project: &str) -> Option<&mut StoreView> {
+        if project != self.project().name {
+            return None;
+        }
+        let View::Store(view) = &mut self.view else {
+            return None;
+        };
+
+        Some(view.as_mut())
+    }
+
     /// Takes the read of the thread `thread` of `project`: its messages, or its error. It takes it only while the
     /// thread view of that thread shows and reads, and gives whether it took it.
     pub fn read_thread(
@@ -81,13 +93,7 @@ impl Model {
         thread: u64,
         read: Result<ThreadMessages, String>,
     ) -> bool {
-        if project != self.project().name {
-            return false;
-        }
-        let View::Store(view) = &mut self.view else {
-            return false;
-        };
-        let StoreView::Thread(view) = view.as_mut() else {
+        let Some(StoreView::Thread(view)) = self.shown_store(project) else {
             return false;
         };
         if view.thread != thread || view.read != Read::Reading {
@@ -106,13 +112,7 @@ impl Model {
         rule: u64,
         found: Result<Option<Found>, String>,
     ) -> bool {
-        if project != self.project().name {
-            return false;
-        }
-        let View::Store(view) = &mut self.view else {
-            return false;
-        };
-        let StoreView::Source(view) = view.as_mut() else {
+        let Some(StoreView::Source(view)) = self.shown_store(project) else {
             return false;
         };
         if view.rule.id != rule || view.read != Read::Reading {
