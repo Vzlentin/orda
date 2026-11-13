@@ -182,7 +182,10 @@ impl Model {
         let line = match &self.view {
             View::Home => match *self.home().get(self.home_cursor())? {
                 HomeLine::Store(line) => line,
-                HomeLine::Agent(_) | HomeLine::Run(_) | HomeLine::Todo(_) => return None,
+                HomeLine::Agent(_)
+                | HomeLine::Run(_)
+                | HomeLine::Starting(_)
+                | HomeLine::Todo(_) => return None,
             },
             View::Store(view) => match self.page_line(view.page()?)? {
                 PageLine::Store(line) => line,

@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use orda::app::App;
 use orda::env::Env;
@@ -446,6 +447,7 @@ fn a_run_that_did_not_start_shows_its_error_and_the_map_stays() {
         Some(&Note::Failed("No such branch".to_owned()))
     );
     assert!(matches!(app.model().view(), View::Preview(_)));
+    assert!(app.model().starts().is_empty());
 
     // An outcome with no error names the run and its status.
     fs::write(
@@ -717,4 +719,75 @@ fn plus_adds_after_the_box_of_the_cursor_and_minus_removes_the_last_workflow() {
     press(&mut app, KeyCode::Right);
     press(&mut app, KeyCode::Char('-'));
     assert_eq!(chain_of(&app), (vec!["ship".to_owned()], 0));
+}
+
+/// The app on home after `R` started a ship on the typed work item, with the fixtures of `new` that it gives, once a
+/// read after the start came, which does not have the run yet.
+pub fn starting(sandbox: &Sandbox) -> (PathBuf, App) {
+    let fixtures = copy(sandbox, "new");
+    let mut app = start(sandbox, &fixtures);
+    type_text(&mut app, TYPED);
+    pick(&mut app, 3);
+    press(&mut app, KeyCode::Char('R'));
+    assert_eq!(app.model().starts().len(), 1);
+
+    let lists = |sandbox: &Sandbox| {
+        sandbox
+            .log()
+            .iter()
+            .filter(|line| line.ends_with(" list --json"))
+            .count()
+    };
+    let before = lists(sandbox);
+    wait_until(&mut app, "home and a read", |model| {
+        *model.view() == View::Home && lists(sandbox) > before
+    });
+    app.receive(Duration::from_millis(200));
+
+    (fixtures, app)
+}
+
+#[test]
+fn r_puts_a_starting_line_on_home_at_once_until_a_read_has_its_run() {
+    let sandbox = Sandbox::new();
+    let (fixtures, mut app) = starting(&sandbox);
+    assert_eq!(app.model().starts()[0].run.as_deref(), Some(RUN));
+
+    for width in [40, 100, 160] {
+        let heading = format!("Home with a run that starts ({width} columns)");
+        let screen = screen(&heading);
+        assert_eq!(
+            screen_of(&app, width, screen.len() as u16),
+            screen,
+            "{heading}"
+        );
+    }
+
+    // enter, t and o do nothing on it.
+    for key in ['\n', 't', 'o'] {
+        let code = if key == '\n' {
+            KeyCode::Enter
+        } else {
+            KeyCode::Char(key)
+        };
+        press(&mut app, code);
+        assert_eq!(*app.model().view(), View::Home);
+        assert_eq!(app.model().draft(), None);
+        assert_eq!(app.model().note(), None);
+    }
+
+    fs::write(
+        fixtures.join("list.json"),
+        json!([{ "runId": RUN, "workflow": "ship", "title": TYPED, "status": "running", "repository": null }])
+            .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        fixtures.join(format!("show-{RUN}.json")),
+        json!({ "status": "running", "steps": ["◉ research"] }).to_string(),
+    )
+    .unwrap();
+    wait_until(&mut app, "the run", |model| model.runs().len() == 1);
+    assert!(app.model().starts().is_empty());
+    assert_eq!(app.model().home().len(), 1);
 }

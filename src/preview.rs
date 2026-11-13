@@ -31,12 +31,12 @@ pub struct Previewed {
     pub read: Result<(Arc<Folder>, Plan), String>,
 }
 
-/// The end of the start of `R` of the map before a run `id`: nothing for a run that started, else its error.
+/// The end of the start of `R` of the map before a run `id`: the run ID of a run that started, else its error.
 #[derive(Debug)]
 pub struct Ran {
     pub project: String,
     pub id: u64,
-    pub started: Result<(), String>,
+    pub started: Result<String, String>,
 }
 
 /// A temporary folder of a map before a run, which goes when the last holder drops it.
@@ -250,7 +250,7 @@ pub fn run<M: From<Ran> + Send + 'static>(
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let started = match workflows::start(&env, &project, &folder.path, &args) {
-            Ok(outcome) if outcome.status == "started" => Ok(()),
+            Ok(outcome) if outcome.status == "started" => Ok(outcome.run_id),
             Ok(outcome) => Err(outcome
                 .error
                 .unwrap_or_else(|| format!("The run {} is {}", outcome.run_id, outcome.status))),

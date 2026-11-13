@@ -1,9 +1,11 @@
+use std::collections::HashMap;
 use std::path::Path;
 
-use orda::model::agent::Pick;
-use orda::model::map::{Move, Origin};
+use orda::model::agent::{Above, Leaf, Pick};
+use orda::model::map::{self, Move, Phase, Session, Source, Tree};
 use orda::model::read::Read;
 use orda::model::todo::{Classifier, Todo};
+use orda::model::walk::Origin;
 use orda::model::{
     self, Ended, Host, Mark, Model, Open, Place, Project, Run, Runs, Status, View, Watch,
 };
@@ -418,4 +420,101 @@ fn when_is_the_date_and_time_of_the_run_id() {
     ] {
         assert_eq!(model::when(id), None, "{id}");
     }
+}
+
+/// The levels of a run of `status` with the steps `steps`, each with no step under it, and `implement` with one agent.
+fn steps_tree(status: &str, steps: &[&str]) -> Tree {
+    map::tree(&Source {
+        id: "2".to_owned(),
+        workflow: "ship".to_owned(),
+        status: self::status(status),
+        steps: lines(steps),
+        took: None,
+        phases: vec![Phase {
+            text: "implement".to_owned(),
+            child: None,
+            sessions: vec![Session {
+                mark: Mark::AtWork,
+                took: None,
+                leaf: Leaf {
+                    conversation: "7".to_owned(),
+                    role: "implementer".to_owned(),
+                    prompt: None,
+                    model: String::new(),
+                    answer: None,
+                },
+            }],
+            elapsed: None,
+        }],
+        items: HashMap::new(),
+    })
+}
+
+/// The column of the cursor, the boxes and whether the run ended, of the map of `model`, under the agent view or not.
+fn map_of(model: &Model) -> (usize, usize, bool) {
+    let map = match model.view() {
+        View::Map(map) => map,
+        View::Agent(view) => match &view.above {
+            Above::Map(map) => map,
+            Above::Home => panic!("no map"),
+        },
+        view => panic!("no map: {view:?}"),
+    };
+    let walk = map.state.ready().unwrap();
+
+    (
+        walk.cursor().column,
+        walk.tree.level.row.len(),
+        walk.tree.ended,
+    )
+}
+
+#[test]
+fn a_map_follows_its_run_once_at_a_time_keeps_its_cursor_and_stops_when_the_run_ended() {
+    let mut model = home();
+    assert_eq!(model.open(), Some(Open::Map("2".to_owned())));
+    // The first read runs: a read of the runs asks no other.
+    assert_eq!(model.follow(), None);
+    assert!(model.opened(
+        "orda",
+        "2",
+        Ok(steps_tree(
+            "running",
+            &["✓ research  1m", "✓ plan  2m", "◉ review"]
+        ))
+    ));
+    model.move_cursor(Move::Right);
+    model.move_cursor(Move::Right);
+    assert_eq!(map_of(&model), (2, 3, false));
+
+    assert_eq!(model.follow(), Some("2".to_owned()));
+    assert_eq!(model.follow(), None);
+    // A new read that fails keeps the map, with no error.
+    assert!(model.opened("orda", "2", Err("locked".to_owned())));
+    assert_eq!(model.alert(), None);
+    assert_eq!(map_of(&model), (2, 3, false));
+
+    // A smaller tree keeps the cursor on its last box.
+    assert_eq!(model.follow(), Some("2".to_owned()));
+    assert!(model.opened(
+        "orda",
+        "2",
+        Ok(steps_tree("running", &["✓ research  1m", "◉ implement"]))
+    ));
+    assert_eq!(map_of(&model), (1, 2, false));
+    assert!(!model.opened("orda", "2", Ok(steps_tree("running", &["✓ research  1m"]))));
+
+    // The map under the agent view follows too, and the read of a run that ended is the last.
+    assert!(matches!(model.open(), Some(Open::Agent(_))));
+    assert_eq!(model.follow(), Some("2".to_owned()));
+    assert!(model.opened(
+        "orda",
+        "2",
+        Ok(steps_tree(
+            "shipped",
+            &["✓ research  1m", "✓ implement  3m"]
+        ))
+    ));
+    assert_eq!(map_of(&model), (1, 2, true));
+    assert_eq!(model.follow(), None);
 }

@@ -1,7 +1,7 @@
 //! The library: the runs that ended, with the cursor and the filter line of its view.
 
 use super::map::Move;
-use super::{Ended, library, step};
+use super::{Ended, Model, View, library, step};
 
 /// The library: the run ID of its cursor, and the text of its filter line while the line is open.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -68,5 +68,17 @@ impl Library {
         if let Some(filter) = &mut self.filter {
             filter.pop();
         }
+    }
+}
+
+impl Model {
+    /// Moves the cursor of the library that shows to the line above or below, if there is one.
+    pub(super) fn move_library(&mut self, to: Move) {
+        let View::Library(library) = &self.view else {
+            return;
+        };
+        let mut moved = library.clone();
+        moved.go(&moved.lines(self.ended()), to);
+        self.view = View::Library(moved);
     }
 }

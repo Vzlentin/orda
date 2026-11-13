@@ -7,7 +7,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::{MUTED, SHORT, TEXT, color, cut, draw_rows};
+use super::{MUTED, SHORT, TEXT, color, cut, draw_rows, reading};
 use crate::day::day_time;
 use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
@@ -36,9 +36,8 @@ pub fn keys(model: &Model, short: bool) -> String {
                 STORE_END[usize::from(short)]
             )
         }
-        Some(HomeLine::Agent(_) | HomeLine::Run(_) | HomeLine::Todo(_)) | None => {
-            KEYS[usize::from(short)].to_owned()
-        }
+        Some(HomeLine::Agent(_) | HomeLine::Run(_) | HomeLine::Starting(_) | HomeLine::Todo(_))
+        | None => KEYS[usize::from(short)].to_owned(),
     }
 }
 
@@ -74,14 +73,19 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
 }
 
 /// Draws one line for each line of home of `model` in `area`, from the line that keeps the cursor in view. The line of
-/// the cursor has the selected background, and keeps its colors.
+/// the cursor has the selected background, and keeps its colors. Until the first read of the runs ends, a muted
+/// `reading…` comes first.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     let lines = model.home();
     let marked = lines.iter().map(|line| (Some(line.mark()), line.what()));
     let columns = Columns::new(area.width, wide, marked);
-    let rows = lines.into_iter().map(|line| columns.line(line)).collect();
+    let first = model.reading().then(reading);
+    let rows = first
+        .into_iter()
+        .chain(lines.into_iter().map(|line| columns.line(line)))
+        .collect();
 
-    let cursor = model.home_cursor();
+    let cursor = model.home_cursor() + usize::from(model.reading());
     draw_rows(frame, area, rows, cursor, Some(cursor));
 }
 
@@ -188,8 +192,11 @@ impl Columns {
     }
 }
 
-/// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, else
-/// the color of the mark of the line. A todo is nowhere. A held action is at the name of the rule that it breaks, else
+/// The place of a run that `R` starts, until a read has it.
+const STARTING: &str = "starting…";
+
+/// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main and
+/// for a run that starts, else the color of the mark of the line. A todo is nowhere. A held action is at the name of the rule that it breaks, else
 /// at its reason, a draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its
 /// short form.
 fn place(line: HomeLine, short: bool) -> Option<(String, Color)> {
@@ -219,6 +226,7 @@ fn place(line: HomeLine, short: bool) -> Option<(String, Color)> {
         HomeLine::Store(StoreLine::Sent(wait)) => {
             (format!("sent {}", day_time(wait.message.at)), mark)
         }
+        HomeLine::Starting(_) => (STARTING.to_owned(), MUTED),
         HomeLine::Todo(_) => return None,
     };
 

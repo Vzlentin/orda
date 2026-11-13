@@ -6,7 +6,8 @@ use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 
 use crate::support::{
-    READ, Sandbox, copy, draw, fixture, replace, rows, screen, screen_of, terminal,
+    Host, READ, Sandbox, copy, draw, fixture, press, replace, rows, screen, screen_of, terminal,
+    wait_until, write_parley,
 };
 
 /// The app on the project `orda` of the fixtures of `home`, with its first read taken.
@@ -212,10 +213,68 @@ fn a_read_blocks_no_key() {
     assert_eq!(app.update(&q), Flow::Quit);
     assert!(!app.receive(Duration::ZERO));
     assert!(app.model().runs().is_empty());
+    assert_eq!(screen_of(&app, 40, 6)[2], format!("{:40}", "reading…"));
 
     fs::remove_file(&wait).unwrap();
     assert!(app.receive(READ));
     assert_eq!(app.model().runs().len(), 4);
+    assert!(!app.model().reading());
+}
+
+/// The app on the project `orda` of the fixtures of `home` with the host of the fixtures, whose first read of the runs
+/// waits, once the agents came.
+pub fn reading(sandbox: &Sandbox) -> (Host, App) {
+    let repo = sandbox.home_project();
+    fs::write(sandbox.home.join("workflows.wait"), "").unwrap();
+    write_parley(sandbox, "levels-and-shades");
+    let host = Host::serve(sandbox, "orda", &fixture("host"));
+    let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
+    wait_until(&mut app, "the agents", |model| model.agents().len() == 2);
+
+    (host, app)
+}
+
+#[test]
+fn home_and_the_library_say_reading_in_the_muted_color_until_the_first_read_ends() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = reading(&sandbox);
+    assert!(app.model().reading());
+
+    for (view, widths) in [("Home", [40, 100, 160]), ("Library", [40, 100, 160])] {
+        if view == "Library" {
+            press(&mut app, KeyCode::Tab);
+        }
+        for width in widths {
+            let heading = format!("{view} while it reads ({width} columns)");
+            let screen = screen(&heading);
+            let mut terminal = terminal(width, screen.len() as u16);
+            draw(&mut terminal, &app);
+            assert_eq!(rows(&terminal), screen, "{heading}");
+            let x = u16::from(width >= 100);
+            assert_eq!(
+                terminal.backend().buffer()[(x, 2)].fg,
+                Color::Rgb(0xb2, 0xa4, 0x92),
+                "{heading}"
+            );
+        }
+    }
+
+    fs::remove_file(sandbox.home.join("workflows.wait")).unwrap();
+    wait_until(&mut app, "the first read", |model| !model.reading());
+    assert!(screen_of(&app, 100, 8)[0].ends_with("library · 4 runs "));
+}
+
+#[test]
+fn a_first_read_that_fails_ends_the_reading() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    fs::write(sandbox.home.join("workflows.fail"), "workflows: locked\n").unwrap();
+    let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
+
+    assert!(app.receive(READ));
+    assert!(!app.model().reading());
+    assert_eq!(app.model().error(), Some("workflows: locked"));
+    assert_eq!(screen_of(&app, 40, 6)[2], " ".repeat(40));
 }
 
 #[test]
@@ -255,9 +314,11 @@ fn a_project_change_empties_home_and_reads_the_new_project() {
     app.update(&two);
     assert_eq!(app.model().project().name, "main");
     assert!(app.model().runs().is_empty());
+    assert!(app.model().reading());
 
     assert!(app.receive(READ));
     assert_eq!(app.model().runs().len(), 4);
+    assert!(!app.model().reading());
     assert!(
         sandbox
             .log()

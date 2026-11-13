@@ -88,7 +88,10 @@ fn classifies(host: &Host) -> Vec<Value> {
 
 /// Waits until the open todos of the model, by ID, have the answers `answered`.
 fn wait_todos(app: &mut App, answered: &[(u64, bool)]) {
-    wait_until(app, "todos", |model| {
+    wait_until(app, "todos and read of the runs", |model| {
+        if model.reading() {
+            return false;
+        }
         let todos: Vec<(u64, bool)> = model
             .todos()
             .iter()
@@ -206,11 +209,10 @@ fn with_no_classifier_the_todos_stay_in_id_order_and_orda_asks_again_only_for_ne
     let fixtures = fixtures(&sandbox, None);
     let host = Host::serve(&sandbox, "orda", &fixtures);
     let mut app = start(&sandbox);
-    wait_until(
-        &mut app,
-        "no classifier",
-        |model| matches!(model.host(), HostState::Watched(watch) if watch.classifier == Classifier::Missing),
-    );
+    wait_until(&mut app, "no classifier", |model| {
+        !model.reading()
+            && matches!(model.host(), HostState::Watched(watch) if watch.classifier == Classifier::Missing)
+    });
 
     let screen = screen_of(&app, 100, 9);
     let texts: Vec<&str> = sort(app.model().todos())

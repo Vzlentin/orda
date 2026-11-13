@@ -737,6 +737,20 @@ impl Tree {
 
         Some(end)
     }
+
+    /// Whether the node `id` or one of its ancestors has an ID that starts with `prefix`. A node that is not in the tree
+    /// has only its own ID. The walk up takes at most one step for each node, also when the parents of the host make a
+    /// loop.
+    pub fn under(&self, id: &str, prefix: &str) -> bool {
+        std::iter::successors(Some(id), |id| {
+            self.0
+                .iter()
+                .find(|node| node.id == *id)
+                .and_then(|node| node.parent.as_deref())
+        })
+        .take(self.0.len() + 1)
+        .any(|id| id.starts_with(prefix))
+    }
 }
 
 /// Opens a connection to the host of `project`, and sends `watch-tree`. It gives the connection, whose events are

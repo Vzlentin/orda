@@ -8,18 +8,16 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::boxes::{self, Entry, GAP, PAD, Placed};
-use super::{MUTED, TEXT, color, cut_spans};
-use crate::model::map::{Cursor, Level, Map, Stage, Try, Walk};
+use super::{MUTED, TEXT, color, cut_spans, reading};
+use crate::model::map::{Level, Stage, Try};
 use crate::model::read::Read;
+use crate::model::walk::{Cursor, Map, Walk};
 
 /// The key line of the map.
 const KEYS: &str = "←→ ↑↓ move · enter down · esc up";
 
 /// The key line of the map below 60 columns, where the boxes are a list.
 const SHORT_KEYS: &str = "enter down · esc up";
-
-/// The line of a map that reads.
-pub(super) const READING: &str = "reading…";
 
 /// The key line of the map, in its short form when `short`.
 pub fn keys(short: bool) -> &'static str {
@@ -83,7 +81,7 @@ pub fn draw(frame: &mut Frame, area: Rect, map: &Map, short: bool) {
                 area.width.saturating_sub(indent),
                 area.height.min(1),
             );
-            frame.render_widget(Line::styled(READING, Style::new().fg(MUTED)), row);
+            frame.render_widget(reading(), row);
             return;
         }
         Read::Failed(_) => return,

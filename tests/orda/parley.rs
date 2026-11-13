@@ -10,7 +10,9 @@ use orda::model::new::{Item, Section, With};
 use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent, ViewSize};
 use orda::model::reply::Recipient;
 use orda::model::todo::Classifier;
-use orda::model::{Agent, AgentPlace, AgentState, Host as Tree, Model, Project, Role, View, Watch};
+use orda::model::{
+    Agent, AgentPlace, AgentState, Host as Tree, Model, Project, Role, Runs, View, Watch,
+};
 use orda::parley::Stage;
 use orda::workflows::Id;
 use ratatui::crossterm::event::{Event, KeyCode};
@@ -1219,6 +1221,7 @@ fn home_shows_a_parley_that_reads_its_terms_back() {
         dir: "/orda".into(),
     };
     let mut model = Model::new(vec![project], 0, None);
+    model.read("orda", Ok(Runs::default()));
     model.set_host(Tree::Watched(Watch {
         agents: vec![Agent {
             id: "c0ffee02".to_owned(),

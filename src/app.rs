@@ -605,9 +605,21 @@ impl App {
         }
     }
 
+    /// Takes a read of the runs, and gives whether it is of the selected project. Each read that it takes reads the map
+    /// of a run that has not ended again, on a thread.
+    fn read_runs(&mut self, read: Read) -> bool {
+        let took = self.model.read(&read.project, read.runs);
+
+        if took && let Some(id) = self.model.follow() {
+            let project = self.model.project().clone();
+            runs::open(self.env.clone(), project, id, self.sender.clone());
+        }
+        took
+    }
+
     /// Takes the messages that came, after a wait of at most `timeout` for a message of the selected project, and gives
     /// whether such a message came. While the watch of the tree runs, the runs are read again after an update of a run
-    /// node and not on the timer.
+    /// node or of a node under one, and not on the timer.
     pub fn receive(&mut self, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         let mut taken = false;
@@ -624,7 +636,7 @@ impl App {
             };
 
             taken |= match message {
-                Message::Read(read) => self.model.read(&read.project, read.runs),
+                Message::Read(read) => self.read_runs(read),
                 Message::Agents(report) => self.take(report),
                 Message::Store(report) => self.take_store(report),
                 Message::Thread(read) => {

@@ -1,0 +1,352 @@
+//! The view state of the map of a run: the walk of its levels with a cursor on each, the view that it goes back to,
+//! and the reads that follow its run.
+
+use super::agent::{Above, AgentView, Leaf};
+use super::library::Library;
+use super::map::{Below, Level, Move, Outcome, Stage, Tree, Try};
+use super::read::Read;
+use super::{Model, Open, View};
+
+/// A place on a level: a row (the main row at 0, then the rows of the rounds), a box of the row and a try of the box.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cursor {
+    pub row: usize,
+    pub column: usize,
+    pub attempt: usize,
+}
+
+impl Cursor {
+    /// Whether it is on the box `column` of the row `row`.
+    pub fn on(self, row: usize, column: usize) -> bool {
+        (self.row, self.column) == (row, column)
+    }
+}
+
+impl Level {
+    /// The step down from this level at `cursor`, when the try at `cursor` has a level under it.
+    fn down(&self, cursor: Cursor) -> Option<Down<'_>> {
+        let stage = self.stages(cursor.row).get(cursor.column)?;
+        let attempt = stage.tries.get(cursor.attempt)?;
+        let Some(Below::Level(under)) = &attempt.below else {
+            return None;
+        };
+
+        Some(Down {
+            level: self,
+            cursor,
+            stage,
+            attempt,
+            under,
+        })
+    }
+}
+
+/// A step down from `level` at `cursor`, on the box `stage` and the try `attempt`, to the level `under`.
+struct Down<'a> {
+    level: &'a Level,
+    cursor: Cursor,
+    stage: &'a Stage,
+    attempt: &'a Try,
+    under: &'a Level,
+}
+
+/// The walk of the levels of a run: the cursor of each level above, and the cursor of the level that shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Walk {
+    pub tree: Tree,
+    above: Vec<Cursor>,
+    cursor: Cursor,
+}
+
+impl Walk {
+    /// The walk on the first box of the root level.
+    pub fn new(tree: Tree) -> Walk {
+        Walk {
+            tree,
+            above: Vec::new(),
+            cursor: Cursor::default(),
+        }
+    }
+
+    pub fn cursor(&self) -> Cursor {
+        self.cursor
+    }
+
+    /// The steps down from the root level to the level that shows, one for each cursor above. `down()` pushes a cursor
+    /// only on a try with a level under it, so the path goes down to the level that shows.
+    fn path(&self) -> impl Iterator<Item = Down<'_>> {
+        self.above.iter().scan(&self.tree.level, |level, &cursor| {
+            let down = level.down(cursor)?;
+            *level = down.under;
+
+            Some(down)
+        })
+    }
+
+    /// The level that shows.
+    pub fn level(&self) -> &Level {
+        self.path()
+            .last()
+            .map_or(&self.tree.level, |down| down.under)
+    }
+
+    /// The place of the level that shows, under the workflow of the run: for each step down, `round <r>` when the box
+    /// is in the row of a round, the label of the box, `try <n>`, and the workflow of the level under it when it is
+    /// known. It is empty at the root level.
+    pub fn here(&self) -> Vec<String> {
+        self.path()
+            .flat_map(|down| {
+                let round = (down.cursor.row > 0)
+                    .then(|| format!("round {}", down.level.rounds[down.cursor.row - 1].number));
+
+                round
+                    .into_iter()
+                    .chain([
+                        down.stage.label.clone(),
+                        format!("try {}", down.cursor.attempt + 1),
+                    ])
+                    .chain(down.under.workflow.clone())
+            })
+            .collect()
+    }
+
+    /// The box and the try of the cursor, with the agent under the try, when it has one.
+    pub fn leaf(&self) -> Option<(&Stage, &Try, &Leaf)> {
+        let stage = self
+            .level()
+            .stages(self.cursor.row)
+            .get(self.cursor.column)?;
+        let attempt = stage.tries.get(self.cursor.attempt)?;
+        let Some(Below::Agent(leaf)) = &attempt.below else {
+            return None;
+        };
+
+        Some((stage, attempt, leaf))
+    }
+
+    /// The outcome of the level that shows: of the run at the root, else of the try above it.
+    pub fn outcome(&self) -> Outcome {
+        self.path()
+            .last()
+            .map_or_else(|| self.tree.outcome.clone(), |down| down.attempt.outcome())
+    }
+
+    /// Moves the cursor. `←` and `→` move between the boxes of a row, and select the first try. `↓` selects the next
+    /// try, and from the last try of the round anchor or of a box in the row of a round, the first box of the next
+    /// round row. `↑` selects the try before, and from the first try, the last try of the first box of the round row
+    /// above, or of the anchor from the first round row.
+    pub fn go(&mut self, to: Move) {
+        let level = self.level();
+        let Cursor {
+            row,
+            column,
+            attempt,
+        } = self.cursor;
+        let tries = |row: usize, column: usize| {
+            level
+                .stages(row)
+                .get(column)
+                .map_or(0, |stage| stage.tries.len())
+        };
+
+        let cursor = match to {
+            Move::Left if column > 0 => Some((row, column - 1, 0)),
+            Move::Right if column + 1 < level.stages(row).len() => Some((row, column + 1, 0)),
+            Move::Down if attempt + 1 < tries(row, column) => Some((row, column, attempt + 1)),
+            Move::Down if (row > 0 || column == level.anchor) && row < level.rounds.len() => {
+                Some((row + 1, 0, 0))
+            }
+            Move::Up if attempt > 0 => Some((row, column, attempt - 1)),
+            Move::Up if row > 1 => Some((row - 1, 0, tries(row - 1, 0).saturating_sub(1))),
+            Move::Up if row == 1 => {
+                Some((0, level.anchor, tries(0, level.anchor).saturating_sub(1)))
+            }
+            _ => None,
+        };
+
+        if let Some((row, column, attempt)) = cursor {
+            self.cursor = Cursor {
+                row,
+                column,
+                attempt,
+            };
+        }
+    }
+
+    /// Goes down to the level under the selected try, and gives whether there is one.
+    pub fn down(&mut self) -> bool {
+        let has = self.level().down(self.cursor).is_some();
+
+        if has {
+            self.above.push(self.cursor);
+            self.cursor = Cursor::default();
+        }
+
+        has
+    }
+
+    /// Takes `tree`, a new read of the same run, and keeps the cursors: each cursor above while the new tree has the level
+    /// under it, and the cursor of the level that shows, on the last row, box and try that the level has.
+    fn renew(&mut self, tree: Tree) {
+        self.tree = tree;
+        let kept = self.path().count();
+
+        if let Some(&cursor) = self.above.get(kept) {
+            self.cursor = cursor;
+            self.above.truncate(kept);
+        }
+        let level = self.level();
+        let row = self.cursor.row.min(level.rounds.len());
+        let column = self
+            .cursor
+            .column
+            .min(level.stages(row).len().saturating_sub(1));
+        let tries = level
+            .stages(row)
+            .get(column)
+            .map_or(0, |stage| stage.tries.len());
+
+        self.cursor = Cursor {
+            row,
+            column,
+            attempt: self.cursor.attempt.min(tries.saturating_sub(1)),
+        };
+    }
+
+    /// Goes up a level, back on the box and the try that it went down from, and gives whether there is a level above.
+    pub fn up(&mut self) -> bool {
+        match self.above.pop() {
+            Some(cursor) => {
+                self.cursor = cursor;
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+/// The view that a map goes back to from its root level.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Home,
+    Library(Library),
+}
+
+/// The map of a run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Map {
+    pub origin: Origin,
+    pub id: String,
+    pub workflow: String,
+    pub title: String,
+    pub state: Read<Walk>,
+    /// Whether a new read of the map runs, after a first read that it took.
+    rereading: bool,
+}
+
+impl Map {
+    /// The map of the run `id` that `origin` opened, while its first read runs.
+    pub(super) fn open(origin: Origin, id: String, workflow: String, title: String) -> Map {
+        Map {
+            origin,
+            id,
+            workflow,
+            title,
+            state: Read::Reading,
+            rereading: false,
+        }
+    }
+}
+
+impl Model {
+    /// On a map that read its run, goes down to the level under the selected try, else opens the view of the agent
+    /// under it, and gives that agent to look at.
+    pub(super) fn descend(&mut self) -> Option<Open> {
+        let View::Map(map) = &mut self.view else {
+            return None;
+        };
+        let walk = map.state.ready_mut()?;
+
+        if walk.down() {
+            return None;
+        }
+        let (stage, attempt, leaf) = walk.leaf()?;
+        let mut path = vec![map.workflow.clone()];
+        path.extend(walk.here());
+        path.push(stage.label.clone());
+
+        if stage.tries.len() > 1 {
+            path.push(format!("try {}", walk.cursor().attempt + 1));
+        }
+        let (attempt, leaf) = (attempt.clone(), leaf.clone());
+
+        match std::mem::replace(&mut self.view, View::Home) {
+            View::Map(map) => Some(self.show_agent(AgentView::leaf(map, path, &attempt, &leaf))),
+            view => {
+                self.view = view;
+                None
+            }
+        }
+    }
+
+    /// Goes back from a map to the view that opened it.
+    pub(super) fn close_map(&mut self) {
+        if let View::Map(map) = &self.view {
+            self.view = match &map.origin {
+                Origin::Home => View::Home,
+                Origin::Library(library) => View::Library(library.clone()),
+            };
+        }
+    }
+
+    /// The map that shows, or the map under the agent view.
+    fn followed(&mut self) -> Option<&mut Map> {
+        match &mut self.view {
+            View::Map(map) => Some(map),
+            View::Agent(view) => match &mut view.above {
+                Above::Map(map) => Some(map),
+                Above::Home => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// At a read of the runs, the run of the map that shows, or of the map under the agent view, to read again: while
+    /// its run has not ended, and no read of the map runs.
+    pub fn follow(&mut self) -> Option<String> {
+        let map = self.followed()?;
+        let walk = map.state.ready()?;
+
+        if walk.tree.ended || map.rereading {
+            return None;
+        }
+        map.rereading = true;
+
+        Some(map.id.clone())
+    }
+
+    /// Takes the read of the map of the run `id` of `project`: its levels, or its error. It takes it only while that map
+    /// shows, or is under the agent view, and reads, and gives whether it took it. A new read of a map keeps its cursors,
+    /// and a new read that fails keeps the map. A read of a run that ended is the last.
+    pub fn opened(&mut self, project: &str, id: &str, tree: Result<Tree, String>) -> bool {
+        if project != self.project().name {
+            return false;
+        }
+        let Some(map) = self.followed() else {
+            return false;
+        };
+
+        if map.id != id || !(matches!(map.state, Read::Reading) || map.rereading) {
+            return false;
+        }
+        map.rereading = false;
+
+        match (&mut map.state, tree) {
+            (Read::Ready(walk), Ok(tree)) => walk.renew(tree),
+            (Read::Ready(_), Err(_)) => {}
+            (state, tree) => *state = tree.map(Walk::new).into(),
+        }
+
+        true
+    }
+}

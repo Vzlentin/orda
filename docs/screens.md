@@ -793,3 +793,142 @@ esc back
                                                                                                                                                                 
  esc back                                                                                                                                                       
 ```
+
+## Home while it reads (40 columns)
+
+```text
+Orda  orda  main             1 needs you
+                                        
+reading…                                
+? parley  Decide the levels and…  3 of 4
+◉ khan    orda: agents…  campaign · ite…
+                                        
+enter open · n new · tab library        
+```
+
+## Home while it reads (100 columns)
+
+```text
+ Orda   orda  main                                                          1 needs you · 1 at work 
+                                                                                                    
+ reading…                                                                                           
+ ?  parley    Decide the levels and shades                                          question 3 of 4 
+ ◉  khan      orda: agents, a todo and a view                                campaign · item 2 of 2 
+                                                                                                    
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit                            
+```
+
+## Home while it reads (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                      1 needs you · 1 at work 
+                                                                                                                                                                
+ reading…                                                                                                                                                       
+ ?  parley    Decide the levels and shades                                                                                                      question 3 of 4 
+ ◉  khan      orda: agents, a todo and a view                                                                                            campaign · item 2 of 2 
+                                                                                                                                                                
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit                                                                                        
+```
+
+## Library while it reads (40 columns)
+
+```text
+Orda  orda  main                 library
+                                        
+reading…                                
+                                        
+                                        
+enter open · / filter · tab runs        
+```
+
+## Library while it reads (100 columns)
+
+```text
+ Orda   orda  main                                                                          library 
+                                                                                                    
+ reading…                                                                                           
+                                                                                                    
+                                                                                                    
+ enter open · / filter · tab runs                                                                   
+```
+
+## Library while it reads (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                      library 
+                                                                                                                                                                
+ reading…                                                                                                                                                       
+                                                                                                                                                                
+                                                                                                                                                                
+ enter open · / filter · tab runs                                                                                                                               
+```
+
+## Map at work (40 columns)
+
+```text
+ship  Follow a running run on home and… 
+                                        
+✓ research                        5m 24s
+✓ plan                           10m 43s
+◉ implement                      12m 34s
+                                        
+enter down · esc up                     
+```
+
+## Map at work (100 columns)
+
+```text
+ ship  Follow a running run on home and on the map                                                ◉ 
+                                                                                                    
+   ╭────────────╮   ╭────────────╮   ┏━━━━━━━━━━━━━┓                                                
+   │ ✓ research │───│ ✓ plan     │───┃ ◉ implement ┃                                                
+   │   5m 24s   │   │   10m 43s  │   ┃   12m 34s   ┃                                                
+   ╰────────────╯   ╰────────────╯   ┃   +120 −14  ┃                                                
+                                     ┗━━━━━━━━━━━━━┛                                                
+                                                                                                    
+ ←→ ↑↓ move · enter down · esc up                                                                   
+```
+
+## Map at work (160 columns)
+
+```text
+ ship  Follow a running run on home and on the map                                                                                                            ◉ 
+                                                                                                                                                                
+   ╭────────────────────╮   ╭────────────────────╮   ┏━━━━━━━━━━━━━━━━━━━━━━┓                                                                                   
+   │ ✓ research         │───│ ✓ plan             │───┃ ◉ implement          ┃                                                                                   
+   │   5m 24s           │   │   10m 43s          │   ┃   12m 34s            ┃                                                                                   
+   ╰────────────────────╯   ╰────────────────────╯   ┃   +120 −14           ┃                                                                                   
+                                                     ┗━━━━━━━━━━━━━━━━━━━━━━┛                                                                                   
+                                                                                                                                                                
+ ←→ ↑↓ move · enter down · esc up                                                                                                                               
+```
+
+## Home with a run that starts (40 columns)
+
+```text
+Orda  orda  main                        
+                                        
+○ ship    Decide the levels…   starting…
+                                        
+enter open · n new · tab library · no ho
+```
+
+## Home with a run that starts (100 columns)
+
+```text
+ Orda   orda  main                                                                                  
+                                                                                                    
+ ○  ship      Decide the levels and shades of the map                                     starting… 
+                                                                                                    
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                  
+```
+
+## Home with a run that starts (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                              
+                                                                                                                                                                
+ ○  ship      Decide the levels and shades of the map                                                                                                 starting… 
+                                                                                                                                                                
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                                                                              
+```

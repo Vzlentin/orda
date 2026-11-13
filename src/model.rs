@@ -11,9 +11,11 @@ pub mod parley;
 pub mod preview;
 pub mod read;
 pub mod reply;
+pub mod runs;
 pub mod store;
 pub mod thread;
 pub mod todo;
+pub mod walk;
 
 use std::borrow::Cow;
 use std::path::PathBuf;
@@ -23,16 +25,17 @@ use serde::Deserialize;
 use agent::{AgentView, Note, Target, Task};
 use edit::{Changes, Part};
 use library::Library;
-use map::{Map, Move, Origin};
+use map::Move;
 use new::{NewView, Start};
 use page::StoreView;
 use parley::{ParleyState, ParleyView};
 use preview::{Fields, Launch, Preview};
-use read::Read;
 use reply::Draft;
+use runs::{Listing, RunStart};
 use store::StoreLine;
 use thread::ThreadAbove;
 use todo::{Classifier, Todo, sort};
+use walk::{Map, Origin};
 
 use crate::parley::Stage;
 use crate::project::{MessageState, Store};
@@ -527,21 +530,23 @@ pub struct ParleyNode {
 /// The watch of the tree of the host, with the agents and the todos of home while it runs.
 pub type Host = Link<Watch>;
 
-/// A line of home: an agent, a run, a todo, or a held action or a wait of the store.
+/// A line of home: an agent, a run, a run that `R` starts, a todo, or a held action or a wait of the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Agent(&'a Agent),
     Run(&'a Run),
+    Starting(&'a RunStart),
     Todo(&'a Todo),
     Store(StoreLine<'a>),
 }
 
 /// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
-/// run, the ID of a todo, of a held action, or of the message of a wait.
+/// run, the map before the run of a start, the ID of a todo, of a held action, or of the message of a wait.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
     Agent(String),
     Run(String),
+    Starting(u64),
     Todo(u64),
     Held(u64),
     Message(u64),
@@ -552,6 +557,7 @@ impl HomeLine<'_> {
         match self {
             HomeLine::Agent(agent) => HomeKey::Agent(agent.id.clone()),
             HomeLine::Run(run) => HomeKey::Run(run.id.clone()),
+            HomeLine::Starting(start) => HomeKey::Starting(start.preview),
             HomeLine::Todo(todo) => HomeKey::Todo(todo.id),
             HomeLine::Store(line) => line.key(),
         }
@@ -561,6 +567,7 @@ impl HomeLine<'_> {
         match self {
             HomeLine::Agent(agent) => agent.state.mark(),
             HomeLine::Run(run) => run.status.mark(),
+            HomeLine::Starting(_) => Mark::Open,
             HomeLine::Todo(todo) => todo.mark(),
             HomeLine::Store(line) => line.mark(),
         }
@@ -571,6 +578,7 @@ impl HomeLine<'_> {
         match self {
             HomeLine::Agent(agent) => agent.role.name(),
             HomeLine::Run(run) => &run.workflow,
+            HomeLine::Starting(start) => &start.workflow,
             HomeLine::Todo(_) => "todo",
             HomeLine::Store(line) => line.what(),
         }
@@ -581,6 +589,7 @@ impl HomeLine<'_> {
         match self {
             HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
             HomeLine::Run(run) => Cow::Borrowed(&run.title),
+            HomeLine::Starting(start) => Cow::Borrowed(&start.title),
             HomeLine::Todo(todo) => Cow::Borrowed(&todo.text),
             HomeLine::Store(line) => line.title(),
         }
@@ -593,7 +602,9 @@ pub struct Model {
     projects: Vec<Project>,
     current: usize,
     branch: Option<String>,
-    runs: Runs,
+    listing: Listing,
+    /// The runs that `R` started, the newest first, until a read has them.
+    starts: Vec<RunStart>,
     error: Option<String>,
     host: Host,
     /// The watch of the store of the host.
@@ -623,7 +634,8 @@ impl Model {
             projects,
             current,
             branch,
-            runs: Runs::default(),
+            listing: Listing::Reading,
+            starts: Vec::new(),
             error: None,
             host: Link::default(),
             store: Link::default(),
@@ -651,11 +663,6 @@ impl Model {
         self.branch.as_deref()
     }
 
-    /// The runs of home, in their order.
-    pub fn runs(&self) -> &[Run] {
-        &self.runs.home
-    }
-
     /// The agents of home, in tree order.
     pub fn agents(&self) -> &[Agent] {
         self.host.watched().map_or(&[], |watch| &watch.agents)
@@ -679,7 +686,8 @@ impl Model {
             .chain(self.waits(MessageState::Draft).map(StoreLine::Draft))
             .map(HomeLine::Store)
             .chain(self.agents().iter().map(HomeLine::Agent))
-            .chain(self.runs.home.iter().map(HomeLine::Run))
+            .chain(self.starts.iter().map(HomeLine::Starting))
+            .chain(self.runs().iter().map(HomeLine::Run))
             .chain(
                 self.waits(MessageState::Sent)
                     .map(StoreLine::Sent)
@@ -692,11 +700,6 @@ impl Model {
         lines
     }
 
-    /// The runs that ended, the newest first, also those of a script from stdin.
-    pub fn ended(&self) -> &[Ended] {
-        &self.runs.ended
-    }
-
     /// The view that the frame shows.
     pub fn view(&self) -> &View {
         &self.view
@@ -705,7 +708,7 @@ impl Model {
     /// The runs that have a line in the library, with no filter: the runs that ended, except those of a script from
     /// stdin.
     pub fn library(&self) -> impl Iterator<Item = &Ended> {
-        library(&self.runs.ended)
+        library(self.ended())
     }
 
     /// What the keys do: the draft line first, then the filter line and the new screen, then the parley view.
@@ -795,9 +798,7 @@ impl Model {
                     walk.go(to);
                 }
             }
-            View::Library(library) => {
-                library.go(&library.lines(&self.runs.ended), to);
-            }
+            View::Library(_) => self.move_library(to),
             View::Home => {
                 let lines = self.home();
                 let line = step(self.home_cursor(), to).and_then(|index| lines.get(index));
@@ -817,7 +818,7 @@ impl Model {
     /// page, a line opens as `open_on_page` says. It gives nothing on a todo and a held action of home, on an agent, on a
     /// parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
-        let (origin, id, workflow, title) = match &mut self.view {
+        let (origin, id, workflow, title) = match &self.view {
             View::Home => match self.home().get(self.home_cursor())? {
                 HomeLine::Run(run) => (
                     Origin::Home,
@@ -847,10 +848,14 @@ impl Model {
                     let (thread, title) = (wait.thread.id, wait.title());
                     return Some(self.open_thread(ThreadAbove::Home, thread, title));
                 }
-                HomeLine::Todo(_) | HomeLine::Store(StoreLine::Held(..)) => return None,
+                HomeLine::Todo(_)
+                | HomeLine::Starting(_)
+                | HomeLine::Store(StoreLine::Held(..)) => {
+                    return None;
+                }
             },
             View::Library(library) => {
-                let lines = library.lines(&self.runs.ended);
+                let lines = library.lines(self.ended());
                 let run = lines.get(library.cursor(&lines))?;
                 (
                     Origin::Library(library.clone()),
@@ -866,13 +871,7 @@ impl Model {
             View::Agent(_) | View::Parley(_) => return None,
         };
 
-        self.view = View::Map(Box::new(Map {
-            origin,
-            id: id.clone(),
-            workflow,
-            title,
-            state: Read::Reading,
-        }));
+        self.view = View::Map(Box::new(Map::open(origin, id.clone(), workflow, title)));
 
         Some(Open::Map(id))
     }
@@ -949,7 +948,7 @@ impl Model {
 
         if changed {
             self.current = index;
-            self.runs = Runs::default();
+            self.forget_runs();
             self.error = None;
             self.host = Link::default();
             self.store = Link::default();
@@ -975,23 +974,5 @@ impl Model {
         {
             view.agent = agent.clone();
         }
-    }
-
-    /// Takes a read of the runs of `project`: its runs, or an error that keeps the runs of the model. It ignores a read
-    /// of another project, and gives whether it took the read. The cursor of the library stays on its run.
-    pub fn read(&mut self, project: &str, runs: Result<Runs, String>) -> bool {
-        if project != self.project().name {
-            return false;
-        }
-
-        match runs {
-            Ok(runs) => {
-                self.runs = runs;
-                self.error = None;
-            }
-            Err(error) => self.error = Some(error),
-        }
-
-        true
     }
 }

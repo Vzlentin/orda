@@ -7,7 +7,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::{MUTED, SELECTED, TEXT, color, cut};
+use super::{MUTED, SELECTED, TEXT, color, cut, reading};
 use crate::model::library::Library;
 use crate::model::{Ended, Model};
 
@@ -20,13 +20,18 @@ const WHEN: usize = 11;
 /// The header words of the texts of a line.
 const HEADER: [&str; 5] = ["when", "workflow", "result", "in", "title"];
 
-/// The right part of the top line: `library`, and the count of the runs that ended.
+/// The right part of the top line: `library`, and the count of the runs that ended, after the first read.
 pub fn counts(model: &Model) -> Vec<Span<'static>> {
+    let library = Span::styled(
+        "library",
+        Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
+    );
+
+    if model.reading() {
+        return vec![library];
+    }
     vec![
-        Span::styled(
-            "library",
-            Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
-        ),
+        library,
         Span::styled(runs(model.ended().len()), Style::new().fg(MUTED)),
     ]
 }
@@ -40,7 +45,7 @@ fn runs(count: usize) -> String {
     }
 }
 
-/// Draws `library` with the runs of `model` in `area`: the header, the lines from the one that keeps the cursor in
+/// Draws `library` with the runs of `model` in `area`, or a muted `reading…` until the first read ends: the header, the lines from the one that keeps the cursor in
 /// view, and the line of the runs of a script from stdin after the last line that shows. The stdin line keeps its row,
 /// so the lines scroll in the rows above it. The open filter line takes the last row.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, library: &Library, wide: bool) {
@@ -55,6 +60,10 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, library: &Library, wid
     }
 
     if list.height == 0 {
+        return;
+    }
+    if model.reading() {
+        frame.render_widget(reading(), row(list.y));
         return;
     }
 

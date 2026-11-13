@@ -273,9 +273,9 @@ fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, r
     }
 }
 
-/// The levels of the run `id` of `project`, from `workflows show <run> --json` and `workflows show <run> --agents
-/// --json`.
-pub fn tree(env: &Env, project: &Project, id: &str) -> Result<Tree, workflows::Error> {
+/// The levels of the run `id` of `project` at the time `now`, from `workflows show <run> --json` and `workflows show
+/// <run> --agents --json`.
+pub fn tree(env: &Env, project: &Project, id: &str, now: Time) -> Result<Tree, workflows::Error> {
     let detail = workflows::detail(env, project, id)?;
     let agents = workflows::agents(env, project, id)?;
 
@@ -292,7 +292,7 @@ pub fn tree(env: &Env, project: &Project, id: &str) -> Result<Tree, workflows::E
         workflow: detail.workflow,
         status: detail.status,
         steps: detail.steps,
-        phases: phases(&agents.agents, &detail.calls),
+        phases: phases(&agents.agents, &detail.calls, now),
         items,
     };
 
@@ -346,8 +346,10 @@ fn took(start: Time, end: Time) -> Option<Took> {
 /// The phases of the tree of the agents `entries`, each with its child run and its sessions, with the roles, the prompts
 /// and the answers of `calls`. The child run is the `run` line at its depth that comes after it, before any other line
 /// at that depth or less. The sessions are the agent lines after it, before a line at a lower depth or a phase line at
-/// its depth, except those of summarizers. A conversation with no `session` call has the role `conversation <id>`.
-fn phases(entries: &[Entry], calls: &[Call]) -> Vec<Phase> {
+/// its depth, except those of summarizers. A conversation with no `session` call has the role `conversation <id>`. The
+/// time of a phase runs from the first start of the agent lines of its span to `now`, and so does the time of an agent
+/// at work.
+fn phases(entries: &[Entry], calls: &[Call], now: Time) -> Vec<Phase> {
     let conversations = workflows::conversations(calls);
 
     entries
@@ -368,27 +370,38 @@ fn phases(entries: &[Entry], calls: &[Call]) -> Vec<Phase> {
                 _ => None,
             };
 
-            let sessions = after
+            let span: Vec<&Entry> = after
                 .iter()
                 .take_while(|entry| match entry {
                     Entry::Phase { depth: next, .. } => next > depth,
                     entry => depth_of(entry) >= *depth,
                 })
-                .filter_map(|entry| session(entry, &conversations))
                 .collect();
+            let start = span
+                .iter()
+                .filter_map(|entry| match entry {
+                    Entry::Agent { started_at, .. } => Some(*started_at),
+                    Entry::Phase { .. } | Entry::Run { .. } => None,
+                })
+                .min();
 
             Some(Phase {
                 text: text.clone(),
                 child,
-                sessions,
+                sessions: span
+                    .into_iter()
+                    .filter_map(|entry| session(entry, &conversations, now))
+                    .collect(),
+                elapsed: start.and_then(|start| took(start, now)),
             })
         })
         .collect()
 }
 
 /// The session of the agent line `entry`, with the role, the prompt and the answer of its conversation in
-/// `conversations`. A line that is not an agent, an agent with no conversation, and a summarizer give none.
-fn session(entry: &Entry, conversations: &Conversations) -> Option<Session> {
+/// `conversations`, and its time: to its end, or to `now` while it is at work. A line that is not an agent, an agent with
+/// no conversation, and a summarizer give none.
+fn session(entry: &Entry, conversations: &Conversations, now: Time) -> Option<Session> {
     let Entry::Agent {
         mark,
         model,
@@ -411,7 +424,9 @@ fn session(entry: &Entry, conversations: &Conversations) -> Option<Session> {
 
     Some(Session {
         mark: *mark,
-        took: ended_at.and_then(|end| took(*started_at, end)),
+        took: ended_at
+            .or((*mark == Mark::AtWork).then_some(now))
+            .and_then(|end| took(*started_at, end)),
         leaf: Leaf {
             answer: conversations.answer(&id).cloned(),
             prompt: conversations.prompt(&id).map(str::to_owned),
@@ -461,7 +476,7 @@ pub fn open<M: From<Opened> + Send + 'static>(
     sender: Sender<M>,
 ) {
     thread::spawn(move || {
-        let tree = tree(&env, &project, &id).map_err(|error| error.to_string());
+        let tree = tree(&env, &project, &id, Time::now()).map_err(|error| error.to_string());
         // The send fails only when the app ended, and then no one waits for the read.
         let _ = sender.send(M::from(Opened {
             project: project.name,

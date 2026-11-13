@@ -29,11 +29,13 @@
   - `src/link.rs`: the open of a link in the default browser (`open` on macOS, `xdg-open` elsewhere), on a thread of its own.
   - `src/pi.rs`: an agent in Pi: the look at an agent for its view, and `o`, which opens it with `harness attach` in an hc terminal, each on a thread of its own.
   - `src/model.rs`: the state of the app as types. A status or a mark is an enum computed in one place.
-  - `src/model/map.rs`: the levels of the map of a run, built from its steps and its phases, and the walk of the levels.
+  - `src/model/map.rs`: the levels of the map of a run, built from its steps and its phases.
+  - `src/model/walk.rs`: the map of a run as a view: the walk of its levels with their cursors, the view that it goes back to, and the follow of the map while its run runs.
   - `src/model/agent.rs`: the agent view, what `o` opens in Pi, and the note of the key line.
   - `src/model/parley.rs`: the parley view: its stage from the parley file (question, read-back, contract), the question parsed from the last answer, and the keys that answer it.
   - `src/model/reply.rs`: the draft line, and the answers to send to an agent or to a waiting run.
   - `src/model/library.rs`: the library: its cursor and its filter line.
+  - `src/model/runs.rs`: the runs of the project in the model: the state of their first read, the take of a read, and the lines of the runs that `R` starts until a read has them.
   - `src/model/store.rs`: the store of the project in the model: the state of its watch, the lines of home and of the page for the held actions and the waits, the names of persons, authors and threads, and the requests of their keys.
   - `src/model/page.rs`: the views of the store as one view (the page, a thread, a source), and the page of the project: its lines, its lists of the rules, terms, threads and parts, and their cursors.
   - `src/model/thread.rs`: the thread view and the view of the source of a rule, and the reads that they take.

@@ -7,8 +7,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::map::READING;
-use super::{MUTED, TEXT, cut, draw_rows, wrap};
+use super::{MUTED, TEXT, cut, draw_rows, reading, wrap};
 use crate::day::day_time;
 use crate::model::Model;
 use crate::model::read::Read;
@@ -136,8 +135,4 @@ pub fn draw_source(frame: &mut Frame, area: Rect, model: &Model, view: &SourceVi
     };
 
     draw_rows(frame, area, rows, 0, None);
-}
-
-fn reading() -> Line<'static> {
-    Line::styled(READING, Style::new().fg(MUTED))
 }

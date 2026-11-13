@@ -9,8 +9,8 @@ use unicode_width::UnicodeWidthStr;
 
 use super::boxes::{self, GAP, PAD, Placed};
 use super::{MUTED, TEXT, cut_spans};
-use crate::model::map::Cursor;
 use crate::model::preview::{Node, Preview};
+use crate::model::walk::Cursor;
 
 /// The key line of the chain of a map before a run, of the list of `+`, and of a level under the chain, with the short
 /// forms of the chain and of a level below 60 columns.

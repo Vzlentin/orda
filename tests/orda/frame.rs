@@ -1,15 +1,17 @@
 use orda::app::App;
 use ratatui::style::{Color, Modifier};
 
-use crate::support::{Sandbox, draw, headings, rows, screen, terminal};
+use crate::support::{Sandbox, draw, headings, rows, screen, terminal, wait_until};
 
-/// The app on the project `orda`, a Git repository on `main`, started in its directory.
+/// The app on the project `orda`, a Git repository on `main`, started in its directory, after its first read.
 fn start(sandbox: &Sandbox) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&serde_json::json!({ "orda": repo }).to_string());
 
-    App::start(sandbox.env(&repo), None).unwrap()
+    let mut app = App::start(sandbox.env(&repo), None).unwrap();
+    wait_until(&mut app, "first read", |model| !model.reading());
+    app
 }
 
 /// The frame of a terminal of the size of the screen `keys`: the top line of row 0 of the home screen `top` up to the
@@ -40,7 +42,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
 #[test]
 fn every_screen_has_the_width_of_its_heading() {
     let headings = headings();
-    assert_eq!(headings.len(), 51);
+    assert_eq!(headings.len(), 63);
 
     for heading in headings {
         screen(&heading);

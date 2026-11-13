@@ -352,6 +352,11 @@ fn cut_spans(spans: Vec<Span<'static>>, width: usize, trim: bool) -> Vec<Span<'s
     kept
 }
 
+/// The muted line of a view whose read runs.
+fn reading() -> Line<'static> {
+    Line::styled("reading…", Style::new().fg(MUTED))
+}
+
 fn color(mark: Mark) -> Color {
     match mark {
         Mark::AtWork => ACCENT,

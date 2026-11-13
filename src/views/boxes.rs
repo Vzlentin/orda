@@ -10,7 +10,7 @@ use ratatui::widgets::{Block, BorderType, Widget};
 use unicode_width::UnicodeWidthStr;
 
 use super::{BACKGROUND, MUTED, SELECTED, cut, cut_spans};
-use crate::model::map::Cursor;
+use crate::model::walk::Cursor;
 
 /// The columns before the main row, and after the widest row.
 pub const PAD: u16 = 2;

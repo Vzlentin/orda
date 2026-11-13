@@ -1,14 +1,17 @@
+use std::collections::HashMap;
 use std::fs;
+use std::time::Duration;
 
 use orda::app::App;
+use orda::model::map::{self, Move, Phase, Source, Took};
 use orda::model::read::Read;
-use orda::model::{Model, View};
+use orda::model::{Model, Place, Project, Run, Runs, Status, View};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
 
 use crate::support::{
-    READ, Sandbox, copy, draw, fixture, press, presses, rows, screen, screen_of, terminal,
-    wait_until,
+    Host, READ, Sandbox, copy, draw, fixture, model_screen, press, presses, replace, rows, screen,
+    screen_of, terminal, until, wait_until,
 };
 
 const SELECTED: Color = Color::Rgb(0x54, 0x37, 0x1d);
@@ -359,6 +362,167 @@ fn the_map_draws_at_any_size() {
                 KeyCode::Right,
                 KeyCode::Down,
             ],
+        );
+    }
+}
+
+/// The number of reads of the agents of the campaign in the log of the fake `workflows`: one for each read of its map.
+fn map_reads(sandbox: &Sandbox) -> usize {
+    sandbox
+        .log()
+        .iter()
+        .filter(|line| line.ends_with(" show 20261109T074611-83f4987b --agents --json"))
+        .count()
+}
+
+/// Pushes a change of the run node of the tree of the fixtures of `host`, which reads the runs.
+fn push_run_node(host: &Host) {
+    host.push(
+        "watch-tree",
+        &serde_json::json!({ "event": { "nodes": [
+            { "id": "task:wf:20261110T100001-a1b2c301#1", "name": "wf 20261110T100001-a1b2c301#1", "kind": "run", "state": "running", "todos": [] }
+        ] } })
+        .to_string(),
+    );
+}
+
+/// The boxes of the root level, the column of the cursor and whether the run ended, of the map that shows.
+fn followed(model: &Model) -> Option<(usize, usize, bool)> {
+    let View::Map(map) = model.view() else {
+        return None;
+    };
+    let walk = map.state.ready()?;
+
+    Some((
+        walk.tree.level.row.len(),
+        walk.cursor().column,
+        walk.tree.ended,
+    ))
+}
+
+#[test]
+fn the_map_of_a_running_run_is_read_again_at_each_read_of_the_runs_until_the_run_ended() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "map");
+    let show = fixtures.join("show-20261109T074611-83f4987b.json");
+    replace(
+        &fixtures.join("list.json"),
+        r#""status":"done""#,
+        r#""status":"running""#,
+    );
+    replace(&show, r#""status":"done""#, r#""status":"running""#);
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
+    wait_until(&mut app, "runs and host", |model| {
+        model.runs().len() == 1 && model.agents().len() == 2
+    });
+    // The agents of the host come first.
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
+    open(&mut app);
+    presses(&mut app, &[KeyCode::Right, KeyCode::Right]);
+    assert_eq!(followed(app.model()), Some((5, 2, false)));
+    assert_eq!(map_reads(&sandbox), 1);
+
+    replace(
+        &show,
+        r#""✓ judge  1m51s","  judge 1.00"]"#,
+        r#""✓ judge  1m51s","  judge 1.00","◉ land"]"#,
+    );
+    push_run_node(&host);
+    wait_until(&mut app, "the new box", |model| {
+        followed(model) == Some((6, 2, false))
+    });
+    assert_eq!(map_reads(&sandbox), 2);
+
+    replace(&show, r#""status":"running""#, r#""status":"done""#);
+    push_run_node(&host);
+    wait_until(&mut app, "the end of the run", |model| {
+        followed(model) == Some((6, 2, true))
+    });
+    assert_eq!(map_reads(&sandbox), 3);
+
+    let lists = |sandbox: &Sandbox| {
+        sandbox
+            .log()
+            .iter()
+            .filter(|line| line.ends_with(" list --json"))
+            .count()
+    };
+    let before = lists(&sandbox);
+    push_run_node(&host);
+    until(
+        || {
+            if lists(&sandbox) > before {
+                return Some(());
+            }
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || "no read of the runs".to_owned(),
+    );
+    app.receive(Duration::from_millis(200));
+    assert_eq!(map_reads(&sandbox), 3);
+}
+
+/// The model on the map of a ship that works at `implement`, which started 12 minutes and 34 seconds before the read.
+pub fn at_work() -> Model {
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: "/orda".into(),
+    };
+    let mut model = Model::new(vec![project], 0, Some("main".to_owned()));
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: vec![Run {
+                id: "20261113T120000-0a1b2c3d".to_owned(),
+                workflow: "ship".to_owned(),
+                title: "Follow a running run on home and on the map".to_owned(),
+                status: Status::Running,
+                place: Place::Steps(vec!["implement".to_owned()]),
+            }],
+            ended: Vec::new(),
+        }),
+    );
+    model.open();
+    let steps = [
+        "✓ research  5m24s",
+        "✓ plan  10m43s",
+        "◉ implement",
+        "  +120 -14 in 6 files",
+    ];
+    let tree = map::tree(&Source {
+        id: "20261113T120000-0a1b2c3d".to_owned(),
+        workflow: "ship".to_owned(),
+        status: Status::Running,
+        steps: steps.map(String::from).to_vec(),
+        took: None,
+        phases: vec![Phase {
+            text: "implement".to_owned(),
+            child: None,
+            sessions: Vec::new(),
+            elapsed: Some(Took(754)),
+        }],
+        items: HashMap::new(),
+    });
+    assert!(model.opened("orda", "20261113T120000-0a1b2c3d", Ok(tree)));
+    model.move_cursor(Move::Right);
+    model.move_cursor(Move::Right);
+    model
+}
+
+#[test]
+fn a_box_at_work_shows_the_time_since_its_start_as_its_first_fact() {
+    let model = at_work();
+
+    for width in [40, 100, 160] {
+        let heading = format!("Map at work ({width} columns)");
+        let screen = screen(&heading);
+        assert_eq!(
+            model_screen(&model, width, screen.len() as u16),
+            screen,
+            "{heading}"
         );
     }
 }

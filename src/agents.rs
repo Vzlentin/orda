@@ -201,9 +201,9 @@ pub fn watch<M: From<Report<Update>> + Send + 'static>(
 }
 
 /// One watch of the tree: it reports the agents and the todos after the reply and after each event, and `Runs` after
-/// an event of a run node. It watches each new khan once for its work item. It asks the classifier about the open
-/// todos with no answer, and reports again after its reply. It gives the error that ends the watch, and breaks after
-/// the drop of the `Watcher`.
+/// an event of a run node of workflows or of a node under one. It watches each new khan once for its work item. It
+/// asks the classifier about the open todos with no answer, and reports again after its reply. It gives the error that
+/// ends the watch, and breaks after the drop of the `Watcher`.
 fn follow<M: From<Report<Update>>>(
     env: &Env,
     project: &str,
@@ -243,12 +243,17 @@ fn follow<M: From<Report<Update>>>(
             outbox.send(watched(&sorter))?;
         }
 
-        let changed = match connection.event::<TreeEvent>() {
-            Ok(event) => tree.apply(event),
+        let event = match connection.event::<TreeEvent>() {
+            Ok(event) => event,
             Err(error) => return ControlFlow::Continue(error),
         };
+        let gone = match &event {
+            TreeEvent::Removed { removed } => removed.iter().any(|id| tree.under(id, RUN)),
+            TreeEvent::Nodes { .. } => false,
+        };
+        let changed = tree.apply(event);
 
-        if changed.iter().any(|id| id.starts_with(RUN)) {
+        if gone || changed.iter().any(|id| tree.under(id, RUN)) {
             outbox.post(Update::Runs)?;
         }
     }

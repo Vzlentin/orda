@@ -179,7 +179,13 @@ fn the_map_reads_both_shows_in_the_project_directory() {
     let dir = sandbox.dir("orda");
     let env = sandbox.fake(&sandbox.state, &fixture("recorded"));
 
-    runs::tree(&env, &project("orda", &dir), "20261109T074611-83f4987b").unwrap();
+    runs::tree(
+        &env,
+        &project("orda", &dir),
+        "20261109T074611-83f4987b",
+        Time::now(),
+    )
+    .unwrap();
 
     let dirs = format!("{} {}", sandbox.state.display(), sandbox.config.display());
     assert_eq!(

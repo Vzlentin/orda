@@ -5,6 +5,7 @@ use orda::model::agent::{Answer, Leaf};
 use orda::model::map::{self, Below, Child, Level, Phase, Session, Source, Stage, Took, Tree};
 use orda::model::{Mark, Project, Status};
 use orda::runs;
+use orda::workflows::Time;
 
 use crate::support::{Sandbox, copy, fixture, replace};
 
@@ -17,7 +18,7 @@ fn read(dir: &str, id: &str) -> Tree {
         dir: sandbox.dir("orda"),
     };
 
-    runs::tree(&env, &project, id).unwrap()
+    runs::tree(&env, &project, id, Time::now()).unwrap()
 }
 
 fn labels(stages: &[Stage]) -> Vec<&str> {
@@ -225,11 +226,13 @@ fn the_items_of_a_child_run_take_the_texts_of_its_todos() {
                     run: "child".to_owned(),
                 }),
                 sessions: Vec::new(),
+                elapsed: None,
             },
             Phase {
                 text: "item 1/2: the first subject".to_owned(),
                 child: None,
                 sessions: Vec::new(),
+                elapsed: None,
             },
         ],
         items: HashMap::from([("child".to_owned(), vec!["first todo".to_owned()])]),
@@ -365,6 +368,7 @@ fn a_step_with_two_sessions_has_a_level_of_their_agents() {
             text: "work".to_owned(),
             child: None,
             sessions: vec![session("7", "worker", 65), session("9", "reviewer", 30)],
+            elapsed: None,
         }],
         items: HashMap::new(),
     });
@@ -396,7 +400,67 @@ fn an_agent_with_no_session_call_has_the_role_of_its_conversation() {
         name: "orda".to_owned(),
         dir: sandbox.dir("orda"),
     };
-    let tree = runs::tree(&env, &project, "20261109T074611-83f4987b").unwrap();
+    let tree = runs::tree(&env, &project, "20261109T074611-83f4987b", Time::now()).unwrap();
 
     assert_eq!(agent(&tree.level, "split", 0).role, "conversation 253");
+}
+
+#[test]
+fn a_step_at_work_has_the_time_since_the_first_start_of_its_agents_and_an_agent_at_work_its_time_to_now()
+ {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "map");
+    replace(
+        &fixtures.join("show-20261109T074611-83f4987b.json"),
+        r#""✓ judge  1m51s","  judge 1.00"]"#,
+        r#""◉ judge"]"#,
+    );
+    replace(
+        &fixtures.join("agents-20261109T074611-83f4987b.json"),
+        r###"{"kind":"agent","depth":1,"mark":"✓","text":"## Vocabulary","phase":"judge","model":"","asks":1,"conversation":5094,"startedAt":"2026-11-09T09:58:05.574Z","facts":"1 ask  1m51s","endedAt":"2026-11-09T09:59:57.143Z"}"###,
+        r###"{"kind":"agent","depth":1,"mark":"◉","text":"## Vocabulary","phase":"judge","model":"","asks":1,"conversation":5094,"startedAt":"2026-11-09T09:58:05.574Z","facts":"1 ask"},{"kind":"agent","depth":1,"mark":"✓","text":"Check","phase":"judge","model":"","asks":1,"conversation":5095,"startedAt":"2026-11-09T09:58:40.000Z","facts":"1 ask  20s","endedAt":"2026-11-09T09:59:00.000Z"}"###,
+    );
+    let env = sandbox.fake(&sandbox.home, &fixtures);
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: sandbox.dir("orda"),
+    };
+    let now = Time::try_from("2026-11-09T10:00:10Z".to_owned()).unwrap();
+    let tree = runs::tree(&env, &project, "20261109T074611-83f4987b", now).unwrap();
+
+    let judge = tree.level.row.last().unwrap();
+    assert_eq!(judge.label, "judge");
+    assert_eq!(judge.tries[0].took, Some(Took(125)));
+    let sessions = under(&tree.level, "judge", 0);
+    assert_eq!(facts(sessions, "judge"), ["2m 05s"]);
+    assert_eq!(facts(sessions, "conversation 5095"), ["20s"]);
+}
+
+#[test]
+fn a_box_at_work_has_its_time_first_and_then_its_diff() {
+    let tree = map::tree(&Source {
+        id: "root".to_owned(),
+        workflow: "ship".to_owned(),
+        status: Status::Running,
+        steps: [
+            "✓ research  59s",
+            "◉ implement",
+            "  FIX",
+            "  +5 -1 in 1 file",
+        ]
+        .map(String::from)
+        .to_vec(),
+        took: None,
+        phases: vec![Phase {
+            text: "implement".to_owned(),
+            child: None,
+            sessions: Vec::new(),
+            elapsed: Some(Took(3_725)),
+        }],
+        items: HashMap::new(),
+    });
+
+    assert_eq!(facts(&tree.level, "implement"), ["1h 02m", "+5 \u{2212}1"]);
+    assert_eq!(facts(&tree.level, "research"), ["59s"]);
+    assert!(!tree.ended);
 }

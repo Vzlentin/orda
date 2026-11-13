@@ -12,6 +12,7 @@ use super::edit::Changes;
 use super::map::Move;
 use super::new::NewView;
 use super::read::Read;
+use super::runs::RunStart;
 use super::{Model, Open, View};
 
 /// A workflow of `workflows outline --json`, with the steps of its script.
@@ -823,17 +824,25 @@ impl Model {
             Text::Option(name) => args.extend([format!("--{name}"), item.to_owned()]),
         }
         preview.running = true;
+        let id = preview.id;
+        // The newest start comes first.
+        self.starts.insert(
+            0,
+            RunStart {
+                preview: id,
+                workflow: workflow.to_owned(),
+                title: preview.title.clone(),
+                run: None,
+            },
+        );
 
-        Some(Open::Run(Launch {
-            id: preview.id,
-            args,
-        }))
+        Some(Open::Run(Launch { id, args }))
     }
 
     /// Takes the end of the start of `R` of the map `id` of `project`, and gives whether it is of the selected project.
-    /// A run that started goes to home from the new screen and from a map before a run, where it shows. Else the key
-    /// line shows the error.
-    pub fn ran(&mut self, project: &str, id: u64, started: Result<(), String>) -> bool {
+    /// A run that started, with its run ID, goes to home from the new screen and from a map before a run, where its line
+    /// shows. Else the line goes, and the key line shows the error.
+    pub fn ran(&mut self, project: &str, id: u64, started: Result<String, String>) -> bool {
         if project != self.project().name {
             return false;
         }
@@ -845,11 +854,18 @@ impl Model {
         }
 
         match started {
-            Ok(()) if matches!(self.view, View::Preview(_) | View::New(_)) => {
-                self.view = View::Home
+            Ok(run) => {
+                if let Some(start) = self.starts.iter_mut().find(|start| start.preview == id) {
+                    start.run = Some(run);
+                }
+                if matches!(self.view, View::Preview(_) | View::New(_)) {
+                    self.view = View::Home;
+                }
             }
-            Ok(()) => {}
-            Err(error) => self.note = Some(Note::Failed(error)),
+            Err(error) => {
+                self.starts.retain(|start| start.preview != id);
+                self.note = Some(Note::Failed(error));
+            }
         }
 
         true

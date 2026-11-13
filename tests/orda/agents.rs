@@ -4,14 +4,14 @@ use orda::agents;
 use orda::app::App;
 use orda::host::{Node, View};
 use orda::model::agent::Task;
-use orda::model::{Agent, AgentPlace, AgentState, Host as HostState, Mark, Role};
+use orda::model::{Agent, AgentPlace, AgentState, Host as HostState, Mark, Model, Place, Role};
 use orda::parley::File;
 use ratatui::style::Color;
 use serde_json::json;
 
 use crate::support::{
-    Host, READ, Sandbox, copy, draw, fixture, rows, screen, screen_of, start, terminal, until,
-    wait_until, write_parley, write_views,
+    Host, READ, Sandbox, copy, draw, fixture, replace, rows, screen, screen_of, start, terminal,
+    until, wait_until, write_parley, write_views,
 };
 
 /// The khan of the fixture tree, with `state` and `todos`.
@@ -223,11 +223,10 @@ fn the_task_is_the_first_line_after_task_in_the_first_user_message() {
 
 /// Waits until the app watches the tree with `count` agents.
 fn wait_agents(app: &mut App, count: usize) {
-    wait_until(
-        app,
-        "watch of the tree",
-        |model| matches!(model.host(), HostState::Watched(watch) if watch.agents.len() == count),
-    );
+    wait_until(app, "watch of the tree and read of the runs", |model| {
+        !model.reading()
+            && matches!(model.host(), HostState::Watched(watch) if watch.agents.len() == count)
+    });
 }
 
 /// The rows 0 and 1, and the lines of the parley and khan, of the home screen of 100 columns with the counts of the
@@ -422,6 +421,63 @@ fn while_the_watch_runs_the_runs_are_read_after_an_event_of_a_run_node_and_not_o
         || "no read after the run node".to_owned(),
     );
     assert_eq!(lists(&sandbox), before + 1);
+}
+
+#[test]
+fn a_change_of_a_node_under_a_run_node_reads_the_runs_and_home_takes_the_new_step() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "home");
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
+    let running = |model: &Model| {
+        model
+            .runs()
+            .iter()
+            .find(|run| run.id == "20261110T100003-a1b2c303")
+            .map(|run| run.place.clone())
+    };
+    wait_until(&mut app, "runs and agents", |model| {
+        model.runs().len() == 4 && model.agents().len() == 2
+    });
+    assert_eq!(
+        running(app.model()),
+        Some(Place::Steps(vec!["research".to_owned()]))
+    );
+
+    replace(
+        &fixtures.join("show-20261110T100003-a1b2c303.json"),
+        r#""steps":["◉ research"]"#,
+        r#""steps":["✓ research  2m","◉ plan"]"#,
+    );
+    let before = lists(&sandbox);
+
+    // A conversation of a step is a node under the run node, which does not change.
+    host.push(
+        "watch-tree", &json!({ "event": { "nodes": [
+            { "id": "conversation:42", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/plan", "kind": "agent", "state": "busy", "todos": [] }
+        ] } })
+        .to_string(),
+    );
+    wait_until(&mut app, "the new step", |model| {
+        running(model) == Some(Place::Steps(vec!["plan".to_owned()]))
+    });
+    assert_eq!(lists(&sandbox), before + 1);
+
+    host.push(
+        "watch-tree",
+        &json!({ "event": { "removed": ["conversation:42"] } }).to_string(),
+    );
+    until(
+        || {
+            if lists(&sandbox) != before + 1 {
+                return Some(());
+            }
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || "no read after the removal of the conversation".to_owned(),
+    );
 }
 
 #[test]
