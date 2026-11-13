@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use orda::app::App;
-use orda::model::{self, Answer, Classifier, Host as HostState, Mark, Todo};
+use orda::model::todo::{Answer, Classifier, Todo, sort};
+use orda::model::{Host as HostState, Mark};
 use ratatui::style::Color;
 use serde_json::{Value, json};
 
@@ -28,7 +29,7 @@ fn the_sort_hides_repeats_and_puts_what_needs_you_first_in_id_order() {
         todo(6, Some((true, None))),
     ];
 
-    let ids: Vec<u64> = model::sort(&todos).iter().map(|todo| todo.id).collect();
+    let ids: Vec<u64> = sort(&todos).iter().map(|todo| todo.id).collect();
     assert_eq!(ids, [3, 6, 1, 2]);
     assert_eq!(todos[0].mark(), Mark::Open);
     assert_eq!(todos[2].mark(), Mark::NeedsYou);
@@ -146,7 +147,7 @@ fn home_shows_the_open_todos_sorted_by_the_classifier_at_100_columns() {
         row("", 100),
         row("", 100),
         row(
-            "enter open · n new · t answer · o in Pi · tab library · q quit",
+            "enter open · n new · P page · t answer · o in Pi · tab library · q quit",
             100,
         ),
     ];
@@ -212,7 +213,7 @@ fn with_no_classifier_the_todos_stay_in_id_order_and_orda_asks_again_only_for_ne
     );
 
     let screen = screen_of(&app, 100, 9);
-    let texts: Vec<&str> = model::sort(app.model().todos())
+    let texts: Vec<&str> = sort(app.model().todos())
         .iter()
         .map(|todo| todo.text.as_str())
         .collect();
@@ -231,7 +232,7 @@ fn with_no_classifier_the_todos_stay_in_id_order_and_orda_asks_again_only_for_ne
     assert_eq!(
         screen[8],
         row(
-            "enter open · n new · t answer · o in Pi · tab library · q quit · no classifier",
+            "enter open · n new · P page · t answer · o in Pi · tab library · q quit · no classifier",
             100
         )
     );
@@ -260,7 +261,7 @@ fn with_no_classifier_the_todos_stay_in_id_order_and_orda_asks_again_only_for_ne
     assert_eq!(
         screen_of(&app, 100, 9)[8],
         row(
-            "enter open · n new · t answer · o in Pi · tab library · q quit",
+            "enter open · n new · P page · t answer · o in Pi · tab library · q quit",
             100
         )
     );

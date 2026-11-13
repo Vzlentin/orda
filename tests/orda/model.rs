@@ -3,9 +3,9 @@ use std::path::Path;
 use orda::model::agent::Pick;
 use orda::model::map::{Move, Origin};
 use orda::model::read::Read;
+use orda::model::todo::{Classifier, Todo};
 use orda::model::{
-    self, Classifier, Ended, Host, Mark, Model, Open, Place, Project, Run, Runs, Status, Todo,
-    View, Watch,
+    self, Ended, Host, Mark, Model, Open, Place, Project, Run, Runs, Status, View, Watch,
 };
 
 fn lines(lines: &[&str]) -> Vec<String> {

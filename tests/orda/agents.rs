@@ -246,7 +246,7 @@ fn expected_100() -> Vec<String> {
     rows.extend([" ".repeat(100), " ".repeat(100), " ".repeat(100)]);
     rows.push(format!(
         "{:100}",
-        " enter open · n new · t answer · o in Pi · tab library · q quit"
+        " enter open · n new · P page · t answer · o in Pi · tab library · q quit"
     ));
     rows
 }
@@ -434,7 +434,7 @@ fn no_host_shows_on_the_key_line_and_orda_tries_again() {
         screen_of(&app, 100, 8)[7],
         format!(
             "{:100}",
-            " enter open · n new · t answer · o in Pi · tab library · q quit · no host"
+            " enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host"
         )
     );
 

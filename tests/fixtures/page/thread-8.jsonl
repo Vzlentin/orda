@@ -1,0 +1,1 @@
+{"ok":true,"value":{"thread":{"id":8,"topic":"own brand","persons":[1],"last":1794575520000},"messages":[{"id":16,"thread":8,"from":1,"direction":"in","at":1794472200000,"text":"Do not push to main before I check.","by":"orda","state":"received"},{"id":17,"thread":8,"from":"user","direction":"out","at":1794575520000,"text":"Own brand C+P.","by":"orda","state":"sent"}]}}

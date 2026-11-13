@@ -5,9 +5,8 @@ use orda::host::{View as HostView, ViewChange};
 use orda::model::agent::{Note, Target};
 use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent, ViewSize};
 use orda::model::reply::Recipient;
-use orda::model::{
-    Agent, AgentPlace, AgentState, Classifier, Host as Tree, Model, Project, Role, View, Watch,
-};
+use orda::model::todo::Classifier;
+use orda::model::{Agent, AgentPlace, AgentState, Host as Tree, Model, Project, Role, View, Watch};
 use orda::workflows::Id;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::Color;

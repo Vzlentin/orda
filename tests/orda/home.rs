@@ -35,7 +35,7 @@ fn split(row: &str) -> (&str, &str) {
 }
 
 /// The home screen of 100 columns without the lines of the store, with the data of the fixtures: the counts and the
-/// steps of the running runs, and the keys `enter open · n new · t answer · o in Pi · tab library · q quit` with
+/// steps of the running runs, and the keys `enter open · n new · P page · t answer · o in Pi · tab library · q quit` with
 /// `no host`.
 fn expected_100() -> Vec<String> {
     let screen = screen("Home (100 columns)");
@@ -49,7 +49,7 @@ fn expected_100() -> Vec<String> {
     rows.push(screen[9].clone());
     rows.push(format!(
         "{:100}",
-        " enter open · n new · t answer · o in Pi · tab library · q quit · no host"
+        " enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host"
     ));
     rows
 }

@@ -3,6 +3,7 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::model::map::Move;
+use crate::model::page::ListKind;
 use crate::model::store::StoreKey;
 use crate::model::{Edit, Mode};
 
@@ -48,8 +49,12 @@ pub enum Action {
     Editor,
     /// Save the changes of the map before a run.
     Save,
-    /// Act on the held action or the wait of the line of the cursor of home.
+    /// Act on the held action or the wait of the line of the cursor of home or of the page.
     Store(StoreKey),
+    /// Open the page of the project from home.
+    Page,
+    /// Open this list on the page.
+    List(ListKind),
 }
 
 /// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, a character types and
@@ -58,7 +63,9 @@ pub enum Action {
 /// and `1` to `9` select a project. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an
 /// agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow of the map before a run, `+` and `-`
 /// add a workflow to its chain and remove its last one, `m` sets the model of a role, `p` and `e` open a prompt and a
-/// script in the editor, `s` saves the changes, and `y`, `x` and `u` act on a held action or a wait. A key with Ctrl or Alt has no action.
+/// script in the editor, `s` saves the changes, `y`, `x` and `u` act on a held action or a wait, `P` opens the page,
+/// and `r`, `g`, `c` and `v` open the lists of the rules, the terms, the threads and the parts. A key with Ctrl or Alt
+/// has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press
         || key
@@ -113,6 +120,11 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('y'), Mode::Commands) => Some(Action::Store(StoreKey::Yes)),
         (KeyCode::Char('x'), Mode::Commands) => Some(Action::Store(StoreKey::Drop)),
         (KeyCode::Char('u'), Mode::Commands) => Some(Action::Store(StoreKey::Undo)),
+        (KeyCode::Char('P'), Mode::Commands) => Some(Action::Page),
+        (KeyCode::Char('r'), Mode::Commands) => Some(Action::List(ListKind::Rules)),
+        (KeyCode::Char('g'), Mode::Commands) => Some(Action::List(ListKind::Terms)),
+        (KeyCode::Char('c'), Mode::Commands) => Some(Action::List(ListKind::Threads)),
+        (KeyCode::Char('v'), Mode::Commands) => Some(Action::List(ListKind::Parts)),
         _ => None,
     }
 }

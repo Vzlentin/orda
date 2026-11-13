@@ -21,7 +21,7 @@
   - `src/start.rs`: the start of an agent from the new screen on a thread of its own: the start of the host, the `todo` add and the `spawn`, with the prompt files built into the binary, and the model and the thinking level of the role `parley` or `khan` from the saved and the user tables `agents.json`.
   - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
   - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw. Also the read of the map of a run, on a thread of its own.
-  - `src/project.rs`: the store of the project from `watch-project`: its typed lists, the apply of an event, the event loop of its watch, and the send of a `held`, `message mark` or `thread read` request on a thread of its own.
+  - `src/project.rs`: the store of the project from `watch-project`: its typed lists, the apply of an event, the event loop of its watch, the send of a `held` or `message mark` request and the `thread read` of a thread, each on a thread of its own, and the search of the source of a rule in the threads, on a thread of its own.
   - `src/todos.rs`: the open todos of the project, and the answers of the classifier that sort them.
   - `src/answer.rs`: the thread that watches the parley of the parley view, and the send of an answer (`input` or `workflows resume`) on a thread of its own.
   - `src/pi.rs`: an agent in Pi: the look at an agent for its view, and `o`, which opens it with `harness attach` in an hc terminal, each on a thread of its own.
@@ -31,9 +31,12 @@
   - `src/model/parley.rs`: the parley view: the question parsed from the last answer, and the keys that answer it.
   - `src/model/reply.rs`: the draft line, and the answers to send to an agent or to a waiting run.
   - `src/model/library.rs`: the library: its cursor and its filter line.
-  - `src/model/store.rs`: the store of the project in the model: the state of its watch, the last thread that a read gave, the lines of home for the held actions and the waits, and the requests of their keys.
+  - `src/model/store.rs`: the store of the project in the model: the state of its watch, the lines of home and of the page for the held actions and the waits, the names of persons, authors and threads, and the requests of their keys.
+  - `src/model/page.rs`: the views of the store as one view (the page, a thread, a source), and the page of the project: its lines, its lists of the rules, terms, threads and parts, and their cursors.
+  - `src/model/thread.rs`: the thread view and the view of the source of a rule, and the reads that they take.
+  - `src/model/todo.rs`: the open todos of the project with the answers of the classifier, and their order on home.
   - `src/model/new.rs`: the new screen: the work items, `with`, the slug of a work item, and the start that `enter` gives.
-  - `src/views/`: home, map, agent, library, new, parley. Each view is a pure function of the model to ratatui widgets.
+  - `src/views/`: home, map, agent, library, new, parley, page (the page and its lists), thread (the thread view and the source view). Each view is a pure function of the model to ratatui widgets.
   - `src/keys.rs`: keys to actions.
 - Views do no I/O. Outside data is parsed with serde at the boundary.
 

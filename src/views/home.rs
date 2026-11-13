@@ -7,22 +7,23 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::{BACKGROUND, MUTED, SHORT, TEXT, color, cut};
+use super::{MUTED, SHORT, TEXT, color, cut, draw_rows};
 use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
 
 /// The key line of home, then its short form below `SHORT` columns.
 const KEYS: [&str; 2] = [
-    "enter open · n new · t answer · o in Pi · tab library · q quit",
+    "enter open · n new · P page · t answer · o in Pi · tab library · q quit",
     "enter open · n new · tab library",
 ];
 
 /// The keys of home on a held action, a draft and a sent message, then the end of their key line and its short form
-/// below `SHORT` columns.
+/// below `SHORT` columns. From `SHORT` columns, `enter open` follows the keys of a wait.
 const HELD_KEYS: &str = "y approve · x drop";
 const DRAFT_KEYS: &str = "y mark sent · x drop";
 const SENT_KEYS: &str = "u mark draft";
-const STORE_END: [&str; 2] = [" · n new · tab library · q quit", " · tab library"];
+const OPEN: &str = " · enter open";
+const STORE_END: [&str; 2] = [" · n new · P page · tab library · q quit", " · tab library"];
 
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -30,16 +31,33 @@ const MONTHS: [&str; 12] = [
 
 /// The key line of home for the line of the cursor of `model`, in its short form when `short`.
 pub fn keys(model: &Model, short: bool) -> String {
-    let keys = match model.home().get(model.home_cursor()) {
-        Some(HomeLine::Store(StoreLine::Held(..))) => HELD_KEYS,
-        Some(HomeLine::Store(StoreLine::Draft(_))) => DRAFT_KEYS,
-        Some(HomeLine::Store(StoreLine::Sent(_))) => SENT_KEYS,
-        Some(HomeLine::Agent(_) | HomeLine::Run(_) | HomeLine::Todo(_)) | None => {
-            return KEYS[usize::from(short)].to_owned();
+    match model.home().get(model.home_cursor()) {
+        Some(HomeLine::Store(line)) => {
+            format!(
+                "{}{}",
+                store_keys(*line, short),
+                STORE_END[usize::from(short)]
+            )
         }
+        Some(HomeLine::Agent(_) | HomeLine::Run(_) | HomeLine::Todo(_)) | None => {
+            KEYS[usize::from(short)].to_owned()
+        }
+    }
+}
+
+/// The keys of `line`, with `enter open` on a wait unless `short`.
+pub(super) fn store_keys(line: StoreLine, short: bool) -> String {
+    let (keys, open) = match line {
+        StoreLine::Held(..) => (HELD_KEYS, false),
+        StoreLine::Draft(_) => (DRAFT_KEYS, true),
+        StoreLine::Sent(_) => (SENT_KEYS, true),
     };
 
-    format!("{keys}{}", STORE_END[usize::from(short)])
+    if open && !short {
+        format!("{keys}{OPEN}")
+    } else {
+        keys.to_owned()
+    }
 }
 
 /// The counts of the top line: what needs you, then what is at work. A count of 0 is left out.
@@ -63,26 +81,15 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     let lines = model.home();
     let columns = Columns::new(area.width, wide, lines.iter().map(HomeLine::what));
-    let cursor = model.home_cursor();
-    let first = (cursor + 1).saturating_sub(usize::from(area.height));
-    let shown = lines.into_iter().enumerate().skip(first);
+    let rows = lines.into_iter().map(|line| columns.line(line)).collect();
 
-    for ((index, line), y) in shown.zip(area.top()..area.bottom()) {
-        let row = Rect::new(area.x, y, area.width, 1);
-        frame.render_widget(columns.line(line), row);
-
-        if index == cursor {
-            frame
-                .buffer_mut()
-                .set_style(row, Style::new().bg(BACKGROUND));
-        }
-    }
+    draw_rows(frame, area, rows, model.home_cursor());
 }
 
-/// The columns of the lines of home, and of the work items of the new screen.
+/// The columns of the lines of home, of the page and its lists, and of the work items of the new screen.
 pub(super) struct Columns {
-    /// The spaces between the mark and what runs it.
-    gap: usize,
+    /// The spaces between the mark and what runs it, none for lines with no mark.
+    gap: Option<usize>,
     /// The columns of what runs it, with the spaces after it.
     field: usize,
     /// The columns of the work item, the spaces and where it is.
@@ -91,24 +98,43 @@ pub(super) struct Columns {
 }
 
 impl Columns {
-    /// The columns of lines with what runs them `whats` in `width` columns, with the short places below `SHORT`: the
-    /// field of what runs it has 10 columns when `wide`, else 8, or more for a longer one, with 2 spaces after it.
+    /// The columns of lines with a mark and what runs them `whats` in `width` columns, with the short places below
+    /// `SHORT`: the field of what runs it has 10 columns when `wide`, else 8, or more for a longer one, with 2 spaces
+    /// after it.
     pub(super) fn new<'a>(width: u16, wide: bool, whats: impl Iterator<Item = &'a str>) -> Columns {
-        let gap = if wide { 2 } else { 1 };
+        Columns::with(Some(if wide { 2 } else { 1 }), width, wide, whats)
+    }
+
+    /// The columns of lines with no mark, as `new` gives them without the mark and its gap.
+    pub(super) fn bare<'a>(
+        width: u16,
+        wide: bool,
+        whats: impl Iterator<Item = &'a str>,
+    ) -> Columns {
+        Columns::with(None, width, wide, whats)
+    }
+
+    fn with<'a>(
+        gap: Option<usize>,
+        width: u16,
+        wide: bool,
+        whats: impl Iterator<Item = &'a str>,
+    ) -> Columns {
         let longest = whats.map(|what| what.width() + 2).max();
         let field = longest.unwrap_or(0).max(if wide { 10 } else { 8 });
+        let mark = gap.map_or(0, |gap| 1 + gap);
 
         Columns {
             gap,
             field,
-            room: usize::from(width).saturating_sub(1 + gap + field),
+            room: usize::from(width).saturating_sub(mark + field),
             short: width < SHORT,
         }
     }
 
     /// The columns before the work item: the mark, the gap and the field of what runs it.
     pub(super) fn before(&self) -> usize {
-        1 + self.gap + self.field
+        self.gap.map_or(0, |gap| 1 + gap) + self.field
     }
 
     /// The line of `line`.
@@ -131,6 +157,27 @@ impl Columns {
         title: &str,
         place: Option<(String, Color)>,
     ) -> Line<'static> {
+        let mut spans = vec![
+            Span::styled(mark.symbol(), color(mark)),
+            Span::raw(" ".repeat(self.gap.unwrap_or(1))),
+        ];
+        spans.extend(self.cells(what, title, place));
+
+        Line::from(spans)
+    }
+
+    /// The line of `what`, `title` and `place` with no mark, as `row` gives it.
+    pub(super) fn bare_row(
+        &self,
+        what: &str,
+        title: &str,
+        place: Option<(String, Color)>,
+    ) -> Line<'static> {
+        Line::from(self.cells(what, title, place))
+    }
+
+    /// The spans of a line after its mark: what runs it in its field, the title, and where it is at the end.
+    fn cells(&self, what: &str, title: &str, place: Option<(String, Color)>) -> Vec<Span<'static>> {
         // A line that is nowhere, such as a todo, needs no spaces before where it is.
         let (title_width, place) = match place {
             Some((place, place_color)) => {
@@ -147,9 +194,7 @@ impl Columns {
         let title = cut(title, title_width, true);
         let spaces = self.room.saturating_sub(title.width() + place.width());
 
-        Line::from(vec![
-            Span::styled(mark.symbol(), color(mark)),
-            Span::raw(" ".repeat(self.gap)),
+        vec![
             Span::styled(
                 what.to_owned(),
                 Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
@@ -158,7 +203,7 @@ impl Columns {
             Span::raw(title),
             Span::raw(" ".repeat(spaces)),
             place,
-        ])
+        ]
     }
 }
 
@@ -212,10 +257,14 @@ pub(super) fn agent_place(agent: &Agent, short: bool) -> String {
 /// `<day> <month> <HH:MM>` in UTC of the epoch milliseconds `at`, such as `13 Nov 13:12`.
 pub fn day_time(at: u64) -> String {
     let minutes = at / 60_000;
-    let (hour, minute) = (minutes / 60 % 24, minutes % 60);
 
+    format!("{} {:02}:{:02}", day(at), minutes / 60 % 24, minutes % 60)
+}
+
+/// `<day> <month>` in UTC of the epoch milliseconds `at`, such as `13 Nov`.
+pub fn day(at: u64) -> String {
     // The civil date of a count of days since 1970-01-01, in eras of 400 years that start on 1 March.
-    let shifted = minutes / 1440 + 719_468;
+    let shifted = at / 86_400_000 + 719_468;
     let of_era = shifted % 146_097;
     let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
     let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
@@ -223,5 +272,5 @@ pub fn day_time(at: u64) -> String {
     let day = of_year - (153 * from_march + 2) / 5 + 1;
     let month = (from_march + 2) % 12;
 
-    format!("{day} {} {hour:02}:{minute:02}", MONTHS[month as usize])
+    format!("{day} {}", MONTHS[month as usize])
 }

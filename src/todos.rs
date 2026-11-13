@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::env::Env;
 use crate::host::{self, PROJECT_AGENT, TodoState, Tree};
-use crate::model::{Answer, Classifier, Todo};
+use crate::model::todo::{Answer, Classifier, Todo};
 
 /// The open todos of the list of the project, which is the list of the project agent, in ID order.
 pub fn open(tree: &Tree) -> Vec<host::Todo> {

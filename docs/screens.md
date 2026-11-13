@@ -15,7 +15,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
  ✓  ship      Add the todo verbs to a script                               judge 1.00 · not on main 
  ·  sent      Sam · own brand                                                     sent 13 Nov 13:12 
                                                                                                     
- y approve · x drop · n new · tab library · q quit                                                  
+ y approve · x drop · n new · P page · tab library · q quit                                         
 ```
 
 ## Home (160 columns)
@@ -31,7 +31,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
  ✓  ship      Add the todo verbs to a script                                                                                           judge 1.00 · not on main 
  ·  sent      Sam · own brand                                                                                                                 sent 13 Nov 13:12 
                                                                                                                                                                 
- y approve · x drop · n new · tab library · q quit                                                                                                              
+ y approve · x drop · n new · P page · tab library · q quit                                                                                                     
 ```
 
 ## Library (100 columns)
@@ -229,4 +229,325 @@ enter down · esc up
                                ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                                                                     
                                                                                                                                                                 
  ←→ ↑↓ move · enter down · esc up                                                                                                                               
+```
+
+## Page (40 columns)
+
+```text
+Orda  orda  main      page · 2 needs you
+                                        
+? held     git push origin main  no-push
+? draft    Benoit · double lo…  not sent
+· sent     Sam · own brand  13 Nov 13:12
+                                        
+✓ conduct  no-squash · D…  user · 13 Nov
+○ domain   own-brand · Ow…  Sam · 13 Nov
+○ conduct  go-for-shared…  user · 13 Nov
+✓ domain   send-window…   Benoit · 12 N…
+✓ conduct  read-the-mr ·…  user · 12 Nov
+                                        
+y approve · x drop · esc home           
+```
+
+## Page (100 columns)
+
+```text
+ Orda   orda  main                                                               page · 2 needs you 
+                                                                                                    
+ ?  held      git push origin main                                                          no-push 
+ ?  draft     Benoit · double loyalty                                                      not sent 
+ ·  sent      Sam · own brand                                                     sent 13 Nov 13:12 
+                                                                                                    
+ ✓  conduct   no-squash · Do not squash a merge without asking.                       user · 13 Nov 
+ ○  domain    own-brand · Own brand is C+P.                                            Sam · 13 Nov 
+ ○  conduct   go-for-shared · Get the go of the user before a write that another pe…  user · 13 Nov 
+ ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                 Benoit · 12 Nov 
+ ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.     user · 12 Nov 
+                                                                                                    
+ y approve · x drop · r rules · g terms · c threads · v parts · esc home                            
+```
+
+## Page (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                           page · 2 needs you 
+                                                                                                                                                                
+ ?  held      git push origin main                                                                                                                      no-push 
+ ?  draft     Benoit · double loyalty                                                                                                                  not sent 
+ ·  sent      Sam · own brand                                                                                                                 sent 13 Nov 13:12 
+                                                                                                                                                                
+ ✓  conduct   no-squash · Do not squash a merge without asking.                                                                                   user · 13 Nov 
+ ○  domain    own-brand · Own brand is C+P.                                                                                                        Sam · 13 Nov 
+ ○  conduct   go-for-shared · Get the go of the user before a write that another person sees.                                                     user · 13 Nov 
+ ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                                                                             Benoit · 12 Nov 
+ ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.                                                                 user · 12 Nov 
+                                                                                                                                                                
+ y approve · x drop · r rules · g terms · c threads · v parts · esc home                                                                                        
+```
+
+## Empty page (40 columns)
+
+```text
+Orda  orda  main                    page
+                                        
+Nothing needs you here.                 
+                                        
+r rules · g terms · c threads · v parts 
+```
+
+## Empty page (100 columns)
+
+```text
+ Orda   orda  main                                                                             page 
+                                                                                                    
+ Nothing needs you here.                                                                            
+                                                                                                    
+ r rules · g terms · c threads · v parts · esc home                                                 
+```
+
+## Empty page (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                         page 
+                                                                                                                                                                
+ Nothing needs you here.                                                                                                                                        
+                                                                                                                                                                
+ r rules · g terms · c threads · v parts · esc home                                                                                                             
+```
+
+## Rules (40 columns)
+
+```text
+Orda  orda  main         rules · 6 rules
+                                        
+✓ conduct  no-push · Do…   user · 12 Nov
+✓ conduct  read-the-mr ·…  user · 12 Nov
+✓ conduct  no-squash · D…  user · 13 Nov
+✓ domain   send-window…   Benoit · 12 N…
+○ conduct  go-for-shared…  user · 13 Nov
+○ domain   own-brand · Ow…  Sam · 13 Nov
+                                        
+enter source · esc page                 
+```
+
+## Rules (100 columns)
+
+```text
+ Orda   orda  main                                                                  rules · 6 rules 
+                                                                                                    
+ ✓  conduct   no-push · Do not push without asking.                                   user · 12 Nov 
+ ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.     user · 12 Nov 
+ ✓  conduct   no-squash · Do not squash a merge without asking.                       user · 13 Nov 
+ ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                 Benoit · 12 Nov 
+ ○  conduct   go-for-shared · Get the go of the user before a write that another pe…  user · 13 Nov 
+ ○  domain    own-brand · Own brand is C+P.                                            Sam · 13 Nov 
+                                                                                                    
+ enter source · esc page                                                                            
+```
+
+## Rules (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                              rules · 6 rules 
+                                                                                                                                                                
+ ✓  conduct   no-push · Do not push without asking.                                                                                               user · 12 Nov 
+ ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.                                                                 user · 12 Nov 
+ ✓  conduct   no-squash · Do not squash a merge without asking.                                                                                   user · 13 Nov 
+ ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                                                                             Benoit · 12 Nov 
+ ○  conduct   go-for-shared · Get the go of the user before a write that another person sees.                                                     user · 13 Nov 
+ ○  domain    own-brand · Own brand is C+P.                                                                                                        Sam · 13 Nov 
+                                                                                                                                                                
+ enter source · esc page                                                                                                                                        
+```
+
+## Terms (40 columns)
+
+```text
+Orda  orda  main         terms · 2 terms
+                                        
+store        The lists of the…  avoid db
+held action  A command that the gate st…
+                                        
+esc page                                
+```
+
+## Terms (100 columns)
+
+```text
+ Orda   orda  main                                                                  terms · 2 terms 
+                                                                                                    
+ store        The lists of the project.                                                    avoid db 
+ held action  A command that the gate stopped.                                                      
+                                                                                                    
+ esc page                                                                                           
+```
+
+## Terms (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                              terms · 2 terms 
+                                                                                                                                                                
+ store        The lists of the project.                                                                                                                avoid db 
+ held action  A command that the gate stopped.                                                                                                                  
+                                                                                                                                                                
+ esc page                                                                                                                                                       
+```
+
+## Threads (40 columns)
+
+```text
+Orda  orda  main     threads · 4 threads
+                                        
+13 Nov  Benoit · double loyalty         
+13 Nov  Sam · own brand                 
+11 Nov  Sam, Benoit · send window       
+        Sam, Benoit · kickoff           
+                                        
+enter open · esc page                   
+```
+
+## Threads (100 columns)
+
+```text
+ Orda   orda  main                                                              threads · 4 threads 
+                                                                                                    
+ 13 Nov    Benoit · double loyalty                                                                  
+ 13 Nov    Sam · own brand                                                                          
+ 11 Nov    Sam, Benoit · send window                                                                
+           Sam, Benoit · kickoff                                                                    
+                                                                                                    
+ enter open · esc page                                                                              
+```
+
+## Threads (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                          threads · 4 threads 
+                                                                                                                                                                
+ 13 Nov    Benoit · double loyalty                                                                                                                              
+ 13 Nov    Sam · own brand                                                                                                                                      
+ 11 Nov    Sam, Benoit · send window                                                                                                                            
+           Sam, Benoit · kickoff                                                                                                                                
+                                                                                                                                                                
+ enter open · esc page                                                                                                                                          
+```
+
+## Parts (40 columns)
+
+```text
+Orda  orda  main         parts · 2 parts
+                                        
+table    Orda/store.md    no-push, store
+diagram  Orda/gate.md  stale · go-for-s…
+                                        
+esc page                                
+```
+
+## Parts (100 columns)
+
+```text
+ Orda   orda  main                                                                  parts · 2 parts 
+                                                                                                    
+ table     Orda/store.md                                                             no-push, store 
+ diagram   Orda/gate.md                                 stale · go-for-shared, rule 12, held action 
+                                                                                                    
+ esc page                                                                                           
+```
+
+## Parts (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                              parts · 2 parts 
+                                                                                                                                                                
+ table     Orda/store.md                                                                                                                         no-push, store 
+ diagram   Orda/gate.md                                                                                             stale · go-for-shared, rule 12, held action 
+                                                                                                                                                                
+ esc page                                                                                                                                                       
+```
+
+## Thread (40 columns)
+
+```text
+thread  Benoit · double loy…  2 messages
+                                        
+Benoit  12 Nov 10:45                    
+  Sales start at J+1 and end at J+35.   
+                                        
+user  13 Nov 13:20  draft               
+  Double loyalty points in May?         
+                                        
+esc back                                
+```
+
+## Thread (100 columns)
+
+```text
+ thread  Benoit · double loyalty                                                         2 messages 
+                                                                                                    
+ Benoit  12 Nov 10:45                                                                               
+   Sales start at J+1 and end at J+35.                                                              
+                                                                                                    
+ user  13 Nov 13:20  draft                                                                          
+   Double loyalty points in May?                                                                    
+                                                                                                    
+ esc back                                                                                           
+```
+
+## Thread (160 columns)
+
+```text
+ thread  Benoit · double loyalty                                                                                                                     2 messages 
+                                                                                                                                                                
+ Benoit  12 Nov 10:45                                                                                                                                           
+   Sales start at J+1 and end at J+35.                                                                                                                          
+                                                                                                                                                                
+ user  13 Nov 13:20  draft                                                                                                                                      
+   Double loyalty points in May?                                                                                                                                
+                                                                                                                                                                
+ esc back                                                                                                                                                       
+```
+
+## Source (40 columns)
+
+```text
+source  no-squash                       
+                                        
+rule     no-squash · Do not squash a    
+         merge without asking.          
+said by  user · 13 Nov                  
+thread   Sam · own brand                
+from     Sam · 12 Nov 08:30             
+text     Do not push to main before I   
+         check.                         
+esc back                                
+```
+
+## Source (100 columns)
+
+```text
+ source  no-squash                                                                                  
+                                                                                                    
+ rule     no-squash · Do not squash a merge without asking.                                         
+ said by  user · 13 Nov                                                                             
+ thread   Sam · own brand                                                                           
+ from     Sam · 12 Nov 08:30                                                                        
+ text     Do not push to main before I check.                                                       
+                                                                                                    
+                                                                                                    
+ esc back                                                                                           
+```
+
+## Source (160 columns)
+
+```text
+ source  no-squash                                                                                                                                              
+                                                                                                                                                                
+ rule     no-squash · Do not squash a merge without asking.                                                                                                     
+ said by  user · 13 Nov                                                                                                                                         
+ thread   Sam · own brand                                                                                                                                       
+ from     Sam · 12 Nov 08:30                                                                                                                                    
+ text     Do not push to main before I check.                                                                                                                   
+                                                                                                                                                                
+                                                                                                                                                                
+ esc back                                                                                                                                                       
 ```

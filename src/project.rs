@@ -1,6 +1,6 @@
 //! The store of the project that the host keeps: its persons, rules, terms, threads, parts and held actions, from the
 //! `watch-project` of the host, and the thread that watches it, so that the watch blocks no key and no draw. Also the
-//! requests that change the store or read a thread, each on a thread of its own.
+//! requests that change the store or read a thread, and the search of the source of a rule, each on a thread of its own.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
@@ -343,54 +343,121 @@ fn follow<M: From<Report<Link<Store>>>>(
     }
 }
 
-/// A request to the store of the host.
+/// A change of the store of the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Request {
     /// Approve or drop the held action with this ID.
     Held(u64, Decision),
     /// Mark the message out with this ID.
     Mark(u64, MessageMark),
-    /// Read the thread with this ID and its messages.
-    Read(u64),
 }
 
-/// The thread of the project `project` that a `Request::Read` read.
-#[derive(Debug)]
-pub struct ReadThread {
-    pub project: String,
-    pub read: ThreadMessages,
-}
-
-/// Sends `request` to the host of `project` on a thread of its own. An error goes back as a failed note, and a read as
-/// a `ReadThread`. A held action or a mark that succeeds sends nothing: the event of the watch brings the change.
-pub fn send<M: From<Noted> + From<ReadThread> + Send + 'static>(
+/// Sends `request` to the host of `project` on a thread of its own. An error goes back as a failed note, and a success
+/// sends nothing: the event of the watch brings the change.
+pub fn send<M: From<Noted> + Send + 'static>(
     env: Env,
     project: String,
     request: Request,
     sender: Sender<M>,
 ) {
     thread::spawn(move || {
-        let message = match request {
-            Request::Held(id, decision) => host::held(&env, &project, id, decision).map(|_| None),
-            Request::Mark(id, mark) => host::mark(&env, &project, id, mark).map(|_| None),
-            Request::Read(id) => host::read_thread(&env, &project, id).map(|read| {
-                Some(M::from(ReadThread {
-                    project: project.clone(),
-                    read,
-                }))
-            }),
-        };
-        let message = match message {
-            Ok(message) => message,
-            Err(error) => Some(M::from(Noted {
-                project,
-                note: Note::Failed(error.to_string()),
-            })),
+        let error = match request {
+            Request::Held(id, decision) => host::held(&env, &project, id, decision).err(),
+            Request::Mark(id, mark) => host::mark(&env, &project, id, mark).err(),
         };
 
-        if let Some(message) = message {
+        if let Some(error) = error {
             // The send fails only when the app ended, and then no one waits for the result.
-            let _ = sender.send(message);
+            let _ = sender.send(M::from(Noted {
+                project,
+                note: Note::Failed(error.to_string()),
+            }));
         }
     });
+}
+
+/// The read of the thread `thread` of the project `project`: the thread and its messages, or the error of the read.
+#[derive(Debug)]
+pub struct ReadThread {
+    pub project: String,
+    pub thread: u64,
+    pub read: Result<ThreadMessages, String>,
+}
+
+/// Reads the thread with the ID `id` of `project` on a thread of its own, and sends the read as a `ReadThread`, also
+/// when it fails.
+pub fn read<M: From<ReadThread> + Send + 'static>(
+    env: Env,
+    project: String,
+    id: u64,
+    sender: Sender<M>,
+) {
+    thread::spawn(move || {
+        let read = host::read_thread(&env, &project, id).map_err(|error| error.to_string());
+        // The send fails only when the app ended, and then no one waits for the result.
+        let _ = sender.send(M::from(ReadThread {
+            project,
+            thread: id,
+            read,
+        }));
+    });
+}
+
+/// The source of a rule: the message, and the thread that has it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub thread: Thread,
+    pub message: Message,
+}
+
+/// The end of the search of the source of the rule `rule` of the project `project`: the message and its thread, none
+/// when no thread has the message, or the error of a read.
+#[derive(Debug)]
+pub struct Search {
+    pub project: String,
+    pub rule: u64,
+    pub found: Result<Option<Found>, String>,
+}
+
+/// Searches the message `message`, the source of the rule `rule`, in the threads `threads` of `project`, on a thread of
+/// its own: it reads them one at a time, in their order, and stops at the first one that has the message, or at the
+/// first read that fails. It sends the end as a `Search`.
+pub fn find<M: From<Search> + Send + 'static>(
+    env: Env,
+    project: String,
+    rule: u64,
+    message: u64,
+    threads: Vec<u64>,
+    sender: Sender<M>,
+) {
+    thread::spawn(move || {
+        let found = search(&env, &project, message, &threads);
+        // The send fails only when the app ended, and then no one waits for the result.
+        let _ = sender.send(M::from(Search {
+            project,
+            rule,
+            found,
+        }));
+    });
+}
+
+/// The message `message` and its thread, from the first of `threads` of `project` whose read has it.
+fn search(
+    env: &Env,
+    project: &str,
+    message: u64,
+    threads: &[u64],
+) -> Result<Option<Found>, String> {
+    for id in threads {
+        let read = host::read_thread(env, project, *id).map_err(|error| error.to_string())?;
+
+        if let Some(found) = read.messages.into_iter().find(|item| item.id == message) {
+            return Ok(Some(Found {
+                thread: read.thread,
+                message: found,
+            }));
+        }
+    }
+
+    Ok(None)
 }

@@ -6,11 +6,14 @@ pub mod edit;
 pub mod library;
 pub mod map;
 pub mod new;
+pub mod page;
 pub mod parley;
 pub mod preview;
 pub mod read;
 pub mod reply;
 pub mod store;
+pub mod thread;
+pub mod todo;
 
 use std::borrow::Cow;
 use std::path::PathBuf;
@@ -22,11 +25,14 @@ use edit::{Changes, Part};
 use library::Library;
 use map::{Map, Move, Origin};
 use new::{NewView, Start};
+use page::StoreView;
 use parley::{ParleyState, ParleyView};
 use preview::{Fields, Launch, Preview};
 use read::Read;
 use reply::Draft;
 use store::{StoreLine, Stored};
+use thread::ThreadAbove;
+use todo::{Classifier, Todo, sort};
 
 use crate::project::MessageState;
 use crate::watch::Link;
@@ -230,6 +236,8 @@ pub enum View {
     New(Box<NewView>),
     /// The map before a run of a workflow, from the new screen.
     Preview(Box<Preview>),
+    /// The page of the project, a thread or the source of a rule.
+    Store(Box<StoreView>),
 }
 
 /// What `enter` opens, for the app to read.
@@ -259,6 +267,14 @@ pub enum Open {
     Edit { id: u64, part: Part },
     /// The save of the changes of the map before a run `id`.
     Save { id: u64, changes: Changes },
+    /// The read of the thread with this ID.
+    Thread(u64),
+    /// The search of the message `message`, the source of the rule `rule`, in the threads `threads`, in their order.
+    Source {
+        rule: u64,
+        message: u64,
+        threads: Vec<u64>,
+    },
 }
 
 /// What the keys do.
@@ -483,55 +499,6 @@ pub struct Agent {
     pub todos: Vec<Task>,
 }
 
-/// What the classifier said of an open todo.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Answer {
-    /// It needs a call that only the user can make.
-    pub needs_you: bool,
-    /// The ID of an earlier todo of its list that it repeats.
-    pub repeats: Option<u64>,
-}
-
-/// An open todo of the list of the project, with the answer of the classifier about its text, if one came.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Todo {
-    pub id: u64,
-    pub text: String,
-    pub answer: Option<Answer>,
-}
-
-impl Todo {
-    /// Its mark: `?` when the classifier said that it needs you, else open.
-    pub fn mark(&self) -> Mark {
-        if self.answer.is_some_and(|answer| answer.needs_you) {
-            Mark::NeedsYou
-        } else {
-            Mark::Open
-        }
-    }
-}
-
-/// The todos of `todos` in their order: those that repeat another one left out, then those that need you first, each
-/// in ID order.
-pub fn sort(todos: &[Todo]) -> Vec<&Todo> {
-    let mut sorted: Vec<&Todo> = todos
-        .iter()
-        .filter(|todo| todo.answer.is_none_or(|answer| answer.repeats.is_none()))
-        .collect();
-
-    sorted.sort_by_key(|todo| (todo.mark() != Mark::NeedsYou, todo.id));
-    sorted
-}
-
-/// The state of the classifier of the todos.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Classifier {
-    /// Its last request did not fail, or there was none.
-    Working,
-    /// Its last request failed, such as with no key for the classifier.
-    Missing,
-}
-
 /// What a watch of the tree gives home.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Watch {
@@ -616,7 +583,7 @@ pub struct Model {
     runs: Runs,
     error: Option<String>,
     host: Host,
-    /// The watch of the store of the host, and the last thread that a read gave.
+    /// The watch of the store of the host.
     stored: Stored,
     view: View,
     /// The line of the cursor of home, until it moves.
@@ -743,20 +710,25 @@ impl Model {
             View::Library(library) if library.filter().is_some() => Mode::Line,
             View::New(_) => Mode::Line,
             View::Parley(_) => Mode::Letters,
-            View::Home | View::Library(_) | View::Map(_) | View::Agent(_) | View::Preview(_) => {
-                Mode::Commands
-            }
+            View::Home
+            | View::Library(_)
+            | View::Map(_)
+            | View::Agent(_)
+            | View::Preview(_)
+            | View::Store(_) => Mode::Commands,
         }
     }
 
     /// Opens the library on its first line with no filter, or goes back to home from the library. On the new screen, it
-    /// moves the focus to the other section. It does nothing on a map, on an agent and on a parley.
+    /// moves the focus to the other section. It does nothing on a map, on an agent, on a parley and on the views of the
+    /// store.
     pub fn tab(&mut self) {
         match &mut self.view {
             View::Home => self.view = View::Library(Library::default()),
             View::Library(_) => self.view = View::Home,
             View::New(view) => view.switch(),
-            View::Map(_) | View::Agent(_) | View::Parley(_) | View::Preview(_) => {}
+            View::Map(_) | View::Agent(_) | View::Parley(_) | View::Preview(_) | View::Store(_) => {
+            }
         }
     }
 
@@ -786,7 +758,12 @@ impl Model {
                 Edit::Erase => library.erase(),
             },
             View::New(view) => view.edit(edit),
-            View::Home | View::Map(_) | View::Agent(_) | View::Parley(_) | View::Preview(_) => {}
+            View::Home
+            | View::Map(_)
+            | View::Agent(_)
+            | View::Parley(_)
+            | View::Preview(_)
+            | View::Store(_) => {}
         }
     }
 
@@ -800,11 +777,12 @@ impl Model {
             .unwrap_or(0)
     }
 
-    /// Moves the cursor of the view: of home, the library and the new screen with `↑` and `↓`, and of the map with the
-    /// four arrows.
+    /// Moves the cursor of the view: of home, the library, the new screen, the page and its lists with `↑` and `↓`, and
+    /// of the map with the four arrows.
     pub fn move_cursor(&mut self, to: Move) {
         match &mut self.view {
             View::Agent(_) | View::Parley(_) => {}
+            View::Store(_) => self.move_page(to),
             View::New(_) => self.move_new(to),
             View::Preview(_) => self.move_preview(to),
             View::Map(map) => {
@@ -830,8 +808,9 @@ impl Model {
     /// gives what to read for it. On a map, it goes down to the level under the selected try, or opens the agent under
     /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
     /// a run, it goes down into the workflow of the box of the cursor, or adds the workflow of the list of `+` to the
-    /// chain and gives the change of its script. It gives nothing on a todo, a held action and a wait of home, on an
-    /// agent and on a parley.
+    /// chain and gives the change of its script. A draft and a sent message of home open the thread view, and on the
+    /// page, a line opens as `open_on_page` says. It gives nothing on a todo and a held action of home, on an agent, on a
+    /// parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &mut self.view {
             View::Home => match self.home().get(self.home_cursor())? {
@@ -850,7 +829,11 @@ impl Model {
                         }
                     });
                 }
-                HomeLine::Todo(_) | HomeLine::Store(_) => return None,
+                HomeLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
+                    let (thread, title) = (wait.thread.id, wait.title());
+                    return Some(self.open_thread(ThreadAbove::Home, thread, title));
+                }
+                HomeLine::Todo(_) | HomeLine::Store(StoreLine::Held(..)) => return None,
             },
             View::Library(library) => {
                 let lines = library.lines(&self.runs.ended);
@@ -865,6 +848,7 @@ impl Model {
             View::Map(_) => return self.descend(),
             View::New(_) => return self.start(),
             View::Preview(_) => return self.descend_preview(),
+            View::Store(_) => return self.open_on_page(),
             View::Agent(_) | View::Parley(_) => return None,
         };
 
@@ -882,7 +866,9 @@ impl Model {
     /// Goes back: it closes the draft line first. In the library, it clears the filter and closes its line. On a map,
     /// it goes up a level, and from the root level back to the view that opened the map. From an agent, it goes back to
     /// the view above it, and from a parley and the new screen to home. On a map before a run, it closes the list of `+`, else
-    /// goes up a level, and from the chain back to the new screen. It does nothing on home.
+    /// goes up a level, and from the chain back to the new screen. On the page, it closes the open list, else goes back
+    /// to home. From a thread, it goes back to the view that opened it, and from a source to the page. It does nothing on
+    /// home.
     pub fn back(&mut self) {
         if self.draft.take().is_some() {
             return;
@@ -894,6 +880,7 @@ impl Model {
             View::Preview(_) => self.up_preview(),
             View::Agent(_) => self.close_agent(),
             View::Parley(_) => self.close_parley(),
+            View::Store(_) => self.back_store(),
             View::Library(library) => library.clear_filter(),
             View::Map(map) => {
                 if !map.state.ready_mut().is_some_and(|walk| walk.up()) {
@@ -908,10 +895,10 @@ impl Model {
         self.error.as_deref()
     }
 
-    /// The alert of the view: on a map and on a map before a run, the error of its read first, and on a parley, the
-    /// error that ended its watch.
-    /// Then the error of the last read of the runs, else on home the error that ended the watch of the tree, else the error
-    /// that ended the watch of the store.
+    /// The alert of the view: on a map, on a map before a run, on a thread and on a source, the error of its read first,
+    /// and on a parley, the error that ended its watch.
+    /// Then the error of the last read of the runs, else on home the error that ended the watch of the tree, else on home
+    /// and on the page the error that ended the watch of the store.
     pub fn alert(&self) -> Option<&str> {
         let map = match &self.view {
             View::Map(map) => map.state.error(),
@@ -920,12 +907,14 @@ impl Model {
                 ParleyState::Opening | ParleyState::Idle | ParleyState::Busy => None,
             },
             View::Preview(preview) => preview.state.error(),
+            View::Store(view) => view.error(),
             View::Home | View::Library(_) | View::Agent(_) | View::New(_) => None,
         };
 
         let home = match (&self.view, &self.host) {
             (View::Home, Host::Error(error)) => Some(error.as_str()),
             (View::Home, _) => self.stored.error(),
+            (View::Store(view), _) if view.page().is_some() => self.stored.error(),
             _ => None,
         };
 
@@ -933,10 +922,10 @@ impl Model {
     }
 
     /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change empties home, the
-    /// library, the error and the thread that a read gave, which are of the other project, has no host and no store until
-    /// the watches start again, closes the draft
-    /// line, and goes back from an agent and from a map to the view that opened the map, or to home from khan, from a
-    /// parley and from a map before a run. It does nothing when no project is there.
+    /// library and the error, which are of the other project, has no host and no store until the watches start again,
+    /// closes the draft line, and goes back from an agent and from a map to the view that opened the map, or to home
+    /// from khan, from a parley, from a map before a run and from the views of the store. It does nothing when no
+    /// project is there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
         if index >= self.projects.len() {
             return false;
@@ -955,6 +944,9 @@ impl Model {
             self.close_agent();
             self.close_map();
             self.close_preview();
+            if let View::Store(_) = self.view {
+                self.view = View::Home;
+            }
         }
 
         changed

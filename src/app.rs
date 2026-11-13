@@ -23,7 +23,7 @@ use crate::model::{Host, Model, Open, Project, View};
 use crate::parley;
 use crate::pi::{self, Looked};
 use crate::preview::{self, Folder, Outlined, Previewed, Ran};
-use crate::project::{self, ReadThread, Store};
+use crate::project::{self, ReadThread, Search, Store};
 use crate::projects::{self, Error};
 use crate::runs::{self, Ask, Opened, Read, Reader};
 use crate::start::{self, Started};
@@ -50,6 +50,8 @@ pub enum Message {
     Store(Report<Link<Store>>),
     /// The read of a thread of the store.
     Thread(ReadThread),
+    /// The end of the search of the source of a rule.
+    Found(Search),
     /// A read of the map of a run.
     Map(Opened),
     /// What the host says of the agent of the agent view.
@@ -150,6 +152,12 @@ impl From<ReadThread> for Message {
     }
 }
 
+impl From<Search> for Message {
+    fn from(search: Search) -> Message {
+        Message::Found(search)
+    }
+}
+
 impl From<Report<Update>> for Message {
     fn from(report: Report<Update>) -> Message {
         Message::Agents(report)
@@ -244,7 +252,9 @@ impl App {
     /// of its workflow, on a thread. `R` on that map starts the run on a thread, `enter` in its list of `+` and `-`
     /// write the script of its chain, `enter` on the draft line of `m` writes the table of the models of its roles, and
     /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
-    /// `Flow::Edit`. `y`, `x` and `u` on a held action or a wait of home send its request to the store on a thread.
+    /// `Flow::Edit`. `y`, `x` and `u` on a held action or a wait of home or of the page send its request to the store on
+    /// a thread. `P` opens the page, and its keys its lists. `enter` on a wait or a thread reads the thread on a thread,
+    /// and on a rule searches its source on a thread.
     pub fn update(&mut self, event: &Event) -> Flow {
         let key = match event {
             Event::Key(key) => key,
@@ -329,6 +339,8 @@ impl App {
                     project::send(self.env.clone(), project, request, self.sender.clone());
                 }
             }
+            Some(Action::Page) => self.model.open_page(),
+            Some(Action::List(kind)) => self.model.open_list(kind),
             Some(Action::Back) => self.model.back(),
             Some(Action::Move(to)) => self.model.move_cursor(to),
             Some(Action::Filter) => self.model.open_filter(),
@@ -445,8 +457,8 @@ impl App {
         }
     }
 
-    /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a parley, or the start
-    /// of an agent, which first starts the host when none runs. The script of a chain goes into the folder of its map at
+    /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a parley, the read of a
+    /// thread, the search of the source of a rule, or the start of an agent, which first starts the host when none runs. The script of a chain goes into the folder of its map at
     /// once, as the new screen reads the parley files.
     fn read(&mut self, open: Option<Open>) {
         let project = self.model.project().clone();
@@ -454,6 +466,23 @@ impl App {
         match open {
             Some(Open::Map(id)) => {
                 runs::open(self.env.clone(), project, id, self.sender.clone());
+            }
+            Some(Open::Thread(id)) => {
+                project::read(self.env.clone(), project.name, id, self.sender.clone());
+            }
+            Some(Open::Source {
+                rule,
+                message,
+                threads,
+            }) => {
+                project::find(
+                    self.env.clone(),
+                    project.name,
+                    rule,
+                    message,
+                    threads,
+                    self.sender.clone(),
+                );
             }
             Some(Open::Agent(target)) => {
                 pi::look(self.env.clone(), project.name, target, self.sender.clone());
@@ -558,7 +587,13 @@ impl App {
                 Message::Read(read) => self.model.read(&read.project, read.runs),
                 Message::Agents(report) => self.take(report),
                 Message::Store(report) => self.take_store(report),
-                Message::Thread(read) => self.model.read_thread(&read.project, read.read),
+                Message::Thread(read) => {
+                    self.model
+                        .read_thread(&read.project, read.thread, read.read)
+                }
+                Message::Found(search) => {
+                    self.model.found(&search.project, search.rule, search.found)
+                }
                 Message::Map(opened) => self.model.opened(&opened.project, &opened.id, opened.tree),
                 Message::Look(looked) => looked
                     .seen

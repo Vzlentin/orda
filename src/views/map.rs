@@ -19,7 +19,7 @@ const KEYS: &str = "←→ ↑↓ move · enter down · esc up";
 const SHORT_KEYS: &str = "enter down · esc up";
 
 /// The line of a map that reads.
-const READING: &str = "reading…";
+pub(super) const READING: &str = "reading…";
 
 /// The key line of the map, in its short form when `short`.
 pub fn keys(short: bool) -> &'static str {

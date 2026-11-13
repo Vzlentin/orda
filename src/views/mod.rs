@@ -6,8 +6,10 @@ pub mod home;
 mod library;
 mod map;
 mod new;
+mod page;
 mod parley;
 mod preview;
+mod thread;
 
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect, Size};
@@ -16,9 +18,12 @@ use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::model::agent::Note;
+use crate::model::page::StoreView;
 use crate::model::parley::ViewSize;
 use crate::model::reply::Draft;
-use crate::model::{Classifier, Host, Mark, Model, View};
+use crate::model::todo::Classifier;
+use crate::model::{Host, Mark, Model, View};
+use crate::watch::Link;
 
 /// From this width, the frame has a margin of one column on each side, as the screens of 100 and 160 columns.
 pub const WIDE: u16 = 100;
@@ -84,6 +89,22 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             let (path, repo) = preview::top(preview, usize::from(width), short);
             (path, repo, preview::keys(preview, short).to_owned())
         }
+        View::Store(view) => match view.as_ref() {
+            StoreView::Page(page) => (
+                orda(model, wide),
+                page::counts(model, page),
+                page::keys(model, page, short),
+            ),
+            StoreView::Thread(view) => {
+                let (top, count) = thread::thread_top(view, usize::from(width));
+                (top, count, thread::KEYS.to_owned())
+            }
+            StoreView::Source(view) => (
+                thread::source_top(view, usize::from(width)),
+                Vec::new(),
+                thread::KEYS.to_owned(),
+            ),
+        },
     };
     let right = right_part(top.width(), parts, usize::from(width));
 
@@ -91,11 +112,15 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     frame.render_widget(right.right_aligned(), Rect::new(x, area.y, width, 1));
 
     if area.height > 1 {
-        let notice = match model.host() {
-            _ if *model.view() != View::Home => None,
-            Host::Absent => Some(NO_HOST),
-            Host::Watched(watch) if watch.classifier == Classifier::Missing => Some(NO_CLASSIFIER),
-            Host::Watched(_) | Host::Error(_) => None,
+        let notice = match (model.view(), model.host()) {
+            (View::Store(view), _) if view.page().is_some() && *model.store() == Link::Absent => {
+                Some(NO_HOST)
+            }
+            (View::Home, Host::Absent) => Some(NO_HOST),
+            (View::Home, Host::Watched(watch)) if watch.classifier == Classifier::Missing => {
+                Some(NO_CLASSIFIER)
+            }
+            _ => None,
         };
         let note = model.note().map(|note| match note {
             Note::Hint(hint) => (hint.as_str(), MUTED),
@@ -123,6 +148,33 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             View::Parley(view) => parley::draw(frame, body, view),
             View::New(view) => new::draw(frame, body, model, view, wide),
             View::Preview(preview) => preview::draw(frame, body, preview, short),
+            View::Store(view) => match view.as_ref() {
+                StoreView::Page(page) => page::draw(frame, body, model, page, wide),
+                StoreView::Thread(view) => thread::draw_thread(frame, body, model, view),
+                StoreView::Source(view) => thread::draw_source(frame, body, model, view),
+            },
+        }
+    }
+}
+
+/// Draws `rows` in `area` from the row that keeps the row `cursor` in view, which has the selected background and keeps
+/// its colors.
+fn draw_rows(frame: &mut Frame, area: Rect, rows: Vec<Line<'static>>, cursor: usize) {
+    let first = (cursor + 1).saturating_sub(usize::from(area.height));
+
+    for ((index, line), y) in rows
+        .into_iter()
+        .enumerate()
+        .skip(first)
+        .zip(area.top()..area.bottom())
+    {
+        let row = Rect::new(area.x, y, area.width, 1);
+        frame.render_widget(line, row);
+
+        if index == cursor {
+            frame
+                .buffer_mut()
+                .set_style(row, Style::new().bg(BACKGROUND));
         }
     }
 }
@@ -187,7 +239,7 @@ fn tail(text: &str, width: usize) -> String {
     format!("…{}", &text[start..])
 }
 
-/// The left part of the top line of home and the library: `Orda`, the project, and its branch.
+/// The left part of the top line of home, the library and the page: `Orda`, the project, and its branch.
 fn orda(model: &Model, wide: bool) -> Line<'static> {
     let mut top = vec![
         Span::styled("Orda", Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
@@ -301,4 +353,53 @@ fn color(mark: Mark) -> Color {
         Mark::Failed => ERROR,
         Mark::Open | Mark::Stopped => MUTED,
     }
+}
+
+/// `line` in lines of at most `width` columns, the first one in at most `first` columns: it breaks at the last space that
+/// fits, and drops the spaces there, else at the last character that fits.
+fn wrap(line: &str, first: usize, width: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut rest = line;
+
+    loop {
+        let room = if lines.is_empty() { first } else { width };
+
+        if rest.width() <= room {
+            break;
+        }
+
+        let mut used = 0;
+        let mut end = 0;
+        let mut space = None;
+
+        for (at, char) in rest.char_indices() {
+            used += char.width().unwrap_or(0);
+
+            // A space just after the room is a place to break too.
+            if char == ' ' {
+                space = Some(at);
+            }
+            if used > room {
+                break;
+            }
+            end = at + char.len_utf8();
+        }
+
+        // A first character wider than the line still takes a line of its own.
+        let end = end.max(rest.chars().next().map_or(0, char::len_utf8));
+
+        match space.filter(|space| *space > 0) {
+            Some(space) => {
+                lines.push(rest[..space].trim_end().to_owned());
+                rest = rest[space..].trim_start_matches(' ');
+            }
+            None => {
+                lines.push(rest[..end].to_owned());
+                rest = &rest[end..];
+            }
+        }
+    }
+
+    lines.push(rest.to_owned());
+    lines
 }

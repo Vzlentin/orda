@@ -1,28 +1,25 @@
-//! The store of the project in the model: the state of its watch, the last thread that a read gave, and the lines of
-//! home for the held actions and the waits, with the keys that act on them.
+//! The store of the project in the model: the state of its watch, and the lines of home and of the page for the held
+//! actions and the waits, with the keys that act on them.
 
 use std::borrow::Cow;
 
+use super::page::PageLine;
 use super::{HomeKey, HomeLine, Mark, Model, View};
 use crate::project::{
-    Decision, Held, HeldState, Message, MessageMark, MessageState, Person, Request, Rule, Store,
-    Thread, ThreadMessages,
+    Author, Decision, Held, HeldState, Message, MessageMark, MessageState, Person, Request, Rule,
+    Store, Term, Thread,
 };
 use crate::watch::Link;
 
-/// The watch of the store of the host, and the last thread that a read of the store gave, with its messages.
+/// The watch of the store of the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stored {
     link: Link<Store>,
-    thread: Option<ThreadMessages>,
 }
 
 impl Default for Stored {
     fn default() -> Stored {
-        Stored {
-            link: Link::Absent,
-            thread: None,
-        }
+        Stored { link: Link::Absent }
     }
 }
 
@@ -45,26 +42,37 @@ pub struct Wait<'a> {
 }
 
 impl Wait<'_> {
-    /// The names of the persons of its thread, joined with `, `, then ` · ` and its topic. A person that the store
-    /// does not have is `person <id>`.
+    /// The title of its thread, as `thread_title` gives it.
     pub fn title(&self) -> String {
-        let names: Vec<Cow<str>> = self
-            .thread
-            .persons
-            .iter()
-            .map(|id| {
-                self.persons
-                    .iter()
-                    .find(|person| person.id == *id)
-                    .map_or_else(
-                        || Cow::Owned(format!("person {id}")),
-                        |person| Cow::Borrowed(person.name.as_str()),
-                    )
-            })
-            .collect();
-
-        format!("{} · {}", names.join(", "), self.thread.topic)
+        thread_title(self.thread, self.persons)
     }
+}
+
+/// The name of the person `id` of `persons`, or `person <id>` when `persons` does not have it.
+pub fn person_name(id: u64, persons: &[Person]) -> Cow<'_, str> {
+    persons.iter().find(|person| person.id == id).map_or_else(
+        || Cow::Owned(format!("person {id}")),
+        |person| Cow::Borrowed(person.name.as_str()),
+    )
+}
+
+/// The name of `author`: `user`, or the name of a person as `person_name` gives it.
+pub fn author_name(author: Author, persons: &[Person]) -> Cow<'_, str> {
+    match author {
+        Author::User => Cow::Borrowed("user"),
+        Author::Person(id) => person_name(id, persons),
+    }
+}
+
+/// The names of the persons of `thread`, joined with `, `, then ` · ` and its topic, such as `Sam · own brand`.
+pub fn thread_title(thread: &Thread, persons: &[Person]) -> String {
+    let names: Vec<Cow<str>> = thread
+        .persons
+        .iter()
+        .map(|id| person_name(*id, persons))
+        .collect();
+
+    format!("{} · {}", names.join(", "), thread.topic)
 }
 
 /// A line of home from the store: a held action, a draft or a sent message.
@@ -109,7 +117,7 @@ impl<'a> StoreLine<'a> {
     }
 }
 
-/// A key that acts on a line of the store on home.
+/// A key that acts on a line of the store on home and on the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreKey {
     /// `y`: approve a held action, or mark a draft sent.
@@ -131,23 +139,8 @@ impl Model {
         self.stored.link = store;
     }
 
-    /// The last thread that a read gave, with its messages.
-    pub fn thread(&self) -> Option<&ThreadMessages> {
-        self.stored.thread.as_ref()
-    }
-
-    /// Takes the read of a thread of `project`. It ignores a read of another project, and gives whether it took it.
-    pub fn read_thread(&mut self, project: &str, read: ThreadMessages) -> bool {
-        if project != self.project().name {
-            return false;
-        }
-        self.stored.thread = Some(read);
-
-        true
-    }
-
     /// The store, while it is watched.
-    fn watched_store(&self) -> Option<&Store> {
+    pub(super) fn watched_store(&self) -> Option<&Store> {
         match &self.stored.link {
             Link::Watched(store) => Some(store),
             Link::Absent | Link::Error(_) => None,
@@ -161,12 +154,7 @@ impl Model {
                 .held
                 .iter()
                 .filter(|held| held.state == HeldState::Held)
-                .map(|held| {
-                    let rule = held
-                        .rule
-                        .and_then(|id| store.rules.iter().find(|rule| rule.id == id));
-                    StoreLine::Held(held, rule)
-                })
+                .map(|held| StoreLine::Held(held, held.rule.and_then(|id| self.rule(id))))
         })
     }
 
@@ -187,13 +175,46 @@ impl Model {
         })
     }
 
-    /// The request of `key` on the line of the cursor of home: `y` approves a held action and marks a draft sent, `x`
-    /// drops either, and `u` marks a sent message as a draft. It gives nothing on another line and outside home.
+    /// The lines of the store on the page: the held actions, the drafts, then the sent messages, each in their order.
+    pub fn store_lines(&self) -> impl Iterator<Item = StoreLine<'_>> {
+        self.held_lines()
+            .chain(self.waits(MessageState::Draft).map(StoreLine::Draft))
+            .chain(self.waits(MessageState::Sent).map(StoreLine::Sent))
+    }
+
+    /// The rule `id` of the store, while it is watched and has it.
+    pub fn rule(&self, id: u64) -> Option<&Rule> {
+        self.watched_store()?
+            .rules
+            .iter()
+            .find(|rule| rule.id == id)
+    }
+
+    /// The term `id` of the store, while it is watched and has it.
+    pub fn term(&self, id: u64) -> Option<&Term> {
+        self.watched_store()?
+            .terms
+            .iter()
+            .find(|term| term.id == id)
+    }
+
+    /// The persons of the store, while it is watched.
+    pub fn persons(&self) -> &[Person] {
+        self.watched_store().map_or(&[], |store| &store.persons)
+    }
+
+    /// The request of `key` on the line of the cursor of home or of the page: `y` approves a held action and marks a
+    /// draft sent, `x` drops either, and `u` marks a sent message as a draft. It gives nothing on another line, while a
+    /// list of the page is open, and in another view.
     pub fn store_key(&self, key: StoreKey) -> Option<Request> {
         let line = match &self.view {
             View::Home => match *self.home().get(self.home_cursor())? {
                 HomeLine::Store(line) => line,
                 HomeLine::Agent(_) | HomeLine::Run(_) | HomeLine::Todo(_) => return None,
+            },
+            View::Store(view) => match self.page_line(view.page()?)? {
+                PageLine::Store(line) => line,
+                PageLine::Rule(_) => return None,
             },
             View::Agent(_)
             | View::Library(_)

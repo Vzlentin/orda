@@ -362,7 +362,6 @@ fn each_request_gives_its_error_reply() {
             Request::Mark(16, MessageMark::Sent),
             "Message 16 is a message in: only a message out has a mark",
         ),
-        (Request::Read(999), "Unknown thread: 999"),
     ] {
         let (sender, messages) = mpsc::channel::<Message>();
         project::send(env.clone(), "orda".to_owned(), request, sender);
@@ -375,26 +374,32 @@ fn each_request_gives_its_error_reply() {
             other => panic!("no failed note for {request:?}: {other:?}"),
         }
     }
+
+    let (sender, messages) = mpsc::channel::<Message>();
+    project::read(env, "orda".to_owned(), 999, sender);
+    match messages.recv_timeout(READ) {
+        Ok(Message::Thread(read)) => {
+            assert_eq!((read.project.as_str(), read.thread), ("orda", 999));
+            assert_eq!(read.read, Err("Unknown thread: 999".to_owned()));
+        }
+        other => panic!("no failed read: {other:?}"),
+    }
 }
 
 #[test]
-fn a_sent_read_gives_the_thread_and_a_sent_mark_gives_nothing() {
+fn a_read_gives_the_thread_and_a_sent_mark_gives_nothing() {
     let sandbox = Sandbox::new();
     let _host = Host::serve(&sandbox, "orda", &fixture("host"));
     let env = sandbox.env(&sandbox.home);
     let (sender, messages) = mpsc::channel::<Message>();
 
-    project::send(
-        env.clone(),
-        "orda".to_owned(),
-        Request::Read(8),
-        sender.clone(),
-    );
+    project::read(env.clone(), "orda".to_owned(), 8, sender.clone());
     match messages.recv_timeout(READ) {
         Ok(Message::Thread(read)) => {
-            assert_eq!(read.project, "orda");
-            assert_eq!(read.read.thread.id, 8);
-            assert_eq!(read.read.messages.len(), 2);
+            assert_eq!((read.project.as_str(), read.thread), ("orda", 8));
+            let read = read.read.unwrap();
+            assert_eq!(read.thread.id, 8);
+            assert_eq!(read.messages.len(), 2);
         }
         other => panic!("no thread: {other:?}"),
     }
@@ -412,26 +417,14 @@ fn a_sent_read_gives_the_thread_and_a_sent_mark_gives_nothing() {
 }
 
 #[test]
-fn the_model_keeps_the_read_thread_of_its_project_until_a_project_change() {
+fn a_project_change_drops_the_store() {
     let projects = ["orda", "other"].map(|name| Project {
         name: name.to_owned(),
         dir: PathBuf::from("/tmp").join(name),
     });
     let mut model = Model::new(projects.to_vec(), 0, None);
-    let read: project::ThreadMessages = serde_json::from_value(
-        serde_json::from_str::<Value>(&fs::read_to_string(fixture("host/thread.jsonl")).unwrap())
-            .unwrap()["value"]
-            .clone(),
-    )
-    .unwrap();
-
-    assert!(!model.read_thread("other", read.clone()));
-    assert_eq!(model.thread(), None);
-    assert!(model.read_thread("orda", read.clone()));
-    assert_eq!(model.thread(), Some(&read));
 
     model.set_store(Link::Watched(recorded()));
     assert!(model.select(1, None));
-    assert_eq!(model.thread(), None);
     assert_eq!(*model.store(), Link::Absent);
 }

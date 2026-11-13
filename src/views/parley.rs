@@ -5,10 +5,10 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+use unicode_width::UnicodeWidthStr;
 
 use super::home::agent_place;
-use super::{BACKGROUND, MUTED, TEXT, color, cut};
+use super::{BACKGROUND, MUTED, TEXT, color, cut, wrap};
 use crate::model::Role;
 use crate::model::parley::{MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize};
 
@@ -62,55 +62,6 @@ fn sent_text(sent: Sent) -> String {
         Sent::Page => "A".to_owned(),
         Sent::Own => "your words".to_owned(),
     }
-}
-
-/// `line` in lines of at most `width` columns, the first one in at most `first` columns: it breaks at the last space that
-/// fits, and drops the spaces there, else at the last character that fits.
-fn wrap(line: &str, first: usize, width: usize) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut rest = line;
-
-    loop {
-        let room = if lines.is_empty() { first } else { width };
-
-        if rest.width() <= room {
-            break;
-        }
-
-        let mut used = 0;
-        let mut end = 0;
-        let mut space = None;
-
-        for (at, char) in rest.char_indices() {
-            used += char.width().unwrap_or(0);
-
-            // A space just after the room is a place to break too.
-            if char == ' ' {
-                space = Some(at);
-            }
-            if used > room {
-                break;
-            }
-            end = at + char.len_utf8();
-        }
-
-        // A first character wider than the line still takes a line of its own.
-        let end = end.max(rest.chars().next().map_or(0, char::len_utf8));
-
-        match space.filter(|space| *space > 0) {
-            Some(space) => {
-                lines.push(rest[..space].trim_end().to_owned());
-                rest = rest[space..].trim_start_matches(' ');
-            }
-            None => {
-                lines.push(rest[..end].to_owned());
-                rest = &rest[end..];
-            }
-        }
-    }
-
-    lines.push(rest.to_owned());
-    lines
 }
 
 /// The lines of the option `key` with `label` in `width` columns: the key, two spaces, and the label wrapped in the

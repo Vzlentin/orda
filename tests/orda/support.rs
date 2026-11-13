@@ -13,8 +13,11 @@ use std::time::{Duration, Instant};
 
 use orda::app::{App, Flow};
 use orda::env::{Env, Program};
-use orda::model::Model;
+use orda::model::page::Page;
+use orda::model::{Model, Project, View};
+use orda::project::Store;
 use orda::views;
+use orda::watch::Link;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
@@ -474,6 +477,60 @@ pub fn start(sandbox: &Sandbox) -> App {
     App::start(sandbox.env(&repo), None).unwrap()
 }
 
+/// The app on the project `orda`, a repository on `main` with no run, and a host with the store of the fixtures of
+/// `fixtures`, with its store and its tree taken.
+pub fn page_app_with(sandbox: &Sandbox, fixtures: PathBuf) -> (Host, App) {
+    let repo = sandbox.dir("orda");
+    sandbox.repo(&repo, "main");
+    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    let host = Host::serve(sandbox, "orda", &fixtures);
+    let mut app = App::start(sandbox.env(&repo), None).unwrap();
+
+    wait_until(&mut app, "store and tree", |model| {
+        matches!(model.store(), Link::Watched(_)) && matches!(model.host(), Link::Watched(_))
+    });
+    (host, app)
+}
+
+/// The app of `page_app_with` with the store of the fixtures of `page`.
+pub fn page_app(sandbox: &Sandbox) -> (Host, App) {
+    page_app_with(sandbox, fixtures_from(sandbox, "page"))
+}
+
+/// The store of the fixtures of `page`.
+pub fn page_store() -> Store {
+    let line: Value =
+        serde_json::from_str(&fs::read_to_string(fixture("page/watch-project.jsonl")).unwrap())
+            .unwrap();
+    serde_json::from_value(line["value"].clone()).unwrap()
+}
+
+/// The page that `model` shows, if it shows one.
+pub fn shown_page(model: &Model) -> Option<&Page> {
+    match model.view() {
+        View::Store(view) => view.page(),
+        _ => None,
+    }
+}
+
+/// A model of the projects `orda` and `other` on `orda`, with the store of the fixtures of `page`.
+pub fn page_model() -> Model {
+    let projects = ["orda", "other"].map(|name| Project {
+        name: name.to_owned(),
+        dir: PathBuf::from("/tmp").join(name),
+    });
+    let mut model = Model::new(projects.to_vec(), 0, None);
+    model.set_store(Link::Watched(page_store()));
+    model
+}
+
+/// The rows of `model`, drawn in a terminal of `width` columns and `height` rows.
+pub fn model_screen(model: &Model, width: u16, height: u16) -> Vec<String> {
+    let mut terminal = terminal(width, height);
+    let Ok(_) = terminal.draw(|frame| views::draw(frame, model));
+    rows(&terminal)
+}
+
 /// What the connections of a fake host share.
 #[derive(Default)]
 struct Shared {
@@ -486,8 +543,9 @@ struct Shared {
 }
 
 /// A fake harness host: a Unix socket at `<state>/harness/<project>/host.sock` that answers each request line with the
-/// lines of `<fixtures>/<type>.jsonl`, or of `<fixtures>/watch-<handle or conversation>.jsonl` for a `watch`, and with
-/// an error reply when the file does not exist. One thread serves each connection.
+/// lines of `<fixtures>/<type>.jsonl`, or of `<fixtures>/watch-<handle or conversation>.jsonl` for a `watch`, or of
+/// `<fixtures>/thread-<id>.jsonl` for a `thread` read when it exists, and with an error reply when the file does not
+/// exist. One thread serves each connection.
 pub struct Host {
     socket: PathBuf,
     shared: Arc<Shared>,
@@ -619,8 +677,13 @@ fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
         let target = request["handle"]
             .as_str()
             .or(request["conversation"].as_str());
-        let name = match target {
-            Some(target) if kind == "watch" => format!("watch-{target}"),
+        let thread = request["id"]
+            .as_u64()
+            .map(|id| format!("thread-{id}"))
+            .filter(|name| kind == "thread" && fixtures.join(format!("{name}.jsonl")).exists());
+        let name = match (target, thread) {
+            (Some(target), _) if kind == "watch" => format!("watch-{target}"),
+            (_, Some(thread)) => thread,
             _ => kind.to_owned(),
         };
 
