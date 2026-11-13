@@ -128,7 +128,7 @@ fn a_source_that_no_thread_has_says_so_after_the_threads_with_a_last_message() {
 
     assert_eq!(reads(&host, &mut app, 3), [9, 8, 10]);
     assert_eq!(
-        screen_of(&app, 40, 10)[4],
+        screen_of(&app, 40, 6)[2],
         format!("{:40}", "message 99 is in no thread")
     );
 }

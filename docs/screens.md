@@ -512,13 +512,9 @@ esc back
 ```text
 source  no-squash                       
                                         
-rule     no-squash · Do not squash a    
-         merge without asking.          
-said by  user · 13 Nov                  
-thread   Sam · own brand                
-from     Sam · 12 Nov 08:30             
-text     Do not push to main before I   
-         check.                         
+Sam  12 Nov 08:30                       
+  Do not push to main before I check.   
+                                        
 esc back                                
 ```
 
@@ -527,12 +523,8 @@ esc back
 ```text
  source  no-squash                                                                                  
                                                                                                     
- rule     no-squash · Do not squash a merge without asking.                                         
- said by  user · 13 Nov                                                                             
- thread   Sam · own brand                                                                           
- from     Sam · 12 Nov 08:30                                                                        
- text     Do not push to main before I check.                                                       
-                                                                                                    
+ Sam  12 Nov 08:30                                                                                  
+   Do not push to main before I check.                                                              
                                                                                                     
  esc back                                                                                           
 ```
@@ -542,12 +534,8 @@ esc back
 ```text
  source  no-squash                                                                                                                                              
                                                                                                                                                                 
- rule     no-squash · Do not squash a merge without asking.                                                                                                     
- said by  user · 13 Nov                                                                                                                                         
- thread   Sam · own brand                                                                                                                                       
- from     Sam · 12 Nov 08:30                                                                                                                                    
- text     Do not push to main before I check.                                                                                                                   
-                                                                                                                                                                
+ Sam  12 Nov 08:30                                                                                                                                              
+   Do not push to main before I check.                                                                                                                          
                                                                                                                                                                 
  esc back                                                                                                                                                       
 ```

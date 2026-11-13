@@ -211,8 +211,8 @@ The thread view shows the messages of one thread. `enter` on a draft or a sent m
 `enter` on a rule, of the page or of the list of the rules, opens the view of its source: the message of its `source`. `esc` goes back to the page or to the list. The host has no request that finds a message, so Orda searches it on a thread of its own: it reads the threads of the store that have a last message, the newest first, one at a time with `thread read`, and stops at the first one that has the message. A read that fails ends the search with its error, which shows on the key line in the error color.
 
 - The top line is `source` in bold `#ffffff`, two spaces and the name of the rule, with no right part.
-- The view has these lines, each after its label in the muted color in a column of 9 columns, as the agent view: `rule`, its name, ` · ` and its value, wrapped; `said by`, who said it, ` · ` and the day of its change; then, when the search found the message, `thread`, the title of its thread; `from`, its author, ` · ` and its time, such as `Sam · 12 Nov 08:30`; and `text`, the lines of its text, wrapped.
-- While the search runs, the muted line `reading…` follows `said by`. When no thread has the message, the muted line `message <id> is in no thread` follows it.
+- When the search found the message, the view shows it as the thread view shows a message (see [Thread](#thread)): a header with its author and its time, such as `Sam  12 Nov 08:30`, then the lines of its text, wrapped 2 columns in.
+- While the search runs, the view shows `reading…` in the muted color on its first row. When no thread has the message, it shows the muted line `message <id> is in no thread`. A search that fails leaves the view empty.
 - The key line is `esc back`. A digit that changes the project goes back to home.
 
 ## Library

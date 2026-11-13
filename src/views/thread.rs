@@ -1,5 +1,5 @@
 //! The thread view: the messages of a thread, oldest first, each with its author, its time and the state of a message
-//! out; and the view of the source of a rule: the rule, who said it, and its message with its thread.
+//! out; and the view of the source of a rule: its message, drawn as in a thread.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -9,10 +9,10 @@ use unicode_width::UnicodeWidthStr;
 
 use super::map::READING;
 use super::{MUTED, TEXT, cut, draw_rows, wrap};
-use crate::day::{day, day_time};
+use crate::day::day_time;
 use crate::model::Model;
 use crate::model::read::Read;
-use crate::model::store::{author_name, thread_title};
+use crate::model::store::author_name;
 use crate::model::thread::{SourceView, ThreadView};
 use crate::project::{Direction, Message, MessageState, Person};
 
@@ -21,9 +21,6 @@ pub const KEYS: &str = "esc back";
 
 /// The columns before the text of a message.
 const INDENT: usize = 2;
-
-/// The columns of a label of the view of a source, with the spaces after it.
-const LABEL: usize = 9;
 
 /// The top line in `width` columns: `word` in bold, two spaces and `title`, cut with `…`.
 fn top(word: &'static str, title: &str, width: usize) -> Line<'static> {
@@ -65,16 +62,23 @@ pub fn draw_thread(frame: &mut Frame, area: Rect, model: &Model, view: &ThreadVi
         if index > 0 {
             rows.push(Line::default());
         }
-        rows.push(header(message, model.persons(), width));
-        rows.extend(
-            text(&message.text, width.saturating_sub(INDENT))
-                .into_iter()
-                .map(|line| Line::raw(format!("{:INDENT$}{line}", ""))),
-        );
+        rows.extend(message_rows(message, model.persons(), width));
     }
 
     let last = rows.len().saturating_sub(1);
     draw_rows(frame, area, rows, last, None);
+}
+
+/// The rows of `message` in `width` columns: its header, then the lines of its text wrapped `INDENT` columns in.
+fn message_rows(message: &Message, persons: &[Person], width: usize) -> Vec<Line<'static>> {
+    let mut rows = vec![header(message, persons, width)];
+
+    rows.extend(
+        text(&message.text, width.saturating_sub(INDENT))
+            .into_iter()
+            .map(|line| Line::raw(format!("{:INDENT$}{line}", ""))),
+    );
+    rows
 }
 
 /// The header of `message` in `width` columns: its author in bold, two spaces and its time, then for a message out,
@@ -115,66 +119,23 @@ fn text(text: &str, width: usize) -> Vec<String> {
         .collect()
 }
 
-/// Draws the source of `view` in `area`, each line after its label in the muted color: `rule` with its name and its
-/// value, `said by` with who said it and the day of its change, then the `thread`, the author and the time of the
-/// message (`from`) and its `text`. While the search runs, a muted `reading…` follows `said by`, and when no thread
-/// has the message, a muted `message <id> is in no thread`.
+/// Draws the source of `view` in `area`: its message as the thread view draws a message. While the search runs, it
+/// draws a muted `reading…`, when no thread has the message, a muted `message <id> is in no thread`, and after a failed
+/// search, nothing.
 pub fn draw_source(frame: &mut Frame, area: Rect, model: &Model, view: &SourceView) {
-    let persons = model.persons();
-    let room = usize::from(area.width).saturating_sub(LABEL);
-    let rule = &view.rule;
-    let mut rows = field(
-        "rule",
-        &text(&format!("{} · {}", rule.name, rule.value), room),
-    );
-    rows.extend(field(
-        "said by",
-        &[cut(
-            &format!("{} · {}", author_name(rule.said_by, persons), day(rule.at)),
-            room,
-            true,
-        )],
-    ));
-
-    match &view.read {
-        Read::Reading => rows.push(reading()),
-        Read::Failed(_) => {}
+    let rows = match &view.read {
+        Read::Reading => vec![reading()],
+        Read::Failed(_) => return,
         Read::Ready(found) => match found.as_ref() {
-            None => rows.push(Line::styled(
-                format!("message {} is in no thread", rule.source),
+            None => vec![Line::styled(
+                format!("message {} is in no thread", view.rule.source),
                 Style::new().fg(MUTED),
-            )),
-            Some(found) => {
-                let title = thread_title(&found.thread, persons);
-                let from = format!(
-                    "{} · {}",
-                    author_name(found.message.from, persons),
-                    day_time(found.message.at)
-                );
-                rows.extend(field("thread", &[cut(&title, room, true)]));
-                rows.extend(field("from", &[cut(&from, room, true)]));
-                rows.extend(field("text", &text(&found.message.text, room)));
-            }
+            )],
+            Some(found) => message_rows(&found.message, model.persons(), usize::from(area.width)),
         },
-    }
+    };
 
     draw_rows(frame, area, rows, 0, None);
-}
-
-/// The rows of `lines` after `label` in the muted color, in a column of `LABEL` columns: the label on the first row
-/// only.
-fn field(label: &str, lines: &[String]) -> Vec<Line<'static>> {
-    lines
-        .iter()
-        .enumerate()
-        .map(|(index, line)| {
-            let label = if index == 0 { label } else { "" };
-            Line::from(vec![
-                Span::styled(format!("{label:LABEL$}"), Style::new().fg(MUTED)),
-                Span::raw(line.clone()),
-            ])
-        })
-        .collect()
 }
 
 fn reading() -> Line<'static> {
