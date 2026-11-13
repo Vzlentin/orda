@@ -47,7 +47,8 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     let items = model.items();
     let cursor = view.cursor(&items);
     let width = area.width.saturating_sub(INDENT);
-    let columns = Columns::new(width, wide, true, items.iter().map(|item| item.what()));
+    let marked = items.iter().map(|item| (Some(item.mark()), item.what()));
+    let columns = Columns::new(width, wide, marked);
     let mut rows = area.top()..area.bottom();
     let mut put = |line: Line<'static>, indent: u16, selected: bool| {
         let Some(y) = rows.next() else { return };

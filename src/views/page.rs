@@ -12,7 +12,7 @@ use crate::day::day;
 use crate::model::page::{List, ListKind, ListLine, Page, PageLine};
 use crate::model::store::{author_name, thread_title};
 use crate::model::{HomeLine, Mark, Model};
-use crate::project::{Part, PartKind, RuleKind, RuleStatus};
+use crate::project::{Part, PartKind, Rule, RuleKind, RuleStatus};
 
 /// The key line of the page with no line, then its short form below `SHORT`.
 const LISTS: [&str; 2] = [
@@ -90,10 +90,9 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, page: &Page, wide: boo
     let columns = Columns::new(
         area.width,
         wide,
-        true,
         lines.iter().map(|line| match line {
-            PageLine::Store(line) => line.what(),
-            PageLine::Rule(rule) => kind(rule.kind),
+            PageLine::Store(line) => (Some(HomeLine::Store(*line).mark()), line.what()),
+            PageLine::Rule(rule) => (Some(rule_mark(rule)), kind(rule.kind)),
         }),
     );
     let cursor = model.page_cursor(page);
@@ -130,9 +129,8 @@ fn draw_list(frame: &mut Frame, area: Rect, model: &Model, list: &List, wide: bo
         return;
     }
 
-    let marks = list.kind == ListKind::Rules;
-    let whats = cells.iter().map(|cell| cell.what.as_str());
-    let columns = Columns::new(area.width, wide, marks, whats);
+    let marked = cells.iter().map(|cell| (cell.mark, cell.what.as_str()));
+    let columns = Columns::new(area.width, wide, marked);
     let rows = cells.iter().map(|cell| cell.row(&columns)).collect();
 
     let cursor = model.list_cursor(list);
@@ -172,10 +170,7 @@ fn cells(line: ListLine, model: &Model) -> Cells {
 
     match line {
         ListLine::Rule(rule) => Cells {
-            mark: Some(match rule.status {
-                RuleStatus::Decided => Mark::EndedWell,
-                RuleStatus::Open | RuleStatus::Retired => Mark::Open,
-            }),
+            mark: Some(rule_mark(rule)),
             what: kind(rule.kind).to_owned(),
             title: format!("{} · {}", rule.name, rule.value),
             place: Some((
@@ -202,6 +197,14 @@ fn cells(line: ListLine, model: &Model) -> Cells {
             title: part.path.clone(),
             place: Some(explains(part, model)),
         },
+    }
+}
+
+/// The mark of `rule`: `✓` decided, else `○` open.
+fn rule_mark(rule: &Rule) -> Mark {
+    match rule.status {
+        RuleStatus::Decided => Mark::EndedWell,
+        RuleStatus::Open | RuleStatus::Retired => Mark::Open,
     }
 }
 

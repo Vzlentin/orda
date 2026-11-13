@@ -77,7 +77,8 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
 /// the cursor has the selected background, and keeps its colors.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     let lines = model.home();
-    let columns = Columns::new(area.width, wide, true, lines.iter().map(HomeLine::what));
+    let marked = lines.iter().map(|line| (Some(line.mark()), line.what()));
+    let columns = Columns::new(area.width, wide, marked);
     let rows = lines.into_iter().map(|line| columns.line(line)).collect();
 
     let cursor = model.home_cursor();
@@ -96,27 +97,27 @@ pub(super) struct Columns {
 }
 
 impl Columns {
-    /// The columns of lines with what runs them `whats` in `width` columns, with the short places below `SHORT`. Lines
-    /// with `marks` start with a mark and 2 spaces when `wide`, else 1. The field of what runs it has 10 columns when
-    /// `wide`, else 8, or more for a longer one, with 2 spaces after it.
+    /// The columns of `lines`, each with its mark and what runs it, in `width` columns, with the short places below
+    /// `SHORT`. When each line has a mark, the lines start with a mark and 2 spaces when `wide`, else 1. The field of
+    /// what runs it has 10 columns when `wide`, else 8, or more for a longer one, with 2 spaces after it.
     pub(super) fn new<'a>(
         width: u16,
         wide: bool,
-        marks: bool,
-        whats: impl Iterator<Item = &'a str>,
+        lines: impl Iterator<Item = (Option<Mark>, &'a str)>,
     ) -> Columns {
+        let (marks, longest) = lines.fold((true, 0), |(marks, longest), (mark, what)| {
+            (marks && mark.is_some(), longest.max(what.width() + 2))
+        });
         let gap = marks.then_some(if wide { 2 } else { 1 });
-        let longest = whats.map(|what| what.width() + 2).max();
-        let field = longest.unwrap_or(0).max(if wide { 10 } else { 8 });
-        let mut columns = Columns {
+        let field = longest.max(if wide { 10 } else { 8 });
+        let room = usize::from(width).saturating_sub(gap.map_or(0, |gap| 1 + gap) + field);
+
+        Columns {
             gap,
             field,
-            room: 0,
+            room,
             short: width < SHORT,
-        };
-        columns.room = usize::from(width).saturating_sub(columns.before());
-
-        columns
+        }
     }
 
     /// The columns before the work item: the mark, the gap and the field of what runs it.
@@ -136,8 +137,8 @@ impl Columns {
 
     /// The line of a work item with `mark`, what runs it `what`, and `title`, with 2 spaces between the work item and
     /// where it is, `place`, with its color, when it is somewhere. Where it is keeps up to half of the room, the work
-    /// item gets the rest, and where it is gets what the work item leaves. Where it is ends at the last column. With no
-    /// mark column, the line has no mark, and with one, a line with no mark has a space in its place.
+    /// item gets the rest, and where it is gets what the work item leaves. Where it is ends at the last column. With a
+    /// mark column, the line starts with its mark and the gap.
     pub(super) fn row(
         &self,
         mark: Option<Mark>,
@@ -147,11 +148,8 @@ impl Columns {
     ) -> Line<'static> {
         let mut spans = Vec::new();
 
-        if let Some(gap) = self.gap {
-            spans.push(match mark {
-                Some(mark) => Span::styled(mark.symbol(), color(mark)),
-                None => Span::raw(" "),
-            });
+        if let (Some(gap), Some(mark)) = (self.gap, mark) {
+            spans.push(Span::styled(mark.symbol(), color(mark)));
             spans.push(Span::raw(" ".repeat(gap)));
         }
         spans.extend(self.cells(what, title, place));
