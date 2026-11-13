@@ -14,10 +14,11 @@ use crate::env::{self, Env};
 use crate::model::agent::{Seen, Target, Task};
 use crate::model::parley::Said;
 use crate::model::{AgentState, Mark};
+use crate::project::{self, Decision, Held, Store, ThreadMessages};
 use crate::workflows::Id;
 
 /// The version of the protocol of the host.
-pub const VERSION: u64 = 15;
+pub const VERSION: u64 = 21;
 
 /// The socket of the host of `project`: `<state>/harness/<project>/host.sock`.
 pub fn socket(env: &Env, project: &str) -> PathBuf {
@@ -738,4 +739,49 @@ pub fn watch_tree(env: &Env, project: &str) -> Result<(Connection, Tree), Error>
     let reply: TreeReply = connection.request(&json!({ "type": "watch-tree" }))?;
 
     Ok((connection, Tree(reply.nodes)))
+}
+
+/// The caller of the writes of Orda to the store.
+const CALLER: &str = "orda";
+
+/// Opens a connection to the host of `project`, and sends `watch-project`. It gives the connection, whose events are
+/// `project::Event`s, and the store of the reply.
+pub fn watch_project(env: &Env, project: &str) -> Result<(Connection, Store), Error> {
+    let mut connection = Connection::open(env, project)?;
+    let store = connection.request(&json!({ "type": "watch-project" }))?;
+
+    Ok((connection, store))
+}
+
+/// Approves or drops the held action `id`, from a `held` that closes after its reply, and gives the held action.
+pub fn held(env: &Env, project: &str, id: u64, decision: Decision) -> Result<Held, Error> {
+    Connection::open(env, project)?.request(&json!({
+        "type": "held",
+        "action": decision,
+        "caller": CALLER,
+        "id": id,
+    }))
+}
+
+/// Marks the message out `message` with `state`, from a `message mark` that closes after its reply, and gives the
+/// message.
+pub fn mark(
+    env: &Env,
+    project: &str,
+    message: u64,
+    state: project::MessageMark,
+) -> Result<project::Message, Error> {
+    Connection::open(env, project)?.request(&json!({
+        "type": "message",
+        "action": "mark",
+        "caller": CALLER,
+        "message": message,
+        "state": state,
+    }))
+}
+
+/// The thread `id` and its messages, from a `thread read` that closes after its reply.
+pub fn read_thread(env: &Env, project: &str, id: u64) -> Result<ThreadMessages, Error> {
+    Connection::open(env, project)?
+        .request(&json!({ "type": "thread", "action": "read", "id": id }))
 }

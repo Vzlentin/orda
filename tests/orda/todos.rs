@@ -100,7 +100,7 @@ fn wait_todos(app: &mut App, answered: &[(u64, bool)]) {
 /// Pushes khan with the state `state` and no todo, and waits until the model has it.
 fn push_khan(host: &Host, app: &mut App, state: &str) {
     host.push(
-        &json!({ "event": { "nodes": [
+        "watch-tree", &json!({ "event": { "nodes": [
             { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "state": state, "todos": [] }
         ] } })
         .to_string(),
@@ -242,6 +242,7 @@ fn with_no_classifier_the_todos_stay_in_id_order_and_orda_asks_again_only_for_ne
 
     write_answers(&fixtures, &answers());
     host.push(
+        "watch-tree",
         &json!({ "event": { "nodes": [
             { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": [
                 { "id": 1, "text": "Give workflows the todo verbs", "state": "open" },
@@ -275,6 +276,7 @@ fn a_todo_whose_text_changes_is_asked_about_again() {
 
     write_answers(&fixtures, &json!([{ "id": 2, "needsYou": false }]));
     host.push(
+        "watch-tree",
         &json!({ "event": { "nodes": [
             { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": [
                 { "id": 1, "text": "Give workflows the todo verbs", "state": "open" },

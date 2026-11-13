@@ -3,17 +3,17 @@
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::thread;
-use std::time::Duration;
+use std::sync::mpsc::Sender;
 
 use crate::env::Env;
-use crate::follow::{self, Handle, Post};
-use crate::host::{self, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View};
+use crate::host::{
+    self, Connection, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View,
+};
 use crate::model::agent::Target;
 use crate::model::{Agent, AgentPlace, AgentState, Host, Role, Watch};
 use crate::parley::{self, CONTRACT};
 use crate::todos::{self, Sorter};
+use crate::watch::{self, Outbox, Report, Watcher};
 
 /// The name of the khan child.
 pub const KHAN: &str = "khan";
@@ -23,9 +23,6 @@ pub const PARLEY: &str = "parley: ";
 
 /// The start of the ID of the node of a workflow run.
 const RUN: &str = "task:wf:";
-
-/// The time from the end of a watch to the next try.
-const RETRY: Duration = Duration::from_secs(5);
 
 /// The kind of the entry of a user message.
 const USER: &str = "pi.user";
@@ -175,121 +172,49 @@ pub enum Update {
     Runs,
 }
 
-/// An update of the watch of the `Watcher` with the ID `watcher`.
-#[derive(Debug)]
-pub struct Report {
-    pub watcher: u64,
-    pub update: Update,
-}
-
-/// The thread that watches the tree of one project, and tries again `RETRY` after a watch ends. It starts with no
-/// host. It reports the agents, the open todos and the state of the classifier after each change of the tree, and no
-/// host or an error only when it differs from the last state that it reported. It ends with its `Watcher`, and reports
-/// nothing after the drop.
-#[derive(Debug)]
-pub struct Watcher {
-    handle: Handle,
-    /// Its drop ends the wait before the next try.
-    _stop: Sender<()>,
-}
-
-impl Watcher {
-    /// Starts the watch of `project`, which sends its reports to `reports`.
-    pub fn start<M: From<Report> + Send + 'static>(
-        env: Env,
-        project: String,
-        reports: Sender<M>,
-    ) -> Watcher {
-        let (handle, post) = follow::pair(reports);
-        let (stop, stopped) = mpsc::channel();
-        let mut outbox = Outbox {
-            post,
-            last: Host::Absent,
-        };
-
-        thread::spawn(move || watch(&env, &project, &stopped, &mut outbox));
-
-        Watcher {
-            handle,
-            _stop: stop,
-        }
-    }
-
-    /// The ID that its reports carry.
-    pub fn id(&self) -> u64 {
-        self.handle.id()
+impl From<Host> for Update {
+    fn from(host: Host) -> Update {
+        Update::Host(host)
     }
 }
 
-/// Where the thread of a `Watcher` sends its reports, with the last state of the host that it sent.
-struct Outbox<M> {
-    post: Post<M>,
-    last: Host,
+impl watch::Update for Update {
+    type Value = Watch;
 }
 
-impl<M: From<Report>> Outbox<M> {
-    /// Sends `update`, except no host or an error equal to the last state of the host. It breaks after the drop of the
-    /// `Watcher`, or when the app is gone.
-    fn send(&mut self, update: Update) -> ControlFlow<()> {
-        if let Update::Host(host) = &update {
-            if *host == self.last && !matches!(host, Host::Watched(_)) {
-                return ControlFlow::Continue(());
-            }
-            self.last = host.clone();
-        }
-
-        self.post.send(M::from(Report {
-            watcher: self.post.id(),
-            update,
-        }))
-    }
-}
-
-/// The state of the host after a watch that ended with `error`: no host when there is none or when it closed the
-/// connection, else the error.
-fn down(error: Error) -> Host {
-    match error {
-        Error::Absent | Error::Closed => Host::Absent,
-        Error::Failed(error) => Host::Error(error),
-    }
-}
-
-/// Watches the tree of `project` until the drop of the `Watcher`.
-fn watch<M: From<Report>>(env: &Env, project: &str, stop: &Receiver<()>, outbox: &mut Outbox<M>) {
+/// Starts the watch of the tree of `project`, which sends its reports to `reports`. It reports the agents, the open
+/// todos and the state of the classifier after each change of the tree, and no host or an error only when it differs
+/// from the last state that it reported.
+pub fn watch<M: From<Report<Update>> + Send + 'static>(
+    env: Env,
+    project: String,
+    reports: Sender<M>,
+) -> Watcher {
     let mut tasks = HashMap::new();
 
-    loop {
-        let ControlFlow::Continue(host) = follow(env, project, &mut tasks, outbox) else {
-            return;
-        };
-
-        if outbox.send(Update::Host(host)).is_break() {
-            return;
-        }
-
-        match stop.recv_timeout(RETRY) {
-            Err(RecvTimeoutError::Timeout) => {}
-            Ok(()) | Err(RecvTimeoutError::Disconnected) => return,
-        }
-    }
+    Watcher::start(
+        env,
+        project,
+        reports,
+        host::watch_tree,
+        move |env, project, connection, tree, outbox| {
+            follow(env, project, &mut tasks, connection, tree, outbox)
+        },
+    )
 }
 
 /// One watch of the tree: it reports the agents and the todos after the reply and after each event, and `Runs` after
 /// an event of a run node. It watches each new khan once for its work item. It asks the classifier about the open
-/// todos with no answer, and reports again after its reply. It gives the state of the host when the watch ends, and
-/// breaks after the drop of the `Watcher`.
-fn follow<M: From<Report>>(
+/// todos with no answer, and reports again after its reply. It gives the error that ends the watch, and breaks after
+/// the drop of the `Watcher`.
+fn follow<M: From<Report<Update>>>(
     env: &Env,
     project: &str,
     tasks: &mut HashMap<String, Option<String>>,
-    outbox: &mut Outbox<M>,
-) -> ControlFlow<(), Host> {
-    let (mut connection, mut tree) = match host::watch_tree(env, project) {
-        Ok(opened) => opened,
-        Err(error) => return ControlFlow::Continue(down(error)),
-    };
-
-    outbox.post.hold(connection.socket().ok())?;
+    mut connection: Connection,
+    mut tree: Tree,
+    outbox: &mut Outbox<M, Update>,
+) -> ControlFlow<(), Error> {
     let mut sorter = Sorter::default();
 
     loop {
@@ -307,12 +232,12 @@ fn follow<M: From<Report>>(
         let open = todos::open(&tree);
         let parleys = parleys(&tree);
         let watched = |sorter: &Sorter| {
-            Update::Host(Host::Watched(Watch {
+            Host::Watched(Watch {
                 agents: agents.clone(),
                 todos: sorter.todos(&open),
                 classifier: sorter.classifier(),
                 parleys: parleys.clone(),
-            }))
+            })
         };
 
         outbox.send(watched(&sorter))?;
@@ -323,11 +248,11 @@ fn follow<M: From<Report>>(
 
         let changed = match connection.event::<TreeEvent>() {
             Ok(event) => tree.apply(event),
-            Err(error) => return ControlFlow::Continue(down(error)),
+            Err(error) => return ControlFlow::Continue(error),
         };
 
         if changed.iter().any(|id| id.starts_with(RUN)) {
-            outbox.send(Update::Runs)?;
+            outbox.post(Update::Runs)?;
         }
     }
 }

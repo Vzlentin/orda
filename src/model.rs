@@ -10,6 +10,7 @@ pub mod parley;
 pub mod preview;
 pub mod read;
 pub mod reply;
+pub mod store;
 
 use std::path::PathBuf;
 
@@ -24,6 +25,9 @@ use parley::{ParleyState, ParleyView};
 use preview::{Fields, Launch, Preview};
 use read::Read;
 use reply::Draft;
+use store::Stored;
+
+use crate::watch::Link;
 
 /// A harness project.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -538,16 +542,8 @@ pub struct Watch {
     pub parleys: Vec<String>,
 }
 
-/// The watch of the tree of the host.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Host {
-    /// No host listens, or the connection ended.
-    Absent,
-    /// The watch runs, with the agents and the todos of home.
-    Watched(Watch),
-    /// The error that ended the watch, such as a version mismatch.
-    Error(String),
-}
+/// The watch of the tree of the host, with the agents and the todos of home while it runs.
+pub type Host = Link<Watch>;
 
 /// A line of home: an agent, a run or a todo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -611,6 +607,8 @@ pub struct Model {
     runs: Runs,
     error: Option<String>,
     host: Host,
+    /// The watch of the store of the host, and the last thread that a read gave.
+    stored: Stored,
     view: View,
     /// The line of the cursor of home, until it moves.
     cursor: Option<HomeKey>,
@@ -639,6 +637,7 @@ impl Model {
             runs: Runs::default(),
             error: None,
             host: Host::Absent,
+            stored: Stored::default(),
             view: View::Home,
             cursor: None,
             note: None,
@@ -895,7 +894,8 @@ impl Model {
 
     /// The alert of the view: on a map and on a map before a run, the error of its read first, and on a parley, the
     /// error that ended its watch.
-    /// Then the error of the last read of the runs, else on home the error that ended the watch of the tree.
+    /// Then the error of the last read of the runs, else on home the error that ended the watch of the tree, else the error
+    /// that ended the watch of the store.
     pub fn alert(&self) -> Option<&str> {
         let map = match &self.view {
             View::Map(map) => map.state.error(),
@@ -907,14 +907,18 @@ impl Model {
             View::Home | View::Library(_) | View::Agent(_) | View::New(_) => None,
         };
 
-        map.or(self.error()).or(match (&self.view, &self.host) {
-            (View::Home, Host::Error(error)) => Some(error),
+        let home = match (&self.view, &self.host) {
+            (View::Home, Host::Error(error)) => Some(error.as_str()),
+            (View::Home, _) => self.stored.error(),
             _ => None,
-        })
+        };
+
+        map.or(self.error()).or(home)
     }
 
     /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change empties home, the
-    /// library and the error, which are of the other project, has no host until a watch of the tree, closes the draft
+    /// library, the error and the thread that a read gave, which are of the other project, has no host and no store until
+    /// the watches start again, closes the draft
     /// line, and goes back from an agent and from a map to the view that opened the map, or to home from khan, from a
     /// parley and from a map before a run. It does nothing when no project is there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
@@ -929,6 +933,7 @@ impl Model {
             self.runs = Runs::default();
             self.error = None;
             self.host = Host::Absent;
+            self.stored = Stored::default();
             self.draft = None;
             self.close_parley();
             self.close_agent();

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use ratatui::crossterm::event::Event;
 use ratatui::layout::Size;
 
-use crate::agents::{Report, Update, Watcher};
+use crate::agents::{self, Update};
 use crate::answer::{self, Heard, Listener, Unsent};
 use crate::edit::{self, Beside, Edited, File};
 use crate::env::{Env, Program};
@@ -23,10 +23,12 @@ use crate::model::{Host, Model, Open, Project, View};
 use crate::parley;
 use crate::pi::{self, Looked};
 use crate::preview::{self, Folder, Outlined, Previewed, Ran};
+use crate::project::{self, ReadThread, Store};
 use crate::projects::{self, Error};
 use crate::runs::{self, Ask, Opened, Read, Reader};
 use crate::start::{self, Started};
 use crate::views;
+use crate::watch::{Link, Report, Watcher};
 
 /// What the loop does after an update.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,7 +45,11 @@ pub enum Message {
     /// A read of the runs.
     Read(Read),
     /// An update of the watch of the tree.
-    Agents(Report),
+    Agents(Report<Update>),
+    /// A state of the watch of the store.
+    Store(Report<Link<Store>>),
+    /// The read of a thread of the store.
+    Thread(ReadThread),
     /// A read of the map of a run.
     Map(Opened),
     /// What the host says of the agent of the agent view.
@@ -132,21 +138,50 @@ impl From<Opened> for Message {
     }
 }
 
-impl From<Report> for Message {
-    fn from(report: Report) -> Message {
+impl From<Report<Link<Store>>> for Message {
+    fn from(report: Report<Link<Store>>) -> Message {
+        Message::Store(report)
+    }
+}
+
+impl From<ReadThread> for Message {
+    fn from(read: ReadThread) -> Message {
+        Message::Thread(read)
+    }
+}
+
+impl From<Report<Update>> for Message {
+    fn from(report: Report<Update>) -> Message {
         Message::Agents(report)
     }
 }
 
-/// The model, the environment that its reads use, the thread that reads the runs, the thread that watches the tree of
-/// the selected project, the thread that watches the parley of the parley view, and the temporary folder of the map
+/// The watches of the tree and of the store of one project.
+#[derive(Debug)]
+struct Watches {
+    tree: Watcher,
+    store: Watcher,
+}
+
+impl Watches {
+    /// Starts the watches of `project`, which send their reports to `sender`.
+    fn start(env: &Env, project: &str, sender: &Sender<Message>) -> Watches {
+        Watches {
+            tree: agents::watch(env.clone(), project.to_owned(), sender.clone()),
+            store: project::watch(env.clone(), project.to_owned(), sender.clone()),
+        }
+    }
+}
+
+/// The model, the environment that its reads use, the thread that reads the runs, the threads that watch the tree and
+/// the store of the selected project, the thread that watches the parley of the parley view, and the temporary folder of the map
 /// before a run that shows, with the threads that use such folders.
 #[derive(Debug)]
 pub struct App {
     env: Env,
     model: Model,
     reader: Reader,
-    watcher: Watcher,
+    watches: Watches,
     listener: Option<Listener>,
     /// The folder of the map before a run that shows, with the ID of the map.
     folder: Option<(u64, Arc<Folder>)>,
@@ -164,8 +199,8 @@ pub struct App {
 }
 
 impl App {
-    /// The app on the project of `orda [<project>]`, with its branch, a first read of its runs that runs, and the watch
-    /// of its tree.
+    /// The app on the project of `orda [<project>]`, with its branch, a first read of its runs that runs, and the watches
+    /// of its tree and its store.
     pub fn start(env: Env, arg: Option<&str>) -> Result<App, Error> {
         let projects = projects::read(&env)?;
         let current = projects::resolve(&projects, arg, &env)?;
@@ -173,13 +208,13 @@ impl App {
         let model = Model::new(projects, current, branch);
         let (sender, messages) = mpsc::channel();
         let reader = Reader::start(env.clone(), model.project().clone(), sender.clone());
-        let watcher = Watcher::start(env.clone(), model.project().name.clone(), sender.clone());
+        let watches = Watches::start(&env, &model.project().name, &sender);
 
         Ok(App {
             env,
             model,
             reader,
-            watcher,
+            watches,
             listener: None,
             folder: None,
             threads: Vec::new(),
@@ -202,7 +237,7 @@ impl App {
 
     /// Applies the action of `event`. A resize keeps the room of the parley view. A key clears the note. A digit selects
     /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
-    /// the project asks for a read of its runs, and watches its tree. `enter` on a run reads its map on a thread,
+    /// the project asks for a read of its runs, and watches its tree and its store. `enter` on a run reads its map on a thread,
     /// `enter` on an agent looks at it on a thread, and `enter` or `t` on a parley watches it on a thread until its
     /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent on a thread. `n` reads the parley files
     /// for the new screen, and its workflows on a thread. `enter` there starts its agent, or reads the map before a run
@@ -231,8 +266,7 @@ impl App {
 
                 if self.model.select(index, branch) {
                     let project = self.model.project().clone();
-                    self.watcher =
-                        Watcher::start(self.env.clone(), project.name.clone(), self.sender.clone());
+                    self.watches = Watches::start(&self.env, &project.name, &self.sender);
                     self.reader.ask(Ask::Project(project));
                 }
             }
@@ -517,6 +551,8 @@ impl App {
             taken |= match message {
                 Message::Read(read) => self.model.read(&read.project, read.runs),
                 Message::Agents(report) => self.take(report),
+                Message::Store(report) => self.take_store(report),
+                Message::Thread(read) => self.model.read_thread(&read.project, read.read),
                 Message::Map(opened) => self.model.opened(&opened.project, &opened.id, opened.tree),
                 Message::Look(looked) => looked
                     .seen
@@ -572,7 +608,8 @@ impl App {
     }
 
     /// Takes the end of a start, and gives whether it is of the selected project. A start that succeeded while no watch
-    /// of the tree runs starts the watch again at once, so that its agent shows without the wait before the next try.
+    /// of the tree or of the store runs starts that watch again at once, so that its agent shows without the wait before
+    /// the next try.
     /// A parley that started is watched for its view.
     fn started(&mut self, started: Started) -> bool {
         let ok = started.begun.is_ok();
@@ -582,7 +619,14 @@ impl App {
             return false;
         }
         if ok && !matches!(self.model.host(), Host::Watched(_)) {
-            self.watcher = Watcher::start(
+            self.watches.tree = agents::watch(
+                self.env.clone(),
+                started.project.clone(),
+                self.sender.clone(),
+            );
+        }
+        if ok && !matches!(self.model.store(), Link::Watched(_)) {
+            self.watches.store = project::watch(
                 self.env.clone(),
                 started.project.clone(),
                 self.sender.clone(),
@@ -595,12 +639,12 @@ impl App {
 
     /// Takes `report` when it is of the watcher of the selected project, and gives whether it took it. The runs are read
     /// on the timer only while no watch runs.
-    fn take(&mut self, report: Report) -> bool {
-        if report.watcher != self.watcher.id() {
+    fn take(&mut self, report: Report<Update>) -> bool {
+        let Some(update) = self.watches.tree.take(report) else {
             return false;
-        }
+        };
 
-        match report.update {
+        match update {
             Update::Host(host) => {
                 let watched = matches!(host, Host::Watched(_));
 
@@ -611,6 +655,16 @@ impl App {
             }
             Update::Runs => self.reader.ask(Ask::Again),
         }
+
+        true
+    }
+
+    /// Takes `report` when it is of the watcher of the store of the selected project, and gives whether it took it.
+    fn take_store(&mut self, report: Report<Link<Store>>) -> bool {
+        let Some(store) = self.watches.store.take(report) else {
+            return false;
+        };
+        self.model.set_store(store);
 
         true
     }

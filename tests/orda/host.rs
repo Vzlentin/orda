@@ -42,7 +42,7 @@ fn a_request_sends_hello_then_the_request_and_gives_the_typed_reply() {
     assert_eq!(
         host.requests(),
         [
-            json!({ "type": "hello", "version": 15 }),
+            json!({ "type": "hello", "version": 21 }),
             json!({ "type": "watch", "handle": "7f3a9c01" }),
         ]
     );
@@ -80,9 +80,9 @@ fn an_error_reply_gives_its_error() {
 
 #[test]
 fn a_host_of_another_version_gives_the_mismatch() {
-    let older = "The harness host (pid 777) uses protocol 12, not 15. The host is older: stop it with kill 777 and run the command again";
-    let newer = "This client uses harness protocol 15 and the host (pid 777) uses 16. Reload Pi with /reload, or use the harness CLI of the host's install";
-    let refused = "This client uses harness protocol 15 and the host (pid 778) uses 16. Reload Pi with /reload, or use the harness CLI of the host's install";
+    let older = "The harness host (pid 777) uses protocol 12, not 21. The host is older: stop it with kill 777 and run the command again";
+    let newer = "This client uses harness protocol 21 and the host (pid 777) uses 22. Reload Pi with /reload, or use the harness CLI of the host's install";
+    let refused = "This client uses harness protocol 21 and the host (pid 778) uses 22. Reload Pi with /reload, or use the harness CLI of the host's install";
 
     for (hello, error) in [
         (
@@ -90,7 +90,7 @@ fn a_host_of_another_version_gives_the_mismatch() {
             older,
         ),
         (
-            "{\"ok\":true,\"value\":{\"version\":16,\"pid\":777}}".to_owned(),
+            "{\"ok\":true,\"value\":{\"version\":22,\"pid\":777}}".to_owned(),
             newer,
         ),
         (

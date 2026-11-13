@@ -323,7 +323,7 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
     wait_agents(&mut app, 2);
 
     host.push(
-        &json!({ "event": { "nodes": [
+        "watch-tree", &json!({ "event": { "nodes": [
             { "id": "0dd5e1f3", "parent": "agent", "name": "parley: no-file", "kind": "agent", "state": "busy", "todos": [] },
             { "id": "0dd5e1f4", "parent": "agent", "name": "helper", "kind": "agent", "state": "busy", "todos": [] }
         ] } })
@@ -334,7 +334,7 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
     assert_eq!(app.model().agents()[2].state, AgentState::Busy);
 
     host.push(
-        &json!({ "event": { "nodes": [
+        "watch-tree", &json!({ "event": { "nodes": [
             { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "state": "idle", "todos": [
                 { "id": 1, "text": "campaign · item 1 of 2", "state": "done" },
                 { "id": 2, "text": "campaign · item 2 of 2", "state": "open" }
@@ -351,7 +351,10 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
     let top = &screen_of(&app, 100, 8)[0];
     assert!(top.ends_with("  2 needs you · 1 at work "), "{top}");
 
-    host.push(&json!({ "event": { "removed": ["0dd5e1f3", "0dd5e1f4"] } }).to_string());
+    host.push(
+        "watch-tree",
+        &json!({ "event": { "removed": ["0dd5e1f3", "0dd5e1f4"] } }).to_string(),
+    );
     wait_agents(&mut app, 2);
 
     let khan_watches = host
@@ -390,7 +393,7 @@ fn while_the_watch_runs_the_runs_are_read_after_an_event_of_a_run_node_and_not_o
 
     // A change of khan is not a run node.
     host.push(
-        &json!({ "event": { "nodes": [
+        "watch-tree", &json!({ "event": { "nodes": [
             { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "state": "busy", "todos": [] }
         ] } })
         .to_string(),
@@ -400,7 +403,7 @@ fn while_the_watch_runs_the_runs_are_read_after_an_event_of_a_run_node_and_not_o
     });
 
     host.push(
-        &json!({ "event": { "nodes": [
+        "watch-tree", &json!({ "event": { "nodes": [
             { "id": "task:wf:20261110T100001-a1b2c301#1", "name": "wf 20261110T100001-a1b2c301#1", "kind": "run", "state": "completed", "todos": [] }
         ] } })
         .to_string(),
@@ -437,7 +440,7 @@ fn no_host_shows_on_the_key_line_and_orda_tries_again() {
     wait_agents(&mut app, 2);
     assert_eq!(screen_of(&app, 100, 8)[7], expected_100()[7]);
 
-    host.close_watches();
+    host.close("watch-tree");
     wait_until(&mut app, "no host", |model| {
         *model.host() == HostState::Absent
     });
@@ -465,7 +468,7 @@ fn an_error_of_the_host_shows_on_the_key_line_in_red() {
         rows(&terminal)[7],
         format!(
             "{:160}",
-            " The harness host (pid 777) uses protocol 12, not 15. The host is older: stop it with kill 777 and run the command again"
+            " The harness host (pid 777) uses protocol 12, not 21. The host is older: stop it with kill 777 and run the command again"
         )
     );
     assert_eq!(

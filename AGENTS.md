@@ -13,13 +13,15 @@
   - `src/env.rs`: the process environment, read once into an `Env`. `Env::command` gives a child process the `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH` of the `Env`, and finds its program on that `PATH`.
   - `src/projects.rs`: the harness projects: `projects.json`, the project of `orda [<project>]`, and the branch of a project directory.
   - `src/app.rs`: the start of the app, and the update of the model by an event.
-  - `src/host.rs`: the socket client: hello, requests, the watch of the tree, the watch of a conversation and its changes, `input`, and the `todo` add and the `spawn` of a start.
+  - `src/host.rs`: the socket client: hello, requests, the watch of the tree, the watch of a conversation and its changes, `input`, the `todo` add and the `spawn` of a start, and the `watch-project`, `held`, `message mark` and `thread read` requests.
   - `src/follow.rs`: the stop of a thread that follows a socket of the host: the app keeps a `Handle`, whose drop shuts the socket, and the thread sends with a `Post`.
-  - `src/agents.rs`: the khan and parley lines of home from the tree, and the thread that watches the tree, so that a watch blocks no key and no draw.
+  - `src/watch.rs`: the skeleton of a watch of the host: the `Link` state of a watch, the `Watcher` thread that opens, follows and tries again, and its outbox, which drops a repeated no-host state or error. Each watch gives only its open and its event loop.
+  - `src/agents.rs`: the khan and parley lines of home from the tree, and the event loop of the watch of the tree, so that a watch blocks no key and no draw.
   - `src/parley.rs`: the parley files, read only, parsed with serde at the boundary, and the contracts of the new screen.
   - `src/start.rs`: the start of an agent from the new screen on a thread of its own: the start of the host, the `todo` add and the `spawn`, with the prompt files built into the binary, and the model and the thinking level of the role `parley` or `khan` from the saved and the user tables `agents.json`.
   - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
   - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw. Also the read of the map of a run, on a thread of its own.
+  - `src/project.rs`: the store of the project from `watch-project`: its typed lists, the apply of an event, the event loop of its watch, and the send of a `held`, `message mark` or `thread read` request on a thread of its own.
   - `src/todos.rs`: the open todos of the project, and the answers of the classifier that sort them.
   - `src/answer.rs`: the thread that watches the parley of the parley view, and the send of an answer (`input` or `workflows resume`) on a thread of its own.
   - `src/pi.rs`: an agent in Pi: the look at an agent for its view, and `o`, which opens it with `harness attach` in an hc terminal, each on a thread of its own.
@@ -29,6 +31,7 @@
   - `src/model/parley.rs`: the parley view: the question parsed from the last answer, and the keys that answer it.
   - `src/model/reply.rs`: the draft line, and the answers to send to an agent or to a waiting run.
   - `src/model/library.rs`: the library: its cursor and its filter line.
+  - `src/model/store.rs`: the store of the project in the model: the state of its watch, and the last thread that a read gave.
   - `src/model/new.rs`: the new screen: the work items, `with`, the slug of a work item, and the start that `enter` gives.
   - `src/views/`: home, map, agent, library, new, parley. Each view is a pure function of the model to ratatui widgets.
   - `src/keys.rs`: keys to actions.

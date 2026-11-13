@@ -448,7 +448,8 @@ pub fn start(sandbox: &Sandbox) -> App {
 #[derive(Default)]
 struct Shared {
     requests: Mutex<Vec<Value>>,
-    watches: Mutex<Vec<UnixStream>>,
+    /// The `watch-tree` and `watch-project` connections, each with its request type.
+    watches: Mutex<Vec<(String, UnixStream)>>,
     /// The `watch` connections, each with its handle or conversation.
     targets: Mutex<Vec<(String, UnixStream)>>,
     stopped: AtomicBool,
@@ -495,11 +496,13 @@ impl Host {
         self.shared.requests.lock().unwrap().clone()
     }
 
-    /// Sends `line` and a line break on each `watch-tree` connection.
-    pub fn push(&self, line: &str) {
-        for mut watch in self.shared.watches.lock().unwrap().iter() {
-            // A watch that the client closed takes no line.
-            let _ = watch.write_all(format!("{line}\n").as_bytes());
+    /// Sends `line` and a line break on each connection of the request type `kind`, `watch-tree` or `watch-project`.
+    pub fn push(&self, kind: &str, line: &str) {
+        for (of, watch) in self.shared.watches.lock().unwrap().iter_mut() {
+            if of == kind {
+                // A watch that the client closed takes no line.
+                let _ = watch.write_all(format!("{line}\n").as_bytes());
+            }
         }
     }
 
@@ -534,20 +537,36 @@ impl Host {
         )
     }
 
-    /// Closes each `watch-tree` connection.
-    pub fn close_watches(&self) {
-        for watch in self.shared.watches.lock().unwrap().drain(..) {
-            let _ = watch.shutdown(std::net::Shutdown::Both);
-        }
+    /// Closes each connection of the request type `kind`, `watch-tree` or `watch-project`.
+    pub fn close(&self, kind: &str) {
+        self.shared.watches.lock().unwrap().retain(|(of, watch)| {
+            if of == kind {
+                let _ = watch.shutdown(std::net::Shutdown::Both);
+            }
+            of != kind
+        });
     }
 }
 
 impl Drop for Host {
     fn drop(&mut self) {
         self.shared.stopped.store(true, Ordering::SeqCst);
-        self.close_watches();
+        let watches = self
+            .shared
+            .watches
+            .lock()
+            .unwrap()
+            .drain(..)
+            .collect::<Vec<_>>();
+        let targets = self
+            .shared
+            .targets
+            .lock()
+            .unwrap()
+            .drain(..)
+            .collect::<Vec<_>>();
 
-        for (_, watch) in self.shared.targets.lock().unwrap().drain(..) {
+        for (_, watch) in watches.into_iter().chain(targets) {
             let _ = watch.shutdown(std::net::Shutdown::Both);
         }
         // A connection ends the wait of the accept loop, which then sees the stop.
@@ -575,12 +594,12 @@ fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
             _ => kind.to_owned(),
         };
 
-        if kind == "watch-tree" {
+        if kind == "watch-tree" || kind == "watch-project" {
             shared
                 .watches
                 .lock()
                 .unwrap()
-                .push(writer.try_clone().unwrap());
+                .push((kind.to_owned(), writer.try_clone().unwrap()));
         }
         if let Some(target) = target.filter(|_| kind == "watch") {
             shared

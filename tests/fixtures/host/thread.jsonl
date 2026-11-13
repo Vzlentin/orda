@@ -1,0 +1,1 @@
+{"ok":true,"value":{"thread":{"id":8,"topic":"brand","persons":[1],"last":1794575549013},"messages":[{"id":16,"thread":8,"from":1,"direction":"in","at":1794575549012,"text":"What is the brand?","by":"orda","state":"received"},{"id":17,"thread":8,"from":"user","direction":"out","at":1794575549013,"text":"Own brand C+P.","by":"orda","state":"draft"}]}}

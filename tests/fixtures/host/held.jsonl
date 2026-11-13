@@ -1,0 +1,1 @@
+{"ok":true,"value":{"id":1,"requestId":"req-1","agent":"7f3a9c01","tool":"bash","command":"git push origin main","rule":1,"reason":"It breaks rule 1 no-push: Do not push without asking.","state":"approved","at":1794575570000,"by":"orda"}}

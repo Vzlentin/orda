@@ -1,0 +1,396 @@
+//! The store of the project that the host keeps: its persons, rules, terms, threads, parts and held actions, from the
+//! `watch-project` of the host, and the thread that watches it, so that the watch blocks no key and no draw. Also the
+//! requests that change the store or read a thread, each on a thread of its own.
+
+use std::ops::ControlFlow;
+use std::sync::mpsc::Sender;
+use std::thread;
+
+use serde::{Deserialize, Serialize};
+
+use crate::env::Env;
+use crate::host::{self, Connection, Error};
+use crate::model::agent::{Note, Noted};
+use crate::watch::{Link, Outbox, Report, Watcher};
+
+/// Who said or wrote something: a person, or the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "AuthorLine")]
+pub enum Author {
+    Person(u64),
+    User,
+}
+
+/// An author as the host writes it: the ID of a person, or `"user"`.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AuthorLine {
+    Id(u64),
+    Text(String),
+}
+
+impl TryFrom<AuthorLine> for Author {
+    type Error = String;
+
+    fn try_from(line: AuthorLine) -> Result<Author, String> {
+        match line {
+            AuthorLine::Id(id) => Ok(Author::Person(id)),
+            AuthorLine::Text(text) if text == "user" => Ok(Author::User),
+            AuthorLine::Text(text) => Err(format!("not an author: {text}")),
+        }
+    }
+}
+
+/// A person that the user talks with.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Person {
+    pub id: u64,
+    pub name: String,
+}
+
+/// The kind of a rule: how an agent acts, or a fact of the project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleKind {
+    Conduct,
+    Domain,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleStatus {
+    Open,
+    Decided,
+    Retired,
+}
+
+/// A rule of the project, with who said it and the message that is its source.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rule {
+    pub id: u64,
+    pub name: String,
+    pub kind: RuleKind,
+    pub value: String,
+    pub status: RuleStatus,
+    pub said_by: Author,
+    pub source: u64,
+    #[serde(default)]
+    pub replaces: Option<u64>,
+    pub at: u64,
+    pub by: String,
+}
+
+/// A term of the project, its meaning and the words not to use for it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Term {
+    pub id: u64,
+    pub name: String,
+    pub meaning: String,
+    pub avoid: Vec<String>,
+    pub said_by: Author,
+    pub source: u64,
+    pub at: u64,
+    pub by: String,
+}
+
+/// A thread of messages with one or more persons. `last` is the latest time of its messages, absent while it has none.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Thread {
+    pub id: u64,
+    pub topic: String,
+    pub persons: Vec<u64>,
+    #[serde(default)]
+    pub last: Option<u64>,
+}
+
+/// A thread of the store, with its messages that wait: the drafts and the sent messages, oldest first.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ProjectThread {
+    #[serde(flatten)]
+    pub thread: Thread,
+    pub waits: Vec<Message>,
+}
+
+/// The direction of a message: in from a person, or out to the persons.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    In,
+    Out,
+}
+
+/// The state of a message: `received` for a message in, the others for a message out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MessageState {
+    Received,
+    Draft,
+    Sent,
+    Answered,
+    Dropped,
+}
+
+/// A message of a thread.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Message {
+    pub id: u64,
+    pub thread: u64,
+    pub from: Author,
+    pub direction: Direction,
+    pub state: MessageState,
+    pub at: u64,
+    pub text: String,
+    pub by: String,
+}
+
+/// A state that the user marks a message out with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MessageMark {
+    Sent,
+    Draft,
+    Dropped,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PartKind {
+    Diagram,
+    Table,
+    Example,
+    Widget,
+}
+
+/// A part of the vault that explains rules and terms.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Part {
+    pub id: u64,
+    pub kind: PartKind,
+    pub path: String,
+    pub rules: Vec<u64>,
+    pub terms: Vec<u64>,
+    pub checked: u64,
+    pub stale: bool,
+    pub by: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HeldState {
+    Held,
+    Approved,
+    Dropped,
+}
+
+/// A tool call that the gate held, with the rule that it breaks, absent when the gate failed.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Held {
+    pub id: u64,
+    pub request_id: String,
+    pub agent: String,
+    pub tool: String,
+    pub command: String,
+    #[serde(default)]
+    pub rule: Option<u64>,
+    pub reason: String,
+    pub state: HeldState,
+    pub at: u64,
+    pub by: String,
+}
+
+/// What the user decides of a held action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Decision {
+    Approve,
+    Drop,
+}
+
+/// A thread and its messages, oldest first: the reply of `thread read`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ThreadMessages {
+    pub thread: Thread,
+    pub messages: Vec<Message>,
+}
+
+/// An object of the store, with the ID of its kind.
+trait Keyed {
+    fn id(&self) -> u64;
+}
+
+impl Keyed for Person {
+    fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Keyed for Rule {
+    fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Keyed for Term {
+    fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Keyed for ProjectThread {
+    fn id(&self) -> u64 {
+        self.thread.id
+    }
+}
+
+impl Keyed for Part {
+    fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Keyed for Held {
+    fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+/// The store of the project, each list in ID order: the reply of `watch-project`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Store {
+    pub persons: Vec<Person>,
+    pub rules: Vec<Rule>,
+    pub terms: Vec<Term>,
+    pub threads: Vec<ProjectThread>,
+    pub parts: Vec<Part>,
+    pub held: Vec<Held>,
+}
+
+/// The IDs of the objects of each kind that went.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Removed {
+    pub persons: Vec<u64>,
+    pub rules: Vec<u64>,
+    pub terms: Vec<u64>,
+    pub threads: Vec<u64>,
+    pub parts: Vec<u64>,
+    pub held: Vec<u64>,
+}
+
+/// An event of `watch-project`: the objects of each kind that are new or changed, and the IDs of each kind that went.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Event {
+    #[serde(flatten)]
+    pub changed: Store,
+    pub removed: Removed,
+}
+
+/// `list` with each object of `changed` in place of the object of the same ID, or at its place in ID order, and without
+/// the objects of the IDs `removed`.
+fn merge<T: Keyed>(list: &mut Vec<T>, changed: Vec<T>, removed: &[u64]) {
+    for item in changed {
+        match list.binary_search_by_key(&item.id(), Keyed::id) {
+            Ok(at) => list[at] = item,
+            Err(at) => list.insert(at, item),
+        }
+    }
+    list.retain(|item| !removed.contains(&item.id()));
+}
+
+impl Store {
+    /// Applies `event`: for each kind, its new and changed objects, then the IDs that went of that kind only, as the
+    /// kinds share the IDs 1, 2, 3.
+    pub fn apply(&mut self, event: Event) {
+        let Event { changed, removed } = event;
+
+        merge(&mut self.persons, changed.persons, &removed.persons);
+        merge(&mut self.rules, changed.rules, &removed.rules);
+        merge(&mut self.terms, changed.terms, &removed.terms);
+        merge(&mut self.threads, changed.threads, &removed.threads);
+        merge(&mut self.parts, changed.parts, &removed.parts);
+        merge(&mut self.held, changed.held, &removed.held);
+    }
+}
+
+/// Starts the watch of the store of `project`, which sends its reports to `reports`. It reports the store after the
+/// reply and after each event, and no host or an error only when it differs from the last state that it reported.
+pub fn watch<M: From<Report<Link<Store>>> + Send + 'static>(
+    env: Env,
+    project: String,
+    reports: Sender<M>,
+) -> Watcher {
+    Watcher::start(env, project, reports, host::watch_project, follow)
+}
+
+/// One watch of the store: it reports the store after the reply and after each event. It gives the error that ends
+/// the watch, and breaks after the drop of the `Watcher`.
+fn follow<M: From<Report<Link<Store>>>>(
+    _: &Env,
+    _: &str,
+    mut connection: Connection,
+    mut store: Store,
+    outbox: &mut Outbox<M, Link<Store>>,
+) -> ControlFlow<(), Error> {
+    loop {
+        outbox.send(Link::Watched(store.clone()))?;
+
+        match connection.event::<Event>() {
+            Ok(event) => store.apply(event),
+            Err(error) => return ControlFlow::Continue(error),
+        }
+    }
+}
+
+/// A request to the store of the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// Approve or drop the held action with this ID.
+    Held(u64, Decision),
+    /// Mark the message out with this ID.
+    Mark(u64, MessageMark),
+    /// Read the thread with this ID and its messages.
+    Read(u64),
+}
+
+/// The thread of the project `project` that a `Request::Read` read.
+#[derive(Debug)]
+pub struct ReadThread {
+    pub project: String,
+    pub read: ThreadMessages,
+}
+
+/// Sends `request` to the host of `project` on a thread of its own. An error goes back as a failed note, and a read as
+/// a `ReadThread`. A held action or a mark that succeeds sends nothing: the event of the watch brings the change.
+pub fn send<M: From<Noted> + From<ReadThread> + Send + 'static>(
+    env: Env,
+    project: String,
+    request: Request,
+    sender: Sender<M>,
+) {
+    thread::spawn(move || {
+        let message = match request {
+            Request::Held(id, decision) => host::held(&env, &project, id, decision).map(|_| None),
+            Request::Mark(id, mark) => host::mark(&env, &project, id, mark).map(|_| None),
+            Request::Read(id) => host::read_thread(&env, &project, id).map(|read| {
+                Some(M::from(ReadThread {
+                    project: project.clone(),
+                    read,
+                }))
+            }),
+        };
+        let message = match message {
+            Ok(message) => message,
+            Err(error) => Some(M::from(Noted {
+                project,
+                note: Note::Failed(error.to_string()),
+            })),
+        };
+
+        if let Some(message) = message {
+            // The send fails only when the app ended, and then no one waits for the result.
+            let _ = sender.send(message);
+        }
+    });
+}
