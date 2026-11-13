@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::map::READING;
-use super::{MUTED, TEXT, cut, wrap};
+use super::{MUTED, TEXT, cut, draw_rows, wrap};
 use crate::day::{day, day_time};
 use crate::model::Model;
 use crate::model::read::Read;
@@ -64,7 +64,7 @@ pub fn source_top(view: &SourceView, width: usize) -> Line<'static> {
 pub fn draw_thread(frame: &mut Frame, area: Rect, model: &Model, view: &ThreadView) {
     let messages = match &view.read {
         Read::Reading => {
-            draw_rows(frame, area, vec![reading()]);
+            draw_rows(frame, area, vec![reading()], 0, None);
             return;
         }
         Read::Failed(_) => return,
@@ -85,8 +85,8 @@ pub fn draw_thread(frame: &mut Frame, area: Rect, model: &Model, view: &ThreadVi
         );
     }
 
-    let skip = rows.len().saturating_sub(usize::from(area.height));
-    draw_rows(frame, area, rows.into_iter().skip(skip).collect());
+    let last = rows.len().saturating_sub(1);
+    draw_rows(frame, area, rows, last, None);
 }
 
 /// The header of `message` in `width` columns: its author in bold, two spaces and its time, then for a message out,
@@ -170,7 +170,7 @@ pub fn draw_source(frame: &mut Frame, area: Rect, model: &Model, view: &SourceVi
         },
     }
 
-    draw_rows(frame, area, rows);
+    draw_rows(frame, area, rows, 0, None);
 }
 
 /// The rows of `lines` after `label` in the muted color, in a column of `LABEL` columns: the label on the first row
@@ -191,11 +191,4 @@ fn field(label: &str, lines: &[String]) -> Vec<Line<'static>> {
 
 fn reading() -> Line<'static> {
     Line::styled(READING, Style::new().fg(MUTED))
-}
-
-/// Draws `rows` from the first row of `area`, as many as fit.
-fn draw_rows(frame: &mut Frame, area: Rect, rows: Vec<Line<'static>>) {
-    for (line, y) in rows.into_iter().zip(area.top()..area.bottom()) {
-        frame.render_widget(line, Rect::new(area.x, y, area.width, 1));
-    }
 }

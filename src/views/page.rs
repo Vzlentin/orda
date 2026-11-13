@@ -136,7 +136,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, page: &Page, wide: boo
         });
     }
 
-    draw_rows(frame, area, rows, selected);
+    draw_rows(frame, area, rows, selected, Some(selected));
 }
 
 /// Draws the lines of `list` in `area`, from the one that keeps the cursor in view, or a muted line when it has none.
@@ -157,7 +157,8 @@ fn draw_list(frame: &mut Frame, area: Rect, model: &Model, list: &List, wide: bo
     let columns = Columns::new(area.width, wide, marks, whats);
     let rows = cells.iter().map(|cell| cell.row(&columns)).collect();
 
-    draw_rows(frame, area, rows, model.list_cursor(list));
+    let cursor = model.list_cursor(list);
+    draw_rows(frame, area, rows, cursor, Some(cursor));
 }
 
 /// Draws `text` muted on the first row of `area`.

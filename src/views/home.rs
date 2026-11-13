@@ -80,7 +80,8 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     let columns = Columns::new(area.width, wide, true, lines.iter().map(HomeLine::what));
     let rows = lines.into_iter().map(|line| columns.line(line)).collect();
 
-    draw_rows(frame, area, rows, model.home_cursor());
+    let cursor = model.home_cursor();
+    draw_rows(frame, area, rows, cursor, Some(cursor));
 }
 
 /// The columns of the lines of home, of the page and its lists, and of the work items of the new screen.

@@ -157,10 +157,16 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     }
 }
 
-/// Draws `rows` in `area` from the row that keeps the row `cursor` in view, which has the selected background and keeps
-/// its colors.
-fn draw_rows(frame: &mut Frame, area: Rect, rows: Vec<Line<'static>>, cursor: usize) {
-    let first = (cursor + 1).saturating_sub(usize::from(area.height));
+/// Draws `rows` in `area` from the row that keeps the row `shown` in view. The row `cursor`, when there is one, has the
+/// selected background and keeps its colors.
+fn draw_rows(
+    frame: &mut Frame,
+    area: Rect,
+    rows: Vec<Line<'static>>,
+    shown: usize,
+    cursor: Option<usize>,
+) {
+    let first = (shown + 1).saturating_sub(usize::from(area.height));
 
     for ((index, line), y) in rows
         .into_iter()
@@ -171,7 +177,7 @@ fn draw_rows(frame: &mut Frame, area: Rect, rows: Vec<Line<'static>>, cursor: us
         let row = Rect::new(area.x, y, area.width, 1);
         frame.render_widget(line, row);
 
-        if index == cursor {
+        if cursor == Some(index) {
             frame
                 .buffer_mut()
                 .set_style(row, Style::new().bg(BACKGROUND));
