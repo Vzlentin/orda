@@ -30,11 +30,11 @@ use parley::{ParleyState, ParleyView};
 use preview::{Fields, Launch, Preview};
 use read::Read;
 use reply::Draft;
-use store::{StoreLine, Stored};
+use store::StoreLine;
 use thread::ThreadAbove;
 use todo::{Classifier, Todo, sort};
 
-use crate::project::MessageState;
+use crate::project::{MessageState, Store};
 use crate::watch::Link;
 
 /// A harness project.
@@ -584,7 +584,7 @@ pub struct Model {
     error: Option<String>,
     host: Host,
     /// The watch of the store of the host.
-    stored: Stored,
+    store: Link<Store>,
     view: View,
     /// The line of the cursor of home, until it moves.
     cursor: Option<HomeKey>,
@@ -612,8 +612,8 @@ impl Model {
             branch,
             runs: Runs::default(),
             error: None,
-            host: Host::Absent,
-            stored: Stored::default(),
+            host: Link::default(),
+            store: Link::default(),
             view: View::Home,
             cursor: None,
             note: None,
@@ -655,10 +655,7 @@ impl Model {
 
     /// The watch of the tree, while the host is watched.
     fn watch(&self) -> Option<&Watch> {
-        match &self.host {
-            Host::Watched(watch) => Some(watch),
-            Host::Absent | Host::Error(_) => None,
-        }
+        self.host.watched()
     }
 
     /// The watch of the tree of the host.
@@ -911,10 +908,9 @@ impl Model {
             View::Home | View::Library(_) | View::Agent(_) | View::New(_) => None,
         };
 
-        let home = match (&self.view, &self.host) {
-            (View::Home, Host::Error(error)) => Some(error.as_str()),
-            (View::Home, _) => self.stored.error(),
-            (View::Store(view), _) if view.page().is_some() => self.stored.error(),
+        let home = match &self.view {
+            View::Home => self.host.error().or(self.store.error()),
+            View::Store(view) if view.page().is_some() => self.store.error(),
             _ => None,
         };
 
@@ -937,8 +933,8 @@ impl Model {
             self.current = index;
             self.runs = Runs::default();
             self.error = None;
-            self.host = Host::Absent;
-            self.stored = Stored::default();
+            self.host = Link::default();
+            self.store = Link::default();
             self.draft = None;
             self.close_parley();
             self.close_agent();

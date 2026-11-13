@@ -666,14 +666,14 @@ impl App {
         if started.project != self.model.project().name {
             return false;
         }
-        if ok && !matches!(self.model.host(), Host::Watched(_)) {
+        if ok && self.model.host().watched().is_none() {
             self.watches.tree = agents::watch(
                 self.env.clone(),
                 started.project.clone(),
                 self.sender.clone(),
             );
         }
-        if ok && !matches!(self.model.store(), Link::Watched(_)) {
+        if ok && self.model.store().watched().is_none() {
             self.watches.store = project::watch(
                 self.env.clone(),
                 started.project.clone(),

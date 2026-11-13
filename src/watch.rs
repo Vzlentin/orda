@@ -18,9 +18,10 @@ const RETRY: Duration = Duration::from_secs(5);
 pub type Open<S> = fn(&Env, &str) -> Result<(Connection, S), Error>;
 
 /// The state of a watch of the host.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Link<T> {
     /// No host listens, or the connection ended.
+    #[default]
     Absent,
     /// The watch runs, with what it gives.
     Watched(T),
@@ -29,6 +30,22 @@ pub enum Link<T> {
 }
 
 impl<T> Link<T> {
+    /// What the watch gives, while it runs.
+    pub fn watched(&self) -> Option<&T> {
+        match self {
+            Link::Watched(value) => Some(value),
+            Link::Absent | Link::Error(_) => None,
+        }
+    }
+
+    /// The error that ended the watch.
+    pub fn error(&self) -> Option<&str> {
+        match self {
+            Link::Error(error) => Some(error),
+            Link::Absent | Link::Watched(_) => None,
+        }
+    }
+
     /// The state after a watch that ended with `error`: no host when there is none or when it closed the connection,
     /// else the error.
     fn down(error: Error) -> Link<T> {

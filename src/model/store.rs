@@ -11,28 +11,6 @@ use crate::project::{
 };
 use crate::watch::Link;
 
-/// The watch of the store of the host.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Stored {
-    link: Link<Store>,
-}
-
-impl Default for Stored {
-    fn default() -> Stored {
-        Stored { link: Link::Absent }
-    }
-}
-
-impl Stored {
-    /// The error that ended the watch of the store.
-    pub fn error(&self) -> Option<&str> {
-        match &self.link {
-            Link::Error(error) => Some(error),
-            Link::Absent | Link::Watched(_) => None,
-        }
-    }
-}
-
 /// A message out that waits, with its thread and the persons of the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Wait<'a> {
@@ -131,20 +109,17 @@ pub enum StoreKey {
 impl Model {
     /// The watch of the store of the host.
     pub fn store(&self) -> &Link<Store> {
-        &self.stored.link
+        &self.store
     }
 
     /// Takes the state of the watch of the store.
     pub fn set_store(&mut self, store: Link<Store>) {
-        self.stored.link = store;
+        self.store = store;
     }
 
     /// The store, while it is watched.
     pub(super) fn watched_store(&self) -> Option<&Store> {
-        match &self.stored.link {
-            Link::Watched(store) => Some(store),
-            Link::Absent | Link::Error(_) => None,
-        }
+        self.store.watched()
     }
 
     /// The lines of the held actions in the state `held`, in ID order.

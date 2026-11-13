@@ -12,7 +12,6 @@ use crate::model::page::{List, ListKind, ListLine, Page, PageLine};
 use crate::model::store::{author_name, thread_title};
 use crate::model::{HomeLine, Mark, Model};
 use crate::project::{Part, PartKind, RuleKind, RuleStatus};
-use crate::watch::Link;
 
 /// The key line of the page with no line, then its short form below `SHORT`.
 const LISTS: [&str; 2] = [
@@ -103,7 +102,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, page: &Page, wide: boo
     let lines = model.page();
 
     if lines.is_empty() {
-        if matches!(model.store(), Link::Watched(_)) {
+        if model.store().watched().is_some() {
             draw_empty(frame, area, NOTHING.to_owned());
         }
         return;
