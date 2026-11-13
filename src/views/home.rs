@@ -12,12 +12,6 @@ use crate::day::{Zone, day_time};
 use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
 
-/// The key line of home, then its short form below `SHORT` columns.
-const KEYS: [&str; 2] = [
-    "enter open · n new · P page · t answer · o in Pi · tab library · q quit",
-    "enter open · n new · tab library",
-];
-
 /// The keys of home on a held action, a draft and a sent message, then the end of their key line and its short form
 /// below `SHORT` columns. From `SHORT` columns, `enter open` follows the keys of a wait.
 const HELD_KEYS: &str = "y approve · x drop";
@@ -26,25 +20,37 @@ const SENT_KEYS: &str = "u mark draft";
 const OPEN: &str = " · enter open";
 const STORE_END: [&str; 2] = [" · n new · P page · tab library · q quit", " · tab library"];
 
-/// The key line of home for the line of the cursor of `model`, in its short form when `short`.
+/// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store
+/// lines, it keeps the order `enter open · n new · P page · t answer · o in Pi · tab library · q quit` with only the
+/// keys that act on the line, and its short form is `[enter open · ]n new · tab library`.
 pub fn keys(model: &Model, short: bool) -> String {
-    match model.home().get(model.home_cursor()) {
-        Some(HomeLine::Store(line)) => {
-            format!(
-                "{}{}",
-                store_keys(*line, short),
-                STORE_END[usize::from(short)]
-            )
-        }
-        Some(
-            HomeLine::Agent(_)
-            | HomeLine::Run(_)
-            | HomeLine::Starting(_)
-            | HomeLine::Contract(_)
-            | HomeLine::Todo(_),
-        )
-        | None => KEYS[usize::from(short)].to_owned(),
+    let line = model.home().get(model.home_cursor()).copied();
+
+    if let Some(HomeLine::Store(line)) = line {
+        return format!(
+            "{}{}",
+            store_keys(line, short),
+            STORE_END[usize::from(short)]
+        );
     }
+    let keys = [
+        (line.and_then(HomeLine::opens).is_some(), "enter open"),
+        (true, "n new"),
+        (!short, "P page"),
+        (
+            !short && line.and_then(HomeLine::answers).is_some(),
+            "t answer",
+        ),
+        (!short && model.pi().is_some(), "o in Pi"),
+        (true, "tab library"),
+        (!short, "q quit"),
+    ];
+
+    keys.iter()
+        .filter(|(shown, _)| *shown)
+        .map(|(_, key)| *key)
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// The keys of `line`, with `enter open` on a wait unless `short`.

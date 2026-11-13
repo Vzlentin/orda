@@ -13,7 +13,8 @@ use crate::model::Model;
 use crate::model::new::{NewView, Row, Section, With};
 
 /// The key line of the new screen, in its short form when `short`. `enter` starts an agent, and opens the map before
-/// the run of a workflow or of a custom chain.
+/// the run of a workflow or of a custom chain. Typing only writes the work item, so the long form names it only while
+/// the work item has the focus.
 pub fn keys(view: &NewView, short: bool) -> String {
     let enter = match view.with {
         With::Parley | With::Khan => "start",
@@ -21,10 +22,10 @@ pub fn keys(view: &NewView, short: bool) -> String {
     };
     let keys = format!("tab · enter {enter} · esc back");
 
-    if short {
-        keys
-    } else {
-        format!("type, or ↑↓ · {keys}")
+    match (short, view.focus) {
+        (true, _) => keys,
+        (false, Section::Item) => format!("type, or ↑↓ · {keys}"),
+        (false, Section::With) => format!("↑↓ · {keys}"),
     }
 }
 
@@ -54,8 +55,9 @@ fn heading(view: &NewView, section: Section, text: &'static str) -> Line<'static
 }
 
 /// Draws `view` of `model` in `area`: the heading `work item`, the typed line, the work items, a blank line, then the
-/// heading `with` and its entries. The work items scroll to keep the selected one in view, and `with` keeps its rows
-/// under them. The selected row of each section has the selected background.
+/// heading `with` and its entries. The descriptions of `with` start at one column: after the widest name and two
+/// spaces, and not before the titles of the work items. The work items scroll to keep the selected one in view, and
+/// `with` keeps its rows under them. The selected row of each section has the selected background.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: bool) {
     let items = model.items();
     let cursor = view.cursor(&items);
@@ -100,12 +102,17 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     put(Line::default(), 0, false);
     put(heading(view, Section::With, "with"), 0, false);
 
+    let widest = withs.iter().filter_map(|row| match row {
+        Row::One { with, .. } => Some(with.name().width()),
+        Row::Others(_) => None,
+    });
+    let field = columns.before().max(widest.max().unwrap_or(0) + 2);
+
     for row in &withs {
         let selected = row.contains(&view.with);
         let line = match row {
             Row::One { with, about } => {
                 let name = with.name().to_owned();
-                let field = columns.before().max(name.width() + 2);
                 let about = cut(about, usize::from(width).saturating_sub(field), true);
                 let pad = " ".repeat(field - name.width());
                 Line::from(vec![

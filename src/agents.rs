@@ -87,9 +87,7 @@ pub fn parley(node: &Node, slug: &str, file: Option<&parley::File>) -> Option<Ag
         Stage::Question { at: Some((n, m)) } => AgentPlace::Question { n, m },
         Stage::Question { at: None } => AgentPlace::State,
     };
-    let title = file
-        .and_then(|file| file.title.clone())
-        .unwrap_or_else(|| slug.to_owned());
+    let title = parley::title_or(file, slug).to_owned();
 
     Some(Agent {
         id: node.id.clone(),

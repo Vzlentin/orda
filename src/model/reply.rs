@@ -3,7 +3,7 @@
 
 use super::agent::Target;
 use super::parley::{ParleyState, Sent, ViewSize};
-use super::{AgentState, HomeLine, Model, Open, Place, Role, Status, View};
+use super::{Answers, Model, Open, Place, View};
 
 /// The prompt of the draft of an answer to khan.
 const KHAN: &str = "khan";
@@ -87,27 +87,19 @@ impl Model {
             return None;
         }
 
-        let draft = match self.home().get(self.home_cursor())? {
-            HomeLine::Run(run) if run.status == Status::Waiting => {
+        let draft = match self.home().get(self.home_cursor())?.answers()? {
+            Answers::Run(run) => {
                 let prompt = match &run.place {
                     Place::Question(question) => question.as_str(),
                     Place::Steps(_) | Place::NotOnMain(_) | Place::Status => ANSWER,
                 };
                 Draft::new(Recipient::Run(run.id.clone()), prompt, String::new())
             }
-            HomeLine::Agent(agent)
-                if agent.role == Role::Khan && agent.state == AgentState::Idle =>
-            {
+            Answers::Khan(agent) => {
                 let to = Recipient::Agent(Target::Handle(agent.id.clone()));
                 Draft::new(to, KHAN, String::new())
             }
-            HomeLine::Agent(agent) if agent.role == Role::Parley => return self.open(),
-            HomeLine::Agent(_)
-            | HomeLine::Run(_)
-            | HomeLine::Starting(_)
-            | HomeLine::Contract(_)
-            | HomeLine::Todo(_)
-            | HomeLine::Store(_) => return None,
+            Answers::Parley => return self.open(),
         };
         self.draft = Some(draft);
 

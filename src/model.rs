@@ -26,6 +26,7 @@ use serde::Deserialize;
 use agent::{AgentView, Note, Target, Task};
 use contract::Parleys;
 use edit::{Changes, Part};
+use home::{Answers, Opens};
 pub use home::{HomeKey, HomeLine};
 use library::Library;
 use map::Move;
@@ -35,7 +36,6 @@ use parley::{ParleyState, ParleyView};
 use preview::{Fields, Launch, Preview};
 use reply::Draft;
 use runs::{Listing, RunStart};
-use store::StoreLine;
 use thread::ThreadAbove;
 use todo::{Classifier, Todo, sort};
 use walk::{Map, Origin};
@@ -330,8 +330,8 @@ pub enum Place {
     Question(String),
     /// A run that ended and is not on main, with the judge score of its report, such as `judge 1.00`.
     NotOnMain(Option<String>),
-    /// Its status: a running run with no step that runs, a waiting run with no question, or a run that another version
-    /// saved.
+    /// Its status: a running run with no step that runs and no steps from an earlier read while it runs, a waiting run
+    /// with no question, or a run that another version saved.
     Status,
 }
 
@@ -735,18 +735,18 @@ impl Model {
     /// parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &self.view {
-            View::Home => match self.home().get(self.home_cursor())? {
-                HomeLine::Run(run) => (
+            View::Home => match self.home().get(self.home_cursor())?.opens()? {
+                Opens::Run(run) => (
                     Origin::Home,
                     run.id.clone(),
                     run.workflow.clone(),
                     run.title.clone(),
                 ),
-                HomeLine::Agent(agent) => {
+                Opens::Agent(agent) => {
                     return Some(match agent.role {
                         Role::Khan => self.show_agent(AgentView::khan(agent)),
                         Role::Parley => {
-                            let agent = (*agent).clone();
+                            let agent = agent.clone();
                             let slug = self
                                 .host
                                 .watched()
@@ -760,19 +760,14 @@ impl Model {
                         }
                     });
                 }
-                HomeLine::Contract(shelved) => {
-                    let shelved = (*shelved).clone();
+                Opens::Contract(shelved) => {
+                    let shelved = shelved.clone();
                     self.show_contract(shelved);
                     return None;
                 }
-                HomeLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
+                Opens::Wait(wait) => {
                     let (thread, title) = (wait.thread.id, wait.title());
                     return Some(self.open_thread(ThreadAbove::Home, thread, title));
-                }
-                HomeLine::Todo(_)
-                | HomeLine::Starting(_)
-                | HomeLine::Store(StoreLine::Held(..)) => {
-                    return None;
                 }
             },
             View::Library(library) => {

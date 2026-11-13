@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::home::{READ_BACK, agent_place};
-use super::{BACKGROUND, MUTED, TEXT, color, cut, wrap, wrap_kept};
+use super::{BACKGROUND, MUTED, TEXT, after, color, cut, hang, wrap, wrap_kept};
 use crate::model::parley::{Ask, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize};
 use crate::model::{Mark, Role};
 use crate::parley::{Stage, Term};
@@ -18,6 +18,9 @@ const INDENT: u16 = 2;
 
 /// The right part of the top line of a contract.
 const CONTRACT: &str = "contract";
+
+/// The mark before the words of a term.
+const YOU_SAID: &str = "you said";
 
 /// The first row of the view while the agent works before its first answer.
 const WORKING: &str = "working…";
@@ -48,7 +51,7 @@ pub fn top(view: &ParleyView, width: usize, short: bool) -> (Line<'static>, Vec<
     let path = Line::from(vec![
         Span::styled(word, Style::new().fg(TEXT).add_modifier(Modifier::BOLD)),
         Span::raw("  "),
-        Span::raw(cut(&view.title, width.saturating_sub(used), true)),
+        Span::raw(cut(view.title(), width.saturating_sub(used), true)),
     ]);
 
     (
@@ -105,25 +108,19 @@ fn text_lines<'a>(
 }
 
 /// The lines of `term` in `width` columns: its number, two spaces, its title, `: ` and its label, wrapped with the next
-/// lines at the column of the title, then each of its words under it in the muted color, at the same column.
+/// lines at the column of the title, then each of its words under it in the muted color, at the same column, after
+/// `you said` and two spaces. The next lines of words start at the column of the words.
 fn term_lines(term: &Term, width: usize) -> Vec<Line<'static>> {
     let key = format!("{}  ", term.n);
-    let pad = " ".repeat(key.width());
-    let room = width.saturating_sub(key.width());
+    let said = format!("{}{YOU_SAID}  ", " ".repeat(key.width()));
     let text = format!("{}: {}", term.title, term.label);
 
-    let rows = wrap(&text, room, room)
-        .into_iter()
-        .enumerate()
-        .map(|(index, part)| match index {
-            0 => Line::from(format!("{key}{part}")),
-            _ => Line::from(format!("{pad}{part}")),
-        });
-    let words = term.words.iter().flat_map(|words| {
-        wrap(words, room, room)
-            .into_iter()
-            .map(|part| Line::styled(format!("{pad}{part}"), Style::new().fg(MUTED)))
-    });
+    let rows = hang(&text, &key, width).into_iter().map(Line::from);
+    let words = term
+        .words
+        .iter()
+        .flat_map(|words| hang(words, &said, width))
+        .map(|line| Line::styled(line, Style::new().fg(MUTED)));
 
     rows.chain(words).collect()
 }
@@ -132,29 +129,28 @@ fn term_lines(term: &Term, width: usize) -> Vec<Line<'static>> {
 /// room after them. The next lines start at the column of the label. The first line of the plan leaves room for
 /// `my plan`, in the muted color at its right edge.
 fn option_lines(key: char, label: &str, plan: bool, width: usize) -> Vec<Line<'static>> {
-    let room = width.saturating_sub(3);
-    let first = if plan {
-        room.saturating_sub(2 + MY_PLAN.width())
-    } else {
-        room
-    };
+    let lead = format!("{key}  ");
 
-    wrap(label, first, room)
-        .into_iter()
-        .enumerate()
-        .map(|(index, part)| match index {
-            0 if plan => {
-                let spaces = room.saturating_sub(part.width() + MY_PLAN.width());
+    if !plan {
+        return hang(label, &lead, width)
+            .into_iter()
+            .map(Line::from)
+            .collect();
+    }
+    let room = width.saturating_sub(lead.width());
+    let mut rows = after(
+        &lead,
+        wrap(label, room.saturating_sub(2 + MY_PLAN.width()), room),
+    )
+    .into_iter();
+    let first = rows.next().unwrap_or_default();
+    let spaces = width.saturating_sub(first.width() + MY_PLAN.width());
+    let head = Line::from(vec![
+        Span::raw(format!("{first}{}", " ".repeat(spaces))),
+        Span::styled(MY_PLAN, Style::new().fg(MUTED)),
+    ]);
 
-                Line::from(vec![
-                    Span::raw(format!("{key}  {part}{}", " ".repeat(spaces))),
-                    Span::styled(MY_PLAN, Style::new().fg(MUTED)),
-                ])
-            }
-            0 => Line::from(format!("{key}  {part}")),
-            _ => Line::from(format!("   {part}")),
-        })
-        .collect()
+    std::iter::once(head).chain(rows.map(Line::from)).collect()
 }
 
 /// The room of the answer in `body`, the body of the parley view: its columns after the indent, and its rows.

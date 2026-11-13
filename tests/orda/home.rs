@@ -378,3 +378,24 @@ fn the_cursor_has_the_selected_background_and_the_lines_scroll_to_keep_it_in_vie
     assert_eq!(rows(&short)[2..5], full[3..6]);
     assert_eq!(short.backend().buffer()[(1, 4)].bg, selected);
 }
+
+#[test]
+fn the_key_line_has_only_the_keys_that_act_on_the_line_of_the_cursor() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox);
+    let all = " enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host";
+    let no_answer = " enter open · n new · P page · o in Pi · tab library · q quit · no host";
+    let mut keys = Vec::new();
+
+    // A parley, a busy khan, a running run and a run that ended: only the parley takes `t`.
+    for _ in 0..4 {
+        keys.push(screen_of(&app, 100, 8)[7].trim_end().to_owned());
+        press(&mut app, KeyCode::Down);
+    }
+
+    assert_eq!(keys, [all, no_answer, no_answer, no_answer]);
+    assert_eq!(
+        screen_of(&app, 40, 8)[7],
+        "enter open · n new · tab library · no ho"
+    );
+}

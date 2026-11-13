@@ -35,6 +35,11 @@ impl Stage {
     }
 }
 
+/// The title of the parley file `file`, else `other`.
+pub fn title_or<'a>(file: Option<&'a File>, other: &'a str) -> &'a str {
+    file.and_then(|file| file.title.as_deref()).unwrap_or(other)
+}
+
 /// A parley file: its status, its title, its project, and its decisions.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct File {

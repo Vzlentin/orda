@@ -219,7 +219,30 @@ tab · enter start · esc back
    parley       the questions first                                                                                                                             
    khan         it picks the workflows, and it lands                                                                                                            
                                                                                                                                                                 
- type, or ↑↓ · tab · enter start · esc back                                                                                                                     
+ ↑↓ · tab · enter start · esc back                                                                                                                              
+```
+
+## New (50 columns)
+
+```text
+new                                               
+                                                  
+work item                                         
+› Decide the levels and shades of the map▏        
+  ○ todo    Give workflows the todo verbs         
+  ○ todo    Archive librlm and pi-rlm             
+  ✓ parley  orda: agents, a todo and a…   contract
+                                                  
+with                                              
+  parley      the questions first                 
+  khan        it picks the workflows, and it lands
+  campaign    split it into items, and ship each… 
+  ship        one item, onto a new branch         
+  thermoloop  review a change, and fix it in roun…
+  custom      an empty map                        
+  fix · implement · judge · optimize · rpi        
+                                                  
+tab · enter start · esc back                      
 ```
 
 ## Chain map before the run (100 columns)
@@ -346,8 +369,8 @@ parley  Decide the levels an…  read-back
   4  The muted color: the muted color of
      the theme, a step darker on the    
      selected line                      
-     darker on the selected line, so the
-     cursor reads                       
+     you said  darker on the selected   
+               line, so the cursor reads
 enter ok · type to correct · ? explain ·
 ```
 
@@ -363,7 +386,7 @@ enter ok · type to correct · ? explain ·
    3  The accent: the accent of the theme                                                           
                                                                                                     
    4  The muted color: the muted color of the theme, a step darker on the selected line             
-      darker on the selected line, so the cursor reads                                              
+      you said  darker on the selected line, so the cursor reads                                    
                                                                                                     
  enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                         
 ```
@@ -380,7 +403,7 @@ enter ok · type to correct · ? explain ·
    3  The accent: the accent of the theme                                                                                                                       
                                                                                                                                                                 
    4  The muted color: the muted color of the theme, a step darker on the selected line                                                                         
-      darker on the selected line, so the cursor reads                                                                                                          
+      you said  darker on the selected line, so the cursor reads                                                                                                
                                                                                                                                                                 
  enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                     
 ```
@@ -401,8 +424,8 @@ parley  Decide the levels and…  contract
   4  The muted color: the muted color of
      the theme, a step darker on the    
      selected line                      
-     darker on the selected line, so the
-     cursor reads                       
+     you said  darker on the selected   
+               line, so the cursor reads
 enter build · esc back                  
 ```
 
@@ -418,7 +441,7 @@ enter build · esc back
    3  The accent: the accent of the theme                                                           
                                                                                                     
    4  The muted color: the muted color of the theme, a step darker on the selected line             
-      darker on the selected line, so the cursor reads                                              
+      you said  darker on the selected line, so the cursor reads                                    
                                                                                                     
  enter build · esc back                                                                             
 ```
@@ -435,7 +458,7 @@ enter build · esc back
    3  The accent: the accent of the theme                                                                                                                       
                                                                                                                                                                 
    4  The muted color: the muted color of the theme, a step darker on the selected line                                                                         
-      darker on the selected line, so the cursor reads                                                                                                          
+      you said  darker on the selected line, so the cursor reads                                                                                                
                                                                                                                                                                 
  enter build · esc back                                                                                                                                         
 ```
@@ -985,7 +1008,7 @@ Orda  orda  main
                                         
 ○ ship    Decide the levels…   starting…
                                         
-enter open · n new · tab library · no ho
+n new · tab library · no host           
 ```
 
 ## Home with a run that starts (100 columns)
@@ -995,7 +1018,7 @@ enter open · n new · tab library · no ho
                                                                                                     
  ○  ship      Decide the levels and shades of the map                                     starting… 
                                                                                                     
- enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                  
+ n new · P page · tab library · q quit · no host                                                    
 ```
 
 ## Home with a run that starts (160 columns)
@@ -1005,7 +1028,7 @@ enter open · n new · tab library · no ho
                                                                                                                                                                 
  ○  ship      Decide the levels and shades of the map                                                                                                 starting… 
                                                                                                                                                                 
- enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                                                                              
+ n new · P page · tab library · q quit · no host                                                                                                                
 ```
 
 ## Empty home (40 columns)
@@ -1016,7 +1039,7 @@ Orda  orda  main
 Nothing needs you here.                 
                                         
                                         
-enter open · n new · tab library · no ho
+n new · tab library · no host           
 ```
 
 ## Empty home (100 columns)
@@ -1027,7 +1050,7 @@ enter open · n new · tab library · no ho
  Nothing needs you here.                                                                            
                                                                                                     
                                                                                                     
- enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                  
+ n new · P page · tab library · q quit · no host                                                    
 ```
 
 ## Empty home (160 columns)
@@ -1038,7 +1061,7 @@ enter open · n new · tab library · no ho
  Nothing needs you here.                                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
- enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                                                                              
+ n new · P page · tab library · q quit · no host                                                                                                                
 ```
 
 ## Home with a contract (40 columns)
@@ -1058,7 +1081,7 @@ enter open · n new · tab library · no ho
                                                                                                     
  ✓  parley    Decide the levels and shades                                     contract · not built 
                                                                                                     
- enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                  
+ enter open · n new · P page · tab library · q quit · no host                                       
 ```
 
 ## Home with a contract (160 columns)
@@ -1068,5 +1091,5 @@ enter open · n new · tab library · no ho
                                                                                                                                                                 
  ✓  parley    Decide the levels and shades                                                                                                 contract · not built 
                                                                                                                                                                 
- enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                                                                              
+ enter open · n new · P page · tab library · q quit · no host                                                                                                   
 ```

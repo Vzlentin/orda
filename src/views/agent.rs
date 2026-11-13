@@ -7,7 +7,7 @@ use ratatui::text::{Line, Span};
 use serde_json::{Map, Value};
 use unicode_width::UnicodeWidthStr;
 
-use super::{MUTED, TEXT, color, wrap, wrap_kept};
+use super::{MUTED, TEXT, after, color, wrap, wrap_kept};
 use crate::model::agent::{AgentView, Answer};
 
 /// The key line of the agent view.
@@ -158,7 +158,7 @@ fn json(value: &Value, room: usize) -> Vec<String> {
     match value {
         Value::Object(fields) if !fields.is_empty() => object(fields, "", 0, room, &mut rows),
         Value::Array(items) if !items.is_empty() => list(items, "", 0, room, &mut rows),
-        value => rows.extend(hang("", 0, &value.to_string(), room)),
+        value => rows.extend(hang_rows("", &value.to_string(), room)),
     }
 
     rows
@@ -183,22 +183,21 @@ fn object(
 
         match value {
             Value::Object(fields) if !fields.is_empty() => {
-                rows.extend(hang(start, at, &format!("{key}:"), room));
+                rows.extend(hang_rows(start, &format!("{key}:"), room));
                 object(fields, &inner, at + STEP, room, rows);
             }
             Value::Array(items) if !items.is_empty() => {
-                rows.extend(hang(start, at, &format!("{key}:"), room));
+                rows.extend(hang_rows(start, &format!("{key}:"), room));
                 list(items, &inner, at + STEP, room, rows);
             }
             value => {
                 let head = format!("{key}: ");
 
                 if head.width() * 2 > room.saturating_sub(at) {
-                    rows.extend(hang(start, at, &format!("{key}:"), room));
-                    rows.extend(hang(&inner, at + STEP, &scalar(value), room));
+                    rows.extend(hang_rows(start, &format!("{key}:"), room));
+                    rows.extend(hang_rows(&inner, &scalar(value), room));
                 } else {
-                    let at = at + head.width();
-                    rows.extend(hang(&format!("{start}{head}"), at, &scalar(value), room));
+                    rows.extend(hang_rows(&format!("{start}{head}"), &scalar(value), room));
                 }
             }
         }
@@ -219,7 +218,7 @@ fn list(items: &[Value], first: &str, at: usize, room: usize, rows: &mut Vec<Str
                 object(fields, &head, at + STEP, room, rows);
             }
             Value::Array(items) if !items.is_empty() => list(items, &head, at + STEP, room, rows),
-            item => rows.extend(hang(&head, at + STEP, &scalar(item), room)),
+            item => rows.extend(hang_rows(&head, &scalar(item), room)),
         }
     }
 }
@@ -232,19 +231,13 @@ fn scalar(value: &Value) -> String {
     }
 }
 
-/// `text` in rows of `room` columns, after `first` on the first row and after `at` spaces on the next rows: each line
-/// of `text` wraps in the columns after `at`.
-fn hang(first: &str, at: usize, text: &str, room: usize) -> Vec<String> {
-    let pad = " ".repeat(at);
-
-    parts(text, room.saturating_sub(at).max(1))
-        .into_iter()
-        .enumerate()
-        .map(|(index, part)| {
-            let start = if index == 0 { first } else { &pad };
-            format!("{start}{part}")
-        })
-        .collect()
+/// `text` in rows of `room` columns, after `first` on the first row and after as many spaces as `first` has columns on
+/// the next rows: each line of `text` wraps in the columns after `first`.
+fn hang_rows(first: &str, text: &str, room: usize) -> Vec<String> {
+    after(
+        first,
+        parts(text, room.saturating_sub(first.width()).max(1)),
+    )
 }
 
 /// The parts of `text` in `width` columns: each line of `text` wraps, and an empty text gives one empty part.

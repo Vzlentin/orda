@@ -5,7 +5,7 @@ use super::agent::{Note, Target};
 use super::map::Move;
 use super::reply::{Draft, Recipient, Reply, Submit};
 use super::{Agent, AgentPlace, Model, Open, View};
-use crate::parley::{File, Stage};
+use crate::parley::{self, File, Stage};
 use crate::workflows::Id;
 
 /// The prompt of the draft of an answer in your own words, and the label of its key.
@@ -225,8 +225,8 @@ fn link(text: &str) -> Option<String> {
 pub struct ParleyView {
     /// Its line of home, or none for a contract that home opened from its file.
     pub agent: Option<Agent>,
-    /// The work item of its top line.
-    pub title: String,
+    /// The work item that it opened with: the slug, the typed text or the todo of the start.
+    pub work: String,
     /// The slug of its parley file.
     pub slug: String,
     pub state: ParleyState,
@@ -248,12 +248,12 @@ impl ParleyView {
     pub(super) fn new(
         agent: Option<Agent>,
         slug: String,
-        title: String,
+        work: String,
         file: Option<File>,
     ) -> ParleyView {
         ParleyView {
             agent,
-            title,
+            work,
             slug,
             state: ParleyState::Opening,
             ask: None,
@@ -263,6 +263,11 @@ impl ParleyView {
             file,
             scroll: 0,
         }
+    }
+
+    /// The work item of its top line: the title of its parley file, else the work item that it opened with.
+    pub fn title(&self) -> &str {
+        parley::title_or(self.file.as_ref(), &self.work)
     }
 
     /// Where the parley is, from its parley file.

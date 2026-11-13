@@ -489,10 +489,7 @@ fn no_host_shows_on_the_key_line_and_orda_tries_again() {
     assert_eq!(*app.model().host(), HostState::Absent);
     assert_eq!(
         screen_of(&app, 100, 8)[7],
-        format!(
-            "{:100}",
-            " enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host"
-        )
+        format!("{:100}", " n new · P page · tab library · q quit · no host")
     );
 
     let host = Host::serve(&sandbox, "orda", &fixture("host"));

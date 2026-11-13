@@ -39,12 +39,9 @@ pub struct Shelved {
 }
 
 impl Shelved {
-    /// The title of its file, else its slug.
+    /// The title of its file, else its slug, as `parley::title_or` gives it.
     pub fn title(&self) -> &str {
-        self.file
-            .as_ref()
-            .and_then(|file| file.title.as_deref())
-            .unwrap_or(&self.slug)
+        parley::title_or(self.file.as_ref(), &self.slug)
     }
 
     /// Its path, as a work item gives it.

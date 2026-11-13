@@ -309,19 +309,22 @@ fn a_string_answer_shows_as_its_lines_with_no_blank_row_after_it() {
     replace(
         &fixtures.join("show-20261109T074611-83f4987b.json"),
         r#""result":{"summary":"The toolchain is on Vite+, and npm run check passes.","checks":["npm run check","npm test"],"commit":{"sha":"9e03423","files":67}}"#,
-        r#""result":"The toolchain is on Vite+.\n\n  - npm run check passes, and the page builds on Vite.\n\n""#,
+        r#""result":"The toolchain is on Vite+.\n\n  - npm run check passes, and the page builds on Vite.\n  12. npm test passes with the new tests.\n\n""#,
     );
     let mut app = start(sandbox.fake(&repo, &fixtures));
     implement(&mut app);
 
+    // The next lines of a list item start after its marker.
     assert_eq!(
-        screen_of(&app, 40, 14)[4..10],
+        screen_of(&app, 40, 14)[4..12],
         padded(
             &[
                 "answer   The toolchain is on Vite+.",
                 "",
                 "           - npm run check passes, and",
-                "           the page builds on Vite.",
+                "             the page builds on Vite.",
+                "           12. npm test passes with the",
+                "               new tests.",
                 "prompt   ## memory",
                 "         #0 item 1 planner: the",
             ],

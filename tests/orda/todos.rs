@@ -2,12 +2,13 @@ use std::path::{Path, PathBuf};
 
 use orda::app::App;
 use orda::model::todo::{Answer, Classifier, Todo, sort};
-use orda::model::{Host as HostState, Mark};
+use orda::model::{HomeLine, Host as HostState, Mark};
+use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, copy, draw, replace, rows, screen, screen_of, start, terminal, wait_until,
+    Host, Sandbox, copy, draw, press, replace, rows, screen, screen_of, start, terminal, wait_until,
 };
 
 fn todo(id: u64, answer: Option<(bool, Option<u64>)>) -> Todo {
@@ -172,6 +173,26 @@ fn home_shows_the_open_todos_sorted_by_the_classifier_at_100_columns() {
         requests,
         [json!({ "type": "classify-todos", "ids": [1, 2, 3] })]
     );
+}
+
+#[test]
+fn the_key_line_of_a_todo_has_no_key_that_opens_or_answers() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixtures(&sandbox, Some(answers())));
+    let mut app = start(&sandbox);
+    wait_todos(&mut app, &[(1, true), (2, true), (3, true)]);
+    press(&mut app, KeyCode::Down);
+
+    let model = app.model();
+    assert!(matches!(
+        model.home()[model.home_cursor()],
+        HomeLine::Todo(_)
+    ));
+    assert_eq!(
+        screen_of(&app, 100, 7)[6],
+        row("n new · P page · tab library · q quit", 100)
+    );
+    assert_eq!(screen_of(&app, 40, 7)[6], row("n new · tab library", 40));
 }
 
 #[test]

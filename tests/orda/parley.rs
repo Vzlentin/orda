@@ -21,8 +21,8 @@ use ratatui::style::Color;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, copy, draw, fixture, model_screen, press, presses, safe_path, screen, screen_of,
-    start_on, terminal, until, wait_until, write_parley_as,
+    Host, Sandbox, copy, draw, fixture, model_screen, press, presses, replace, rows, safe_path,
+    screen, screen_of, start_on, terminal, until, wait_until, write_parley_as,
 };
 
 /// The child of the parley in the watch events, in `state`.
@@ -996,6 +996,38 @@ fn read_back(sandbox: &Sandbox, fixtures: &Path, name: &str) -> (Host, App) {
 }
 
 #[test]
+fn the_words_of_a_term_follow_you_said_in_the_muted_color() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = crate::support::start(&sandbox);
+    app.update(&Event::Resize(100, 30));
+    wait_until(&mut app, "agents", |model| model.agents().len() == 2);
+    write_parley_as(&sandbox, "levels-and-shades-read-back", "levels-and-shades");
+    replace(
+        &sandbox.state.join("parley/levels-and-shades.json"),
+        "\"answer\": \"a\"\n    },\n    {\n      \"n\": 2,",
+        "\"answer\": \"a\",\n      \"words\": [\"as deep as the workflows nest\"]\n    },\n    {\n      \"n\": 2,",
+    );
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the read-back",
+        |model| matches!(model.view(), View::Parley(view) if view.stage() == Stage::ReadBack),
+    );
+
+    let mut terminal = terminal(100, 20);
+    draw(&mut terminal, &app);
+    assert_eq!(
+        rows(&terminal)[3],
+        format!("{:100}", "      you said  as deep as the workflows nest")
+    );
+    let buffer = terminal.backend().buffer();
+    for x in 6..45 {
+        assert_eq!(buffer[(x, 3)].fg, MUTED, "{x}");
+    }
+}
+
+#[test]
 fn the_read_back_shows_the_terms_and_enter_sends_ok() {
     let sandbox = Sandbox::new();
     let (host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-read-back");
@@ -1093,7 +1125,7 @@ fn the_arrows_scroll_the_terms_and_stop_at_their_ends() {
         press(&mut app, KeyCode::Down);
     }
     let bottom = body(&app);
-    assert_eq!(bottom[6].trim(), "cursor reads");
+    assert_eq!(bottom[6].trim(), "line, so the cursor reads");
 
     press(&mut app, KeyCode::Up);
     assert_eq!(body(&app)[6].trim(), bottom[5].trim());

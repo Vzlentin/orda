@@ -4,9 +4,9 @@ use std::borrow::Cow;
 
 use super::contract::Shelved;
 use super::runs::RunStart;
-use super::store::StoreLine;
+use super::store::{StoreLine, Wait};
 use super::todo::{Todo, sort};
-use super::{Agent, Mark, Model, Role, Run};
+use super::{Agent, AgentState, Mark, Model, Role, Run, Status};
 use crate::project::MessageState;
 
 /// A line of home: an agent, a run, a run that `R` starts, a contract that no run has built, a todo, or a held action or
@@ -33,6 +33,59 @@ pub enum HomeKey {
     Todo(u64),
     Held(u64),
     Message(u64),
+}
+
+/// What `enter` opens on a line of home.
+#[derive(Clone, Copy, Debug)]
+pub enum Opens<'a> {
+    Run(&'a Run),
+    Agent(&'a Agent),
+    Contract(&'a Shelved),
+    /// A draft or a sent message, which opens its thread.
+    Wait(Wait<'a>),
+}
+
+/// What `t` answers on a line of home.
+#[derive(Clone, Copy, Debug)]
+pub enum Answers<'a> {
+    /// A waiting run.
+    Run(&'a Run),
+    /// An idle khan.
+    Khan(&'a Agent),
+    /// A parley, which `t` opens as `enter` does.
+    Parley,
+}
+
+impl<'a> HomeLine<'a> {
+    /// What `enter` opens on it: an agent, a run, a contract, a draft or a sent message.
+    pub fn opens(self) -> Option<Opens<'a>> {
+        match self {
+            HomeLine::Agent(agent) => Some(Opens::Agent(agent)),
+            HomeLine::Run(run) => Some(Opens::Run(run)),
+            HomeLine::Contract(shelved) => Some(Opens::Contract(shelved)),
+            HomeLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
+                Some(Opens::Wait(wait))
+            }
+            HomeLine::Starting(_) | HomeLine::Todo(_) | HomeLine::Store(StoreLine::Held(..)) => {
+                None
+            }
+        }
+    }
+
+    /// What `t` answers on it: a waiting run, an idle khan, or a parley.
+    pub fn answers(self) -> Option<Answers<'a>> {
+        match self {
+            HomeLine::Run(run) if run.status == Status::Waiting => Some(Answers::Run(run)),
+            HomeLine::Agent(agent) if agent.role == Role::Parley => Some(Answers::Parley),
+            HomeLine::Agent(agent) if agent.state == AgentState::Idle => Some(Answers::Khan(agent)),
+            HomeLine::Run(_)
+            | HomeLine::Agent(_)
+            | HomeLine::Starting(_)
+            | HomeLine::Contract(_)
+            | HomeLine::Todo(_)
+            | HomeLine::Store(_) => None,
+        }
+    }
 }
 
 impl HomeLine<'_> {

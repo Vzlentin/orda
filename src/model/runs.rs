@@ -1,7 +1,7 @@
 //! The runs of the project in the model: whether their first read ended, and the runs that `R` started, until a read
 //! has them.
 
-use super::{Ended, Model, Run, Runs};
+use super::{Ended, Model, Place, Run, Runs, Status};
 
 /// The runs of the project.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,14 +77,20 @@ impl Model {
 
     /// Takes a read of the runs of `project`: its runs, or an error that keeps the runs of the model. It ignores a read
     /// of another project, and gives whether it took the read. The cursor of the library stays on its run. A read ends
-    /// the first read, also when it fails, and a read that has the run of a start ends its line.
+    /// the first read, also when it fails, and a read that has the run of a start ends its line. A running run with no
+    /// step that runs keeps the steps of the last read while it runs.
     pub fn read(&mut self, project: &str, runs: Result<Runs, String>) -> bool {
         if project != self.project().name {
             return false;
         }
 
         match runs {
-            Ok(runs) => {
+            Ok(mut runs) => {
+                for run in &mut runs.home {
+                    if let Some(place) = self.last_steps(run) {
+                        run.place = place;
+                    }
+                }
                 self.starts
                     .retain(|start| !start.run.as_ref().is_some_and(|id| runs.has(id)));
                 self.listing = Listing::Read(runs);
@@ -99,5 +105,18 @@ impl Model {
         }
 
         true
+    }
+
+    /// The steps of the last read of `run`, when it runs with no step that runs and it ran with steps.
+    fn last_steps(&self, run: &Run) -> Option<Place> {
+        if run.status != Status::Running || run.place != Place::Status {
+            return None;
+        }
+
+        self.runs()
+            .iter()
+            .find(|old| old.id == run.id && old.status == Status::Running)
+            .map(|old| old.place.clone())
+            .filter(|place| matches!(place, Place::Steps(_)))
     }
 }

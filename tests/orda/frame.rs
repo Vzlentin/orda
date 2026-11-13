@@ -32,10 +32,11 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
         format!("{margin}Nothing needs you here.")
     ));
     frame.resize(reference.len() - 1, " ".repeat(width));
+    // With no line under the cursor, only the keys that need no line show.
     let keys = if width < 60 {
-        "enter open · n new · tab library"
+        "n new · tab library"
     } else {
-        "enter open · n new · P page · t answer · o in Pi · tab library · q quit"
+        "n new · P page · tab library · q quit"
     };
     frame.push(format!(
         "{:width$.width$}",
@@ -47,7 +48,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
 #[test]
 fn every_screen_has_the_width_of_its_heading() {
     let headings = headings();
-    assert_eq!(headings.len(), 73);
+    assert_eq!(headings.len(), 74);
 
     for heading in headings {
         screen(&heading);

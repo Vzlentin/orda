@@ -200,12 +200,12 @@ fn the_with_list_has_the_workflows_of_outline_and_the_arrows_pick_one_of_the_oth
         &[KeyCode::Tab, KeyCode::Down, KeyCode::Down, KeyCode::Down],
     );
     let rows = screen_of(&app, 40, 16);
-    assert_eq!(rows[7].trim_end(), "  parley    the questions first");
+    assert_eq!(rows[7].trim_end(), "  parley      the questions first");
     assert_eq!(
         rows[9].trim_end(),
-        "  campaign  split it into items, and sh…"
+        "  campaign    split it into items, and…"
     );
-    assert_eq!(rows[12].trim_end(), "  custom    an empty map");
+    assert_eq!(rows[12].trim_end(), "  custom      an empty map");
     assert_eq!(
         rows[13].trim_end(),
         "  fix · implement · judge · optimize · …"

@@ -153,13 +153,14 @@ On `A`:
 1. Read the section "Page" of `/home/vzl/.agents/skills/parley/SKILL.md`. Load the skills `artifacts` (`/home/vzl/.agents/skills/artifacts/SKILL.md`) and `show-me` (`/home/vzl/.agents/skills/show-me/SKILL.md`) only when you must draw a view: `today.html`, or the view of an open decision that has no view file.
 2. Write `/tmp/pages/<slug>/page.html`. Start it with the text of `today.html`. Write `today.html` first when it is missing, or when an answer changed what is true today. Then write one `<decision n="N">…</decision>` for each open decision, at most 5. Inside its tag, put the text of `<n>.html`, else the lines of `<n>.txt` after its first line in `<pre>`, with `&` as `&amp;`, `<` as `&lt;` and `>` as `&gt;`. Do not write an option, a plan or an answer in the file: the build takes them from the decisions file.
 3. Run `node /home/vzl/.agents/skills/parley/build.mjs <slug>`. It builds the page into `/tmp/pages/<slug>/index.html`. When it prints an error line, correct `page.html` and run it again.
-4. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`. When its line of the link ends with `(no server listens: harness inspect serves the pages)`, start `harness inspect --tailscale`, with the same address options, detached from your turn: `nohup harness inspect --tailscale >/dev/null 2>&1 &`.
+4. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`. When its line of the link ends with `(no server listens: harness inspect serves the pages)`, start `harness inspect --tailscale`, with the same address options, detached from your turn, and print its PID: `nohup harness inspect --tailscale >/dev/null 2>&1 & echo $!`. Note that PID: you stop this server at the contract.
 5. Send a GET to the link, such as `curl -fsS -o /dev/null <link>`, and try again for some seconds until it succeeds. Answer with the link only, after a GET of it succeeded. When the command prints more than one link, give the one with the Tailscale address.
 
 ## The contract
 
 When no decision is open, read back the terms in plain text: each decision in your own words, with its answer, for the user's `ok` or his correction. On `ok`:
 
-1. Set `status: "contract"`, and `design_sense`: what the lenses changed in your plan, or `none`.
-2. Run `decisions.mjs`. At the contract, it prints the path of the file.
-3. Answer with that path.
+1. When you started `harness inspect` in this parley, stop it: `kill <pid>`, with the PID that you noted. Never stop a server that you did not start.
+2. Set `status: "contract"`, and `design_sense`: what the lenses changed in your plan, or `none`.
+3. Run `decisions.mjs`. At the contract, it prints the path of the file.
+4. Answer with that path.

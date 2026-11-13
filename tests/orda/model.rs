@@ -296,6 +296,34 @@ fn a_read_keeps_the_runs_on_an_error_and_a_project_change_empties_them() {
     assert_eq!(model.error(), None);
 }
 
+#[test]
+fn a_running_run_keeps_its_last_steps_while_a_read_has_none() {
+    let mut model = model();
+    let with = |status: Status, place: Place| Runs {
+        home: vec![Run {
+            status,
+            place,
+            ..run("1")
+        }],
+        ended: Vec::new(),
+        works: Vec::new(),
+    };
+    model.read(
+        "orda",
+        Ok(with(Status::Running, Place::Steps(lines(&["research"])))),
+    );
+
+    model.read("orda", Ok(with(Status::Running, Place::Status)));
+    assert_eq!(model.runs()[0].place, Place::Steps(lines(&["research"])));
+
+    model.read("orda", Ok(with(Status::Waiting, Place::Status)));
+    assert_eq!(model.runs()[0].place, Place::Status);
+
+    // A run that waited and runs again has no steps to keep.
+    model.read("orda", Ok(with(Status::Running, Place::Status)));
+    assert_eq!(model.runs()[0].place, Place::Status);
+}
+
 /// The index of the cursor in the lines of the library of `model`, and the run ID of its line.
 fn cursor(model: &Model) -> (usize, &str) {
     let View::Library(library) = model.view() else {

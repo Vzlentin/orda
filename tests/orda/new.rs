@@ -207,6 +207,23 @@ fn n_opens_the_new_screen_at_100_columns() {
 }
 
 #[test]
+fn the_descriptions_of_with_start_at_one_column_at_50_columns() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open_on(&sandbox, true);
+    typed_at_100(&mut app);
+
+    let rows = screen_of(&app, 50, 18);
+    assert_eq!(rows, screen("New (50 columns)"));
+    let start = rows[13].find("review").unwrap();
+    for row in &rows[9..15] {
+        assert!(
+            row[..start].ends_with("  ") && !row[start..].starts_with(' '),
+            "{row}"
+        );
+    }
+}
+
+#[test]
 fn the_new_screen_shows_no_row_for_the_views_folder_of_a_parley() {
     let sandbox = Sandbox::new();
     write_views(&sandbox, "levels-and-shades");
@@ -237,20 +254,24 @@ fn the_key_line_of_the_new_screen_says_what_enter_does_with_the_selection() {
         "the workflows",
         |model| matches!(model.view(), View::New(view) if view.rows().len() == 7),
     );
-    press(&mut app, KeyCode::Tab);
     let keys = |app: &App, width: u16| screen_of(app, width, 14)[13].trim().to_owned();
 
+    // With the focus on the work item, the key line says that typing writes it.
     assert_eq!(
         keys(&app, 100),
         "type, or ↑↓ · tab · enter start · esc back"
     );
     assert_eq!(keys(&app, 40), "tab · enter start · esc back");
 
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(keys(&app, 100), "↑↓ · tab · enter start · esc back");
+    assert_eq!(keys(&app, 40), "tab · enter start · esc back");
+
     presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
     assert!(
         matches!(app.model().view(), View::New(view) if view.with == With::Workflow("campaign".to_owned()))
     );
-    assert_eq!(keys(&app, 100), "type, or ↑↓ · tab · enter map · esc back");
+    assert_eq!(keys(&app, 100), "↑↓ · tab · enter map · esc back");
     assert_eq!(keys(&app, 40), "tab · enter map · esc back");
 }
 
@@ -566,6 +587,17 @@ fn the_parley_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
 }
 
 #[test]
+fn the_parley_prompt_stops_the_server_that_it_started_before_the_contract() {
+    assert!(parley_section("The page").contains("& echo $!"));
+    let contract = parley_section("The contract");
+
+    let kill = contract.find("kill <pid>").unwrap();
+    let status = contract.find("status: \"contract\"").unwrap();
+    assert!(kill < status);
+    assert!(contract.contains("Never stop a server that you did not start."));
+}
+
+#[test]
 fn the_parley_prompt_asks_and_builds_the_page_from_the_views_files() {
     assert!(parley_section("The views").contains("parley/<slug>.views/"));
     assert!(parley_section("Ask").contains("<n>.txt"));
@@ -732,12 +764,43 @@ fn a_parley_that_starts_opens_with_the_title_of_its_contract() {
         panic!("no parley view")
     };
     assert_eq!(
-        (
-            view.title.as_str(),
-            view.agent.as_ref().map(|agent| agent.state)
-        ),
+        (view.title(), view.agent.as_ref().map(|agent| agent.state)),
         ("The c", Some(AgentState::Busy))
     );
+}
+
+#[test]
+fn a_parley_from_typed_text_shows_the_title_of_its_file_once_it_reads() {
+    let mut model = model();
+    for char in "levels".chars() {
+        model.edit(orda::model::Edit::Type(char));
+    }
+    assert!(matches!(model.open(), Some(Open::Start(_))));
+    let begun = Begun {
+        handle: "p".to_owned(),
+        state: AgentState::Busy,
+    };
+    model.started("orda", Ok(begun));
+    let top = |model: &Model| {
+        let View::Parley(view) = model.view() else {
+            panic!("no parley view")
+        };
+        let (left, _) = views::parley::top(view, 100, false);
+        left.to_string()
+    };
+    assert_eq!(top(&model), "parley  levels");
+
+    let file = File {
+        status: None,
+        title: Some("The levels of the map".to_owned()),
+        project: Some("orda".to_owned()),
+        decisions: Vec::new(),
+    };
+    model.loaded("levels", Some(file));
+    assert_eq!(top(&model), "parley  The levels of the map");
+
+    model.loaded("levels", None);
+    assert_eq!(top(&model), "parley  levels");
 }
 
 #[test]
