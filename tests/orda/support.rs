@@ -494,15 +494,17 @@ pub fn start(sandbox: &Sandbox) -> App {
     start_on(sandbox, None)
 }
 
-/// The app of `start`, with `path` as the `PATH` of its `Env` when it is given.
+/// The app of `start`, with `path` as the `PATH` of its `Env` when it is given, else the `PATH` of the sandbox, which
+/// has the fake `open` and `xdg-open` first.
 pub fn start_on(sandbox: &Sandbox, path: Option<OsString>) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
     write_parley(sandbox, "levels-and-shades");
+    let env = sandbox.env(&repo);
     let env = Env {
-        path,
-        ..sandbox.env(&repo)
+        path: path.or_else(|| env.path.clone()),
+        ..env
     };
 
     App::start(env, None).unwrap()
