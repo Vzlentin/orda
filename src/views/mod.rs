@@ -58,7 +58,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     let wide = area.width >= WIDE;
     let Rect { x, width, .. } = inner(area);
 
-    let short = width < SHORT;
+    let short = short(area.width);
     let (top, parts, keys) = match model.view() {
         View::Home => (
             orda(model, wide),
@@ -84,7 +84,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             let (path, place) = parley::top(view, usize::from(width), short);
             (path, place, parley::keys(view))
         }
-        View::New(_) => (new::top(), Vec::new(), new::KEYS.to_owned()),
+        View::New(view) => (new::top(), Vec::new(), new::keys(view, short)),
         View::Preview(preview) => {
             let (path, repo) = preview::top(preview, usize::from(width), short);
             (path, repo, preview::keys(preview, short).to_owned())
@@ -158,6 +158,17 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     }
 }
 
+/// The line of home and of the page when they have nothing for the user.
+const NOTHING: &str = "Nothing needs you here.";
+
+/// Draws `text` muted on the first row of `area`.
+fn draw_empty(frame: &mut Frame, area: Rect, text: String) {
+    frame.render_widget(
+        Line::styled(text, Style::new().fg(MUTED)),
+        Rect::new(area.x, area.y, area.width, area.height.min(1)),
+    );
+}
+
 /// Draws `rows` in `area` from the row that keeps the row `shown` in view. The row `cursor`, when there is one, has the
 /// selected background and keeps its colors.
 fn draw_rows(
@@ -184,6 +195,11 @@ fn draw_rows(
                 .set_style(row, Style::new().bg(BACKGROUND));
         }
     }
+}
+
+/// Whether a terminal of `width` columns shows the short forms of the views.
+pub fn short(width: u16) -> bool {
+    inner(Rect::new(0, 0, width, 1)).width < SHORT
 }
 
 /// The frame in `area` inside its margins: one column on each side from `WIDE` columns, else none.

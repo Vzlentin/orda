@@ -15,7 +15,7 @@ fn start(sandbox: &Sandbox) -> App {
 }
 
 /// The frame of a terminal of the size of the screen `keys`: the top line of row 0 of the home screen `top` up to the
-/// branch, empty rows, and the keys of home with `no host` and the margin of the key line of `keys`, cut to the width.
+/// branch, a blank row, `Nothing needs you here.` muted, empty rows, and the keys of home with `no host` and the margin of the key line of `keys`, cut to the width.
 /// Below 60 columns, the keys of home have their short form.
 fn expected(top: &str, keys: &str) -> Vec<String> {
     let home = &screen(top)[0];
@@ -26,6 +26,11 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
     let margin = " ".repeat(last.len() - last.trim_start().len());
 
     let mut frame = vec![format!("{top:width$}")];
+    frame.push(" ".repeat(width));
+    frame.push(format!(
+        "{:width$}",
+        format!("{margin}Nothing needs you here.")
+    ));
     frame.resize(reference.len() - 1, " ".repeat(width));
     let keys = if width < 60 {
         "enter open · n new · tab library"
@@ -42,7 +47,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
 #[test]
 fn every_screen_has_the_width_of_its_heading() {
     let headings = headings();
-    assert_eq!(headings.len(), 63);
+    assert_eq!(headings.len(), 70);
 
     for heading in headings {
         screen(&heading);
@@ -66,6 +71,24 @@ fn draws_the_top_line_and_the_key_line_at_40_100_and_160_columns() {
         draw(&mut terminal, &app);
 
         assert_eq!(rows(&terminal), frame, "{keys}");
+    }
+}
+
+#[test]
+fn home_with_no_line_says_that_nothing_needs_you() {
+    let sandbox = Sandbox::new();
+    let app = start(&sandbox);
+
+    for width in [40, 100, 160] {
+        let heading = format!("Empty home ({width} columns)");
+        let mut terminal = terminal(width, 6);
+        draw(&mut terminal, &app);
+
+        assert_eq!(rows(&terminal), screen(&heading), "{heading}");
+        assert_eq!(
+            terminal.backend().buffer()[(u16::from(width >= 100), 2)].fg,
+            Color::Rgb(0xb2, 0xa4, 0x92)
+        );
     }
 }
 

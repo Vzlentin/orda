@@ -37,6 +37,7 @@ use thread::ThreadAbove;
 use todo::{Classifier, Todo, sort};
 use walk::{Map, Origin};
 
+use crate::day::Zone;
 use crate::parley::Stage;
 use crate::project::{MessageState, Store};
 use crate::watch::Link;
@@ -313,25 +314,6 @@ pub enum Edit {
     Type(char),
     /// Erase the last character of the open line.
     Erase,
-}
-
-/// When a run started, as `MM-DD HH:MM`, from its run ID `YYYYMMDDTHHMMSS-<hex>`.
-pub fn when(id: &str) -> Option<String> {
-    let date = id.get(..8)?;
-    let time = id.get(8..)?.strip_prefix('T')?.get(..4)?;
-
-    date.bytes()
-        .chain(time.bytes())
-        .all(|byte| byte.is_ascii_digit())
-        .then(|| {
-            format!(
-                "{}-{} {}:{}",
-                &date[4..6],
-                &date[6..8],
-                &time[..2],
-                &time[2..]
-            )
-        })
 }
 
 /// Where a run of home is.
@@ -618,16 +600,23 @@ pub struct Model {
     starting: Option<Start>,
     /// The number of maps before a run that opened.
     previews: u64,
+    /// The time zone that shows the times.
+    zone: Zone,
 }
 
 impl Model {
-    /// The model with the project at `current` selected, with `branch`, on home. It has no run until its first read,
-    /// and no host until a watch of the tree.
+    /// The model with the project at `current` selected, with `branch`, on home, that shows the times in `zone`. It has
+    /// no run until its first read, and no host until a watch of the tree.
     ///
     /// # Panics
     ///
     /// When `current` is not an index of `projects`.
-    pub fn new(projects: Vec<Project>, current: usize, branch: Option<String>) -> Model {
+    pub fn new(
+        projects: Vec<Project>,
+        current: usize,
+        branch: Option<String>,
+        zone: Zone,
+    ) -> Model {
         assert!(current < projects.len(), "no project at {current}");
 
         Model {
@@ -645,7 +634,13 @@ impl Model {
             draft: None,
             starting: None,
             previews: 0,
+            zone,
         }
+    }
+
+    /// The time zone that shows the times.
+    pub fn zone(&self) -> Zone {
+        self.zone
     }
 
     /// The projects, in the order of their digits.

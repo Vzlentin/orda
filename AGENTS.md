@@ -10,7 +10,7 @@
 - Modules:
   - `src/main.rs`: the arguments and the terminal.
   - `src/lib.rs`: declares the modules, so that the tests in `tests/` reach them.
-  - `src/env.rs`: the process environment, read once into an `Env`. `Env::command` gives a child process the `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH` of the `Env`, and finds its program on that `PATH`.
+  - `src/env.rs`: the process environment, read once into an `Env`, with the time zone of the times. `Env::command` gives a child process the `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and `PATH` of the `Env`, and finds its program on that `PATH`.
   - `src/projects.rs`: the harness projects: `projects.json`, the project of `orda [<project>]`, and the branch of a project directory.
   - `src/app.rs`: the start of the app, and the update of the model by an event.
   - `src/host.rs`: the socket client: hello, requests, the watch of the tree, the watch of a conversation and its changes, `input`, the `todo` add and the `spawn` of a start, the `stop` of a parley, and the `watch-project`, `held`, `message mark` and `thread read` requests.
@@ -22,7 +22,7 @@
   - `src/workflows.rs`: the `workflows` command as a child process, its JSON parsed with serde into typed structs at the boundary.
   - `src/runs.rs`: the runs of home and the library: one read of `workflows` with the Git checks, and the thread that reads them so that a read blocks no key and no draw. Also the read of the map of a run, on a thread of its own.
   - `src/project.rs`: the store of the project from `watch-project`: its typed lists, the group of a rule, the apply of an event, the event loop of its watch, the send of a `held` or `message mark` request and the `thread read` of a thread, each on a thread of its own, and the search of the source of a rule in the threads, on a thread of its own.
-  - `src/day.rs`: the day in UTC of a time, and its display forms `YYYY-MM-DD`, `13 Nov` and `13 Nov 13:12`.
+  - `src/day.rs`: the day in UTC of a time and its form `YYYY-MM-DD`, the time zone (`Zone`, local from `libc` or a fixed offset), and the display forms `13 Nov`, `13 Nov 13:12` and `11-09 07:46` in a time zone, also the start of a run from its run ID in UTC.
   - `src/todos.rs`: the open todos of the project, and the answers of the classifier that sort them.
   - `src/vault.rs`: the folder of a project, `$XDG_STATE_HOME/orda/projects/<name>/`, and the files `vault/rules.md` and `vault/glossary.md` that it writes from the store, whole and read-only, on the thread of the `Writer`.
   - `src/answer.rs`: the thread that watches the parley of the parley view, the send of an answer (`input` or `workflows resume`), and the stop of a parley at its contract, each on a thread of its own.

@@ -64,13 +64,20 @@ pub enum Action {
 /// agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow of the map before a run, `+` and `-`
 /// add a workflow to its chain and remove its last one, `m` sets the model of a role, `p` and `e` open a prompt and a
 /// script in the editor, `s` saves the changes, `y`, `x` and `u` act on a held action or a wait, `P` opens the page,
-/// and `r`, `g`, `c` and `v` open the lists of the rules, the terms, the threads and the parts. A key with Ctrl or Alt
-/// has no action.
+/// and `r`, `g`, `c` and `v` open the lists of the rules, the terms, the threads and the parts. `Ctrl-C` quits in each
+/// mode. Another key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
-    if key.kind != KeyEventKind::Press
-        || key
-            .modifiers
-            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+    if key.kind != KeyEventKind::Press {
+        return None;
+    }
+
+    if key.code == KeyCode::Char('c') && key.modifiers == KeyModifiers::CONTROL {
+        return Some(Action::Quit);
+    }
+
+    if key
+        .modifiers
+        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
     {
         return None;
     }

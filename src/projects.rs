@@ -2,8 +2,9 @@
 
 use std::cmp::Reverse;
 use std::fmt;
+use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use serde_json::{Map, Value};
@@ -106,16 +107,24 @@ fn valid_name(name: &str) -> bool {
 }
 
 /// The index in `projects` of the project of `orda [<project>]`: `arg`, else `HARNESS_PROJECT`, else the project with
-/// the longest directory that is the current directory or contains it, else `main`.
+/// the longest directory that is the current directory or contains it, else `main`. It compares the directories with
+/// their symbolic links resolved, and a path that does not resolve as written.
 pub fn resolve(projects: &[Project], arg: Option<&str>, env: &Env) -> Result<usize, Error> {
     let name = match arg.or(env.harness_project.as_deref()) {
         Some(name) => name,
-        // `min_by_key` keeps the first of equal keys: the first project wins over a later one with the same directory.
-        None => projects
-            .iter()
-            .filter(|project| project.name != MAIN && env.cwd.starts_with(&project.dir))
-            .min_by_key(|project| Reverse(project.dir.as_os_str().len()))
-            .map_or(MAIN, |project| project.name.as_str()),
+        None => {
+            let cwd = real(&env.cwd);
+
+            // `min_by_key` keeps the first of equal keys: the first project wins over a later one with the same
+            // directory.
+            projects
+                .iter()
+                .filter(|project| project.name != MAIN)
+                .map(|project| (project, real(&project.dir)))
+                .filter(|(_, dir)| cwd.starts_with(dir))
+                .min_by_key(|(_, dir)| Reverse(dir.as_os_str().len()))
+                .map_or(MAIN, |(project, _)| project.name.as_str())
+        }
     };
 
     projects
@@ -124,6 +133,11 @@ pub fn resolve(projects: &[Project], arg: Option<&str>, env: &Env) -> Result<usi
         .ok_or_else(|| Error::Unknown {
             name: name.to_owned(),
         })
+}
+
+/// `path` with its symbolic links resolved, else as written, such as when it does not exist.
+fn real(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
 /// The current branch of the directory of `project`, `HEAD` when it is detached. Nothing for `main`, and nothing

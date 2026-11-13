@@ -1,6 +1,7 @@
 use std::path::Path;
 
 use orda::app::{App, Flow};
+use orda::day::Zone;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 
@@ -238,6 +239,28 @@ fn the_filter_looks_at_when_the_result_and_the_folder() {
         screen_of(&app, 100, 15)[3..5],
         [full[3].as_str(), full[12].as_str()]
     );
+}
+
+#[test]
+fn the_library_shows_when_a_run_started_in_the_time_zone_and_filters_on_it() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let mut env = sandbox.fake(&repo, &fixture("library"));
+    env.zone = Zone::Fixed(19_800);
+    let mut app = App::start(env, None).unwrap();
+    assert!(app.receive(READ));
+    press(&mut app, KeyCode::Tab);
+
+    let mut row = expected_100()
+        .into_iter()
+        .find(|row| row.starts_with(" 11-09 07:46"))
+        .unwrap();
+    row.replace_range(1..12, "11-09 13:16");
+    assert!(screen_of(&app, 100, 15).contains(&row), "{row}");
+
+    press(&mut app, KeyCode::Char('/'));
+    type_text(&mut app, "11-09 13:16");
+    assert_eq!(screen_of(&app, 100, 15)[3], row);
 }
 
 #[test]

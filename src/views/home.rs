@@ -7,8 +7,8 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::{MUTED, SHORT, TEXT, color, cut, draw_rows, reading};
-use crate::day::day_time;
+use super::{MUTED, NOTHING, SHORT, TEXT, color, cut, draw_empty, draw_rows, reading};
+use crate::day::{Zone, day_time};
 use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
 
@@ -74,15 +74,24 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
 
 /// Draws one line for each line of home of `model` in `area`, from the line that keeps the cursor in view. The line of
 /// the cursor has the selected background, and keeps its colors. Until the first read of the runs ends, a muted
-/// `reading…` comes first.
+/// `reading…` comes first. After it, home with no line shows `NOTHING`, muted.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     let lines = model.home();
+
+    if !model.reading() && lines.is_empty() {
+        draw_empty(frame, area, NOTHING.to_owned());
+        return;
+    }
     let marked = lines.iter().map(|line| (Some(line.mark()), line.what()));
     let columns = Columns::new(area.width, wide, marked);
     let first = model.reading().then(reading);
     let rows = first
         .into_iter()
-        .chain(lines.into_iter().map(|line| columns.line(line)))
+        .chain(
+            lines
+                .into_iter()
+                .map(|line| columns.line(line, model.zone())),
+        )
         .collect();
 
     let cursor = model.home_cursor() + usize::from(model.reading());
@@ -130,12 +139,12 @@ impl Columns {
     }
 
     /// The line of `line`.
-    pub(super) fn line(&self, line: HomeLine) -> Line<'static> {
+    pub(super) fn line(&self, line: HomeLine, zone: Zone) -> Line<'static> {
         self.row(
             Some(line.mark()),
             line.what(),
             &line.title(),
-            place(line, self.short),
+            place(line, self.short, zone),
         )
     }
 
@@ -199,7 +208,7 @@ const STARTING: &str = "starting…";
 /// for a run that starts, else the color of the mark of the line. A todo is nowhere. A held action is at the name of the rule that it breaks, else
 /// at its reason, a draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its
 /// short form.
-fn place(line: HomeLine, short: bool) -> Option<(String, Color)> {
+fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
     let mark = color(line.mark());
 
     let place = match line {
@@ -222,9 +231,9 @@ fn place(line: HomeLine, short: bool) -> Option<(String, Color)> {
             (rule.map_or(&held.reason, |rule| &rule.name).clone(), mark)
         }
         HomeLine::Store(StoreLine::Draft(_)) => ("not sent".to_owned(), mark),
-        HomeLine::Store(StoreLine::Sent(wait)) if short => (day_time(wait.message.at), mark),
+        HomeLine::Store(StoreLine::Sent(wait)) if short => (day_time(wait.message.at, zone), mark),
         HomeLine::Store(StoreLine::Sent(wait)) => {
-            (format!("sent {}", day_time(wait.message.at)), mark)
+            (format!("sent {}", day_time(wait.message.at, zone)), mark)
         }
         HomeLine::Starting(_) => (STARTING.to_owned(), MUTED),
         HomeLine::Todo(_) => return None,

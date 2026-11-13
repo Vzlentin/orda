@@ -10,10 +10,23 @@ use unicode_width::UnicodeWidthStr;
 use super::home::Columns;
 use super::{ACCENT, BACKGROUND, MUTED, TEXT, cut, cut_spans, tail};
 use crate::model::Model;
-use crate::model::new::{NewView, Row, Section};
+use crate::model::new::{NewView, Row, Section, With};
 
-/// The key line of the new screen.
-pub const KEYS: &str = "type, or ↑↓ · tab · enter";
+/// The key line of the new screen, in its short form when `short`. `enter` starts an agent, and opens the map before
+/// the run of a workflow or of a custom chain.
+pub fn keys(view: &NewView, short: bool) -> String {
+    let enter = match view.with {
+        With::Parley | With::Khan => "start",
+        With::Workflow(_) | With::Custom => "map",
+    };
+    let keys = format!("tab · enter {enter} · esc back");
+
+    if short {
+        keys
+    } else {
+        format!("type, or ↑↓ · {keys}")
+    }
+}
 
 /// The columns before the rows of the work items and of `with`.
 const INDENT: u16 = 2;

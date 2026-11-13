@@ -12,6 +12,9 @@ use ratatui::DefaultTerminal;
 use ratatui::crossterm::terminal::{Clear, ClearType, EnterAlternateScreen, enable_raw_mode};
 use ratatui::crossterm::{event, execute};
 
+/// The usage line, the same as in `README.md` and `docs/spec.md`.
+const USAGE: &str = "usage: orda [<project>]";
+
 /// The longest wait for a key before the loop takes the messages of the reads and of the watch, and draws again.
 const TICK: Duration = Duration::from_millis(100);
 
@@ -21,9 +24,20 @@ fn main() -> ExitCode {
         .map(|arg| arg.to_string_lossy().into_owned())
         .collect();
 
-    if args.len() > 1 {
-        eprintln!("usage: orda [<project>]");
-        return ExitCode::from(2);
+    match args.as_slice() {
+        [_, _, ..] => {
+            eprintln!("{USAGE}");
+            return ExitCode::from(2);
+        }
+        [arg] if arg == "-h" || arg == "--help" => {
+            println!("{USAGE}");
+            return ExitCode::SUCCESS;
+        }
+        [arg] if arg.starts_with('-') => {
+            eprintln!("Unknown option: {arg}\n{USAGE}");
+            return ExitCode::from(2);
+        }
+        _ => {}
     }
 
     match start(args.first().map(String::as_str)) {

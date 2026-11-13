@@ -7,7 +7,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::home::{Columns, store_keys};
-use super::{MUTED, TEXT, WARNING, draw_rows};
+use super::{MUTED, NOTHING, TEXT, WARNING, draw_empty, draw_rows};
 use crate::day::day;
 use crate::model::page::{List, ListKind, ListLine, Page, PageLine};
 use crate::model::store::{author_name, thread_title};
@@ -25,9 +25,6 @@ const ENDS: [&str; 2] = [
     " · r rules · g terms · c threads · v parts · esc home",
     " · esc home",
 ];
-
-/// The line that the page shows when its store has nothing for it.
-const NOTHING: &str = "Nothing needs you here.";
 
 /// The name of the list `kind`.
 fn name(kind: ListKind) -> &'static str {
@@ -108,7 +105,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, page: &Page, wide: boo
             selected = rows.len();
         }
         rows.push(match line {
-            PageLine::Store(line) => columns.line(HomeLine::Store(line)),
+            PageLine::Store(line) => columns.line(HomeLine::Store(line), model.zone()),
             PageLine::Rule(rule) => cells(ListLine::Rule(rule), model).row(&columns),
         });
     }
@@ -135,14 +132,6 @@ fn draw_list(frame: &mut Frame, area: Rect, model: &Model, list: &List, wide: bo
 
     let cursor = model.list_cursor(list);
     draw_rows(frame, area, rows, cursor, Some(cursor));
-}
-
-/// Draws `text` muted on the first row of `area`.
-fn draw_empty(frame: &mut Frame, area: Rect, text: String) {
-    frame.render_widget(
-        Line::styled(text, Style::new().fg(MUTED)),
-        Rect::new(area.x, area.y, area.width, area.height.min(1)),
-    );
 }
 
 /// The texts of a line of a list: its mark, if it has one, what is in the field, the title, and the place with its
@@ -174,7 +163,11 @@ fn cells(line: ListLine, model: &Model) -> Cells {
             what: kind(rule.kind).to_owned(),
             title: format!("{} · {}", rule.name, rule.value),
             place: Some((
-                format!("{} · {}", author_name(rule.said_by, persons), day(rule.at)),
+                format!(
+                    "{} · {}",
+                    author_name(rule.said_by, persons),
+                    day(rule.at, model.zone())
+                ),
                 MUTED,
             )),
         },
@@ -187,7 +180,11 @@ fn cells(line: ListLine, model: &Model) -> Cells {
         },
         ListLine::Thread(thread) => Cells {
             mark: None,
-            what: thread.thread.last.map(day).unwrap_or_default(),
+            what: thread
+                .thread
+                .last
+                .map(|at| day(at, model.zone()))
+                .unwrap_or_default(),
             title: thread_title(&thread.thread, persons),
             place: None,
         },

@@ -13,7 +13,7 @@ use crate::model::Model;
 use crate::model::read::Read;
 use crate::model::store::author_name;
 use crate::model::thread::{SourceView, ThreadView};
-use crate::project::{Direction, Message, MessageState, Person};
+use crate::project::{Direction, Message, MessageState};
 
 /// The key line of the thread view and of the view of a source.
 pub const KEYS: &str = "esc back";
@@ -61,7 +61,7 @@ pub fn draw_thread(frame: &mut Frame, area: Rect, model: &Model, view: &ThreadVi
         if index > 0 {
             rows.push(Line::default());
         }
-        rows.extend(message_rows(message, model.persons(), width));
+        rows.extend(message_rows(message, model, width));
     }
 
     let last = rows.len().saturating_sub(1);
@@ -69,8 +69,8 @@ pub fn draw_thread(frame: &mut Frame, area: Rect, model: &Model, view: &ThreadVi
 }
 
 /// The rows of `message` in `width` columns: its header, then the lines of its text wrapped `INDENT` columns in.
-fn message_rows(message: &Message, persons: &[Person], width: usize) -> Vec<Line<'static>> {
-    let mut rows = vec![header(message, persons, width)];
+fn message_rows(message: &Message, model: &Model, width: usize) -> Vec<Line<'static>> {
+    let mut rows = vec![header(message, model, width)];
 
     rows.extend(
         text(&message.text, width.saturating_sub(INDENT))
@@ -82,13 +82,13 @@ fn message_rows(message: &Message, persons: &[Person], width: usize) -> Vec<Line
 
 /// The header of `message` in `width` columns: its author in bold, two spaces and its time, then for a message out,
 /// two spaces and its state, muted.
-fn header(message: &Message, persons: &[Person], width: usize) -> Line<'static> {
-    let mut place = day_time(message.at);
+fn header(message: &Message, model: &Model, width: usize) -> Line<'static> {
+    let mut place = day_time(message.at, model.zone());
 
     if message.direction == Direction::Out {
         place = format!("{place}  {}", state(message.state));
     }
-    let author = author_name(message.from, persons).into_owned();
+    let author = author_name(message.from, model.persons()).into_owned();
 
     Line::from(super::cut_spans(
         vec![
@@ -130,7 +130,7 @@ pub fn draw_source(frame: &mut Frame, area: Rect, model: &Model, view: &SourceVi
                 format!("message {} is in no thread", view.rule.source),
                 Style::new().fg(MUTED),
             )],
-            Some(message) => message_rows(message, model.persons(), usize::from(area.width)),
+            Some(message) => message_rows(message, model, usize::from(area.width)),
         },
     };
 

@@ -274,7 +274,10 @@ fn a_first_read_that_fails_ends_the_reading() {
     assert!(app.receive(READ));
     assert!(!app.model().reading());
     assert_eq!(app.model().error(), Some("workflows: locked"));
-    assert_eq!(screen_of(&app, 40, 6)[2], " ".repeat(40));
+    assert_eq!(
+        screen_of(&app, 40, 6)[2],
+        format!("{:40}", "Nothing needs you here.")
+    );
 }
 
 #[test]

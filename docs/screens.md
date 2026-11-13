@@ -57,7 +57,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Campaign map (100 columns)
 
 ```text
- campaign  Orda: move to Vite+ and build the page on Vite                 ✓ 1.00 · 2h 14m · 9e03423 
+ campaign  Orda: move to Vite+ and build the page on Vite          ✓ 1.00 · 2h 14m · commit 9e03423 
                                                                                                     
    ╭─────────╮   ┏━━━━━━━━━━━━━━━━━━┓   ╭──────────────────╮   ╭──────────────────╮   ╭─────────╮   
    │ ✓ split │───┃ ✓ item 1         ┃───│ ✓ item 2         │───│ ✓ item 3         │───│ ✓ judge │   
@@ -77,7 +77,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Ship map (100 columns)
 
 ```text
- campaign › item 1 › try 1 › ship                                        ✗ 0.00 · 39m 13s · 577d120 
+ campaign › item 1 › try 1 › ship                                 ✗ 0.00 · 39m 13s · commit 577d120 
                                                                                                     
    ╭────────────╮   ╭────────────╮   ┏━━━━━━━━━━━━━━┓   ╭────────────╮   ╭────────────╮             
    │ ✓ research │───│ ✓ plan     │───┃ ✓ implement  ┃───│ ✓ review   │───│ ✓ judge    │             
@@ -182,7 +182,44 @@ o open in Pi, beside Orda · esc up
    custom       an empty map                                                                        
    rpi · implement · fix · judge · optimize                                                         
                                                                                                     
- type, or ↑↓ · tab · enter                                                                          
+ type, or ↑↓ · tab · enter start · esc back                                                         
+```
+
+## New (40 columns)
+
+```text
+new                                     
+                                        
+work item                               
+› …ide the levels and shades of the map▏
+  ○ todo    Give workflows the todo ver…
+  ○ todo    Archive librlm and pi-rlm   
+  ✓ parley  orda: agents, a t…  contract
+                                        
+with                                    
+  parley    the questions first         
+  khan      it picks the workflows, and…
+                                        
+                                        
+tab · enter start · esc back            
+```
+
+## New (160 columns)
+
+```text
+ new                                                                                                                                                            
+                                                                                                                                                                
+ work item                                                                                                                                                      
+ › Decide the levels and shades of the map▏                                                                                                                     
+   ○  todo      Give workflows the todo verbs                                                                                                                   
+   ○  todo      Archive librlm and pi-rlm                                                                                                                       
+   ✓  parley    orda: agents, a todo and a view                                                                                                        contract 
+                                                                                                                                                                
+ with                                                                                                                                                           
+   parley       the questions first                                                                                                                             
+   khan         it picks the workflows, and it lands                                                                                                            
+                                                                                                                                                                
+ type, or ↑↓ · tab · enter start · esc back                                                                                                                     
 ```
 
 ## Chain map before the run (100 columns)
@@ -467,10 +504,48 @@ campaign › item 1 › try 1 › ship
 enter down · esc up                     
 ```
 
+## Ship map (160 columns)
+
+```text
+ campaign › item 1 › try 1 › ship                                                                                             ✗ 0.00 · 39m 13s · commit 577d120 
+                                                                                                                                                                
+   ╭────────────────────╮   ╭────────────────────╮   ┏━━━━━━━━━━━━━━━━━━━━━━━┓   ╭────────────────────╮   ╭────────────────────╮                                
+   │ ✓ research         │───│ ✓ plan             │───┃ ✓ implement           ┃───│ ✓ review           │───│ ✓ judge            │                                
+   │   5m 24s           │   │   10m 43s          │   ┃   10m 29s             ┃   │   FIX              │   │   0.00             │                                
+   ╰────────────────────╯   ╰────────────────────╯   ┃   +3115 −736          ┃   ╰────────────────────╯   ╰────────────────────╯                                
+                                                     ┗━━━━━━━━━━━━━━━━━━━━━━━┛                                                                                  
+                                                                                   round 2                                                                      
+                                                                                 ╭──────────────────────╮   ╭────────────────────╮                              
+                                                                                 │ ✓ implement          │───│ ✓ review           │                              
+                                                                                 │   5m 16s             │   │   SHIP             │                              
+                                                                                 ╰──────────────────────╯   ╰────────────────────╯                              
+                                                                                                                                                                
+ ←→ ↑↓ move · enter down · esc up                                                                                                                               
+```
+
+## Campaign map (40 columns)
+
+```text
+campaign  Orda: move to Vite+ and build…
+                                        
+✓ split                              59s
+✓ item 1                toolchain, shell
+   ✗ try 1                      0.00 39m
+   ✗ try 2                      0.00 12m
+   ✓ try 3                      1.00 10m
+✓ item 2                     board, keys
+   ✓ try 1                      0.83 30m
+✓ item 3                     detail pane
+   ✓ try 1                      1.00 25m
+✓ judge                             1.00
+                                        
+enter down · esc up                     
+```
+
 ## Campaign map (160 columns)
 
 ```text
- campaign  Orda: move to Vite+ and build the page on Vite                                                                             ✓ 1.00 · 2h 14m · 9e03423 
+ campaign  Orda: move to Vite+ and build the page on Vite                                                                      ✓ 1.00 · 2h 14m · commit 9e03423 
                                                                                                                                                                 
                                                                                                                                                                 
          ╭─────────────╮       ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓       ╭──────────────────────────╮       ╭──────────────────────────╮       ╭─────────────╮         
@@ -929,6 +1004,39 @@ enter open · n new · tab library · no ho
  Orda   orda  main                                                                                                                                              
                                                                                                                                                                 
  ○  ship      Decide the levels and shades of the map                                                                                                 starting… 
+                                                                                                                                                                
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                                                                              
+```
+
+## Empty home (40 columns)
+
+```text
+Orda  orda  main                        
+                                        
+Nothing needs you here.                 
+                                        
+                                        
+enter open · n new · tab library · no ho
+```
+
+## Empty home (100 columns)
+
+```text
+ Orda   orda  main                                                                                  
+                                                                                                    
+ Nothing needs you here.                                                                            
+                                                                                                    
+                                                                                                    
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                  
+```
+
+## Empty home (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                              
+                                                                                                                                                                
+ Nothing needs you here.                                                                                                                                        
+                                                                                                                                                                
                                                                                                                                                                 
  enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host                                                                              
 ```

@@ -4,19 +4,21 @@ Orda is the terminal app of the harness stack: the binary `orda` of the Cargo pa
 
 ## Command line and exit codes
 
-`orda [<project>]`. One argument is a project name, also when it starts with `-`.
+`orda [<project>]`. One argument that does not start with `-` is a project name.
 
 ```text
 usage: orda [<project>]
 ```
 
 - Two or more arguments print the usage on stderr, and exit 2.
+- `-h` and `--help` print the usage on stdout, and exit 0.
+- Another argument that starts with `-` prints `Unknown option: <arg>` and the usage on stderr, and exits 2.
 - Orda reads the projects and finds the project before it changes the terminal. An error prints `orda: <message>` on stderr, and exits 1:
   - `Unknown harness project: <name>`, for an argument or a `HARNESS_PROJECT` that is not a project.
   - `<path>: <error>`, for a `projects.json` that does not read or does not parse as JSON.
   - `<path> is not an object of project names to directories`.
   - `<path> has an invalid project: <name>`.
-- `q` exits 0. An error of the terminal restores it, prints `orda: <error>` on stderr, and exits 1.
+- `q` and `Ctrl-C` exit 0. An error of the terminal restores it, prints `orda: <error>` on stderr, and exits 1.
 
 ## Projects
 
@@ -26,7 +28,7 @@ The projects are those of `$XDG_CONFIG_HOME/harness/projects.json` (default `~/.
 - The file is an object of project names to absolute directories, in creation order. A name has 1 to 32 characters: `a-z` first, then `a-z`, `0-9` or `-`. It cannot be `main`.
 - `main` is always a project, after the others, with the home directory.
 
-The project is the argument, else `HARNESS_PROJECT`, else the project with the longest directory that is the current directory or contains it, else `main`. When two projects have the same directory, the first one wins.
+The project is the argument, else `HARNESS_PROJECT`, else the project with the longest directory that is the current directory or contains it, else `main`. Orda compares the directories with their symbolic links resolved, and a directory that does not resolve, such as one that does not exist, as written. When two projects have the same directory, the first one wins.
 
 The branch of a project is the output of `git rev-parse --abbrev-ref HEAD` in its directory, `HEAD` when the head is detached. Orda reads it at the start and when a digit selects a project. `main` has no branch. A directory where `git` fails, such as one outside Git or a repository with no commit, has no branch.
 
@@ -36,7 +38,7 @@ Orda puts the terminal in raw mode on the alternate screen, and restores it at e
 
 - The top line, on the first row. On home, in the library, on the page and in its lists, its left part is `Orda` in bold and the accent color `#c0a172`, the project with one space on each side in `#ffffff` on the selected background `#54371d`, then one space and the branch. On a map and on an agent, its left part is the place in the run (see [Map](#map) and [Agent](#agent)), on a parley, `parley` and its work item (see [Parley](#parley)), on the new screen, `new` in bold `#ffffff`, with no right part, on a map before a run, `new` and its place (see [Map before the run](#map-before-the-run)), on a thread, `thread` and its title (see [Thread](#thread)), and on a source, `source` and the name of its rule (see [Source of a rule](#source-of-a-rule)). The view gives the right part of the top line, which ends at the last column of the frame.
 - The view, from the third row to the row above the key line: home, the library, a map, an agent, a parley, the new screen, a map before a run, the page, a list of the page, a thread or a source.
-- The key line, on the last row, in the muted color `#b2a492`: the keys of the view, `enter open · n new · P page · t answer · o in Pi · tab library · q quit` on home (`enter open · n new · tab library` below 60 columns), or the keys of a held action or a wait of the cursor (see [Home](#home)), `enter open · / filter · tab runs` in the library, `←→ ↑↓ move · enter down · esc up` on a map (`enter down · esc up` below 60 columns), `o open in Pi, beside Orda · esc up` on an agent, the keys of the parley on a parley (see [Parley](#parley)), `type, or ↑↓ · tab · enter` on the new screen, and on a map before a run, `+ add · - remove · enter down · R run · s save` on its chain (`+ add · - remove · R run · s save` below 60 columns), `↑↓ select · enter add · esc back` while the list of `+` is open, and `m model · p prompt · e editor · esc up · R run · s save` on a level under the chain (`m model · p prompt · e editor · s save` below 60 columns), the keys of the page and of its lists (see [Page](#page) and [Lists](#lists)), and `esc back` on a thread and on a source. On home with no host, ` · no host` follows the keys, on the page and in its lists while no watch of the store runs, ` · no host` follows them too, and while the watch runs, ` · no classifier` follows them when the last request to the classifier of the todos failed. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds. On a map and on a map before a run, the error of the read of the map comes first. On a thread and on a source, the error of its read comes first. On home, the error that ended the watch of the tree, such as a version mismatch, shows the same way while no watch runs, then the error that ended the watch of the store, which also shows on the page and in its lists. The error of the read wins. On a parley, the error that ended its watch comes first, except on a contract. A note comes before all of them, until the next key: the note of `o` (see [Open in Pi](#open-in-pi)), the error of a send (see [Answer](#answer)), the error of the stop of a parley (see [Parley](#parley)), the error of a start (see [New](#new)), the error of a make or a write of the project folder (see [Project folder](#project-folder)), or what `R`, `m`, `p`, `e` and `s` say on a map before a run (see [Map before the run](#map-before-the-run)).
+- The key line, on the last row, in the muted color `#b2a492`: the keys of the view, `enter open · n new · P page · t answer · o in Pi · tab library · q quit` on home (`enter open · n new · tab library` below 60 columns), or the keys of a held action or a wait of the cursor (see [Home](#home)), `enter open · / filter · tab runs` in the library, `←→ ↑↓ move · enter down · esc up` on a map (`enter down · esc up` below 60 columns), `o open in Pi, beside Orda · esc up` on an agent, the keys of the parley on a parley (see [Parley](#parley)), `type, or ↑↓ · tab · enter start · esc back` on the new screen with an agent selected, and `type, or ↑↓ · tab · enter map · esc back` with a workflow or `custom` selected (`tab · enter start · esc back` and `tab · enter map · esc back` below 60 columns), and on a map before a run, `+ add · - remove · enter down · R run · s save` on its chain (`+ add · - remove · R run · s save` below 60 columns), `↑↓ select · enter add · esc back` while the list of `+` is open, and `m model · p prompt · e editor · esc up · R run · s save` on a level under the chain (`m model · p prompt · e editor · s save` below 60 columns), the keys of the page and of its lists (see [Page](#page) and [Lists](#lists)), and `esc back` on a thread and on a source. On home with no host, ` · no host` follows the keys, on the page and in its lists while no watch of the store runs, ` · no host` follows them too, and while the watch runs, ` · no classifier` follows them when the last request to the classifier of the todos failed. After a read of the runs that failed, the key line shows the error line of the read in place of the keys, in the error color `#e9877f`, until a read succeeds. On a map and on a map before a run, the error of the read of the map comes first. On a thread and on a source, the error of its read comes first. On home, the error that ended the watch of the tree, such as a version mismatch, shows the same way while no watch runs, then the error that ended the watch of the store, which also shows on the page and in its lists. The error of the read wins. On a parley, the error that ended its watch comes first, except on a contract. A note comes before all of them, until the next key: the note of `o` (see [Open in Pi](#open-in-pi)), the error of a send (see [Answer](#answer)), the error of the stop of a parley (see [Parley](#parley)), the error of a start (see [New](#new)), the error of a make or a write of the project folder (see [Project folder](#project-folder)), or what `R`, `m`, `p`, `e` and `s` say on a map before a run (see [Map before the run](#map-before-the-run)).
 - The draft line (see [Answer](#answer)) comes before the note and the keys while it is open: its prompt in the muted color, two spaces, then the typed text in `#ffffff`. A text that does not fit shows its end after `…`. `m` on a map before a run opens it too.
 
 Outside an hc terminal, the editor of `p` and `e` takes the terminal: Orda leaves raw mode and the alternate screen while the editor runs, then takes the terminal again and draws the whole frame.
@@ -145,7 +147,7 @@ Orda writes this file from the store of the project orda. An edit by hand is los
 Home is the first view. It has one line for each held action and each wait of the store, for each agent of the host, for each run of the project that is not `unstarted` and not on main, and for each open todo of the list of the project that repeats no other todo: what needs you first, then the held actions in ID order, the drafts, the agents in tree order, the runs, the newest first, the sent messages, then the todos. A line has its mark, what runs it, its work item (the title), and where it is, at the end of the line.
 
 - A held action in the state `held` has a line: the mark `?`, `held`, its command, and the name of the rule that it breaks, or its reason when it has no rule or the store does not have its rule. A held action in another state has no line.
-- A wait is a message of the `waits` of a thread: a draft or a sent message, in thread ID order and oldest first in a thread. Its line has `draft` or `sent`, the names of the persons of its thread joined with `, ` (`person <id>` for a person that the store does not have), ` · ` and the topic of the thread, then `not sent` for a draft, or `sent <day> <month> <HH:MM>` in UTC for a sent message, such as `sent 13 Nov 13:12`. A draft has the mark `?`. A sent message has the mark `·`, and counts in no count.
+- A wait is a message of the `waits` of a thread: a draft or a sent message, in thread ID order and oldest first in a thread. Its line has `draft` or `sent`, the names of the persons of its thread joined with `, ` (`person <id>` for a person that the store does not have), ` · ` and the topic of the thread, then `not sent` for a draft, or `sent <day> <month> <HH:MM>` in the local time zone for a sent message, such as `sent 13 Nov 13:12`. A draft has the mark `?`. A sent message has the mark `·`, and counts in no count.
 
 The agents are the children of the project agent (the nodes with the parent `agent`) with the name `khan` or `parley: <slug>`. A closed agent has no line. The mark of an agent is `◉` busy, `?` idle and `✗` error.
 
@@ -163,7 +165,7 @@ A run does not name the agent that started it, so a run that khan started also h
 
 After `R` starts a run from a map before the run (see [Map before the run](#map-before-the-run)), home has a line for it at once, first among the runs: the mark `○`, its workflow, or `chain` for a chain of two or more workflows, the work item of the map, and `starting…` in the muted color where it is. It counts in no count. The line goes when a read of the runs has its run on home or in the library, or when the start fails. `enter`, `t` and `o` do nothing on it.
 
-Until the first read of the runs of the project ends, also when it fails, home shows `reading…` in the muted color on its first row, and its lines below it. A project change shows it again.
+Until the first read of the runs of the project ends, also when it fails, home shows `reading…` in the muted color on its first row, and its lines below it. A project change shows it again. After it, home with no line shows one muted line: `Nothing needs you here.`, also with no host.
 
 The right part of the top line has the counts of the lines `<n> needs you · <m> at work`, without a part of 0. A part that does not fit, with two spaces after the left part of the top line, drops from the end.
 
@@ -180,7 +182,7 @@ The colors of the marks are `#b3a950` for `?`, the accent color for `◉`, `#a2a
 `P` on home opens the page of the project, on its first line, and `esc` goes back to home. The page is short, and the state comes first:
 
 - The held actions, the drafts and the sent messages, in this order, each in its order on home, as the same lines as home.
-- A blank row, then up to 5 rules that are not retired, the latest change (`at`) first, and the higher ID first for the same time. A rule has the mark `✓` when it is decided, `○` when it is open, its kind (`conduct` or `domain`) as what runs it, `<name> · <value>` as its title, and at the end of the line, muted, who said it and the day of its change in UTC, such as `user · 13 Nov`. Who said it is `user`, or the name of a person, `person <id>` for a person that the store does not have.
+- A blank row, then up to 5 rules that are not retired, the latest change (`at`) first, and the higher ID first for the same time. A rule has the mark `✓` when it is decided, `○` when it is open, its kind (`conduct` or `domain`) as what runs it, `<name> · <value>` as its title, and at the end of the line, muted, who said it and the day of its change in the local time zone, such as `user · 13 Nov`. Who said it is `user`, or the name of a person, `person <id>` for a person that the store does not have.
 - With a watched store and no such line, one muted line: `Nothing needs you here.` With no store, the page is empty.
 
 The lines have the columns of home, with the short places below 60 columns. The cursor is on one line, and the blank row has none: `↑` and `↓` move it, and it stops at the first and the last line. It stays on its line after an event of the store, and is on the first line while its line is not there. Its row has the selected background, and the lines scroll to keep it in view.
@@ -195,7 +197,7 @@ A key of the page opens one list of the store in place of its lines, on its firs
 
 - `r`, the rules: the decided conduct rules, then the decided domain rules, then the open rules, each group in ID order. A retired rule has no line. A line is as a rule on the page.
 - `g`, the terms, in ID order: the name as what runs it, the meaning as the title, and `avoid <words>`, the words to avoid joined with `, `, muted at the end of the line. A term with no word to avoid has no place.
-- `c`, the threads: the newest last message first, then the threads with no message in ID order. A line has the day of the last message, such as `13 Nov`, as what runs it, and the title of the thread, the names of its persons joined with `, ` (`person <id>` for a person that the store does not have), ` · ` and its topic.
+- `c`, the threads: the newest last message first, then the threads with no message in ID order. A line has the day of the last message in the local time zone, such as `13 Nov`, as what runs it, and the title of the thread, the names of its persons joined with `, ` (`person <id>` for a person that the store does not have), ` · ` and its topic.
 - `v`, the parts, in ID order: the kind as what runs it, the path as the title, and at the end of the line the names of its rules then of its terms, joined with `, ` (`rule <id>` or `term <id>` for one that the store does not have), muted. A stale part has `stale · ` before them, in the color of `?`.
 
 The lines of the terms, the threads and the parts have no mark: what runs them starts at the first column. The cursor stays on the object of its line after an event of the store, and is on the first line while that object is not there. It moves and scrolls as on home. An empty list has one muted line: `No rules.`, `No terms.`, `No threads.` or `No parts.`
@@ -207,7 +209,7 @@ The lines of the terms, the threads and the parts have no mark: what runs them s
 The thread view shows the messages of one thread. `enter` on a draft or a sent message, of home or of the page, or on a line of the list of the threads opens it, and `esc` goes back to the view that opened it. When it opens, Orda reads the thread with `thread read` on a thread of its own (see [Host](#host)), once: `esc` then `enter` reads it again.
 
 - The top line is `thread` in bold `#ffffff`, two spaces, and the title of the thread, as the list of the threads gives it, cut with `…`, with no right part.
-- The view: for each message, oldest first, a header with its author in bold `#ffffff` (`user`, the name of a person, or `person <id>`), two spaces and its time, as `13 Nov 13:12` in UTC, muted, and for a message out, two spaces and its state (`draft`, `sent`, `answered` or `dropped`), muted. Then the lines of its text, each wrapped 2 columns in as the parley view wraps them. A blank row comes between two messages. When the rows do not fit, the first ones drop.
+- The view: for each message, oldest first, a header with its author in bold `#ffffff` (`user`, the name of a person, or `person <id>`), two spaces and its time, as `13 Nov 13:12` in the local time zone, muted, and for a message out, two spaces and its state (`draft`, `sent`, `answered` or `dropped`), muted. Then the lines of its text, each wrapped 2 columns in as the parley view wraps them. A blank row comes between two messages. When the rows do not fit, the first ones drop.
 - Until the read ends, the view shows `reading…` in the muted color on its first row. A read that fails shows its error on the key line in the error color, and the view is empty.
 - The key line is `esc back`. `tab`, `enter`, the arrows, `t`, `o` and `n` do nothing. A digit that changes the project goes back to home.
 
@@ -224,7 +226,7 @@ The thread view shows the messages of one thread. `enter` on a draft or a sent m
 
 `tab` on home opens the library, and `tab` in the library goes back to home. The library has one line for each run of the project that ended, except a run of a script from stdin (the workflow `stdin`): the newest run ID first. The first row of the view is the header `when`, `workflow`, `result`, `in` and `title`. A line has:
 
-- `when`: the month, the day and the time of the run ID `YYYYMMDDTHHMMSS-<hex>`, as `MM-DD HH:MM`, or nothing for a run ID of another form.
+- `when`: the month, the day and the time of the run ID `YYYYMMDDTHHMMSS-<hex>`, which is in UTC, as `MM-DD HH:MM` in the local time zone, or nothing for a run ID of another form.
 - `workflow`: what ran it.
 - `result`: its status.
 - `in`: the name of the folder of its repository, or nothing for a run without one.
@@ -267,8 +269,9 @@ From 60 columns, the boxes of the main row start 2 columns into the view, with 3
 Below 60 columns, the map is a list: one line for each box of the main row, with its mark and its label, and its first fact (or the title of a box that shows tries) at the end of the line. Each try of a box has a line under it, indented by 3, with its facts at the end. The boxes of the higher rounds come after the round anchor and its tries, indented by 3, with no `round` line. The top line has no right part. The line of the box of the cursor and the line of its selected try have the selected background. The lines scroll to keep the cursor in view.
 
 - `←` and `→` move the cursor to the box before or after it in its row, and stop at the ends. They select the first try.
-- `↓` selects the next try. From the last try of the round anchor or of a box in the row of a round, it goes to the first box of the next round row.
-- `↑` selects the try before. From the first try, it goes to the last try of the first box of the round row above, or of the round anchor from the first round row.
+- From 60 columns, `↓` selects the next try. From the last try of the round anchor or of a box in the row of a round, it goes to the first box of the next round row.
+- From 60 columns, `↑` selects the try before. From the first try, it goes to the last try of the first box of the round row above, or of the round anchor from the first round row.
+- Below 60 columns, `↓` and `↑` go to the next and the previous line of the list that the cursor can be on: a try of a box that shows its tries, else the box. They stop at the first and the last line.
 - `enter` goes down to the level under the selected try, on its first box, or opens the agent under it. It does nothing when the try has neither.
 - `esc` goes up a level, back to the box and the try that it went down from. From the root level, it goes back to home or to the library.
 - `tab` does nothing on a map. A digit that changes the project goes back to home or to the library.
@@ -407,7 +410,7 @@ The note shows until the next key. `o` runs on a thread, so it blocks no key and
 ## Keys
 
 - `1` to `9` select the project at that place in the list of `harness projects`: the projects in creation order, then `main`. The top line and the view follow. A digit with no project does nothing.
-- `q` quits.
+- `q` quits, and `Ctrl-C` quits in every view, also on the draft line, the filter line and the typed line of the new screen.
 - `tab` opens the library from home, and goes back to home from the library.
 - On home and in the library: `↑` and `↓` move the cursor. On home, `enter` opens the line of the cursor: the map of a run, the agent of khan, a parley, or the thread of a wait. It does nothing on a todo or a held action. In the library, `enter` opens the map of the run of the cursor.
 - In the library: `/` opens the filter line, and `esc` clears the filter.
@@ -420,7 +423,7 @@ The note shows until the next key. `o` runs on a thread, so it blocks no key and
 - On a parley: every character other than a digit goes to the parley, also `q`, `o` and `t`, and `enter` and the arrows act on the read-back and the contract (see [Parley](#parley)). The digits still select a project, and `esc` goes back to home.
 - While the draft line is open, a character types in it, `backspace` erases, `enter` sends it and `esc` closes it. The other keys do nothing.
 - While the filter line is open, a character types in it, also `q` and the digits, and `backspace` erases. `tab`, `enter`, `esc` and the arrows keep their action.
-- A key with `Ctrl` or `Alt` does nothing, so `Ctrl-C` does not quit. The other keys do nothing.
+- Another key with `Ctrl` or `Alt` does nothing. The other keys do nothing.
 
 ## Roles
 

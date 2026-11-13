@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use orda::day::Zone;
 use orda::model::agent::{Above, Leaf, Pick};
 use orda::model::map::{self, Move, Phase, Session, Source, Tree};
 use orda::model::read::Read;
@@ -262,7 +263,7 @@ fn model() -> Model {
         dir: Path::new("/").join(name),
     });
 
-    Model::new(projects.to_vec(), 0, None)
+    Model::new(projects.to_vec(), 0, None, Zone::Fixed(0))
 }
 
 #[test]
@@ -398,28 +399,6 @@ fn enter_opens_the_map_of_a_run_of_home_and_enter_and_o_do_nothing_on_a_todo() {
     model.back();
     assert_eq!(*model.view(), View::Home);
     assert_eq!(model.home_cursor(), 1);
-}
-
-#[test]
-fn when_is_the_date_and_time_of_the_run_id() {
-    assert_eq!(
-        model::when("20261109T074611-83f4987b").as_deref(),
-        Some("11-09 07:46")
-    );
-    assert_eq!(model::when("20261109T0746").as_deref(), Some("11-09 07:46"));
-
-    for id in [
-        "",
-        "2026110",
-        "20261109T074",
-        "20261109-074611-83f4987b",
-        "2026a109T074611-83f4987b",
-        "20261109T07a611-83f4987b",
-        "2026110éT074611",
-        "20261109T07é611",
-    ] {
-        assert_eq!(model::when(id), None, "{id}");
-    }
 }
 
 /// The levels of a run of `status` with the steps `steps`, each with no step under it, and `implement` with one agent.

@@ -7,6 +7,8 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::day::Zone;
+
 /// The environment that Orda uses. An empty variable counts as unset.
 #[derive(Clone, Debug)]
 pub struct Env {
@@ -32,6 +34,8 @@ pub struct Env {
     pub temp: PathBuf,
     /// `EDITOR`, split on spaces: the editor of a prompt or a script of a map before a run.
     pub editor: Option<Program>,
+    /// The time zone that shows the times: the local time zone of the system.
+    pub zone: Zone,
 }
 
 /// A command line: the program and its first arguments.
@@ -91,6 +95,7 @@ impl Env {
             path: var("PATH"),
             temp: std::env::temp_dir(),
             editor: editor.as_deref().and_then(Program::words),
+            zone: Zone::Local,
         })
     }
 

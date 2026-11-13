@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use orda::app::App;
+use orda::day::Zone;
 use orda::env::{Env, Program};
 use orda::model::agent::Note;
 use orda::model::map::Move;
@@ -215,51 +216,34 @@ fn the_new_screen_at_40_and_160_columns() {
     type_text(&mut app, TYPED);
     presses(&mut app, &[KeyCode::Tab, KeyCode::Down]);
 
-    let mut rows = [
-        "new",
-        "",
-        "work item",
-        "› …ide the levels and shades of the map▏",
-        "  ○ todo    Give workflows the todo ver…",
-        "  ○ todo    Archive librlm and pi-rlm",
-        "  ✓ parley  orda: agents, a t…  contract",
-        "",
-        "with",
-        "  parley    the questions first",
-        "  khan      it picks the workflows, and…",
-    ]
-    .map(|row| format!("{row:40}"))
-    .to_vec();
-    rows.resize(13, " ".repeat(40));
-    rows.push(format!("{:40}", "type, or ↑↓ · tab · enter"));
-    assert_eq!(screen_of(&app, 40, 14), rows);
+    assert_eq!(screen_of(&app, 40, 14), screen("New (40 columns)"));
+    assert_eq!(screen_of(&app, 160, 13), screen("New (160 columns)"));
+}
 
-    let mut rows: Vec<String> = [
-        "new",
-        "",
-        "work item",
-        &format!("› {TYPED}▏"),
-        "  ○  todo      Give workflows the todo verbs",
-        "  ○  todo      Archive librlm and pi-rlm",
-    ]
-    .map(|row| format!(" {row:158} "))
-    .to_vec();
-    rows.push(format!(
-        "   ✓  parley    orda: agents, a todo and a view{}contract ",
-        " ".repeat(104)
-    ));
-    rows.extend(
-        [
-            "",
-            "with",
-            "  parley       the questions first",
-            "  khan         it picks the workflows, and it lands",
-            "",
-            "type, or ↑↓ · tab · enter",
-        ]
-        .map(|row| format!(" {row:158} ")),
+#[test]
+fn the_key_line_of_the_new_screen_says_what_enter_does_with_the_selection() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open_on(&sandbox, true);
+    wait_until(
+        &mut app,
+        "the workflows",
+        |model| matches!(model.view(), View::New(view) if view.rows().len() == 7),
     );
-    assert_eq!(screen_of(&app, 160, 13), rows);
+    press(&mut app, KeyCode::Tab);
+    let keys = |app: &App, width: u16| screen_of(app, width, 14)[13].trim().to_owned();
+
+    assert_eq!(
+        keys(&app, 100),
+        "type, or ↑↓ · tab · enter start · esc back"
+    );
+    assert_eq!(keys(&app, 40), "tab · enter start · esc back");
+
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
+    assert!(
+        matches!(app.model().view(), View::New(view) if view.with == With::Workflow("campaign".to_owned()))
+    );
+    assert_eq!(keys(&app, 100), "type, or ↑↓ · tab · enter map · esc back");
+    assert_eq!(keys(&app, 40), "tab · enter map · esc back");
 }
 
 #[test]
@@ -653,7 +637,7 @@ fn model() -> Model {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
     };
-    let mut model = Model::new(vec![project], 0, None);
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
     model.open_new(Parleys {
         slugs: vec!["c".to_owned()],
         contracts: vec![new::Contract {

@@ -13,6 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use orda::app::{App, Flow};
+use orda::day::Zone;
 use orda::env::{Env, Program};
 use orda::model::page::Page;
 use orda::model::{Model, Project, View};
@@ -135,6 +136,7 @@ impl Sandbox {
             path: Some(safe_path()),
             temp: self.temp.clone(),
             editor: None,
+            zone: Zone::Fixed(0),
         }
     }
 
@@ -246,6 +248,7 @@ impl Sandbox {
             .env("XDG_CONFIG_HOME", &self.config)
             .env("XDG_STATE_HOME", &self.state)
             .env("PATH", safe_path())
+            .env("TZ", "UTC")
             .stdin(Stdio::null());
         command
     }
@@ -547,7 +550,7 @@ pub fn page_model() -> Model {
         name: name.to_owned(),
         dir: PathBuf::from("/tmp").join(name),
     });
-    let mut model = Model::new(projects.to_vec(), 0, None);
+    let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0));
     model.set_store(Link::Watched(page_store()));
     model
 }

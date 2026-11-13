@@ -72,6 +72,41 @@ fn exits_1_for_a_bad_projects_file_at_the_default_path() {
 }
 
 #[test]
+fn help_prints_the_usage_on_stdout_and_exits_0() {
+    let sandbox = Sandbox::new();
+
+    for arg in ["-h", "--help"] {
+        let output = output(sandbox.orda(&sandbox.home).arg(arg), "orda");
+
+        assert_eq!(output.status.code(), Some(0), "{arg}");
+        assert_eq!(output.stderr, b"", "{arg}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            format!("{}\n", block("README.md", "## Usage")),
+            "{arg}"
+        );
+    }
+}
+
+#[test]
+fn exits_2_with_the_usage_for_an_unknown_option() {
+    let sandbox = Sandbox::new();
+
+    for arg in ["-x", "--project", "-"] {
+        let output = output(sandbox.orda(&sandbox.home).arg(arg), "orda");
+
+        assert_exit(
+            &output,
+            2,
+            &format!(
+                "Unknown option: {arg}\n{}\n",
+                block("docs/spec.md", "## Command line and exit codes")
+            ),
+        );
+    }
+}
+
+#[test]
 fn exits_2_with_the_usage_of_the_readme_and_the_spec_for_two_arguments() {
     let sandbox = Sandbox::new();
 

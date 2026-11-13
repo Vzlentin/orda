@@ -10,6 +10,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::day;
 use crate::env::Env;
 use crate::host::Todo;
 use crate::model::agent::Leaf;
@@ -63,7 +64,7 @@ pub fn read(env: &Env, project: &Project, cache: &mut Cache) -> Result<Runs, wor
         if status.ended() {
             runs.ended.push(Ended {
                 id: run.run_id.clone(),
-                when: model::when(&run.run_id),
+                when: day::when(&run.run_id, env.zone),
                 workflow: run.workflow.clone(),
                 title: run.title.clone(),
                 status: status.clone(),

@@ -225,7 +225,7 @@ impl App {
         let projects = projects::read(&env)?;
         let current = projects::resolve(&projects, arg, &env)?;
         let branch = projects::branch(&projects[current], &env);
-        let model = Model::new(projects, current, branch);
+        let model = Model::new(projects, current, branch, env.zone);
         let (sender, messages) = mpsc::channel();
         let reader = Reader::start(env.clone(), model.project().clone(), sender.clone());
         let watches = Watches::start(&env, &model.project().name, &sender);
@@ -367,6 +367,7 @@ impl App {
                     let overflow = views::agent::overflow(view, self.size);
                     self.model.scroll_agent(to, overflow);
                 }
+                View::Map(_) if views::short(self.size.width) => self.model.move_list(to),
                 _ => self.model.move_cursor(to),
             },
             Some(Action::Filter) => self.model.open_filter(),

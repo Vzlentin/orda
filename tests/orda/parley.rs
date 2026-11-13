@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use orda::app::App;
+use orda::day::Zone;
 use orda::host::{View as HostView, ViewChange};
 use orda::model::agent::{Note, Target};
 use orda::model::new::{Item, Section, With};
@@ -736,7 +737,7 @@ fn sent_b() -> Model {
         name: "orda".to_owned(),
         dir: "/orda".into(),
     };
-    let mut model = Model::new(vec![project], 0, None);
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
     model.set_host(Tree::Watched(Watch {
         agents: vec![Agent {
             id: "c0ffee02".to_owned(),
@@ -1220,7 +1221,7 @@ fn home_shows_a_parley_that_reads_its_terms_back() {
         name: "orda".to_owned(),
         dir: "/orda".into(),
     };
-    let mut model = Model::new(vec![project], 0, None);
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
     model.read("orda", Ok(Runs::default()));
     model.set_host(Tree::Watched(Watch {
         agents: vec![Agent {

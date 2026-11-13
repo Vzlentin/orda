@@ -307,3 +307,84 @@ fn the_binary_leaves_the_screen_to_the_editor_and_draws_the_change() {
         rows[0].contains("● changed, for this run")
     });
 }
+
+/// The binary in the directory of the project `orda`, with no host and the fake `workflows` of the fixtures `fixtures`.
+fn orda_on(sandbox: &Sandbox, fixtures: &str) -> Command {
+    let mut command = sandbox.orda(&sandbox.home_project());
+    command
+        .env(
+            "ORDA_WORKFLOWS",
+            format!(
+                "sh {} {}",
+                fixture("workflows.sh").display(),
+                fixture(fixtures).display()
+            ),
+        )
+        .env("TERM", "xterm-256color");
+    command
+}
+
+/// Waits until the binary in `pty` exits, and asserts that it exited with 0.
+fn exits_well(pty: &mut Pty) {
+    let status = until(
+        || {
+            let status = pty.child.try_wait().unwrap();
+            if status.is_none() {
+                thread::sleep(Duration::from_millis(20));
+            }
+            status
+        },
+        || "orda did not quit".to_owned(),
+    );
+    assert!(status.success(), "{status}");
+}
+
+#[test]
+fn the_library_shows_when_a_run_started_in_the_local_time_zone() {
+    let sandbox = Sandbox::new();
+    let mut command = orda_on(&sandbox, "map");
+    command.env("TZ", "IST-5:30");
+    let mut pty = Pty::spawn(command);
+
+    pty.wait("campaign on home", |rows| {
+        rows.iter().any(|row| row.contains("campaign "))
+    });
+    pty.send("\t");
+    pty.wait("the run at 13:16 in the library", |rows| {
+        rows.iter()
+            .any(|row| row.starts_with(" 11-09 13:16  campaign "))
+    });
+    pty.send("q");
+    exits_well(&mut pty);
+}
+
+#[test]
+fn ctrl_c_quits_the_binary_from_a_view() {
+    let sandbox = Sandbox::new();
+    let mut pty = Pty::spawn(orda_on(&sandbox, "map"));
+
+    pty.wait("campaign on home", |rows| {
+        rows.iter().any(|row| row.contains("campaign "))
+    });
+    pty.send("\t");
+    pty.wait("library", |rows| rows[0].contains("library · 1 run"));
+    pty.send("\x03");
+    exits_well(&mut pty);
+}
+
+#[test]
+fn ctrl_c_quits_the_binary_from_the_draft_line() {
+    let sandbox = Sandbox::new();
+    let mut pty = Pty::spawn(orda_on(&sandbox, "home"));
+
+    pty.wait("the waiting run on home", |rows| {
+        rows.iter().any(|row| row.contains("question 3 of 4"))
+    });
+    pty.send("t");
+    pty.send("5 levels");
+    pty.wait("the draft line", |rows| {
+        rows[usize::from(HEIGHT) - 1].contains("question 3 of 4  5 levels")
+    });
+    pty.send("\x03");
+    exits_well(&mut pty);
+}

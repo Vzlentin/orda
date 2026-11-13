@@ -4,6 +4,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use orda::app::{App, Message};
+use orda::day::Zone;
 use orda::host::{self, Error};
 use orda::model::agent::Note;
 use orda::model::{Model, Project};
@@ -422,7 +423,7 @@ fn a_project_change_drops_the_store() {
         name: name.to_owned(),
         dir: PathBuf::from("/tmp").join(name),
     });
-    let mut model = Model::new(projects.to_vec(), 0, None);
+    let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0));
 
     model.set_store(Link::Watched(recorded()));
     assert!(model.select(1, None));

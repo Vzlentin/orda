@@ -65,7 +65,11 @@ pub fn outcome(map: &Map, short: bool) -> Vec<Span<'static>> {
     [Span::styled(first, color(outcome.mark))]
         .into_iter()
         .chain(outcome.took.map(|took| Span::styled(took.long(), muted)))
-        .chain(outcome.head.map(|head| Span::styled(head, muted)))
+        .chain(
+            outcome
+                .head
+                .map(|head| Span::styled(format!("commit {head}"), muted)),
+        )
         .collect()
 }
 
@@ -229,16 +233,9 @@ fn list(frame: &mut Frame, area: Rect, walk: &Walk) {
     let cursor = walk.cursor();
     let mut entries = Vec::new();
 
-    for (column, stage) in level.row.iter().enumerate() {
-        entry(&mut entries, stage, 0, 0, column, cursor);
-
-        if column == level.anchor {
-            for (index, round) in level.rounds.iter().enumerate() {
-                for (column, stage) in round.stages.iter().enumerate() {
-                    entry(&mut entries, stage, 3, index + 1, column, cursor);
-                }
-            }
-        }
+    for (row, column, stage) in level.order() {
+        let indent = if row == 0 { 0 } else { 3 };
+        entry(&mut entries, stage, indent, row, column, cursor);
     }
 
     boxes::list(frame, area, entries);

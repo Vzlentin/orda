@@ -196,6 +196,32 @@ fn resolves_the_argument_then_harness_project_then_the_longest_directory_then_ma
 }
 
 #[test]
+fn resolves_the_directory_through_a_symbolic_link_on_either_side() {
+    let sandbox = Sandbox::new();
+    let real = sandbox.dir("real");
+    let inside = real.join("src");
+    fs::create_dir(&inside).unwrap();
+    let link = sandbox.home.join("link");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+
+    for (dir, cwd) in [(&link, inside.clone()), (&real, link.join("src"))] {
+        sandbox.write_projects(
+            &serde_json::json!({ "other": sandbox.dir("other"), "proj": dir }).to_string(),
+        );
+        let list = projects::read(&sandbox.env(&sandbox.home)).unwrap();
+
+        let index = projects::resolve(&list, None, &sandbox.env(&cwd)).unwrap();
+        assert_eq!(
+            list[index].name,
+            "proj",
+            "{} in {}",
+            cwd.display(),
+            dir.display()
+        );
+    }
+}
+
+#[test]
 fn refuses_an_unknown_project() {
     let sandbox = Sandbox::new();
     sandbox.write_projects(r#"{ "foo": "/a/foo" }"#);

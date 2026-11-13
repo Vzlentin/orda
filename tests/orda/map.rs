@@ -3,10 +3,13 @@ use std::fs;
 use std::time::Duration;
 
 use orda::app::App;
+use orda::day::Zone;
 use orda::model::map::{self, Move, Phase, Source, Took};
 use orda::model::read::Read;
+use orda::model::walk::Cursor;
 use orda::model::{Model, Place, Project, Run, Runs, Status, View};
 use ratatui::crossterm::event::KeyCode;
+use ratatui::layout::Size;
 use ratatui::style::Color;
 
 use crate::support::{
@@ -118,33 +121,85 @@ fn draws_the_campaign_map_at_40_columns_with_the_tries_under_their_items() {
     let sandbox = Sandbox::new();
     let app = campaign(&sandbox);
 
-    let expected = padded(
-        &[
-            "campaign  Orda: move to Vite+ and build…",
-            "",
-            "✓ split                              59s",
-            "✓ item 1                toolchain, shell",
-            "   ✗ try 1                      0.00 39m",
-            "   ✗ try 2                      0.00 12m",
-            "   ✓ try 3                      1.00 10m",
-            "✓ item 2                     board, keys",
-            "   ✓ try 1                      0.83 30m",
-            "✓ item 3                     detail pane",
-            "   ✓ try 1                      1.00 25m",
-            "✓ judge                             1.00",
-            "",
-            "enter down · esc up",
-        ],
-        40,
-    );
-
-    assert_eq!(screen_of(&app, 40, 14), expected);
+    assert_eq!(screen_of(&app, 40, 14), screen("Campaign map (40 columns)"));
 
     let mut terminal = terminal(40, 14);
     draw(&mut terminal, &app);
     let buffer = terminal.backend().buffer();
     let selected: Vec<u16> = (0..14).filter(|&y| buffer[(0, y)].bg == SELECTED).collect();
     assert_eq!(selected, [3, 4]);
+}
+
+#[test]
+fn draws_the_ship_map_at_160_columns() {
+    let sandbox = Sandbox::new();
+    let app = ship(&sandbox);
+
+    assert_eq!(screen_of(&app, 160, 14), screen("Ship map (160 columns)"));
+}
+
+/// The cursor of the map that shows.
+fn cursor(app: &App) -> (usize, usize, usize) {
+    let View::Map(map) = app.model().view() else {
+        panic!("no map");
+    };
+    let Cursor {
+        row,
+        column,
+        attempt,
+    } = map.state.ready().expect("a read map").cursor();
+    (row, column, attempt)
+}
+
+#[test]
+fn below_60_columns_up_and_down_go_through_the_lines_of_the_list_of_the_campaign() {
+    let sandbox = Sandbox::new();
+    let mut app = campaign(&sandbox);
+    app.resize(Size::new(40, 14));
+    press(&mut app, KeyCode::Left);
+    assert_eq!(cursor(&app), (0, 0, 0));
+
+    let lines = [
+        (0, 1, 0),
+        (0, 1, 1),
+        (0, 1, 2),
+        (0, 2, 0),
+        (0, 3, 0),
+        (0, 4, 0),
+    ];
+
+    for line in lines {
+        press(&mut app, KeyCode::Down);
+        assert_eq!(cursor(&app), line);
+    }
+    press(&mut app, KeyCode::Down);
+    assert_eq!(cursor(&app), (0, 4, 0));
+
+    for line in lines.iter().rev().skip(1).chain([&(0, 0, 0)]) {
+        press(&mut app, KeyCode::Up);
+        assert_eq!(cursor(&app), *line);
+    }
+    press(&mut app, KeyCode::Up);
+    assert_eq!(cursor(&app), (0, 0, 0));
+}
+
+#[test]
+fn below_60_columns_down_goes_through_the_rounds_of_the_ship_to_its_judge() {
+    let sandbox = Sandbox::new();
+    let mut app = ship(&sandbox);
+    app.resize(Size::new(40, 10));
+    assert_eq!(cursor(&app), (0, 2, 0));
+
+    for line in [(0, 3, 0), (1, 0, 0), (1, 1, 0), (0, 4, 0)] {
+        press(&mut app, KeyCode::Down);
+        assert_eq!(cursor(&app), line);
+    }
+
+    let rows = screen_of(&app, 40, 10);
+    assert!(rows[8].starts_with("✓ judge"), "{rows:?}");
+    let mut terminal = terminal(40, 10);
+    draw(&mut terminal, &app);
+    assert_eq!(terminal.backend().buffer()[(0, 8)].bg, SELECTED);
 }
 
 #[test]
@@ -206,8 +261,8 @@ fn walks_down_and_up_the_levels() {
     assert_eq!(
         screen_of(&app, 100, 15)[0],
         format!(
-            " campaign › item 1 › try 2 › ship{}✗ 0.00 · 12m 25s · 492063a ",
-            " ".repeat(40)
+            " campaign › item 1 › try 2 › ship{}✗ 0.00 · 12m 25s · commit 492063a ",
+            " ".repeat(33)
         )
     );
 
@@ -471,7 +526,7 @@ pub fn at_work() -> Model {
         name: "orda".to_owned(),
         dir: "/orda".into(),
     };
-    let mut model = Model::new(vec![project], 0, Some("main".to_owned()));
+    let mut model = Model::new(vec![project], 0, Some("main".to_owned()), Zone::Fixed(0));
     model.read(
         "orda",
         Ok(Runs {

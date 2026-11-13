@@ -16,7 +16,7 @@ usage: orda [<project>]
 
 The project is the argument, else `HARNESS_PROJECT`, else the project of the current directory, else `main`.
 
-On home, `↑` and `↓` move the cursor, `enter` opens the line of the cursor (the map of a run, the agent of khan, or a parley), `n` opens the new screen, `t` answers the line of the cursor, `o` opens an agent in Pi, `tab` opens the library, `1` to `9` select a project, and `q` quits.
+On home, `↑` and `↓` move the cursor, `enter` opens the line of the cursor (the map of a run, the agent of khan, or a parley), `n` opens the new screen, `t` answers the line of the cursor, `o` opens an agent in Pi, `tab` opens the library, `1` to `9` select a project, and `q` or `Ctrl-C` quits. `orda --help` prints the usage.
 
 Orda finds `harness` and `workflows` on `PATH`. The environment variables `ORDA_HARNESS` and `ORDA_WORKFLOWS` give other command lines, split on spaces.
 

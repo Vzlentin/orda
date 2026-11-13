@@ -23,6 +23,34 @@ impl Cursor {
 }
 
 impl Level {
+    /// The boxes in the order of the list of the map: each box of the main row, and right after the round anchor, the
+    /// boxes of the rows of the rounds, as `(row, column, stage)`.
+    pub fn order(&self) -> Vec<(usize, usize, &Stage)> {
+        self.row
+            .iter()
+            .enumerate()
+            .flat_map(|(column, stage)| {
+                let rounds = if column == self.anchor {
+                    self.rounds
+                        .iter()
+                        .enumerate()
+                        .flat_map(|(index, round)| {
+                            round
+                                .stages
+                                .iter()
+                                .enumerate()
+                                .map(move |(column, stage)| (index + 1, column, stage))
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+
+                [(0, column, stage)].into_iter().chain(rounds)
+            })
+            .collect()
+    }
+
     /// The step down from this level at `cursor`, when the try at `cursor` has a level under it.
     fn down(&self, cursor: Cursor) -> Option<Down<'_>> {
         let stage = self.stages(cursor.row).get(cursor.column)?;
@@ -173,6 +201,33 @@ impl Walk {
         }
     }
 
+    /// Moves the cursor on the map as a list. `↑` and `↓` select the line before or after, a try or a box with one try,
+    /// in the order of the list, and stop at the ends. `←` and `→` move as `go()`.
+    pub fn go_list(&mut self, to: Move) {
+        let level = self.level();
+        let stops: Vec<Cursor> = level
+            .order()
+            .into_iter()
+            .flat_map(|(row, column, stage)| {
+                (0..stage.tries.len().max(1)).map(move |attempt| Cursor {
+                    row,
+                    column,
+                    attempt,
+                })
+            })
+            .collect();
+        let at = stops.iter().position(|&stop| stop == self.cursor);
+        let next = match (to, at) {
+            (Move::Down, Some(at)) => stops.get(at + 1),
+            (Move::Up, Some(at)) => at.checked_sub(1).and_then(|at| stops.get(at)),
+            _ => return self.go(to),
+        };
+
+        if let Some(&cursor) = next {
+            self.cursor = cursor;
+        }
+    }
+
     /// Goes down to the level under the selected try, and gives whether there is one.
     pub fn down(&mut self) -> bool {
         let has = self.level().down(self.cursor).is_some();
@@ -296,6 +351,15 @@ impl Model {
                 Origin::Home => View::Home,
                 Origin::Library(library) => View::Library(library.clone()),
             };
+        }
+    }
+
+    /// Moves the cursor of the map that shows as a list, as `Walk::go_list()` says.
+    pub fn move_list(&mut self, to: Move) {
+        if let View::Map(map) = &mut self.view
+            && let Some(walk) = map.state.ready_mut()
+        {
+            walk.go_list(to);
         }
     }
 
