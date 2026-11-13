@@ -244,7 +244,7 @@ impl App {
     /// of its workflow, on a thread. `R` on that map starts the run on a thread, `enter` in its list of `+` and `-`
     /// write the script of its chain, `enter` on the draft line of `m` writes the table of the models of its roles, and
     /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
-    /// `Flow::Edit`.
+    /// `Flow::Edit`. `y`, `x` and `u` on a held action or a wait of home send its request to the store on a thread.
     pub fn update(&mut self, event: &Event) -> Flow {
         let key = match event {
             Event::Key(key) => key,
@@ -322,6 +322,12 @@ impl App {
             Some(Action::Save) => {
                 let open = self.model.save();
                 self.read(open);
+            }
+            Some(Action::Store(key)) => {
+                if let Some(request) = self.model.store_key(key) {
+                    let project = self.model.project().name.clone();
+                    project::send(self.env.clone(), project, request, self.sender.clone());
+                }
             }
             Some(Action::Back) => self.model.back(),
             Some(Action::Move(to)) => self.model.move_cursor(to),

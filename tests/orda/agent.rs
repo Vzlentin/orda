@@ -296,7 +296,7 @@ fn an_idle_khan_with_no_todo_waits_for_you_on_home() {
     }
     press(&mut app, KeyCode::Enter);
 
-    let inputs = host.inputs(&mut app, 1);
+    let inputs = host.requests_of("input", &mut app, 1);
     assert_eq!(inputs[0]["handle"], "7f3a9c01");
     assert_eq!(inputs[0]["message"], "go on");
 }

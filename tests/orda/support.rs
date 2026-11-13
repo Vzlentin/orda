@@ -288,13 +288,43 @@ pub fn write(config: &Path, text: &str) -> PathBuf {
 /// A copy of the fixtures of the directory `dir` in the sandbox, for a test that changes them.
 pub fn copy(sandbox: &Sandbox, dir: &str) -> PathBuf {
     let copy = sandbox.dir(&format!("fixtures-{dir}"));
+    copy_files(dir, &copy);
+    copy
+}
 
+/// Copies each file of the fixtures of the directory `dir` into `to`, in place of the file of the same name.
+fn copy_files(dir: &str, to: &Path) {
     for entry in fs::read_dir(fixture(dir)).unwrap() {
         let path = entry.unwrap().path();
-        fs::copy(&path, copy.join(path.file_name().unwrap())).unwrap();
+        fs::copy(&path, to.join(path.file_name().unwrap())).unwrap();
     }
+}
 
-    copy
+/// The fixtures of `host` in the sandbox, with each file of the fixtures of the directory `dir` in place of the file
+/// of the same name.
+pub fn fixtures_from(sandbox: &Sandbox, dir: &str) -> PathBuf {
+    let fixtures = copy(sandbox, "host");
+    copy_files(dir, &fixtures);
+    fixtures
+}
+
+/// The event of the store with the lists of `value`, and each list that it does not give empty.
+pub fn store_event(value: Value) -> Value {
+    let mut event = json!({
+        "persons": [], "rules": [], "terms": [], "threads": [], "parts": [], "held": [],
+        "removed": { "persons": [], "rules": [], "terms": [], "threads": [], "parts": [], "held": [] }
+    });
+    for (key, value) in value.as_object().unwrap() {
+        event[key] = value.clone();
+    }
+    event
+}
+
+/// The fixtures of `host` in the sandbox, with the file `<name>.jsonl` that has `lines`.
+pub fn fixtures_with(sandbox: &Sandbox, name: &str, lines: &str) -> PathBuf {
+    let fixtures = copy(sandbox, "host");
+    fs::write(fixtures.join(format!("{name}.jsonl")), lines).unwrap();
+    fixtures
 }
 
 /// Replaces `from` with `to` in the file `path`, which has `from`.
@@ -516,24 +546,24 @@ impl Host {
         }
     }
 
-    /// The `input` requests that the host got, in order, once `count` came. It takes the messages of `app` while it
-    /// waits, and fails after `READ`.
-    pub fn inputs(&self, app: &mut App, count: usize) -> Vec<Value> {
+    /// The requests of the type `kind` that the host got, in order, once `count` came. It takes the messages of `app`
+    /// while it waits, and fails after `READ`.
+    pub fn requests_of(&self, kind: &str, app: &mut App, count: usize) -> Vec<Value> {
         until(
             || {
-                let inputs: Vec<Value> = self
+                let requests: Vec<Value> = self
                     .requests()
                     .into_iter()
-                    .filter(|request| request["type"] == "input")
+                    .filter(|request| request["type"] == kind)
                     .collect();
 
-                if inputs.len() >= count {
-                    return Some(inputs);
+                if requests.len() >= count {
+                    return Some(requests);
                 }
                 app.receive(Duration::from_millis(50));
                 None
             },
-            || format!("no {count} inputs"),
+            || format!("no {count} {kind} requests"),
         )
     }
 

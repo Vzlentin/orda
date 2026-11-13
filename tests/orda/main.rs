@@ -21,6 +21,7 @@ mod preview;
 mod project;
 mod projects;
 mod runs;
+mod store;
 mod support;
 mod terminal;
 mod todos;

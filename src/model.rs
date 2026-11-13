@@ -12,6 +12,7 @@ pub mod read;
 pub mod reply;
 pub mod store;
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 
 use serde::Deserialize;
@@ -25,8 +26,9 @@ use parley::{ParleyState, ParleyView};
 use preview::{Fields, Launch, Preview};
 use read::Read;
 use reply::Draft;
-use store::Stored;
+use store::{StoreLine, Stored};
 
+use crate::project::MessageState;
 use crate::watch::Link;
 
 /// A harness project.
@@ -121,7 +123,7 @@ pub enum Mark {
     EndedWell,
     Failed,
     Open,
-    /// A step of a run that was stopped.
+    /// A step of a run that was stopped, or a sent message that waits for an answer.
     Stopped,
 }
 
@@ -545,21 +547,24 @@ pub struct Watch {
 /// The watch of the tree of the host, with the agents and the todos of home while it runs.
 pub type Host = Link<Watch>;
 
-/// A line of home: an agent, a run or a todo.
+/// A line of home: an agent, a run, a todo, or a held action or a wait of the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Agent(&'a Agent),
     Run(&'a Run),
     Todo(&'a Todo),
+    Store(StoreLine<'a>),
 }
 
 /// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
-/// run, or the ID of a todo.
+/// run, the ID of a todo, of a held action, or of the message of a wait.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
     Agent(String),
     Run(String),
     Todo(u64),
+    Held(u64),
+    Message(u64),
 }
 
 impl HomeLine<'_> {
@@ -568,6 +573,7 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => HomeKey::Agent(agent.id.clone()),
             HomeLine::Run(run) => HomeKey::Run(run.id.clone()),
             HomeLine::Todo(todo) => HomeKey::Todo(todo.id),
+            HomeLine::Store(line) => line.key(),
         }
     }
 
@@ -576,24 +582,27 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => agent.state.mark(),
             HomeLine::Run(run) => run.status.mark(),
             HomeLine::Todo(todo) => todo.mark(),
+            HomeLine::Store(line) => line.mark(),
         }
     }
 
-    /// What runs it: the workflow of a run, the role of an agent, or `todo`.
+    /// What runs it: the workflow of a run, the role of an agent, `todo`, `held`, `draft` or `sent`.
     pub fn what(&self) -> &str {
         match self {
             HomeLine::Agent(agent) => agent.role.name(),
             HomeLine::Run(run) => &run.workflow,
             HomeLine::Todo(_) => "todo",
+            HomeLine::Store(line) => line.what(),
         }
     }
 
-    /// Its work item: the text of a todo.
-    pub fn title(&self) -> &str {
+    /// Its work item: the text of a todo, the command of a held action, or the persons and the topic of a wait.
+    pub fn title(&self) -> Cow<'_, str> {
         match self {
-            HomeLine::Agent(agent) => &agent.title,
-            HomeLine::Run(run) => &run.title,
-            HomeLine::Todo(todo) => &todo.text,
+            HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
+            HomeLine::Run(run) => Cow::Borrowed(&run.title),
+            HomeLine::Todo(todo) => Cow::Borrowed(&todo.text),
+            HomeLine::Store(line) => line.title(),
         }
     }
 }
@@ -690,13 +699,20 @@ impl Model {
         &self.host
     }
 
-    /// The lines of home: what needs you first, then the agents, then the runs, then the todos, each in their order.
+    /// The lines of home: what needs you first, then the held actions, the drafts, the agents, the runs, the sent
+    /// messages and the todos, each in their order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let mut lines: Vec<HomeLine> = self
-            .agents()
-            .iter()
-            .map(HomeLine::Agent)
+            .held_lines()
+            .chain(self.waits(MessageState::Draft).map(StoreLine::Draft))
+            .map(HomeLine::Store)
+            .chain(self.agents().iter().map(HomeLine::Agent))
             .chain(self.runs.home.iter().map(HomeLine::Run))
+            .chain(
+                self.waits(MessageState::Sent)
+                    .map(StoreLine::Sent)
+                    .map(HomeLine::Store),
+            )
             .chain(sort(self.todos()).into_iter().map(HomeLine::Todo))
             .collect();
 
@@ -814,8 +830,8 @@ impl Model {
     /// gives what to read for it. On a map, it goes down to the level under the selected try, or opens the agent under
     /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
     /// a run, it goes down into the workflow of the box of the cursor, or adds the workflow of the list of `+` to the
-    /// chain and gives the change of its script. It gives nothing on a todo of home, on an agent
-    /// and on a parley.
+    /// chain and gives the change of its script. It gives nothing on a todo, a held action and a wait of home, on an
+    /// agent and on a parley.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &mut self.view {
             View::Home => match self.home().get(self.home_cursor())? {
@@ -834,7 +850,7 @@ impl Model {
                         }
                     });
                 }
-                HomeLine::Todo(_) => return None,
+                HomeLine::Todo(_) | HomeLine::Store(_) => return None,
             },
             View::Library(library) => {
                 let lines = library.lines(&self.runs.ended);

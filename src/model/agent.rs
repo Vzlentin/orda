@@ -170,14 +170,14 @@ impl Model {
     }
 
     /// What `o` opens in Pi: the agent of the agent view, or of the line of the cursor of home: khan, a parley, or the
-    /// agent of a run. It gives nothing on a todo, in the library and on a map.
+    /// agent of a run. It gives nothing on a todo, a held action and a wait, in the library and on a map.
     pub fn pi(&self) -> Option<Pick> {
         match &self.view {
             View::Agent(agent) => Some(Pick::Agent(agent.target.clone())),
             View::Home => match self.home().get(self.home_cursor())? {
                 HomeLine::Agent(agent) => Some(Pick::Agent(Target::Handle(agent.id.clone()))),
                 HomeLine::Run(run) => Some(Pick::Run(run.id.clone())),
-                HomeLine::Todo(_) => None,
+                HomeLine::Todo(_) | HomeLine::Store(_) => None,
             },
             View::Library(_) | View::Map(_) | View::Parley(_) | View::New(_) | View::Preview(_) => {
                 None

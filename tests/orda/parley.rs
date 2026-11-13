@@ -314,7 +314,10 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
 
     // An option sends its letter.
     press(&mut app, KeyCode::Char('a'));
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["a\nview: 96x27"]);
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 1)),
+        ["a\nview: 96x27"]
+    );
     idle(&host, &mut app);
 
     // The key of your own words opens an empty draft; a blank draft sends nothing.
@@ -336,24 +339,36 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
         ],
     );
     assert_eq!(app.model().draft(), None);
-    assert_eq!(messages(&host.inputs(&mut app, 2))[1], "qo\nview: 96x27");
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 2))[1],
+        "qo\nview: 96x27"
+    );
     idle(&host, &mut app);
 
     // Another letter opens a draft with that letter.
     presses(&mut app, &[KeyCode::Char('x'), KeyCode::Char('y')]);
     assert_eq!(app.model().draft().unwrap().text, "xy");
     press(&mut app, KeyCode::Enter);
-    assert_eq!(messages(&host.inputs(&mut app, 3))[2], "xy\nview: 96x27");
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 3))[2],
+        "xy\nview: 96x27"
+    );
     idle(&host, &mut app);
 
     // `?` asks about the open decision of the parley file: its third.
     press(&mut app, KeyCode::Char('?'));
-    assert_eq!(messages(&host.inputs(&mut app, 4))[3], "?3\nview: 96x27");
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 4))[3],
+        "?3\nview: 96x27"
+    );
     idle(&host, &mut app);
 
     // `A` asks for the page; its answer goes to the key line, and the view keeps its question.
     press(&mut app, KeyCode::Char('A'));
-    assert_eq!(messages(&host.inputs(&mut app, 5))[4], "A\nview: 96x27");
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 5))[4],
+        "A\nview: 96x27"
+    );
     let question = screen_of(&app, 100, 12);
 
     let event = json!({
@@ -374,7 +389,7 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
     press(&mut app, KeyCode::Esc);
     assert_eq!(*app.model().view(), View::Home);
     assert_eq!(app.model().note(), None);
-    assert_eq!(host.inputs(&mut app, 5).len(), 5);
+    assert_eq!(host.requests_of("input", &mut app, 5).len(), 5);
 }
 
 #[test]
@@ -396,7 +411,10 @@ fn a_busy_parley_takes_no_key() {
     assert_eq!(screen_of(&app, 100, 12), screen("Parley (100 columns)"));
     press(&mut app, KeyCode::Char('b'));
 
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b\nview: 96x27"]);
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 1)),
+        ["b\nview: 96x27"]
+    );
 }
 
 #[test]
@@ -407,7 +425,10 @@ fn a_send_gives_the_room_of_the_view_at_the_last_resize() {
     app.update(&Event::Resize(40, 20));
     press(&mut app, KeyCode::Char('b'));
 
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b\nview: 38x17"]);
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 1)),
+        ["b\nview: 38x17"]
+    );
 }
 
 /// A question whose options are wider than the view at 100 columns.
@@ -520,7 +541,10 @@ fn a_send_mutes_the_view_until_the_parley_waits_again() {
     );
     presses(&mut app, &[KeyCode::Char('a'), KeyCode::Char('?')]);
     assert_eq!(app.model().draft(), None);
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b\nview: 96x27"]);
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 1)),
+        ["b\nview: 96x27"]
+    );
 
     // A turn that ends with no new answer gives the own colors back, and keeps the mark.
     idle(&host, &mut app);
@@ -558,7 +582,10 @@ fn a_sent_answer_shows_on_the_key_line_and_on_its_option_until_the_next_answer()
     assert_eq!(marked_rows(&app), Vec::<u16>::new());
 
     press(&mut app, KeyCode::Char('b'));
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["b\nview: 96x27"]);
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 1)),
+        ["b\nview: 96x27"]
+    );
     assert_eq!(marked_rows(&app), [8]);
 
     let busy = json!({ "event": { "change": {}, "child": child("busy") } });
@@ -604,13 +631,19 @@ fn own_words_mark_their_line_and_explain_marks_only_the_key_line() {
         &mut app,
         &[KeyCode::Char('c'), KeyCode::Char('n'), KeyCode::Enter],
     );
-    assert_eq!(messages(&host.inputs(&mut app, 1)), ["n\nview: 96x27"]);
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 1)),
+        ["n\nview: 96x27"]
+    );
     assert_eq!(marked_rows(&app), [9]);
     idle(&host, &mut app);
     assert_eq!(marked_rows(&app), [9]);
 
     press(&mut app, KeyCode::Char('?'));
-    assert_eq!(messages(&host.inputs(&mut app, 2))[1], "?3\nview: 96x27");
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 2))[1],
+        "?3\nview: 96x27"
+    );
     assert_eq!(marked_rows(&app), Vec::<u16>::new());
 
     let busy = json!({ "event": { "change": {}, "child": child("busy") } });

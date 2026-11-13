@@ -5,14 +5,33 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Home (100 columns)
 
 ```text
- Orda   orda  main                                                          1 needs you · 2 at work 
+ Orda   orda  main                                                          3 needs you · 2 at work 
                                                                                                     
+ ?  held      git push origin main                                                          no-push 
+ ?  draft     Benoit · double loyalty                                                      not sent 
  ?  parley    Decide the levels and shades                                          question 3 of 4 
  ◉  khan      orda: agents, a todo and a view                                campaign · item 2 of 2 
  ◉  ship      Fix the flaky lock test of harness                                      research · 2m 
  ✓  ship      Add the todo verbs to a script                               judge 1.00 · not on main 
+ ·  sent      Sam · own brand                                                     sent 13 Nov 13:12 
                                                                                                     
- enter open · n new · t answer · o in Pi · tab library · q quit                                     
+ y approve · x drop · n new · tab library · q quit                                                  
+```
+
+## Home (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                      3 needs you · 2 at work 
+                                                                                                                                                                
+ ?  held      git push origin main                                                                                                                      no-push 
+ ?  draft     Benoit · double loyalty                                                                                                                  not sent 
+ ?  parley    Decide the levels and shades                                                                                                      question 3 of 4 
+ ◉  khan      orda: agents, a todo and a view                                                                                            campaign · item 2 of 2 
+ ◉  ship      Fix the flaky lock test of harness                                                                                                  research · 2m 
+ ✓  ship      Add the todo verbs to a script                                                                                           judge 1.00 · not on main 
+ ·  sent      Sam · own brand                                                                                                                 sent 13 Nov 13:12 
+                                                                                                                                                                
+ y approve · x drop · n new · tab library · q quit                                                                                                              
 ```
 
 ## Library (100 columns)
@@ -166,16 +185,17 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Home (40 columns)
 
 ```text
-Orda  orda  main             1 needs you
+Orda  orda  main             3 needs you
                                         
+? held    git push origin main   no-push
+? draft   Benoit · double loy…  not sent
 ? parley  Decide the levels and…  3 of 4
 ◉ khan    orda: agents, a to…   campaign
 ◉ ship    Fix the flaky loc…    research
 ✓ ship    Add the todo v…    not on main
+· sent    Sam · own brand   13 Nov 13:12
                                         
-                                        
-                                        
-enter open · n new · tab library        
+y approve · x drop · tab library        
 ```
 
 ## Ship map (40 columns)

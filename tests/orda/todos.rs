@@ -139,9 +139,9 @@ fn home_shows_the_open_todos_sorted_by_the_classifier_at_100_columns() {
             " ".repeat(100 - left.chars().count() - right.chars().count())
         ),
         design[1].clone(),
-        design[2].clone(),
+        design[4].clone(),
         row("?  todo      Archive librlm and pi-rlm", 100),
-        design[3].clone(),
+        design[5].clone(),
         row("○  todo      Give workflows the todo verbs", 100),
         row("", 100),
         row("", 100),

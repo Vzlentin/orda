@@ -14,33 +14,29 @@ use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
-use crate::support::{Host, READ, Sandbox, copy, fixture, press, start, wait_until};
+use crate::support::{
+    Host, READ, Sandbox, fixture, fixtures_with, press, start, store_event, wait_until,
+};
 
-/// The fixtures of `host` in the sandbox, with the file `<name>.jsonl` that has `lines`.
-fn fixtures_with(sandbox: &Sandbox, name: &str, lines: &str) -> PathBuf {
-    let fixtures = copy(sandbox, "host");
-    fs::write(fixtures.join(format!("{name}.jsonl")), lines).unwrap();
-    fixtures
+/// The recorded reply of `watch-project`.
+fn recorded_reply() -> String {
+    fs::read_to_string(fixture("project/watch-project.jsonl")).unwrap()
 }
 
-/// The store of the recorded reply of `watch-project` in the fixtures.
+/// The store of the recorded reply of `watch-project`.
 fn recorded() -> Store {
-    let line: Value =
-        serde_json::from_str(&fs::read_to_string(fixture("host/watch-project.jsonl")).unwrap())
-            .unwrap();
+    let line: Value = serde_json::from_str(&recorded_reply()).unwrap();
     serde_json::from_value(line["value"].clone()).unwrap()
+}
+
+/// The fixtures of `host` in the sandbox, with the recorded reply of `watch-project`.
+fn recorded_host(sandbox: &Sandbox) -> PathBuf {
+    fixtures_with(sandbox, "watch-project", &recorded_reply())
 }
 
 /// The event of `value`, with each list that it does not give empty.
 fn event(value: Value) -> Event {
-    let mut line = json!({
-        "persons": [], "rules": [], "terms": [], "threads": [], "parts": [], "held": [],
-        "removed": { "persons": [], "rules": [], "terms": [], "threads": [], "parts": [], "held": [] }
-    });
-    for (key, value) in value.as_object().unwrap() {
-        line[key] = value.clone();
-    }
-    serde_json::from_value(line).unwrap()
+    serde_json::from_value(store_event(value)).unwrap()
 }
 
 /// The store of the app, while it is watched.
@@ -54,7 +50,7 @@ fn watched(app: &App) -> Option<&Store> {
 #[test]
 fn the_reply_of_watch_project_fills_the_store() {
     let sandbox = Sandbox::new();
-    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let host = Host::serve(&sandbox, "orda", &recorded_host(&sandbox));
     let mut app = start(&sandbox);
     wait_until(&mut app, "store", |model| {
         matches!(model.store(), Link::Watched(_))
@@ -146,7 +142,7 @@ fn a_removed_id_of_one_kind_keeps_the_objects_of_the_other_kinds_with_that_id() 
 #[test]
 fn an_event_of_the_host_changes_the_store_of_the_app() {
     let sandbox = Sandbox::new();
-    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let host = Host::serve(&sandbox, "orda", &recorded_host(&sandbox));
     let mut app = start(&sandbox);
     wait_until(&mut app, "store", |model| {
         matches!(model.store(), Link::Watched(_))

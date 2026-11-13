@@ -6,7 +6,7 @@ use orda::host::{self, Connection, Error, Tree, TreeEvent};
 use orda::model::agent::Target;
 use serde_json::json;
 
-use crate::support::{Host, Sandbox, copy, fixture};
+use crate::support::{Host, Sandbox, fixture, fixtures_with};
 
 /// Opens a connection to the host of `orda` in `sandbox`, and sends a `watch` of `handle`.
 fn watch(sandbox: &Sandbox, handle: &str) -> Result<host::View, Error> {
@@ -16,13 +16,6 @@ fn watch(sandbox: &Sandbox, handle: &str) -> Result<host::View, Error> {
         &Target::Handle(handle.to_owned()),
     )
     .map(|watched| watched.view)
-}
-
-/// The fixtures of `host` in the sandbox, with the file `<name>.jsonl` that has `lines`.
-fn fixtures_with(sandbox: &Sandbox, name: &str, lines: &str) -> std::path::PathBuf {
-    let fixtures = copy(sandbox, "host");
-    fs::write(fixtures.join(format!("{name}.jsonl")), lines).unwrap();
-    fixtures
 }
 
 #[test]

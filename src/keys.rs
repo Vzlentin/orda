@@ -3,6 +3,7 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::model::map::Move;
+use crate::model::store::StoreKey;
 use crate::model::{Edit, Mode};
 
 /// What a key asks the app to do.
@@ -47,6 +48,8 @@ pub enum Action {
     Editor,
     /// Save the changes of the map before a run.
     Save,
+    /// Act on the held action or the wait of the line of the cursor of home.
+    Store(StoreKey),
 }
 
 /// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, a character types and
@@ -55,7 +58,7 @@ pub enum Action {
 /// and `1` to `9` select a project. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an
 /// agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow of the map before a run, `+` and `-`
 /// add a workflow to its chain and remove its last one, `m` sets the model of a role, `p` and `e` open a prompt and a
-/// script in the editor, and `s` saves the changes. A key with Ctrl or Alt has no action.
+/// script in the editor, `s` saves the changes, and `y`, `x` and `u` act on a held action or a wait. A key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press
         || key
@@ -107,6 +110,9 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('p'), Mode::Commands) => Some(Action::Prompt),
         (KeyCode::Char('e'), Mode::Commands) => Some(Action::Editor),
         (KeyCode::Char('s'), Mode::Commands) => Some(Action::Save),
+        (KeyCode::Char('y'), Mode::Commands) => Some(Action::Store(StoreKey::Yes)),
+        (KeyCode::Char('x'), Mode::Commands) => Some(Action::Store(StoreKey::Drop)),
+        (KeyCode::Char('u'), Mode::Commands) => Some(Action::Store(StoreKey::Undo)),
         _ => None,
     }
 }

@@ -2,7 +2,7 @@
 
 mod agent;
 mod boxes;
-mod home;
+pub mod home;
 mod library;
 mod map;
 mod new;
@@ -58,7 +58,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         View::Home => (
             orda(model, wide),
             home::counts(model),
-            home::keys(short).to_owned(),
+            home::keys(model, short),
         ),
         View::Library(_) => (
             orda(model, wide),

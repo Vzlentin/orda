@@ -102,7 +102,9 @@ impl Model {
                 Draft::new(to, KHAN, String::new())
             }
             HomeLine::Agent(agent) if agent.role == Role::Parley => return self.open(),
-            HomeLine::Agent(_) | HomeLine::Run(_) | HomeLine::Todo(_) => return None,
+            HomeLine::Agent(_) | HomeLine::Run(_) | HomeLine::Todo(_) | HomeLine::Store(_) => {
+                return None;
+            }
         };
         self.draft = Some(draft);
 

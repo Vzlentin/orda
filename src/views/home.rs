@@ -1,5 +1,5 @@
-//! Home: one line for each agent, each run and each open todo of the project, with its mark, what runs it, its work
-//! item and where it is, and the counts of the top line.
+//! Home: one line for each held action, each wait, each agent, each run and each open todo of the project, with its
+//! mark, what runs it, its work item and where it is, and the counts of the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -8,17 +8,38 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::{BACKGROUND, MUTED, SHORT, TEXT, color, cut};
+use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
 
-/// The key line of home.
-const KEYS: &str = "enter open · n new · t answer · o in Pi · tab library · q quit";
+/// The key line of home, then its short form below `SHORT` columns.
+const KEYS: [&str; 2] = [
+    "enter open · n new · t answer · o in Pi · tab library · q quit",
+    "enter open · n new · tab library",
+];
 
-/// The key line of home below `SHORT` columns.
-const SHORT_KEYS: &str = "enter open · n new · tab library";
+/// The keys of home on a held action, a draft and a sent message, then the end of their key line and its short form
+/// below `SHORT` columns.
+const HELD_KEYS: &str = "y approve · x drop";
+const DRAFT_KEYS: &str = "y mark sent · x drop";
+const SENT_KEYS: &str = "u mark draft";
+const STORE_END: [&str; 2] = [" · n new · tab library · q quit", " · tab library"];
 
-/// The key line of home, in its short form when `short`.
-pub fn keys(short: bool) -> &'static str {
-    if short { SHORT_KEYS } else { KEYS }
+const MONTHS: [&str; 12] = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+/// The key line of home for the line of the cursor of `model`, in its short form when `short`.
+pub fn keys(model: &Model, short: bool) -> String {
+    let keys = match model.home().get(model.home_cursor()) {
+        Some(HomeLine::Store(StoreLine::Held(..))) => HELD_KEYS,
+        Some(HomeLine::Store(StoreLine::Draft(_))) => DRAFT_KEYS,
+        Some(HomeLine::Store(StoreLine::Sent(_))) => SENT_KEYS,
+        Some(HomeLine::Agent(_) | HomeLine::Run(_) | HomeLine::Todo(_)) | None => {
+            return KEYS[usize::from(short)].to_owned();
+        }
+    };
+
+    format!("{keys}{}", STORE_END[usize::from(short)])
 }
 
 /// The counts of the top line: what needs you, then what is at work. A count of 0 is left out.
@@ -91,11 +112,11 @@ impl Columns {
     }
 
     /// The line of `line`.
-    fn line(&self, line: HomeLine) -> Line<'static> {
+    pub(super) fn line(&self, line: HomeLine) -> Line<'static> {
         self.row(
             line.mark(),
             line.what(),
-            line.title(),
+            &line.title(),
             place(line, self.short),
         )
     }
@@ -142,7 +163,9 @@ impl Columns {
 }
 
 /// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, else
-/// the color of the mark of the line. A todo is nowhere.
+/// the color of the mark of the line. A todo is nowhere. A held action is at the name of the rule that it breaks, else
+/// at its reason, a draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its
+/// short form.
 fn place(line: HomeLine, short: bool) -> Option<(String, Color)> {
     let mark = color(line.mark());
 
@@ -162,6 +185,14 @@ fn place(line: HomeLine, short: bool) -> Option<(String, Color)> {
             ),
             Place::Status => (run.status.as_str().to_owned(), mark),
         },
+        HomeLine::Store(StoreLine::Held(held, rule)) => {
+            (rule.map_or(&held.reason, |rule| &rule.name).clone(), mark)
+        }
+        HomeLine::Store(StoreLine::Draft(_)) => ("not sent".to_owned(), mark),
+        HomeLine::Store(StoreLine::Sent(wait)) if short => (day_time(wait.message.at), mark),
+        HomeLine::Store(StoreLine::Sent(wait)) => {
+            (format!("sent {}", day_time(wait.message.at)), mark)
+        }
         HomeLine::Todo(_) => return None,
     };
 
@@ -176,4 +207,21 @@ pub(super) fn agent_place(agent: &Agent, short: bool) -> String {
         AgentPlace::Question { n, m } => format!("question {n} of {m}"),
         AgentPlace::State => agent.state.as_str().to_owned(),
     }
+}
+
+/// `<day> <month> <HH:MM>` in UTC of the epoch milliseconds `at`, such as `13 Nov 13:12`.
+pub fn day_time(at: u64) -> String {
+    let minutes = at / 60_000;
+    let (hour, minute) = (minutes / 60 % 24, minutes % 60);
+
+    // The civil date of a count of days since 1970-01-01, in eras of 400 years that start on 1 March.
+    let shifted = minutes / 1440 + 719_468;
+    let of_era = shifted % 146_097;
+    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let from_march = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * from_march + 2) / 5 + 1;
+    let month = (from_march + 2) % 12;
+
+    format!("{day} {} {hour:02}:{minute:02}", MONTHS[month as usize])
 }

@@ -31,7 +31,7 @@
   - `src/model/parley.rs`: the parley view: the question parsed from the last answer, and the keys that answer it.
   - `src/model/reply.rs`: the draft line, and the answers to send to an agent or to a waiting run.
   - `src/model/library.rs`: the library: its cursor and its filter line.
-  - `src/model/store.rs`: the store of the project in the model: the state of its watch, and the last thread that a read gave.
+  - `src/model/store.rs`: the store of the project in the model: the state of its watch, the last thread that a read gave, the lines of home for the held actions and the waits, and the requests of their keys.
   - `src/model/new.rs`: the new screen: the work items, `with`, the slug of a work item, and the start that `enter` gives.
   - `src/views/`: home, map, agent, library, new, parley. Each view is a pure function of the model to ratatui widgets.
   - `src/keys.rs`: keys to actions.

@@ -34,16 +34,23 @@ fn split(row: &str) -> (&str, &str) {
     row.split_at(at)
 }
 
-/// The home screen of 100 columns, with the data of the fixtures: the steps of the running runs, and only the keys
-/// `enter open · n new · t answer · o in Pi · tab library · q quit` with `no host`.
+/// The home screen of 100 columns without the lines of the store, with the data of the fixtures: the counts and the
+/// steps of the running runs, and the keys `enter open · n new · t answer · o in Pi · tab library · q quit` with
+/// `no host`.
 fn expected_100() -> Vec<String> {
-    let mut rows = screen("Home (100 columns)");
+    let screen = screen("Home (100 columns)");
+    let mut rows = vec![
+        with_right(&screen[0], "1 needs you · 2 at work"),
+        screen[1].clone(),
+    ];
+    rows.extend(screen[4..8].iter().cloned());
     rows[3] = with_right(&rows[3], "item 2/2: Add the view › implement");
     rows[4] = with_right(&rows[4], "research");
-    rows[7] = format!(
+    rows.push(screen[9].clone());
+    rows.push(format!(
         "{:100}",
         " enter open · n new · t answer · o in Pi · tab library · q quit · no host"
-    );
+    ));
     rows
 }
 

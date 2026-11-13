@@ -229,7 +229,8 @@ fn wait_agents(app: &mut App, count: usize) {
     );
 }
 
-/// The rows 0 to 3 of the home screen of 100 columns with the counts of the agents of the fixtures, then the key line.
+/// The rows 0 and 1, and the lines of the parley and khan, of the home screen of 100 columns with the counts of the
+/// agents of the fixtures, then the key line.
 fn expected_100() -> Vec<String> {
     let screen = screen("Home (100 columns)");
     let top = &screen[0];
@@ -240,7 +241,8 @@ fn expected_100() -> Vec<String> {
         "{left}{}{right}",
         " ".repeat(100 - left.chars().count() - right.chars().count())
     )];
-    rows.extend(screen[1..4].iter().cloned());
+    rows.push(screen[1].clone());
+    rows.extend(screen[4..6].iter().cloned());
     rows.extend([" ".repeat(100), " ".repeat(100), " ".repeat(100)]);
     rows.push(format!(
         "{:100}",
