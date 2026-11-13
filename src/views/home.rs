@@ -8,9 +8,9 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::{MUTED, SHORT, TEXT, color, cut, draw_rows};
+use crate::day::day_time;
 use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
-use crate::project::Day;
 
 /// The key line of home, then its short form below `SHORT` columns.
 const KEYS: [&str; 2] = [
@@ -25,10 +25,6 @@ const DRAFT_KEYS: &str = "y mark sent · x drop";
 const SENT_KEYS: &str = "u mark draft";
 const OPEN: &str = " · enter open";
 const STORE_END: [&str; 2] = [" · n new · P page · tab library · q quit", " · tab library"];
-
-const MONTHS: [&str; 12] = [
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
 
 /// The key line of home for the line of the cursor of `model`, in its short form when `short`.
 pub fn keys(model: &Model, short: bool) -> String {
@@ -253,18 +249,4 @@ pub(super) fn agent_place(agent: &Agent, short: bool) -> String {
         AgentPlace::Question { n, m } => format!("question {n} of {m}"),
         AgentPlace::State => agent.state.as_str().to_owned(),
     }
-}
-
-/// `<day> <month> <HH:MM>` in UTC of the epoch milliseconds `at`, such as `13 Nov 13:12`.
-pub fn day_time(at: u64) -> String {
-    let minutes = at / 60_000;
-
-    format!("{} {:02}:{:02}", day(at), minutes / 60 % 24, minutes % 60)
-}
-
-/// `<day> <month>` in UTC of the epoch milliseconds `at`, such as `13 Nov`.
-pub fn day(at: u64) -> String {
-    let day = Day::of(at);
-
-    format!("{} {}", day.day, MONTHS[(day.month - 1) as usize])
 }

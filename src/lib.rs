@@ -3,6 +3,7 @@
 pub mod agents;
 pub mod answer;
 pub mod app;
+pub mod day;
 pub mod edit;
 pub mod env;
 pub mod follow;

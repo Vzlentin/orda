@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 
+use crate::day::Day;
 use crate::env::{self, Env};
 use crate::model::agent::{Note, Noted};
 use crate::model::store::author_name;
-use crate::project::{Day, Person, Rule, RuleGroup, Store, Term, grouped};
+use crate::project::{Person, Rule, RuleGroup, Store, Term, grouped};
 
 /// The folders of the folder of a project.
 const FOLDERS: [&str; 3] = ["vault", "memory", ".workflows"];

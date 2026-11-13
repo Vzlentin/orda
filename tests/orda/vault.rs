@@ -3,7 +3,6 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use orda::model::agent::Note;
-use orda::project::Day;
 use orda::vault::{self, Lists};
 use serde_json::json;
 
@@ -96,22 +95,6 @@ fn no_rule_that_is_not_retired_and_no_term_give_no_text() {
 
     assert_eq!(vault::rules("orda", &lists), None);
     assert_eq!(vault::glossary("orda", &lists), None);
-}
-
-#[test]
-fn a_day_is_the_civil_date_in_utc() {
-    let days = [
-        1_735_689_599_999,
-        1_735_689_600_000,
-        951_782_400_000,
-        1_794_571_200_000,
-    ]
-    .map(|at| Day::of(at).to_string());
-
-    assert_eq!(
-        days,
-        ["2024-12-31", "2025-01-01", "2000-02-29", "2026-11-13"]
-    );
 }
 
 #[test]

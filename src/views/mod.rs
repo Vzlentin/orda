@@ -2,7 +2,7 @@
 
 mod agent;
 mod boxes;
-pub mod home;
+mod home;
 mod library;
 mod map;
 mod new;

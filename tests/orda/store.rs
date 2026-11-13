@@ -1,6 +1,5 @@
 use orda::app::App;
 use orda::model::{HomeKey, Model};
-use orda::views::home::day_time;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
@@ -284,17 +283,4 @@ fn the_line_goes_when_an_event_says_that_the_action_is_no_longer_held() {
     });
 
     assert_eq!(keys(app.model())[0], HomeKey::Message(18));
-}
-
-#[test]
-fn a_time_is_its_day_month_hour_and_minute_in_utc() {
-    for (at, text) in [
-        (0, "1 Jan 00:00"),
-        (951_868_800_000, "1 Mar 00:00"),
-        (1_704_067_140_000, "31 Dec 23:59"),
-        (1_709_208_300_000, "29 Feb 12:05"),
-        (1_794_575_549_013, "13 Nov 13:12"),
-    ] {
-        assert_eq!(day_time(at), text);
-    }
 }

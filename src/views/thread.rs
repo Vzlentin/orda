@@ -7,9 +7,9 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::home::{day, day_time};
 use super::map::READING;
 use super::{MUTED, TEXT, cut, wrap};
+use crate::day::{day, day_time};
 use crate::model::Model;
 use crate::model::read::Read;
 use crate::model::store::{author_name, thread_title};

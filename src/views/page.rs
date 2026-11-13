@@ -6,8 +6,9 @@ use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
-use super::home::{Columns, day, store_keys};
+use super::home::{Columns, store_keys};
 use super::{MUTED, TEXT, WARNING, color, draw_rows};
+use crate::day::day;
 use crate::model::page::{List, ListKind, ListLine, Page, PageLine};
 use crate::model::store::{author_name, thread_title};
 use crate::model::{HomeLine, Mark, Model};
