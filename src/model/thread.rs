@@ -5,7 +5,7 @@ use super::page::{Page, StoreView};
 use super::read::Read;
 use super::store::thread_title;
 use super::{Model, Open, View};
-use crate::project::{Found, Rule, Thread, ThreadMessages};
+use crate::project::{Message, Rule, Thread, ThreadMessages};
 
 /// The view that the thread view goes back to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,13 +23,13 @@ pub struct ThreadView {
     pub read: Read<ThreadMessages>,
 }
 
-/// The view of the source of `rule`, with the page that it goes back to, and the search of its message: the message
-/// and its thread, or none when no thread has it.
+/// The view of the source of `rule`, with the page that it goes back to, and the search of its message: the message,
+/// or none when no thread has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceView {
     pub page: Page,
     pub rule: Rule,
-    pub read: Read<Option<Found>>,
+    pub read: Read<Option<Message>>,
 }
 
 impl Model {
@@ -110,7 +110,7 @@ impl Model {
         &mut self,
         project: &str,
         rule: u64,
-        found: Result<Option<Found>, String>,
+        found: Result<Option<Message>, String>,
     ) -> bool {
         let Some(StoreView::Source(view)) = self.shown_store(project) else {
             return false;

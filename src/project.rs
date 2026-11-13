@@ -433,20 +433,13 @@ pub fn read<M: From<ReadThread> + Send + 'static>(
     });
 }
 
-/// The source of a rule: the message, and the thread that has it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Found {
-    pub thread: Thread,
-    pub message: Message,
-}
-
-/// The end of the search of the source of the rule `rule` of the project `project`: the message and its thread, none
-/// when no thread has the message, or the error of a read.
+/// The end of the search of the source of the rule `rule` of the project `project`: the message, none when no thread
+/// has it, or the error of a read.
 #[derive(Debug)]
 pub struct Search {
     pub project: String,
     pub rule: u64,
-    pub found: Result<Option<Found>, String>,
+    pub found: Result<Option<Message>, String>,
 }
 
 /// Searches the message `message`, the source of the rule `rule`, in the threads `threads` of `project`, on a thread of
@@ -471,21 +464,18 @@ pub fn find<M: From<Search> + Send + 'static>(
     });
 }
 
-/// The message `message` and its thread, from the first of `threads` of `project` whose read has it.
+/// The message `message`, from the first of `threads` of `project` whose read has it.
 fn search(
     env: &Env,
     project: &str,
     message: u64,
     threads: &[u64],
-) -> Result<Option<Found>, String> {
+) -> Result<Option<Message>, String> {
     for id in threads {
         let read = host::read_thread(env, project, *id).map_err(|error| error.to_string())?;
 
         if let Some(found) = read.messages.into_iter().find(|item| item.id == message) {
-            return Ok(Some(Found {
-                thread: read.thread,
-                message: found,
-            }));
+            return Ok(Some(found));
         }
     }
 

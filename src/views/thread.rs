@@ -131,7 +131,7 @@ pub fn draw_source(frame: &mut Frame, area: Rect, model: &Model, view: &SourceVi
                 format!("message {} is in no thread", view.rule.source),
                 Style::new().fg(MUTED),
             )],
-            Some(found) => message_rows(&found.message, model.persons(), usize::from(area.width)),
+            Some(message) => message_rows(message, model.persons(), usize::from(area.width)),
         },
     };
 
