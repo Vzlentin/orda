@@ -1,6 +1,7 @@
 - Toolchain: one Cargo package `orda` at the repository root, binary `orda`, edition 2024, `rust-version = "1.98"`. The sources are in `src/`, and the tests are in `tests/`.
 - Check: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`. The judge session runs the checks listed here.
 - `docs/spec.md` is the behaviour spec. Update it in the same change as the behaviour. `docs/screens.md` has the text screens of the design: the UI that the user signed off, and the app matches it. Each screen keeps its blank rows and the trailing spaces that pad each row to the width of the screen, because the view tests compare the screens line by line. `.gitattributes` keeps `git diff --check` from flagging these trailing spaces. `README.md` has only the install, a short usage and development.
+- `docs/drive.md` is the path of the drive, `.workflows/prompts/drive.md` its tester, and `tools/term.py` its terminal. Keep the path true when a screen or a behaviour changes.
 - Dependency versions are pinned exactly (`=x.y.z`), also the dev-dependencies, and `Cargo.lock` is in Git. Add as few crates as possible.
 
 ## Architecture

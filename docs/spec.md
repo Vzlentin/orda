@@ -452,3 +452,5 @@ A `spawn` request of `host.sock` has only `prompt`, with no `files` or `prompts`
 The roles need a harness with the `todo` tool and `harness page`.
 
 A file in `.workflows/prompts/` with the name of a workflows prompt, such as `judge.md`, replaces that prompt in every workflows run of this repository. `khan`, `parley` and `show-me` are not names of workflows prompts, so they replace nothing.
+
+`drive.md` is the tester of a drive of Orda (see `docs/drive.md`). The binary does not hold it, and `drive` is not the name of a workflows prompt, so it replaces nothing.

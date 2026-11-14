@@ -1,0 +1,46 @@
+# Drive
+
+The path of a drive: the steps that a tester does in Orda, as a user does, and what each step must show. The tester drives Orda in a terminal of `tools/term.py`, and reads the screen with `screen`. The screen gives the text and the `«»` marks around the cells with a background, so a step checks only text and these marks. `spec.md` is the behaviour, and `screens.md` has the exact screens.
+
+The placeholders: `<project>` is the harness project of the drive, `<repo>` its repository, `<sock>` the socket of `term.py`, and `$XDG_STATE_HOME` the state folder of the drive. `<title>` is the `title` of the parley file of step 1, and `<slug>` is the slug of that file. `<link>` is the link of the aside after `A` in step 2. The drive gives the environment file and the log of the fake `open`.
+
+A step passes only when each *See* holds. *Fail when* names the fails that the screen of *See* cannot show.
+
+1. Start a parley on a typed text.
+   - *Do*: start `orda <project>` with `term.py serve`. Press `n`, type a short work item for `<repo>`, and press `enter` with `parley` selected.
+   - *See*: the parley view opens. Its top line shows `parley` and the typed text until the parley file has a title, then the `title` of the file. Home shows the same title. Before the first answer, the view shows `working…`, and the key line is `the parley works · esc back`.
+   - *Fail when*: Orda quits, or the top line or home shows a slug.
+2. Answer the questions.
+   - *Do*: answer one question with the key of an option, and one with your own words. Press `?` on a question, and `A` on a question.
+   - *See*: after the key of an option, its lines have the `«»` background. After your own words, the row of your own words shows the sent text with the `«»` background, and the key line is `sent your words · the parley works · esc back`. After `?`, a wrapped line of the explanation goes on at the column after its list marker. After `A`, the link of the page is the aside of the view, in full. The log of the fake `open` has the link once, and `curl -s -o /dev/null -w '%{http_code}' <link>` gives `200`.
+   - *Fail when*: an answer does not reach the agent, the log of the fake `open` has the link more than once, or curl does not give `200`.
+3. Correct the read-back.
+   - *Do*: answer the last question. On the read-back, type one correction and send it. Then press `enter`.
+   - *See*: one term for each decision, `<n>  <title>: <label>`, and no question from before. Your own words show under their term after `you said`. The right part of the top line and the place of the line of home are `read-back`. The key line is `enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back`. The correction changes the terms. `enter` sends `ok`, and the key line shows `sent ok · the parley works · esc back`.
+   - *Fail when*: the correction or `ok` does not reach the agent.
+4. See the contract.
+   - *Do*: wait until the view shows the contract. Press `x`, `q`, `?` and `A`. Run `harness --project <project> tree`, and read `$XDG_STATE_HOME/parley/<slug>.json`.
+   - *See*: the right part of the top line is `contract`, and the key line is `enter build · esc back`. The keys change nothing, and Orda does not quit. The tree has no `parley: <slug>` node. The file has `"project": "<project>"` and `"status": "contract"`. The `harness inspect` that `A` started is stopped.
+   - *Fail when*: a key reaches the agent, Orda quits, the parley node stays, or the `harness inspect` of `A` still runs.
+5. Open the contract from home.
+   - *Do*: press `esc`, and press no other key for 10 s. Then press `enter` on the contract line, and `enter` again.
+   - *See*: within 10 s, home shows `✓  parley  <title>  contract · not built`. The first `enter` opens the contract screen. The second `enter` opens new with the focus on `with` and `khan` selected, and the key line starts with `↑↓ · `. The work items of new list only the contracts of `<project>` that no run has built, each with `contract` at the end of its line.
+   - *Fail when*: the contract line needs a key to come, or new lists a contract of another project or a built one.
+6. Ship the contract.
+   - *Do*: on new, select `ship` and press `enter`. On the map before the run, press `R`. Then open the map of the run from home, and press no key for some minutes. Then go back to home, and read it every few seconds until the run ends.
+   - *See*: `enter` opens the map before the run, and `R` starts the run. Home shows `○  ship  <title>  starting…`, then the line of the run with `<title>`, not a path. The place of the run is its status chain, such as `round 1/3: review`, and it never shows a bare `running` after the first step. The boxes of the map change with no key, and a box at work shows a duration that grows.
+   - *Fail when*: the run does not start, or the map or home needs a key to change.
+7. Read the ended ship.
+   - *Do*: when the run ended, look at home and new. Open the map, then the judge agent and the implement agent, and scroll with `↑` and `↓`.
+   - *See*: home shows `✓  ship  <title>  judge … · not on main`. The contract line is gone from home and from new. An agent view shows the whole answer, then the whole prompt, wrapped, and `↑↓` scrolls to their ends. A JSON answer shows as fields. A wrapped list item goes on at the column after its `- `.
+   - *Fail when*: a text is cut, or the scroll stops before the end.
+8. Check the small things.
+   - *Do*: run `orda --help`, `orda -h` and `orda -x`, and read their output and exit codes. Press `Ctrl-C` in a view. Resize to 50 columns, open a map, and press `↓` and `↑`. Start `orda` on a project with no line. Open new at 100 and at 50 columns. Open the library with `tab`.
+   - *See*: `--help` and `-h` print the usage on stdout, and exit 0. `-x` prints `Unknown option: -x` and the usage on stderr, and exits 2. `Ctrl-C` gives `ended 0`. At 50 columns, the map is a list, and `↓` and `↑` move line by line. The empty home shows `Nothing needs you here.`, with the key line `n new · P page · tab library · q quit` (`n new · tab library` below 60 columns). The key lines of new are those of `spec.md`, Frame. At 50 columns, the description of `thermoloop` lines up with the other descriptions of `with`. The library shows each run at its local time, `MM-DD HH:MM`.
+   - *Fail when*: the library time is not local, or Orda crashes or hangs on a key.
+9. Bring the host back while a ship works.
+   - *Do*: while the ship of step 6 works, or a second small ship, find the process that listens at `$XDG_STATE_HOME/harness/<project>/host.sock`, and end it with `kill -9`.
+   - *See*: within about 5 s, the key line of home ends with ` · no host`, and the line of the run stays.
+   - *Do*: bring the host back from Orda. Orda has no key that resumes a run that is not waiting, and it starts the host only for the start of an agent from new. So press `n`, type `host check`, and press `enter` with `parley` selected. Orda runs `harness --project <project> tree --json`, and the host resumes its runs when it starts. Then press `esc` to go back to home. Start no host by hand.
+   - *See*: the parley view opens. On home, ` · no host` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main`.
+   - *Fail when*: the start fails, the run does not go on, home needs a key to follow it, or the run ends with `✗` (failed, orphaned or aborted).
