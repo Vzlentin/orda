@@ -13,6 +13,8 @@
 - `wait <seconds> <text>`: answers `seen` when the text is on the screen, or `timeout`.
 - `quit`: stops the program and the server, and answers `ok`.
 
+A SIGTERM or a SIGHUP to `serve` does the same as `quit`.
+
 A known verb with wrong arguments answers `bad <reason>` on the socket, and `send` refuses it
 with one line and exit 1 before it connects. `send` writes every answer unchanged. An unknown verb answers `unknown`.
 
@@ -24,6 +26,7 @@ at least one line, so `send` fails when the server closes with no answer.
 
 import argparse
 import fcntl
+import functools
 import math
 import os
 import pty
@@ -285,6 +288,11 @@ def remove(path):
         pass
 
 
+def quit_on(term, signum, frame):
+    """The handler of SIGTERM and SIGHUP: stops the program and the server, as `quit` does."""
+    term.quit.set()
+
+
 def start(command, cols, rows):
     pid, fd = pty.fork()
     if pid == 0:
@@ -307,6 +315,8 @@ def serve(path, cols, rows, deadline, command):
     server.listen()
     server.settimeout(ACCEPT_POLL)
     term = start(command, cols, rows)
+    for signum in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, functools.partial(quit_on, term))
     pumping = threading.Thread(target=pump, args=(term,), daemon=True)
     pumping.start()
     reaper = threading.Thread(target=reap, args=(term, pumping), daemon=True)

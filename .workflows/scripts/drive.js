@@ -24,6 +24,13 @@ const S = `/tmp/drive-${runId}`
 const ENV = `${S}/env.sh`
 const SOCK = `${S}/term.sock`
 const MODEL = { "*": { model: "claude-pool/claude-sonnet-5-5", thinking: "medium" } }
+const top = await sh(["git", "rev-parse", "--show-toplevel"])
+const term = `uv run -q ${q(`${top}/tools/term.py`)}`
+const titles = (await sh(`grep -E '^[0-9]+\\. ' ${q(`${top}/docs/drive.md`)}`))
+	.split("\n")
+	.map((line) => line.replace(/^\d+\.\s+/, "").replace(/\.$/, ""))
+const PID = q(`${S}/serve.pid`)
+const STOP_SERVE = `if [ -f ${PID} ]; then p=$(cat ${PID}); kill -TERM $p 2>/dev/null; i=0; while kill -0 $p 2>/dev/null && [ $i -lt 20 ]; do sleep 0.1; i=$((i+1)); done; kill -KILL $p 2>/dev/null; fi`
 
 /** `text` as one shell argument. */
 function q(text) {
@@ -40,46 +47,76 @@ function script(...lines) {
 	return ["#!/bin/sh", ...lines, ""].join("\n")
 }
 
-/** A failure that ends the drive before or during the tester, with the lines of the report that explain it. */
-function stop(reason, lines = []) {
-	const error = new Error(reason)
-	error.lines = lines
-	return error
+/** A failure that ends the drive before the tester answered the path, with the lines of the report that explain it. */
+class Stop extends Error {
+	constructor(reason, lines = []) {
+		super(reason)
+		this.lines = lines
+	}
 }
 
-/** The step lines, findings and not-tested lines of an answer of the tester. */
-function parse(answer) {
-	const found = {}
-	const findings = []
-	const notTested = []
-	let section = ""
+/** A failure of the tester, or of the write of its answer, with the first line of the error in `detail`. */
+class Failed extends Stop {
+	constructor(error) {
+		const detail = String(error?.message ?? error).split("\n")[0]
+		super(`the tester failed: ${detail}`)
+		this.detail = detail
+	}
+}
 
+/** An answer of the tester that does not follow the form, with the reason. */
+class Form extends Error {}
+
+/**
+ * The lines of each section of `answer`, which must be the sections `names` in order, each with at least one line.
+ * Blank lines and code fences are skipped. A section that holds only `none` is empty.
+ */
+function sections(answer, names) {
+	const found = []
 	for (const raw of String(answer).split("\n")) {
 		const line = raw.trim()
-		if (line.startsWith("```")) continue
+		if (line === "" || line.startsWith("```")) continue
 		const head = /^##\s+(.*)$/.exec(line)
 		if (head) {
-			section = head[1].trim().toLowerCase()
-			continue
-		}
-		if (line === "" || line.toLowerCase() === "none") continue
-		if (section === "path") {
-			const step = /^(\d+) (pass|fail): (.*)$/.exec(line)
-			if (step && !(step[1] in found)) found[step[1]] = { pass: step[2] === "pass", evidence: step[3] }
-		} else if (section === "findings") findings.push(line)
-		else if (section === "not tested") notTested.push(line)
+			const name = head[1].trim().toLowerCase()
+			if (name !== names[found.length]) {
+				throw new Form(`the section \`## ${head[1].trim()}\` comes where \`## ${names[found.length] ?? "nothing"}\` must come`)
+			}
+			found.push({ name, lines: [] })
+		} else if (found.length === 0) {
+			throw new Form(`the text before \`## ${names[0]}\`: \`${line}\``)
+		} else found.at(-1).lines.push(line)
 	}
+	if (found.length < names.length) throw new Form(`no section \`## ${names[found.length]}\``)
 
-	return { found, findings, notTested }
+	const result = {}
+	for (const { name, lines } of found) {
+		if (lines.length === 0) throw new Form(`the section \`## ${name}\` is empty, and holds no \`none\``)
+		const none = lines.filter((line) => line.toLowerCase() === "none").length
+		if (none > 0 && lines.length > 1) throw new Form(`the section \`## ${name}\` holds \`none\` and other lines`)
+		result[name] = none > 0 ? [] : lines
+	}
+	return result
 }
 
-const top = await sh(["git", "rev-parse", "--show-toplevel"])
-const term = `uv run -q ${q(`${top}/tools/term.py`)}`
-const titles = (await sh(`grep -E '^[0-9]+\\. ' ${q(`${top}/docs/drive.md`)}`))
-	.split("\n")
-	.map((line) => line.replace(/^\d+\.\s+/, "").replace(/\.$/, ""))
-const PID = q(`${S}/serve.pid`)
-const STOP_SERVE = `if [ -f ${PID} ]; then p=$(cat ${PID}); kill -TERM $p 2>/dev/null; i=0; while kill -0 $p 2>/dev/null && [ $i -lt 20 ]; do sleep 0.1; i=$((i+1)); done; kill -KILL $p 2>/dev/null; fi`
+/** The steps, findings and not-tested lines of the answer of the tester on the path. */
+function parsePath(answer) {
+	const { path, findings, "not tested": notTested } = sections(answer, ["path", "findings", "not tested"])
+	if (path.length !== titles.length) throw new Form(`the path has ${path.length} lines, not ${titles.length}`)
+	const steps = path.map((line, index) => {
+		const step = /^(\d+) (pass|fail): (.+)$/.exec(line)
+		if (!step) throw new Form(`the line \`${line}\` is not \`<n> pass|fail: <evidence>\``)
+		if (Number(step[1]) !== index + 1) throw new Form(`the line ${index + 1} of the path has the number ${step[1]}`)
+		return { pass: step[2] === "pass", evidence: step[3] }
+	})
+	return { steps, findings, notTested }
+}
+
+/** The findings and not-tested lines of the answer of the tester on the contract. */
+function parseContract(answer) {
+	const { findings, "not tested": notTested } = sections(answer, ["findings", "not tested"])
+	return { findings, notTested }
+}
 
 /** The last lines of the log file `file`, as lines of the report. */
 async function tail(file) {
@@ -91,52 +128,60 @@ async function checkout(name, path) {
 	try {
 		return await sh(`cd ${q(path)} && t=$(git rev-parse --show-toplevel) && [ "$t" = "$(pwd -P)" ] && echo "$t"`)
 	} catch {
-		throw stop(`--${name} ${path} is not the top level of a Git repository`)
+		throw new Stop(`--${name} ${path} is not the top level of a Git repository`)
 	}
 }
 
 /**
- * The checked arguments: the absolute checkouts, the text of the contract, and the commit of each checkout in
- * `commits`, with `PATH` for `harness` and `workflows` when the drive takes them from `PATH`.
+ * The checked arguments of the drive: the absolute checkouts, the text of the contract, and the commit of each
+ * checkout in `commits`, with `PATH` for `harness` and `workflows` when the drive takes them from `PATH`.
  */
 async function resolve() {
 	if (typeof args.budget !== "number" || !Number.isFinite(args.budget) || args.budget <= 0) {
-		throw stop(`--budget ${args.budget} is not a number of minutes above 0`)
+		throw new Stop(`--budget ${args.budget} is not a number of minutes above 0`)
 	}
-	const checkouts = {
+	let contract = ""
+	if (args.contract) {
+		try {
+			contract = await sh(`cat ${q(args.contract)}`)
+		} catch {
+			throw new Stop(`--contract ${args.contract} is not a file that the drive can read`)
+		}
+	}
+	const inputs = {
 		repo: args.repo ? await checkout("repo", args.repo) : top,
 		harness: args.harness ? await checkout("harness", args.harness) : undefined,
 		workflows: args.workflows ? await checkout("workflows", args.workflows) : undefined,
-		contract: args.contract ? await sh(`cat ${q(args.contract)}`) : "",
+		contract,
 	}
-	const commits = { orda: await sh(`git -C ${q(checkouts.repo)} rev-parse --short HEAD`) }
+	const commits = { orda: await sh(`git -C ${q(inputs.repo)} rev-parse --short HEAD`) }
 	for (const name of ["harness", "workflows"]) {
-		commits[name] = checkouts[name] ? await sh(`git -C ${q(checkouts[name])} rev-parse --short HEAD`) : "PATH"
+		commits[name] = inputs[name] ? await sh(`git -C ${q(inputs[name])} rev-parse --short HEAD`) : "PATH"
 	}
-	return { ...checkouts, commits }
+	return { ...inputs, commits }
 }
 
 /** Builds each checkout, and writes the programs of `$S/bin`. */
-async function build(checkouts) {
+async function build(inputs) {
 	phase("build")
 
 	await sh(`mkdir -p ${q(`${S}/bin`)}`)
-	const builds = [{ name: "orda", dir: checkouts.repo, cmd: "cargo build --release" }]
+	const builds = [{ name: "orda", dir: inputs.repo, cmd: "cargo build --release" }]
 	for (const name of ["harness", "workflows"]) {
-		if (checkouts[name]) builds.push({ name, dir: checkouts[name], cmd: "{ [ -d node_modules ] || npm ci; } && npm run build" })
+		if (inputs[name]) builds.push({ name, dir: inputs[name], cmd: "{ [ -d node_modules ] || npm ci; } && npm run build" })
 	}
 	for (const { name, dir, cmd } of builds) {
 		const file = `${S}/build-${name}.log`
 		log(`build ${name}`)
 		if (!(await ok(`cd ${q(dir)} && { ${cmd}; } > ${q(file)} 2>&1`))) {
-			throw stop(`the build of ${name} failed`, await tail(file))
+			throw new Stop(`the build of ${name} failed`, await tail(file))
 		}
 	}
 
-	await sh(write(`${S}/bin/orda`, script(`exec ${q(`${checkouts.repo}/target/release/orda`)} "$@"`), { exec: true }))
+	await sh(write(`${S}/bin/orda`, script(`exec ${q(`${inputs.repo}/target/release/orda`)} "$@"`), { exec: true }))
 	for (const name of ["harness", "workflows"]) {
-		if (checkouts[name]) {
-			await sh(write(`${S}/bin/${name}`, script(`exec node ${q(`${checkouts[name]}/dist/cli.js`)} "$@"`), { exec: true }))
+		if (inputs[name]) {
+			await sh(write(`${S}/bin/${name}`, script(`exec node ${q(`${inputs[name]}/dist/cli.js`)} "$@"`), { exec: true }))
 		}
 	}
 	for (const name of ["open", "xdg-open"]) {
@@ -145,14 +190,14 @@ async function build(checkouts) {
 }
 
 /** Makes the state of the project, starts Orda in `term.py serve`, and waits until Orda shows home. */
-async function start(checkouts) {
+async function start(inputs) {
 	phase("start")
 
 	const config = `${S}/config`
 	const entries = JSON.parse(
 		await sh(`cat "\${XDG_CONFIG_HOME:-$HOME/.config}/harness/entries.json" 2>/dev/null || echo '{}'`),
 	)
-	if (checkouts.workflows) entries.workflows = `${checkouts.workflows}/dist/entry.js`
+	if (inputs.workflows) entries.workflows = `${inputs.workflows}/dist/entry.js`
 	await sh(
 		[
 			`mkdir -p ${q(`${config}/harness`)} ${q(`${config}/workflows`)} ${q(`${S}/state`)}`,
@@ -177,6 +222,7 @@ async function start(checkouts) {
 	await sh(
 		[
 			STOP_SERVE,
+			`rm -f ${q(SOCK)}`,
 			`. ${q(ENV)}`,
 			`cd ${q(`${S}/repo`)}`,
 			`nohup ${term} serve ${q(SOCK)} 120 34 --deadline ${args.budget * 60} -- orda ${PROJECT} > ${q(`${S}/serve.log`)} 2>&1 < /dev/null &`,
@@ -184,16 +230,41 @@ async function start(checkouts) {
 		].join("\n"),
 	)
 	if (!(await ok(`i=0; while [ ! -S ${q(SOCK)} ] && [ $i -lt 120 ]; do sleep 1; i=$((i+1)); done; [ -S ${q(SOCK)} ]`))) {
-		throw stop("the socket of term.py did not come in 120 s", await tail(`${S}/serve.log`))
+		throw new Stop("the socket of term.py did not come in 120 s", await tail(`${S}/serve.log`))
 	}
 	const seen = await sh(`${term} send ${q(SOCK)} wait 60 'tab library' 2>&1 || true`)
 	if (seen !== "seen") {
 		const screen = await sh(`${term} send ${q(SOCK)} screen plain 2>&1 || true`)
-		throw stop(`Orda did not show home in 60 s: ${seen.split("\n")[0]}`, screen.split("\n"))
+		throw new Stop(`Orda did not show home in 60 s: ${seen.split("\n")[0]}`, screen.split("\n"))
 	}
 }
 
-/** Runs the tester on the path, then on the contract when there is one, and returns the step lines with the findings. */
+/**
+ * The answer of the tester to `prompt` in the turn `turn`, kept in `$S/answer-<turn>.md`, and the name of that file.
+ * A failure of the tester or of the write throws `Failed`.
+ */
+async function ask(tester, turn, prompt) {
+	const file = `${S}/answer-${turn}.md`
+	try {
+		const answer = await tester.ask(prompt)
+		await sh(write(file, String(answer)))
+		return { answer, file }
+	} catch (error) {
+		throw new Failed(error)
+	}
+}
+
+/** The path in the answer `answer` of the file `file`, or a `Stop` when the answer does not follow the form. */
+function parseOrStop({ answer, file }) {
+	try {
+		return parsePath(answer)
+	} catch (error) {
+		if (!(error instanceof Form)) throw error
+		throw new Stop(`the answer of the tester does not follow the form: ${error.message}`, [`answer ${file}`])
+	}
+}
+
+/** Runs the tester on the path, then on the contract when there is one, and returns its steps and findings. */
 async function test({ contract, commits }) {
 	phase("path")
 
@@ -208,45 +279,48 @@ async function test({ contract, commits }) {
 		`- The time of the drive: ${args.budget} min.`,
 	].join("\n")
 	const tester = session("tester")
-	const path = parse(await tester.ask(prompts.drive({ drive: facts })))
+	const first = await ask(tester, "path", prompts.drive({ drive: facts, steps: String(titles.length) }))
+	const answers = [first.file]
+	const path = parseOrStop(first)
 	const findings = [...path.findings]
 	const notTested = [...path.notTested]
 
 	if (contract) {
 		phase("contract")
 
-		const turn = parse(
-			await tester.ask(
-				`## drive contract\n\n${contract}\n\nIn the same Orda, try each thing that this contract says a user can do. Answer with the same form: give the 9 step lines of your first answer again, and the findings and the not tested lines of this contract.`,
-			),
-		)
-		findings.push(...turn.findings)
-		notTested.push(...turn.notTested)
+		try {
+			const { answer, file } = await ask(
+				tester,
+				"contract",
+				`## drive contract\n\n${contract}\n\nIn the same Orda, try each thing that this contract says a user can do. Answer only with this form, with no step line:\n\n\`\`\`\n## findings\n1. <what looks wrong>: \`<screen text>\`\n## not tested\n- <what, and why>\n\`\`\`\n\nAn empty section holds \`none\`.`,
+			)
+			answers.push(file)
+			const turn = parseContract(answer)
+			findings.push(...turn.findings)
+			notTested.push(...turn.notTested)
+		} catch (error) {
+			if (error instanceof Failed) findings.push(`the contract turn of the tester failed: ${error.detail}`)
+			else if (error instanceof Form) findings.push(`the contract turn of the tester does not follow the form: ${error.message}`)
+			else throw error
+		}
 	}
 
-	return { found: path.found, findings, notTested }
+	return { steps: path.steps, findings, notTested, answers }
 }
 
-/** The phases of the drive, in order, and their answer with the commits under test. */
+/** The answer of the tester with the commits under test, or the failure that ended the drive before it. */
 async function drive() {
-	let checkouts
+	let commits = {}
 	try {
-		checkouts = await resolve()
-		await build(checkouts)
-		await start(checkouts)
-		return { ...(await test(checkouts)), commits: checkouts.commits }
+		const inputs = await resolve()
+		commits = inputs.commits
+		await build(inputs)
+		await start(inputs)
+		return { commits, answer: await test(inputs) }
 	} catch (error) {
-		return notReached(error, checkouts?.commits ?? {})
+		if (!(error instanceof Stop)) throw error
+		return { commits, failure: { reason: error.message, lines: error.lines } }
 	}
-}
-
-/** The answer of a drive that `error` ended before the tester answered: every step not reached. */
-function notReached(error, commits) {
-	const found = {}
-	titles.forEach((_, index) => {
-		found[index + 1] = { pass: false, evidence: `not reached: ${error.message.split("\n")[0]}` }
-	})
-	return { found, findings: [], notTested: [], lines: error.lines ?? [], commits }
 }
 
 /** Stops Orda and every process of the drive, and removes the state folder when the drive passed. */
@@ -272,23 +346,35 @@ async function end(passed) {
 let result
 
 try {
-	const answer = await drive()
+	const { commits, answer, failure } = await drive()
 
 	phase("report")
 
 	const steps = titles.map((title, index) => {
-		const step = answer.found[index + 1] ?? { pass: false, evidence: "no line in the answer of the tester" }
+		const step = answer?.steps[index] ?? { pass: false, evidence: "not reached" }
 		return { step: index + 1, title, pass: step.pass, evidence: step.evidence }
 	})
+	const findings = answer?.findings ?? []
 	const passed = steps.filter((step) => step.pass).length
 	const status = passed === steps.length ? "passed" : "failed"
 	const report = [
-		`drive ${passed} of ${steps.length} · orda ${answer.commits.orda ?? "not built"} · project ${PROJECT}`,
+		`drive ${passed} of ${steps.length} · orda ${commits.orda ?? "not built"} · project ${PROJECT}`,
 		...steps.map((step) => `${step.pass ? "✓" : "✗"} ${step.step}  ${step.title}: ${step.evidence}`),
-		...answer.findings,
-		...(status === "failed" ? [`state ${S}`, ...(answer.lines ?? [])] : []),
+		...findings,
+		...(failure ? [failure.reason, ...failure.lines] : []),
+		...(answer?.answers ?? []).map((file) => `answer ${file}`),
+		...(status === "failed" ? [`state ${S}`] : []),
 	]
-	result = { status, steps, findings: answer.findings, notTested: answer.notTested, state: S, commits: answer.commits, report }
+	result = {
+		status,
+		steps,
+		findings,
+		notTested: answer?.notTested ?? [],
+		failure: failure?.reason,
+		state: S,
+		commits,
+		report,
+	}
 } finally {
 	await end(result?.status === "passed")
 }

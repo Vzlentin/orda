@@ -41,9 +41,9 @@ A step passes only when each *See* holds. *Fail when* names the fails that the s
 9. Bring the host back while a ship works.
    - *Do*: while the ship of step 6 works, or a second small ship, find the process that listens at `$XDG_STATE_HOME/harness/<project>/host.sock`, and end it with `kill -9`.
    - *See*: within about 5 s, the key line of home ends with ` · no host`, and the line of the run stays.
-   - *Do*: bring the host back from Orda. Orda has no key that resumes a run that is not waiting, and it starts the host only for the start of an agent from new. So press `n`, type `host check`, and press `enter` with `parley` selected. Orda runs `harness --project <project> tree --json`, and the host resumes its runs when it starts. Then press `esc` to go back to home. Start no host by hand.
-   - *See*: the parley view opens. On home, ` · no host` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main`.
-   - *Fail when*: the start fails, the run does not go on, home needs a key to follow it, or the run ends with `✗` (failed, orphaned or aborted).
+   - *Do*: in a shell that sources the environment file, run `workflows list --json` and take the ID of the run of the ship. In the same kind of shell, run `workflows resume <run-id> --background`, with a timeout. Then read home every few seconds, and press no key.
+   - *See*: on home, ` · no host` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main`.
+   - *Fail when*: the resume fails, the run does not go on, home needs a key to follow it, or the run ends with `✗` (failed, orphaned or aborted).
 
 ## Start a drive
 
@@ -53,7 +53,7 @@ Start a drive from the main checkout of Orda:
 workflows drive [--repo <worktree>] [--harness <checkout>] [--workflows <checkout>] [--contract <file>] [--budget 30]
 ```
 
-`.workflows/scripts/drive.js` builds Orda in release mode from `--repo` (default: the checkout of the start), and builds each checkout of `--harness` and `--workflows`. Without one of these checkouts, the command on `PATH` is used. The drive starts `orda qa` in `tools/term.py` at 120x34, then one tester session does the path. With `--contract`, the same session then tries the drive contract. The tester has `--budget` minutes. The drive passes only when each step passes. The findings do not change the status.
+`.workflows/scripts/drive.js` builds Orda in release mode from `--repo` (default: the checkout of the start), and builds each checkout of `--harness` and `--workflows`. Without one of these checkouts, the command on `PATH` is used. `--repo` is a plain argument, not `meta.repo`: the run does not change to the checkout of `--repo`. So the script, the tester prompt, this path and `tools/term.py` always come from the checkout where the command starts. The drive starts `orda qa` in `tools/term.py` at 120x34, then one tester session does the path. With `--contract`, the same session then tries the drive contract. The tester has `--budget` minutes. The drive passes only when each step passes. The findings do not change the status. The tester answers in a fixed form: its sections, and one line for each step of the path. The drive refuses an answer in another form, and fails with the line `the answer of the tester does not follow the form: <why>`. It keeps each answer in `answer-<turn>.md` of the state folder, and the report names that file. A failure of the contract turn does not change the steps: the report gives it as a finding.
 
 ## Cost
 
@@ -61,13 +61,14 @@ A drive costs up to the budget of the tester, plus the real parley and ship that
 
 ## State folder
 
-The state of a drive is in `/tmp/drive-<run>`: the environment file `env.sh`, the wrappers and the fake `open` in `bin/`, the `config/` and `state/` folders of the project `qa`, its repository `repo/`, the socket of `term.py`, the log of the fake `open`, and the build logs. At the end, the drive stops each process that runs in this folder. It removes the folder when the drive passes, and keeps it when the drive fails.
+The state of a drive is in `/tmp/drive-<run>`: the environment file `env.sh`, the wrappers and the fake `open` in `bin/`, the `config/` and `state/` folders of the project `qa`, its repository `repo/`, the socket of `term.py`, the log of the fake `open`, the answers of the tester, and the build logs. At the end, the drive stops each process that runs in this folder. It removes the folder when the drive passes, and keeps it when the drive fails.
 
 ## Limits
 
 - The project agent, and a spawn with no model, use the Pi settings of the user.
 - The drive does not reach the Pi tools and widgets, the Pi gate, or the commands that Orda does not call.
 - With both `--harness` and `--workflows`, a host that workflows starts uses the harness in the `node_modules` of the workflows checkout.
+- With `--harness` and no `--workflows`, the `workflows resume` of step 9 starts the host with the harness in the `workflows` package on `PATH`, not with the `harness` under test. So the host of step 9 does not run the harness under test.
 - The drive needs `cargo`, `npm`, `node`, `uv` and `lsof` on the `PATH` of the host.
 
 ## Proof

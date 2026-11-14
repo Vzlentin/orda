@@ -227,24 +227,23 @@ fn the_end_of_the_program_answers_its_code_and_last_screen() {
     server.ends();
 }
 
-#[test]
-fn the_deadline_kills_the_process_group_and_send_says_the_time_is_over() {
-    let sandbox = Sandbox::new();
-    let pid_file = sandbox.temp.join("pid");
+/// Serves a program that starts `sleep 600` in its group, and gives the server with the PID of `sleep`.
+fn serve_sleep(sandbox: &Sandbox, name: &str, deadline: &str) -> (Server, i32) {
+    let pid_file = sandbox.temp.join(format!("{name}.pid"));
     let program = format!("sleep 600 & echo $! > '{}'; wait", pid_file.display());
-    let mut server = Server::start(&sandbox, "d", "3", &program);
-    let pid: i32 = until(
+    let server = Server::start(sandbox, name, deadline, &program);
+    let pid = until(
         || {
             thread::sleep(Duration::from_millis(20));
             fs::read_to_string(&pid_file).ok()?.trim().parse().ok()
         },
         || "no pid of sleep".to_owned(),
     );
+    (server, pid)
+}
 
-    // The deadline passes while this wait is in progress.
-    let line = failure(&send(&sandbox, &server.socket, &["wait", "30", "never"]));
-    assert!(line.contains("time of the drive is over"), "{line}");
-    server.ends();
+/// Waits until the process `pid` is gone.
+fn gone(pid: i32) {
     until(
         || {
             thread::sleep(Duration::from_millis(20));
@@ -255,6 +254,32 @@ fn the_deadline_kills_the_process_group_and_send_says_the_time_is_over() {
         },
         || format!("sleep {pid} is still alive"),
     );
+}
+
+#[test]
+fn a_term_to_serve_ends_the_program_and_removes_the_socket() {
+    let sandbox = Sandbox::new();
+    let (mut server, pid) = serve_sleep(&sandbox, "t", "60");
+
+    // SAFETY: kill only sends a signal to the child, which is not reaped yet.
+    unsafe { libc::kill(server.child.id() as i32, libc::SIGTERM) };
+
+    server.ends();
+    gone(pid);
+    let line = failure(&send(&sandbox, &server.socket, &["screen", "plain"]));
+    assert!(line.contains("no server"), "{line}");
+}
+
+#[test]
+fn the_deadline_kills_the_process_group_and_send_says_the_time_is_over() {
+    let sandbox = Sandbox::new();
+    let (mut server, pid) = serve_sleep(&sandbox, "d", "3");
+
+    // The deadline passes while this wait is in progress.
+    let line = failure(&send(&sandbox, &server.socket, &["wait", "30", "never"]));
+    assert!(line.contains("time of the drive is over"), "{line}");
+    server.ends();
+    gone(pid);
 
     let line = failure(&send(&sandbox, &server.socket, &["screen"]));
     assert!(line.contains("time of the drive is over"), "{line}");
