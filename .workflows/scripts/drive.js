@@ -189,10 +189,15 @@ async function build(inputs) {
 	}
 }
 
-/** Makes the state of the project, starts Orda in `term.py serve`, and waits until Orda shows home. */
+/**
+ * Makes the state of the project, starts Orda in `term.py serve`, waits until Orda shows home, and returns the
+ * repository of the project. The repository is under the real path of `S`, because harness finds the project of a
+ * command from the real path of its directory (`/private/tmp` on macOS, not `/tmp`).
+ */
 async function start(inputs) {
 	phase("start")
 
+	const repo = `${await sh(`mkdir -p ${q(S)} && cd ${q(S)} && pwd -P`)}/repo`
 	const config = `${S}/config`
 	const entries = JSON.parse(
 		await sh(`cat "\${XDG_CONFIG_HOME:-$HOME/.config}/harness/entries.json" 2>/dev/null || echo '{}'`),
@@ -202,7 +207,7 @@ async function start(inputs) {
 		[
 			`mkdir -p ${q(`${config}/harness`)} ${q(`${config}/workflows`)} ${q(`${S}/state`)}`,
 			`ln -sfn "\${XDG_CONFIG_HOME:-$HOME/.config}/git" ${q(`${config}/git`)}`,
-			write(`${config}/harness/projects.json`, `${JSON.stringify({ [PROJECT]: `${S}/repo` })}\n`),
+			write(`${config}/harness/projects.json`, `${JSON.stringify({ [PROJECT]: repo })}\n`),
 			write(`${config}/harness/entries.json`, `${JSON.stringify(entries, null, "\t")}\n`),
 			write(`${config}/workflows/agents.json`, `${JSON.stringify(MODEL)}\n`),
 			write(
@@ -216,7 +221,7 @@ async function start(inputs) {
 		].join(" && "),
 	)
 	await sh(
-		`. ${q(ENV)} && [ -d ${q(`${S}/repo/.git`)} ] || { mkdir -p ${q(`${S}/repo`)} && cd ${q(`${S}/repo`)} && git init -q -b main && printf 'print("hello")\\n' > hello.py && git add -A && git commit -qm 'chore: start'; }`,
+		`. ${q(ENV)} && [ -d ${q(`${repo}/.git`)} ] || { mkdir -p ${q(repo)} && cd ${q(repo)} && git init -q -b main && printf 'print("hello")\\n' > hello.py && git add -A && git commit -qm 'chore: start'; }`,
 	)
 
 	await sh(
@@ -224,7 +229,7 @@ async function start(inputs) {
 			STOP_SERVE,
 			`rm -f ${q(SOCK)}`,
 			`. ${q(ENV)}`,
-			`cd ${q(`${S}/repo`)}`,
+			`cd ${q(repo)}`,
 			`nohup ${term} serve ${q(SOCK)} 120 34 --deadline ${args.budget * 60} -- orda ${PROJECT} > ${q(`${S}/serve.log`)} 2>&1 < /dev/null &`,
 			`echo $! > ${PID}`,
 		].join("\n"),
@@ -237,6 +242,7 @@ async function start(inputs) {
 		const screen = await sh(`${term} send ${q(SOCK)} screen plain 2>&1 || true`)
 		throw new Stop(`Orda did not show home in 60 s: ${seen.split("\n")[0]}`, screen.split("\n"))
 	}
+	return repo
 }
 
 /**
@@ -264,13 +270,16 @@ function parseOrStop({ answer, file }) {
 	}
 }
 
-/** Runs the tester on the path, then on the contract when there is one, and returns its steps and findings. */
-async function test({ contract, commits }) {
+/**
+ * Runs the tester on the path in the project with the repository `repo`, then on the contract when there is one, and
+ * returns its steps and findings.
+ */
+async function test({ contract, commits }, repo) {
 	phase("path")
 
 	const facts = [
 		`- The environment file: \`${ENV}\`.`,
-		`- The project: \`${PROJECT}\`, with the repository \`${S}/repo\`.`,
+		`- The project: \`${PROJECT}\`, with the repository \`${repo}\`.`,
 		`- The socket \`${SOCK}\`, where the drive already runs \`orda ${PROJECT}\` at 120x34. Its folder \`${S}\` takes the socket of another \`serve\`.`,
 		`- The state folder: \`${S}/state\` (\`$XDG_STATE_HOME\`).`,
 		`- The log of the fake \`open\`: \`${S}/open.log\`.`,
@@ -315,8 +324,8 @@ async function drive() {
 		const inputs = await resolve()
 		commits = inputs.commits
 		await build(inputs)
-		await start(inputs)
-		return { commits, answer: await test(inputs) }
+		const repo = await start(inputs)
+		return { commits, answer: await test(inputs, repo) }
 	} catch (error) {
 		if (!(error instanceof Stop)) throw error
 		return { commits, failure: { reason: error.message, lines: error.lines } }

@@ -7,8 +7,8 @@ The placeholders: `<project>` is the harness project of the drive, `<repo>` its 
 A step passes only when each *See* holds. *Fail when* names the fails that the screen of *See* cannot show.
 
 1. Start a parley on a typed text.
-   - *Do*: the drive has already started `orda <project>` at `<sock>`. Press `n`, type a short work item for `<repo>`, and press `enter` with `parley` selected.
-   - *See*: the parley view opens. Its top line shows `parley` and the typed text until the parley file has a title, then the `title` of the file. Home shows the same title. Before the first answer, the view shows `working…`, and the key line is `the parley works · esc back`.
+   - *Do*: the drive has already started `orda <project>` at `<sock>`, at 120 columns. Before you press `n`, read home. Then resize to 50 columns, read home, and resize back to 120 columns. Press `n`, type a short work item for `<repo>`, and press `enter` with `parley` selected.
+   - *See*: before `n`, the empty home shows `Nothing needs you here.`. Its key line is `n new · P page · tab library · q quit` at 120 columns, and `n new · tab library` at 50 columns. Before the first agent starts, each key line can end with ` · no host`. After `n`, the parley view opens. Its top line shows `parley` and the typed text until the parley file has a title, then the `title` of the file. Home shows the same title. Before the first answer, the view shows `working…`, and the key line is `the parley works · esc back`.
    - *Fail when*: Orda quits, or the top line or home shows a slug.
 2. Answer the questions.
    - *Do*: answer one question with the key of an option, and one with your own words. Press `?` on a question, and `A` on a question.
@@ -35,13 +35,13 @@ A step passes only when each *See* holds. *Fail when* names the fails that the s
    - *See*: home shows `✓  ship  <title>  judge … · not on main`. The contract line is gone from home and from new. An agent view shows the whole answer, then the whole prompt, wrapped, and `↑↓` scrolls to their ends. A JSON answer shows as fields. A wrapped list item goes on at the column after its `- `.
    - *Fail when*: a text is cut, or the scroll stops before the end.
 8. Check the small things.
-   - *Do*: run `orda --help`, `orda -h` and `orda -x`, and read their output and exit codes. Press `Ctrl-C` in a view. Resize to 50 columns, open a map, and press `↓` and `↑`. Start `orda` on a project with no line. Open new at 100 and at 50 columns. Open the library with `tab`.
-   - *See*: `--help` and `-h` print the usage on stdout, and exit 0. `-x` prints `Unknown option: -x` and the usage on stderr, and exits 2. `Ctrl-C` gives `ended 0`. At 50 columns, the map is a list, and `↓` and `↑` move line by line. The empty home shows `Nothing needs you here.`, with the key line `n new · P page · tab library · q quit` (`n new · tab library` below 60 columns). The key lines of new are those of `spec.md`, Frame. At 50 columns, the description of `thermoloop` lines up with the other descriptions of `with`. The library shows each run at its local time, `MM-DD HH:MM`.
+   - *Do*: run `orda --help`, `orda -h` and `orda -x`, and read their output and exit codes. Press `Ctrl-C` in a view. Resize to 50 columns, open a map, and press `↓` and `↑`. Open new at 100 and at 50 columns. Open the library with `tab`.
+   - *See*: `--help` and `-h` print the usage on stdout, and exit 0. `-x` prints `Unknown option: -x` and the usage on stderr, and exits 2. `Ctrl-C` gives `ended 0`. At 50 columns, the map is a list, and `↓` and `↑` move line by line. The key lines of new are those of `spec.md`, Frame. At 50 columns, the description of `thermoloop` lines up with the other descriptions of `with`. The library shows each run at its local time, `MM-DD HH:MM`.
    - *Fail when*: the library time is not local, or Orda crashes or hangs on a key.
 9. Bring the host back while a ship works.
    - *Do*: while the ship of step 6 works, or a second small ship, find the process that listens at `$XDG_STATE_HOME/harness/<project>/host.sock`, and end it with `kill -9`.
    - *See*: within about 5 s, the key line of home ends with ` · no host`, and the line of the run stays.
-   - *Do*: in a shell that sources the environment file, run `workflows list --json` and take the ID of the run of the ship. In the same kind of shell, run `workflows resume <run-id> --background`, with a timeout. Then read home every few seconds, and press no key.
+   - *Do*: in a shell in `<repo>` that sources the environment file, run `workflows list --json` and take the ID of the run of the ship. In the same kind of shell, run `workflows resume <run-id> --background`, with a timeout. Then read home every few seconds, and press no key.
    - *See*: on home, ` · no host` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main`.
    - *Fail when*: the resume fails, the run does not go on, home needs a key to follow it, or the run ends with `✗` (failed, orphaned or aborted).
 
