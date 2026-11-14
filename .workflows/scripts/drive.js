@@ -69,7 +69,8 @@ class Form extends Error {}
 
 /**
  * The lines of each section of `answer`, which must be the sections `names` in order, each with at least one line.
- * Blank lines and code fences are skipped. A section that holds only `none` is empty.
+ * Blank lines, code fences and the text before the first section are skipped. A section that holds only `none` is
+ * empty.
  */
 function sections(answer, names) {
 	const found = []
@@ -83,9 +84,7 @@ function sections(answer, names) {
 				throw new Form(`the section \`## ${head[1].trim()}\` comes where \`## ${names[found.length] ?? "nothing"}\` must come`)
 			}
 			found.push({ name, lines: [] })
-		} else if (found.length === 0) {
-			throw new Form(`the text before \`## ${names[0]}\`: \`${line}\``)
-		} else found.at(-1).lines.push(line)
+		} else if (found.length > 0) found.at(-1).lines.push(line)
 	}
 	if (found.length < names.length) throw new Form(`no section \`## ${names[found.length]}\``)
 
