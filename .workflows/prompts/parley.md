@@ -34,7 +34,7 @@ Life also shapes by deletion: a hand gets its fingers when the cells between the
 Each parley has one file, `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json`. It is the only copy of the decisions, from the first question to the contract. Write the file yourself, and create the folder when it is missing. Write each decision once. Decision numbers never change.
 
 - The file holds at most 5 open decisions. A decision that waits its turn goes into the file when an open decision closes.
-- After each write, run `node /home/vzl/.agents/skills/parley/decisions.mjs <slug>`. It checks the file, and prints one error line when the file is wrong: then correct the file and run it again. It is a check: do not show its output to the user.
+- After each write, run `node ~/.agents/skills/parley/decisions.mjs <slug>`. It checks the file, and prints one error line when the file is wrong: then correct the file and run it again. It is a check: do not show its output to the user.
 
 The fields. A key that is not in this list is an error.
 
@@ -150,9 +150,9 @@ After each answer, apply it to the file, run `decisions.mjs`, and ask the next o
 
 On `A`:
 
-1. Read the section "Page" of `/home/vzl/.agents/skills/parley/SKILL.md`. Load the skills `artifacts` (`/home/vzl/.agents/skills/artifacts/SKILL.md`) and `show-me` (`/home/vzl/.agents/skills/show-me/SKILL.md`) only when you must draw a view: `today.html`, or the view of an open decision that has no view file.
+1. Read the section "Page" of `~/.agents/skills/parley/SKILL.md`. Load the skills `artifacts` (`~/.agents/skills/artifacts/SKILL.md`) and `show-me` (`~/.agents/skills/show-me/SKILL.md`) only when you must draw a view: `today.html`, or the view of an open decision that has no view file.
 2. Write `/tmp/pages/<slug>/page.html`. Start it with the text of `today.html`. Write `today.html` first when it is missing, or when an answer changed what is true today. Then write one `<decision n="N">…</decision>` for each open decision, at most 5. Inside its tag, put the text of `<n>.html`, else the lines of `<n>.txt` after its first line in `<pre>`, with `&` as `&amp;`, `<` as `&lt;` and `>` as `&gt;`. Do not write an option, a plan or an answer in the file: the build takes them from the decisions file.
-3. Run `node /home/vzl/.agents/skills/parley/build.mjs <slug>`. It builds the page into `/tmp/pages/<slug>/index.html`. When it prints an error line, correct `page.html` and run it again.
+3. Run `node ~/.agents/skills/parley/build.mjs <slug>`. It builds the page into `/tmp/pages/<slug>/index.html`. When it prints an error line, correct `page.html` and run it again.
 4. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`. When its line of the link ends with `(no server listens: harness inspect serves the pages)`, start `harness inspect --tailscale`, with the same address options, detached from your turn, and print its PID: `nohup harness inspect --tailscale >/dev/null 2>&1 & echo $!`. Note that PID: you stop this server at the contract.
 5. Send a GET to the link, such as `curl -fsS -o /dev/null <link>`, and try again for some seconds until it succeeds. Answer with the link only, after a GET of it succeeded. When the command prints more than one link, give the one with the Tailscale address.
 
