@@ -20,4 +20,5 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
+      - uses: astral-sh/setup-uv@v7
       - run: cargo test

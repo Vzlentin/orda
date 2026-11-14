@@ -27,6 +27,7 @@ mod runs;
 mod sources;
 mod store;
 mod support;
+mod term;
 mod terminal;
 mod thread;
 mod todos;

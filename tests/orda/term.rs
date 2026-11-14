@@ -1,0 +1,261 @@
+//! The terminal tool of the drive, `tools/term.py`, run with `uv` as an agent runs it.
+
+use std::fs;
+use std::io::{self, Read, Write};
+use std::net::Shutdown;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use crate::support::{READ, Sandbox, output, safe_path, until};
+
+const TOOL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/term.py");
+/// The cache of `uv` is build state, so that each run does not fetch `pyte` again.
+const UV_CACHE: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/uv-cache");
+
+/// `uv run tools/term.py` with the directories of the sandbox.
+fn tool(sandbox: &Sandbox) -> Command {
+    let mut command = Command::new("uv");
+    command
+        .args(["run", "--quiet", TOOL])
+        .env("HOME", &sandbox.home)
+        .env("XDG_CONFIG_HOME", &sandbox.config)
+        .env("XDG_STATE_HOME", &sandbox.state)
+        .env("PATH", safe_path())
+        .env("UV_CACHE_DIR", UV_CACHE);
+    command
+}
+
+/// A `serve` process, killed when the test ends.
+struct Server {
+    child: Child,
+    socket: PathBuf,
+}
+
+impl Server {
+    /// Serves `program` at 40x10 on the socket `<temp>/<name>.sock`, and waits until the socket exists.
+    fn start(sandbox: &Sandbox, name: &str, deadline: &str, program: &str) -> Server {
+        let socket = sandbox.temp.join(format!("{name}.sock"));
+        let log = fs::File::create(sandbox.temp.join(format!("{name}.log"))).unwrap();
+        let child = tool(sandbox)
+            .arg("serve")
+            .arg(&socket)
+            .args([
+                "40",
+                "10",
+                "--deadline",
+                deadline,
+                "--",
+                "sh",
+                "-c",
+                program,
+            ])
+            .stdin(Stdio::null())
+            .stdout(log.try_clone().unwrap())
+            .stderr(log)
+            .spawn()
+            .unwrap();
+        let server = Server { child, socket };
+
+        until(
+            || {
+                thread::sleep(Duration::from_millis(20));
+                server.socket.exists().then_some(())
+            },
+            || format!("no socket {}", server.socket.display()),
+        );
+        server
+    }
+
+    /// Waits until the server exits, and checks that it removed its socket.
+    fn ends(&mut self) {
+        until(
+            || {
+                thread::sleep(Duration::from_millis(20));
+                self.child.try_wait().unwrap()
+            },
+            || "the server did not exit".to_owned(),
+        );
+        assert!(!self.socket.exists(), "the socket is still there");
+    }
+}
+
+impl Drop for Server {
+    /// Sends SIGTERM, which `uv` passes to Python, and SIGKILL if `uv` is still there after one second.
+    fn drop(&mut self) {
+        let pid = self.child.id() as i32;
+        // SAFETY: kill only sends a signal to the child, which is not reaped yet.
+        unsafe { libc::kill(pid, libc::SIGTERM) };
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while Instant::now() < deadline && matches!(self.child.try_wait(), Ok(None)) {
+            thread::sleep(Duration::from_millis(20));
+        }
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// `send <socket> <args>`.
+fn send(sandbox: &Sandbox, socket: &Path, args: &[&str]) -> Output {
+    output(
+        tool(sandbox).arg("send").arg(socket).args(args),
+        &format!("send {args:?}"),
+    )
+}
+
+/// The answer of `send`, which must succeed.
+fn answer(sandbox: &Sandbox, socket: &Path, args: &[&str]) -> String {
+    let output = send(sandbox, socket, args);
+    assert!(
+        output.status.success(),
+        "send {args:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// The one line that a failed `send` wrote on stderr.
+fn failure(output: &Output) -> String {
+    assert!(!output.status.success(), "send succeeded");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let lines: Vec<&str> = stderr.lines().collect();
+    assert_eq!(lines.len(), 1, "{stderr}");
+    lines[0].to_owned()
+}
+
+#[test]
+fn the_requests_type_wait_read_resize_and_quit() {
+    let sandbox = Sandbox::new();
+    let mut server = Server::start(
+        &sandbox,
+        "a",
+        "60",
+        r#"printf "a\033[41mbc\033[0m\n"; exec cat"#,
+    );
+    let socket = server.socket.clone();
+
+    assert_eq!(
+        answer(&sandbox, &socket, &["wait", "0.5", "hello"]),
+        "timeout\n"
+    );
+    assert_eq!(answer(&sandbox, &socket, &["keys", "hello<enter>"]), "ok\n");
+    assert_eq!(answer(&sandbox, &socket, &["wait", "5", "hello"]), "seen\n");
+
+    let screen = answer(&sandbox, &socket, &["screen"]);
+    assert!(screen.contains("a«bc»"), "{screen}");
+    let plain = answer(&sandbox, &socket, &["screen", "plain"]);
+    assert!(plain.contains("abc") && plain.contains("hello"), "{plain}");
+
+    assert_eq!(answer(&sandbox, &socket, &["resize", "50", "12"]), "ok\n");
+    assert_eq!(answer(&sandbox, &socket, &["quit"]), "ok\n");
+    server.ends();
+}
+
+/// The answer of the server to `request`, sent with no check by `send`.
+fn raw_answer(socket: &Path, request: &str) -> String {
+    let mut stream = UnixStream::connect(socket).unwrap();
+    stream.set_read_timeout(Some(READ)).unwrap();
+    stream.write_all(request.as_bytes()).unwrap();
+    stream.shutdown(Shutdown::Write).unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    answer
+}
+
+#[test]
+fn a_malformed_request_fails_and_the_server_stays_up() {
+    let sandbox = Sandbox::new();
+    let server = Server::start(&sandbox, "e", "60", "exec cat");
+    let socket = server.socket.clone();
+
+    let line = failure(&send(&sandbox, &socket, &["wait", "abc", "x"]));
+    assert!(line.contains("bad request"), "{line}");
+    let line = failure(&send(&sandbox, &socket, &["resize", "5"]));
+    assert!(line.contains("bad request"), "{line}");
+    let raw = raw_answer(&socket, "resize 5");
+    assert!(
+        raw.starts_with("bad ") && raw.lines().count() == 1,
+        "{raw:?}"
+    );
+    let line = failure(&send(&sandbox, &socket, &["resize", "²", "5"]));
+    assert!(line.contains("bad request"), "{line}");
+    let raw = raw_answer(&socket, "resize ² 5");
+    assert!(
+        raw.starts_with("bad ") && raw.lines().count() == 1,
+        "{raw:?}"
+    );
+
+    assert_eq!(answer(&sandbox, &socket, &["keys", "--x"]), "ok\n");
+    assert_eq!(answer(&sandbox, &socket, &["wait", "5", "--x"]), "seen\n");
+}
+
+#[test]
+fn a_screen_that_starts_with_bad_passes_through_send() {
+    let sandbox = Sandbox::new();
+    let server = Server::start(&sandbox, "f", "60", r#"printf "bad luck"; exec cat"#);
+    let socket = server.socket.clone();
+
+    assert_eq!(answer(&sandbox, &socket, &["wait", "5", "luck"]), "seen\n");
+    let screen = answer(&sandbox, &socket, &["screen", "plain"]);
+    assert!(screen.starts_with("bad luck\n"), "{screen}");
+}
+
+#[test]
+fn a_silent_server_makes_send_fail_at_its_limit() {
+    let sandbox = Sandbox::new();
+    let socket = sandbox.temp.join("b.sock");
+    // The backlog takes the connection, and no one accepts it.
+    let _listener = UnixListener::bind(&socket).unwrap();
+    let start = Instant::now();
+
+    let output = send(&sandbox, &socket, &["--timeout", "1", "screen"]);
+
+    failure(&output);
+    assert!(start.elapsed() < READ / 2, "{:?}", start.elapsed());
+}
+
+#[test]
+fn the_end_of_the_program_answers_its_code_and_last_screen() {
+    let sandbox = Sandbox::new();
+    let mut server = Server::start(&sandbox, "c", "60", "printf bye; exit 3");
+
+    let answer = answer(&sandbox, &server.socket.clone(), &["wait", "5", "never"]);
+
+    assert!(answer.starts_with("ended 3\nbye\n"), "{answer}");
+    server.ends();
+}
+
+#[test]
+fn the_deadline_kills_the_process_group_and_send_says_the_time_is_over() {
+    let sandbox = Sandbox::new();
+    let pid_file = sandbox.temp.join("pid");
+    let program = format!("sleep 600 & echo $! > '{}'; wait", pid_file.display());
+    let mut server = Server::start(&sandbox, "d", "3", &program);
+    let pid: i32 = until(
+        || {
+            thread::sleep(Duration::from_millis(20));
+            fs::read_to_string(&pid_file).ok()?.trim().parse().ok()
+        },
+        || "no pid of sleep".to_owned(),
+    );
+
+    // The deadline passes while this wait is in progress.
+    let line = failure(&send(&sandbox, &server.socket, &["wait", "30", "never"]));
+    assert!(line.contains("time of the drive is over"), "{line}");
+    server.ends();
+    until(
+        || {
+            thread::sleep(Duration::from_millis(20));
+            // SAFETY: signal 0 only checks that the process exists.
+            let alive = unsafe { libc::kill(pid, 0) } == 0
+                || io::Error::last_os_error().raw_os_error() != Some(libc::ESRCH);
+            (!alive).then_some(())
+        },
+        || format!("sleep {pid} is still alive"),
+    );
+
+    let line = failure(&send(&sandbox, &server.socket, &["screen"]));
+    assert!(line.contains("time of the drive is over"), "{line}");
+}
