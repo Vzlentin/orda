@@ -7,7 +7,7 @@ The placeholders: `<project>` is the harness project of the drive, `<repo>` its 
 A step passes only when each *See* holds. *Fail when* names the fails that the screen of *See* cannot show.
 
 1. Start a parley on a typed text.
-   - *Do*: start `orda <project>` with `term.py serve`. Press `n`, type a short work item for `<repo>`, and press `enter` with `parley` selected.
+   - *Do*: the drive has already started `orda <project>` at `<sock>`. Press `n`, type a short work item for `<repo>`, and press `enter` with `parley` selected.
    - *See*: the parley view opens. Its top line shows `parley` and the typed text until the parley file has a title, then the `title` of the file. Home shows the same title. Before the first answer, the view shows `working…`, and the key line is `the parley works · esc back`.
    - *Fail when*: Orda quits, or the top line or home shows a slug.
 2. Answer the questions.
@@ -44,3 +44,32 @@ A step passes only when each *See* holds. *Fail when* names the fails that the s
    - *Do*: bring the host back from Orda. Orda has no key that resumes a run that is not waiting, and it starts the host only for the start of an agent from new. So press `n`, type `host check`, and press `enter` with `parley` selected. Orda runs `harness --project <project> tree --json`, and the host resumes its runs when it starts. Then press `esc` to go back to home. Start no host by hand.
    - *See*: the parley view opens. On home, ` · no host` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main`.
    - *Fail when*: the start fails, the run does not go on, home needs a key to follow it, or the run ends with `✗` (failed, orphaned or aborted).
+
+## Start a drive
+
+Start a drive from the main checkout of Orda:
+
+```
+workflows drive [--repo <worktree>] [--harness <checkout>] [--workflows <checkout>] [--contract <file>] [--budget 30]
+```
+
+`.workflows/scripts/drive.js` builds Orda in release mode from `--repo` (default: the checkout of the start), and builds each checkout of `--harness` and `--workflows`. Without one of these checkouts, the command on `PATH` is used. The drive starts `orda qa` in `tools/term.py` at 120x34, then one tester session does the path. With `--contract`, the same session then tries the drive contract. The tester has `--budget` minutes. The drive passes only when each step passes. The findings do not change the status.
+
+## Cost
+
+A drive costs up to the budget of the tester, plus the real parley and ship that the path starts. All of them run on Sonnet.
+
+## State folder
+
+The state of a drive is in `/tmp/drive-<run>`: the environment file `env.sh`, the wrappers and the fake `open` in `bin/`, the `config/` and `state/` folders of the project `qa`, its repository `repo/`, the socket of `term.py`, the log of the fake `open`, and the build logs. At the end, the drive stops each process that runs in this folder. It removes the folder when the drive passes, and keeps it when the drive fails.
+
+## Limits
+
+- The project agent, and a spawn with no model, use the Pi settings of the user.
+- The drive does not reach the Pi tools and widgets, the Pi gate, or the commands that Orda does not call.
+- With both `--harness` and `--workflows`, a host that workflows starts uses the harness in the `node_modules` of the workflows checkout.
+- The drive needs `cargo`, `npm`, `node`, `uv` and `lsof` on the `PATH` of the host.
+
+## Proof
+
+The drive is proved before its branch lands. The chief of staff runs the drive on `origin/main`, and step 5 must pass. Then the chief of staff runs it on a throwaway checkout with `17c74f1` reverted, and step 5 must fail. The branch lands only after both. The proof runs again at each change of the model of the tester.

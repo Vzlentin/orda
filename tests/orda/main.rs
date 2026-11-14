@@ -8,6 +8,7 @@ mod binary;
 mod chain;
 mod contract;
 mod day;
+mod drive;
 mod edit;
 mod frame;
 mod home;
