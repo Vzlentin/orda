@@ -2,7 +2,9 @@
 // along the path of `docs/drive.md`, and reports each step with the screen text as evidence. `--repo` is the Orda
 // checkout under test (default: the checkout of the start), `--harness` and `--workflows` are checkouts to drive in
 // place of the commands on `PATH`, and `--contract` is a drive contract that the tester also tries. The drive keeps its
-// state in `/tmp/drive-<run>`, runs the project `qa` there, and removes the folder only when every step passes.
+// state in `/tmp/drive-<run>`, runs the project `qa` there, and removes the folder only when every step passes. The
+// programs under test get a Pi agent folder with no packages (`tools/pi-agent.sh`), and the drive checks the version of
+// the host's workflows task before the tester starts (`tools/stack-check.mjs`).
 export const meta = {
 	description: "Drive Orda as a user does along docs/drive.md, and report each step of the path.",
 	args: {
@@ -217,11 +219,28 @@ async function start(inputs) {
 					"",
 				].join("\n"),
 			),
+			`sh ${q(`${top}/tools/pi-agent.sh`)} ${q(`${S}/pi-agent`)} ${q(ENV)}`,
 		].join(" && "),
 	)
 	await sh(
 		`. ${q(ENV)} && [ -d ${q(`${repo}/.git`)} ] || { mkdir -p ${q(repo)} && cd ${q(repo)} && git init -q -b main && printf 'print("hello")\\n' > hello.py && git add -A && git commit -qm 'chore: start'; }`,
 	)
+
+	// The host starts with the `harness` of the drive, then the check reaches it as the `workflows` of the drive does.
+	const check = `${S}/check.log`
+	const workflows = inputs.workflows ? q(inputs.workflows) : `"$(command -v workflows)"`
+	if (
+		!(await ok(
+			[
+				`. ${q(ENV)}`,
+				`cd ${q(repo)}`,
+				`{ harness --project ${PROJECT} tree > /dev/null && node ${q(`${top}/tools/stack-check.mjs`)} ${workflows} ${PROJECT}; } > ${q(check)} 2>&1`,
+			].join(" && "),
+		))
+	) {
+		const lines = await tail(check)
+		throw new Stop(`the stack check failed: ${lines[0]}`, lines)
+	}
 
 	await sh(
 		[
