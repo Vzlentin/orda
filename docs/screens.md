@@ -393,6 +393,17 @@ a b c answer · ? explain · A artifact ·
  a b c answer · ? explain · A artifact · esc back                                                   
 ```
 
+## Parley before the read-back (100 columns)
+
+```text
+ parley  Decide the levels and shades                                                     read-back 
+                                                                                                    
+   working…                                                                                         
+                                                                                                    
+                                                                                                    
+ the parley works · esc back                                                                        
+```
+
 ## Parley read-back (40 columns)
 
 ```text

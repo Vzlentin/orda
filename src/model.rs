@@ -32,7 +32,7 @@ use library::Library;
 use map::Move;
 use new::{NewView, Start};
 use page::StoreView;
-use parley::{ParleyState, ParleyView};
+use parley::{ParleyState, ParleyView, ViewStage};
 use preview::{Fields, Launch, Preview};
 use reply::Draft;
 use runs::{Listing, RunStart};
@@ -41,7 +41,6 @@ use todo::{Classifier, Todo, sort};
 use walk::{Map, Origin};
 
 use crate::day::Zone;
-use crate::parley::Stage;
 use crate::project::Store;
 use crate::watch::Link;
 
@@ -832,7 +831,7 @@ impl Model {
         let map = match &self.view {
             View::Map(map) => map.state.error(),
             View::Parley(view) => match &view.state {
-                ParleyState::Ended(_) if view.stage() == Stage::Contract => None,
+                ParleyState::Ended(_) if view.stage() == ViewStage::Contract => None,
                 ParleyState::Ended(error) => Some(error.as_str()),
                 ParleyState::Opening | ParleyState::Idle | ParleyState::Busy => None,
             },
@@ -881,8 +880,10 @@ impl Model {
         changed
     }
 
-    /// Takes the state of the watch of the tree. The parley view takes the new line of its agent, when it has one.
-    pub fn set_host(&mut self, host: Host) {
+    /// Takes the state of the watch of the tree, and gives whether the parley view reads its parley file again. The
+    /// parley view takes the new line of its agent, when it has one, and reads its file again when it is then behind
+    /// its agent.
+    pub fn set_host(&mut self, host: Host) -> bool {
         self.host = host;
 
         if let (View::Parley(view), Host::Watched(watch)) = (&mut self.view, &self.host)
@@ -891,5 +892,6 @@ impl Model {
         {
             *line = agent.clone();
         }
+        matches!(&self.view, View::Parley(view) if view.stage() == ViewStage::Behind)
     }
 }

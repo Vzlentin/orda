@@ -27,6 +27,20 @@ pub struct Said {
     pub text: String,
 }
 
+/// Where a parley view is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewStage {
+    /// The parley file is on a question: the view shows the last question.
+    Question,
+    /// The parley file is on a question, and the line of its agent is at the read-back. The file reads again, and the
+    /// view shows neither the old question nor its keys.
+    Behind,
+    /// The parley file is at the read-back: the view reads the terms back.
+    ReadBack,
+    /// The parley file is a contract.
+    Contract,
+}
+
 /// The state of the watch of a parley agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ParleyState {
@@ -299,9 +313,22 @@ impl ParleyView {
         parley::title_or(self.file.as_ref(), &self.work)
     }
 
-    /// Where the parley is, from its parley file.
-    pub fn stage(&self) -> Stage {
-        Stage::of(self.file.as_ref())
+    /// Where the view is: the stage of its parley file, except that it is behind its agent when the file is on a
+    /// question and the line of its agent is at the read-back.
+    pub fn stage(&self) -> ViewStage {
+        match Stage::of(self.file.as_ref()) {
+            Stage::Question { .. }
+                if self
+                    .agent
+                    .as_ref()
+                    .is_some_and(|agent| agent.place == AgentPlace::ReadBack) =>
+            {
+                ViewStage::Behind
+            }
+            Stage::Question { .. } => ViewStage::Question,
+            Stage::ReadBack => ViewStage::ReadBack,
+            Stage::Contract => ViewStage::Contract,
+        }
     }
 
     /// The key of an answer in your own words: `a` before the first question, else the key that its question gives.
@@ -437,10 +464,10 @@ impl Model {
         }
         let before = view.file.is_some().then(|| view.stage());
         view.file = file;
-        let contract = view.stage() == Stage::Contract;
+        let contract = view.stage() == ViewStage::Contract;
 
         match &view.agent {
-            Some(agent) if contract && before.is_some_and(|stage| stage != Stage::Contract) => {
+            Some(agent) if contract && before.is_some_and(|stage| stage != ViewStage::Contract) => {
                 Kept::Stop(agent.id.clone())
             }
             _ => Kept::Yes,
@@ -455,11 +482,11 @@ impl Model {
         };
 
         match view.stage() {
-            Stage::ReadBack if view.state == ParleyState::Idle => {
+            ViewStage::ReadBack if view.state == ParleyState::Idle => {
                 view.send(Sent::Ok, OK, size).map(Submit::Reply)
             }
-            Stage::Contract => Some(Submit::Open(Open::Contract(view.slug.clone()))),
-            Stage::Question { .. } | Stage::ReadBack => None,
+            ViewStage::Contract => Some(Submit::Open(Open::Contract(view.slug.clone()))),
+            ViewStage::Question | ViewStage::Behind | ViewStage::ReadBack => None,
         }
     }
 
@@ -468,7 +495,7 @@ impl Model {
         let View::Parley(view) = &mut self.view else {
             return;
         };
-        if matches!(view.stage(), Stage::Question { .. }) {
+        if matches!(view.stage(), ViewStage::Question | ViewStage::Behind) {
             return;
         }
 
@@ -477,7 +504,8 @@ impl Model {
 
     /// The answer of the key `key` in the parley view, while its agent waits: on a question, see `question_answer`; on
     /// the read-back, see `read_back_answer`; on the contract, no key sends. The view keeps the answer that it sent. A
-    /// send makes the agent busy at once. Each send ends with the line of `size`, the room of the view.
+    /// send makes the agent busy at once. Each send ends with the line of `size`, the room of the view. While the view
+    /// is behind its agent, no key answers.
     pub fn parley_key(&mut self, key: char, size: ViewSize) -> Option<Reply> {
         let View::Parley(view) = &mut self.view else {
             return None;
@@ -488,9 +516,9 @@ impl Model {
         }
 
         let answer = match view.stage() {
-            Stage::Contract => Answer::Nothing,
-            Stage::Question { .. } => question_answer(view, key),
-            Stage::ReadBack => read_back_answer(key),
+            ViewStage::Contract | ViewStage::Behind => Answer::Nothing,
+            ViewStage::Question => question_answer(view, key),
+            ViewStage::ReadBack => read_back_answer(key),
         };
 
         match answer {

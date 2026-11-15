@@ -8,13 +8,12 @@ use orda::day::Zone;
 use orda::host::{View as HostView, ViewChange};
 use orda::model::agent::{Note, Target};
 use orda::model::new::{Item, Section, With};
-use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent, Took, ViewSize};
+use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent, Took, ViewSize, ViewStage};
 use orda::model::reply::Recipient;
 use orda::model::todo::Classifier;
 use orda::model::{
     Agent, AgentPlace, AgentState, Host as Tree, Model, Project, Role, Runs, View, Watch,
 };
-use orda::parley::Stage;
 use orda::workflows::Id;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::Color;
@@ -861,30 +860,60 @@ fn which() -> Said {
     }
 }
 
-/// The model of the project `orda` in the parley view of the parley `c0ffee02`, on its question.
-fn asked() -> Model {
-    let project = Project {
-        name: "orda".to_owned(),
-        dir: "/orda".into(),
-    };
-    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
-    model.set_host(Tree::Watched(Watch {
+/// The watch of the tree with the idle parley `c0ffee02` of the work item `title` at `place`.
+fn parley_tree(title: &str, place: AgentPlace) -> Tree {
+    Tree::Watched(Watch {
         agents: vec![Agent {
             id: "c0ffee02".to_owned(),
             role: Role::Parley,
-            title: "orda: sent".to_owned(),
+            title: title.to_owned(),
             state: AgentState::Idle,
-            place: AgentPlace::State,
+            place,
             todos: Vec::new(),
         }],
         todos: Vec::new(),
         classifier: Classifier::Working,
         parleys: Vec::new(),
-    }));
+    })
+}
+
+/// The model of the project `orda` in the parley view of the parley `c0ffee02` of the work item `title`, on its
+/// question.
+fn asked_on(title: &str) -> Model {
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: "/orda".into(),
+    };
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
+    model.set_host(parley_tree(title, AgentPlace::State));
     model.open();
     model.heard(ParleyState::Idle, vec![which()]);
 
     model
+}
+
+/// The model of `asked_on` with the work item `orda: sent`.
+fn asked() -> Model {
+    asked_on("orda: sent")
+}
+
+#[test]
+fn a_tree_event_at_the_read_back_hides_the_question_until_the_file_reads_again() {
+    let mut model = asked_on("Decide the levels and shades");
+
+    // The tree is at the read-back before the view reads the file again: the view is behind, and gives the read.
+    assert!(model.set_host(parley_tree(
+        "Decide the levels and shades",
+        AgentPlace::ReadBack,
+    )));
+
+    let rows = model_screen(&model, 100, 6);
+    assert_eq!(rows, screen("Parley before the read-back (100 columns)"));
+    assert!(!rows.iter().any(|row| row.contains("Which?")), "{rows:#?}");
+    assert!(!rows[5].contains("answer ·"), "{rows:#?}");
+    assert_eq!(model.parley_key('a', ROOM), None);
+    assert_eq!(model.parley_key('A', ROOM), None);
+    assert_eq!(model.draft(), None);
 }
 
 /// The model of `asked`, after it sent `b`.
@@ -1147,7 +1176,7 @@ fn read_back(sandbox: &Sandbox, fixtures: &Path, name: &str) -> (Host, App) {
     wait_until(
         &mut app,
         "the read-back",
-        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.stage() == Stage::ReadBack),
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.stage() == ViewStage::ReadBack),
     );
 
     (host, app)
@@ -1170,7 +1199,7 @@ fn the_words_of_a_term_follow_you_said_in_the_muted_color() {
     wait_until(
         &mut app,
         "the read-back",
-        |model| matches!(model.view(), View::Parley(view) if view.stage() == Stage::ReadBack),
+        |model| matches!(model.view(), View::Parley(view) if view.stage() == ViewStage::ReadBack),
     );
 
     let mut terminal = terminal(100, 20);
@@ -1449,5 +1478,37 @@ fn home_shows_a_parley_that_reads_its_terms_back() {
             " ?  parley    Decide the levels and shades{}read-back ",
             " ".repeat(48)
         )
+    );
+}
+
+#[test]
+fn a_tree_event_at_the_read_back_reads_the_parley_file_again() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    write_parley_as(&sandbox, "levels-and-shades-read-back", "levels-and-shades");
+    let tree: Value = serde_json::from_str(
+        &fs::read_to_string(fixture("host").join("watch-tree.jsonl")).unwrap(),
+    )
+    .unwrap();
+    host.push(
+        "watch-tree",
+        &json!({ "event": { "nodes": tree["value"]["nodes"] } }).to_string(),
+    );
+
+    // No frame shows the old question under the place `read-back`, and the read-back shows once the file reads again.
+    until(
+        || {
+            app.receive(Duration::from_millis(50));
+            let rows = screen_of(&app, 100, 30);
+            let old = rows
+                .iter()
+                .any(|row| row.contains("How many levels") || row.contains("answer · ? explain"));
+            assert!(!(rows[0].contains("read-back") && old), "{rows:#?}");
+            let read = matches!(app.model().view(), View::Parley(view) if view.stage() == ViewStage::ReadBack);
+
+            (read && rows[29].contains("enter ok · type to correct")).then_some(())
+        },
+        || "no read-back after the tree event".to_owned(),
     );
 }

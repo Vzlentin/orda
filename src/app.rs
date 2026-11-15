@@ -715,15 +715,20 @@ impl App {
             return false;
         };
 
-        if took.load
-            && let View::Parley(view) = self.model.view()
-        {
-            parley::load(self.env.clone(), view.slug.clone(), self.sender.clone());
+        if took.load {
+            self.read_parley();
         }
         if let Some(url) = took.link {
             link::open(&self.env, url);
         }
         true
+    }
+
+    /// Reads the parley file of the parley view again on a thread. Does nothing on another view.
+    fn read_parley(&self) {
+        if let View::Parley(view) = self.model.view() {
+            parley::load(self.env.clone(), view.slug.clone(), self.sender.clone());
+        }
     }
 
     /// Takes the read of the parley file of the parley view, and gives whether it took it. A file that comes to the
@@ -801,7 +806,9 @@ impl App {
                 if watched != matches!(self.model.host(), Host::Watched(_)) {
                     self.reader.ask(Ask::Timed(!watched));
                 }
-                self.model.set_host(host);
+                if self.model.set_host(host) {
+                    self.read_parley();
+                }
             }
             Update::Runs => self.reader.ask(Ask::Again),
             Update::Parleys => parley::shelve(self.env.clone(), self.sender.clone()),
