@@ -170,6 +170,8 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
 #[test]
 fn the_model_takes_a_read_only_for_the_thread_that_shows_and_reads() {
     let mut model = page_model();
+    // Below the line of no host and the held action, on the draft of thread 9.
+    model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);
     assert_eq!(model.open(), Some(Open::Thread(9)));
     let read: Value = serde_json::from_str(
@@ -253,6 +255,8 @@ fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
 #[test]
 fn a_message_of_a_state_or_a_direction_that_orda_does_not_know_shows_no_state() {
     let mut model = page_model();
+    // Below the line of no host and the held action, on the draft of thread 9.
+    model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);
     assert_eq!(model.open(), Some(Open::Thread(9)));
     let mut read: Value = serde_json::from_str(

@@ -27,13 +27,14 @@ fn read(model: &Model) -> bool {
 }
 
 /// The app on home, on the project `orda` of `Sandbox::home_project`, with the campaign of the fixtures of `map` and
-/// its first read taken.
+/// its first read taken, and the cursor on the run, below the line of no host.
 fn home(sandbox: &Sandbox) -> App {
     let repo = sandbox.home_project();
     let mut app = App::start(sandbox.fake(&repo, &fixture("map")), None).unwrap();
 
     assert!(app.receive(READ));
     assert_eq!(app.model().runs().len(), 1);
+    press(&mut app, KeyCode::Down);
     app
 }
 
@@ -331,7 +332,7 @@ fn walks_down_and_up_the_levels() {
 
     press(&mut app, KeyCode::Esc);
     assert_eq!(*app.model().view(), View::Home);
-    assert_eq!(app.model().home_cursor(), 0);
+    assert_eq!(app.model().home_cursor(), 1);
 }
 
 #[test]
@@ -386,6 +387,7 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
     fs::remove_file(fixtures.join("agents-20261109T074611-83f4987b.json")).unwrap();
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
     assert!(app.receive(READ));
+    press(&mut app, KeyCode::Down);
 
     open(&mut app);
 
@@ -565,6 +567,7 @@ pub fn at_work() -> Model {
             works: Vec::new(),
         }),
     );
+    model.move_cursor(Move::Down);
     model.open();
     let steps = [
         "✓ research  5m24s",

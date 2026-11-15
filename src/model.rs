@@ -828,8 +828,8 @@ impl Model {
 
     /// The alert of the view: on a map, on a map before a run, on a thread and on a source, the error of its read first,
     /// and on a parley, the error that ended its watch, except on a contract, whose parley stops.
-    /// Then the error of the last read of the runs, else on home the error that ended the watch of the tree, else on home
-    /// and on the page the error that ended the watch of the store.
+    /// Then the error of the last read of the runs, else on the page the error that ended the watch of the store. Home
+    /// shows the errors of its watches as lines.
     pub fn alert(&self) -> Option<&str> {
         let map = match &self.view {
             View::Map(map) => map.state.error(),
@@ -843,13 +843,12 @@ impl Model {
             View::Home | View::Library(_) | View::Agent(_) | View::New(_) => None,
         };
 
-        let home = match &self.view {
-            View::Home => self.host.error().or(self.store.error()),
+        let page = match &self.view {
             View::Store(view) if view.page().is_some() => self.store.error(),
             _ => None,
         };
 
-        map.or(self.error()).or(home)
+        map.or(self.error()).or(page)
     }
 
     /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change empties home, the

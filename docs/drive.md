@@ -8,7 +8,7 @@ A step passes only when each *See* holds. *Fail when* names the fails that the s
 
 1. Start a parley on a typed text.
    - *Do*: the drive has already started `orda <project>` at `<sock>`, at 120 columns. Before you press `n`, read home. Then resize to 50 columns, read home, and resize back to 120 columns. Press `n`, type a short work item for `<repo>`, and press `enter` with `parley` selected.
-   - *See*: before `n`, the empty home shows `Nothing needs you here.`. Its key line is `n new · P page · tab library · q quit` at 120 columns, and `n new · tab library` at 50 columns. Before the first agent starts, each key line can end with ` · no host`. With a harness of another protocol number first on `PATH`, home first shows `?  host  protocol: Orda 29, host <n>` in place of `Nothing needs you here.`. Harness `main` speaks 29, so the drive shows no such line. After `n`, the parley view opens. Its top line shows `parley` and the typed text until the parley file has a title, then the `title` of the file. Home shows the same title. Before the first answer, the view shows `working…`, and the key line is `the parley works · esc back`.
+   - *See*: before `n`, the empty home shows `Nothing needs you here.`. Its key line is `n new · P page · tab library · q quit` at 120 columns, and `n new · tab library` at 50 columns. Before the first connection to the host, home can show `?  host  no host: start an agent with n` in place of `Nothing needs you here.`, with the same key lines. With a harness of another protocol number first on `PATH`, home first shows `?  host  protocol: Orda 29, host <n>` in place of `Nothing needs you here.`. Harness `main` speaks 29, so the drive shows no such line. After `n`, the parley view opens. Its top line shows `parley` and the typed text until the parley file has a title, then the `title` of the file. Home shows the same title. Before the first answer, the view shows `working…`, and the key line is `the parley works · esc back`.
    - *Fail when*: Orda quits, or the top line or home shows a slug.
 2. Answer the questions.
    - *Do*: answer one question with the key of an option, and one with your own words. With one question, answer it with the key of an option: the correction of step 3 covers your own words. Press `?` on a question, and `A` on a question.
@@ -40,9 +40,9 @@ A step passes only when each *See* holds. *Fail when* names the fails that the s
    - *Fail when*: the library time is not local, or Orda crashes or hangs on a key.
 9. Bring the host back while a ship works.
    - *Do*: while the ship of step 6 works, or a second small ship, find the process that listens at `$XDG_STATE_HOME/harness/<project>/host.sock`, and end it with `kill -9`.
-   - *See*: within about 5 s, the key line of home ends with ` · no host`, and the line of the run stays.
+   - *See*: within about 5 s, home shows `?  host  no host: start an agent with n` as its first line, and the line of the run stays.
    - *Do*: in a shell in `<repo>` that sources the environment file, run `workflows list --json` and take the ID of the run of the ship. In the same kind of shell, run `workflows resume <run-id> --background`, with a timeout. Then read home every few seconds, and press no key.
-   - *See*: on home, ` · no host` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main`.
+   - *See*: on home, the line `no host: start an agent with n` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main`.
    - *Fail when*: the resume fails, the run does not go on, home needs a key to follow it, or the run ends with `✗` (failed, orphaned or aborted).
 
 ## Start a drive
@@ -67,7 +67,7 @@ The drive still takes from the user, as links and never as copies: the credentia
 
 ## Stack check
 
-Before it starts Orda, the drive checks the stack. In a shell that sources `env.sh`, it starts the host of `qa` with `harness --project qa tree`. Then `tools/stack-check.mjs` asks that host for the version of its `workflows.run` task, with a `start` of the version -1 that creates no task, and compares it with the version of the workflows of the drive: the `--workflows` checkout, or the package of the `workflows` command on `PATH`. When the check fails, the drive ends in seconds, with no tester, and with the line `the stack check failed: <first line>`, such as `the stack check failed: This host has version 22 of workflows.run, not 23`. The report then gives the lines of `check.log`. Because the host already runs, the key line of home does not end with ` · no host` at the start.
+Before it starts Orda, the drive checks the stack. In a shell that sources `env.sh`, it starts the host of `qa` with `harness --project qa tree`. Then `tools/stack-check.mjs` asks that host for the version of its `workflows.run` task, with a `start` of the version -1 that creates no task, and compares it with the version of the workflows of the drive: the `--workflows` checkout, or the package of the `workflows` command on `PATH`. When the check fails, the drive ends in seconds, with no tester, and with the line `the stack check failed: <first line>`, such as `the stack check failed: This host has version 22 of workflows.run, not 23`. The report then gives the lines of `check.log`. Because the host already runs, home has no line `no host: start an agent with n` once Orda is connected.
 
 ## Cost
 

@@ -9,13 +9,15 @@ use crate::support::{
     Host, READ, Sandbox, copy, fixture, press, presses, replace, screen_of, wait_until,
 };
 
-/// The app on the project `orda` of the fixtures of `home`, with no host, and its first read taken.
+/// The app on the project `orda` of the fixtures of `home`, with no host, its first read taken, and the cursor on the
+/// first line below the line of no host.
 fn start(sandbox: &Sandbox) -> App {
     let repo = sandbox.home_project();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
     assert!(app.receive(READ));
     assert_eq!(app.model().error(), None);
+    press(&mut app, KeyCode::Down);
     app
 }
 

@@ -1,6 +1,6 @@
-//! Home: one line for a protocol number of the host that differs, for each held action, each contract that no run has
-//! built, each wait, each agent, each run and each open todo of the project, with its mark, what runs it, its work item
-//! and where it is, and the counts of the top line.
+//! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number), each
+//! held action, each contract that no run has built, each wait, each agent, each run and each open todo of the project,
+//! with its mark, what runs it, its work item and where it is, and the counts of the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;

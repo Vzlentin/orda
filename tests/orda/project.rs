@@ -226,7 +226,7 @@ fn no_socket_gives_no_store_and_no_alert() {
 }
 
 #[test]
-fn an_error_of_the_store_watch_shows_on_home_after_an_error_of_the_tree() {
+fn an_error_of_the_store_watch_shows_as_a_line_of_home_after_an_error_of_the_tree() {
     let sandbox = Sandbox::new();
     let fixtures = fixtures_with(
         &sandbox,
@@ -236,9 +236,16 @@ fn an_error_of_the_store_watch_shows_on_home_after_an_error_of_the_tree() {
     let _host = Host::serve(&sandbox, "orda", &fixtures);
     let mut app = start(&sandbox);
     wait_until(&mut app, "store error", |model| {
-        matches!(model.store(), Link::Error(_))
+        matches!(model.store(), Link::Error(_)) && model.host().watched().is_some()
     });
 
+    assert_eq!(
+        titles(app.model())[0],
+        "store watch: A project watch needs a connection"
+    );
+    assert_eq!(app.model().alert(), None);
+
+    press(&mut app, KeyCode::Char('P'));
     assert_eq!(
         app.model().alert(),
         Some("A project watch needs a connection")
@@ -262,7 +269,20 @@ fn an_error_of_the_store_watch_shows_on_home_after_an_error_of_the_tree() {
             && matches!(model.host(), orda::model::Host::Error(_))
     });
 
-    assert_eq!(app.model().alert(), Some("tree failed"));
+    assert_eq!(
+        titles(app.model())[..2],
+        ["tree watch: tree failed", "store watch: store failed"]
+    );
+    assert_eq!(app.model().alert(), None);
+}
+
+/// The titles of the lines of home of `model`, in order.
+fn titles(model: &Model) -> Vec<String> {
+    model
+        .home()
+        .iter()
+        .map(|line| line.title().into_owned())
+        .collect()
 }
 
 #[test]

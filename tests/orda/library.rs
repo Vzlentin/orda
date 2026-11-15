@@ -287,16 +287,13 @@ fn tab_opens_the_library_and_goes_back_to_home() {
     let mut app = start(&sandbox, &fixture("home"));
     let home = screen_of(&app, 100, 8);
     assert!(
-        home[0].ends_with("  1 needs you · 2 at work "),
+        home[0].ends_with("  2 needs you · 2 at work "),
         "{}",
         home[0]
     );
     assert_eq!(
         home[7],
-        format!(
-            "{:100}",
-            " enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host"
-        )
+        format!("{:100}", " n new · P page · tab library · q quit")
     );
 
     press(&mut app, KeyCode::Tab);

@@ -6,10 +6,12 @@ use orda::host::VERSION;
 use orda::model::agent::{Above, Leaf, Pick};
 use orda::model::map::{self, Move, Phase, Session, Source, Tree};
 use orda::model::read::Read;
+use orda::model::store::StoreKey;
 use orda::model::todo::{Classifier, Todo};
 use orda::model::walk::Origin;
 use orda::model::{
-    self, Ended, Host, Mark, Model, Open, Place, Project, Run, Runs, Status, View, Watch,
+    self, Ended, HomeKey, HomeLine, Host, Mark, Model, Open, Place, Project, Run, Runs, Status,
+    View, Watch,
 };
 
 fn lines(lines: &[&str]) -> Vec<String> {
@@ -402,6 +404,35 @@ fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
 
     model.set_host(Host::Absent);
     assert_eq!(model.home_cursor(), 0);
+}
+
+#[test]
+fn no_host_gives_a_first_line_of_home_on_which_no_key_acts() {
+    let mut model = home();
+    // A watched tree with no store gives no line of the host.
+    assert!(
+        model
+            .home()
+            .iter()
+            .all(|line| !matches!(line, HomeLine::Host(_)))
+    );
+
+    model.set_host(Host::Absent);
+    let line = model.home()[0];
+    assert_eq!(line.key(), HomeKey::NoHost);
+    assert_eq!(line.mark(), Mark::NeedsYou);
+    assert_eq!(line.what(), "host");
+    assert_eq!(line.title(), "no host: start an agent with n");
+    assert_eq!(model.home_cursor(), 0);
+
+    assert_eq!(model.open(), None);
+    assert_eq!(model.answer(), None);
+    assert_eq!(model.draft(), None);
+    assert_eq!(model.pi(), None);
+    for key in [StoreKey::Yes, StoreKey::Drop, StoreKey::Undo] {
+        assert_eq!(model.store_key(key), None);
+    }
+    assert_eq!(*model.view(), View::Home);
 }
 
 #[test]

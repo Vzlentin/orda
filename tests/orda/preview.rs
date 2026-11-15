@@ -773,7 +773,9 @@ fn r_puts_a_starting_line_on_home_at_once_until_a_read_has_its_run() {
         );
     }
 
-    // enter, t and o do nothing on it.
+    // enter, t and o do nothing on it, below the line of no host.
+    press(&mut app, KeyCode::Down);
+    assert_eq!(app.model().home_cursor(), 1);
     for key in ['\n', 't', 'o'] {
         let code = if key == '\n' {
             KeyCode::Enter
@@ -799,7 +801,7 @@ fn r_puts_a_starting_line_on_home_at_once_until_a_read_has_its_run() {
     .unwrap();
     wait_until(&mut app, "the run", |model| model.runs().len() == 1);
     assert!(app.model().starts().is_empty());
-    assert_eq!(app.model().home().len(), 1);
+    assert_eq!(app.model().home().len(), 2);
 }
 
 #[test]

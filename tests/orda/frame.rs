@@ -1,7 +1,9 @@
 use orda::app::App;
 use ratatui::style::{Color, Modifier};
 
-use crate::support::{Sandbox, draw, headings, rows, screen, terminal, wait_until};
+use crate::support::{
+    Host, Sandbox, draw, fixtures_with, headings, rows, screen, terminal, wait_until,
+};
 
 /// The app on the project `orda`, a Git repository on `main`, started in its directory, after its first read.
 fn start(sandbox: &Sandbox) -> App {
@@ -15,8 +17,9 @@ fn start(sandbox: &Sandbox) -> App {
 }
 
 /// The frame of a terminal of the size of the screen `keys`: the top line of row 0 of the home screen `top` up to the
-/// branch, a blank row, `Nothing needs you here.` muted, empty rows, and the keys of home with `no host` and the margin of the key line of `keys`, cut to the width.
-/// Below 60 columns, the keys of home have their short form.
+/// branch with `1 needs you` at its end, a blank row, the line of no host of the screen `Home with no host` of the
+/// width, empty rows, and the keys of home with the margin of the key line of `keys`, cut to the width. Below 60
+/// columns, the keys of home have their short form.
 fn expected(top: &str, keys: &str) -> Vec<String> {
     let home = &screen(top)[0];
     let top = &home[..home.find("main").unwrap() + "main".len()];
@@ -24,31 +27,32 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
     let width = reference[0].chars().count();
     let last = reference.last().unwrap();
     let margin = " ".repeat(last.len() - last.trim_start().len());
+    let no_host = screen(&format!("Home with no host ({} columns)", width.min(100)))[2]
+        .trim()
+        .to_owned();
+    let needs = "1 needs you";
 
-    let mut frame = vec![format!("{top:width$}")];
+    let mut frame = vec![format!(
+        "{top}{needs:>room$}{margin}",
+        room = width - top.chars().count() - margin.len()
+    )];
     frame.push(" ".repeat(width));
-    frame.push(format!(
-        "{:width$}",
-        format!("{margin}Nothing needs you here.")
-    ));
+    frame.push(format!("{:width$}", format!("{margin}{no_host}")));
     frame.resize(reference.len() - 1, " ".repeat(width));
-    // With no line under the cursor, only the keys that need no line show.
+    // On the line of no host, only the keys that need no line show.
     let keys = if width < 60 {
         "n new · tab library"
     } else {
         "n new · P page · tab library · q quit"
     };
-    frame.push(format!(
-        "{:width$.width$}",
-        format!("{margin}{keys} · no host")
-    ));
+    frame.push(format!("{:width$.width$}", format!("{margin}{keys}")));
     frame
 }
 
 #[test]
 fn every_screen_has_the_width_of_its_heading() {
     let headings = headings();
-    assert_eq!(headings.len(), 85);
+    assert_eq!(headings.len(), 88);
 
     for heading in headings {
         screen(&heading);
@@ -76,9 +80,32 @@ fn draws_the_top_line_and_the_key_line_at_40_100_and_160_columns() {
 }
 
 #[test]
-fn home_with_no_line_says_that_nothing_needs_you() {
+fn home_with_no_host_has_one_line_that_needs_you() {
     let sandbox = Sandbox::new();
     let app = start(&sandbox);
+
+    for width in [40, 100, 160] {
+        let heading = format!("Home with no host ({width} columns)");
+        let mut terminal = terminal(width, 6);
+        draw(&mut terminal, &app);
+
+        assert_eq!(rows(&terminal), screen(&heading), "{heading}");
+    }
+}
+
+#[test]
+fn home_with_no_line_says_that_nothing_needs_you() {
+    let sandbox = Sandbox::new();
+    let fixtures = fixtures_with(
+        &sandbox,
+        "watch-tree",
+        "{\"ok\":true,\"value\":{\"nodes\":[]}}\n",
+    );
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = start(&sandbox);
+    wait_until(&mut app, "the watches", |model| {
+        model.host().watched().is_some() && model.store().watched().is_some()
+    });
 
     for width in [40, 100, 160] {
         let heading = format!("Empty home ({width} columns)");

@@ -10,7 +10,8 @@ use ratatui::style::Color;
 
 use crate::agent::{campaign_env, implement, start};
 use crate::support::{
-    Host, Sandbox, copy, draw, fake_calls, fixture, in_hc, press, screen_of, terminal, wait_until,
+    Host, Sandbox, copy, draw, fake_calls, fixture, in_hc, press, presses, screen_of, terminal,
+    wait_until,
 };
 
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
@@ -171,8 +172,9 @@ fn o_on_a_run_of_home_opens_its_last_agent_and_a_run_with_no_agent_is_an_error()
     let sandbox = Sandbox::new();
     let mut app = start(campaign_env(&sandbox));
 
-    // The run ended, and its last agent is the summarizer 5163: o opens the judge 5094, which started before it.
-    press(&mut app, KeyCode::Char('o'));
+    // Below the line of no host, the run ended, and its last agent is the summarizer 5163: o opens the judge 5094, which
+    // started before it.
+    presses(&mut app, &[KeyCode::Down, KeyCode::Char('o')]);
     assert_eq!(
         note(&mut app),
         Note::Hint("not in hc: run harness --project orda attach --conversation 5094".to_owned())
@@ -191,7 +193,7 @@ fn o_on_a_run_of_home_opens_its_last_agent_and_a_run_with_no_agent_is_an_error()
     .unwrap();
     let mut app = start(sandbox.fake(&repo, &fixtures));
 
-    press(&mut app, KeyCode::Char('o'));
+    presses(&mut app, &[KeyCode::Down, KeyCode::Char('o')]);
     assert_eq!(
         note(&mut app),
         Note::Failed("The run 20261109T074611-83f4987b has no agent".to_owned())
@@ -224,7 +226,7 @@ fn o_on_a_run_of_home_opens_its_last_agent_at_work_before_one_that_started_later
     .unwrap();
     let mut app = start(sandbox.fake(&repo, &fixtures));
 
-    press(&mut app, KeyCode::Char('o'));
+    presses(&mut app, &[KeyCode::Down, KeyCode::Char('o')]);
     assert_eq!(
         note(&mut app),
         Note::Hint("not in hc: run harness --project orda attach --conversation 22".to_owned())

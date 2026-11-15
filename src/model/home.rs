@@ -9,6 +9,10 @@ use super::todo::{Todo, sort};
 use super::{Agent, AgentState, Mark, Model, Role, Run, Status};
 use crate::host::VERSION;
 use crate::project::MessageState;
+use crate::watch::Link;
+
+/// The title of the line of home with no host, 30 columns: the room of a title at 40 columns.
+const NO_HOST: &str = "no host: start an agent with n";
 
 /// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract that no run has
 /// built, a todo, or a held action or a wait of the store.
@@ -20,20 +24,29 @@ pub enum HomeLine<'a> {
     Contract(&'a Shelved),
     Todo(&'a Todo),
     Store(StoreLine<'a>),
-    Host(HostLine),
+    Host(HostLine<'a>),
 }
 
 /// A line of home for a degraded state of the host, which needs you.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HostLine {
+pub enum HostLine<'a> {
+    /// No host listens, or the connection of the tree watch ended.
+    Absent,
+    /// The error that ended the watch of the tree.
+    Tree(&'a str),
     /// The host speaks a protocol number other than the number of Orda.
     Protocol { host: u64 },
+    /// The error that ended the watch of the store.
+    Store(&'a str),
 }
 
-impl HostLine {
+impl HostLine<'_> {
     pub fn key(self) -> HomeKey {
         match self {
+            HostLine::Absent => HomeKey::NoHost,
+            HostLine::Tree(_) => HomeKey::TreeWatch,
             HostLine::Protocol { .. } => HomeKey::Protocol,
+            HostLine::Store(_) => HomeKey::StoreWatch,
         }
     }
 
@@ -45,10 +58,13 @@ impl HostLine {
         "host"
     }
 
-    /// The protocol numbers of Orda and of the host.
+    /// What to do with no host, the error of a watch, or the protocol numbers of Orda and of the host.
     pub fn title(self) -> String {
         match self {
+            HostLine::Absent => NO_HOST.to_owned(),
+            HostLine::Tree(error) => format!("tree watch: {error}"),
             HostLine::Protocol { host } => format!("protocol: Orda {VERSION}, host {host}"),
+            HostLine::Store(error) => format!("store watch: {error}"),
         }
     }
 }
@@ -65,7 +81,10 @@ pub enum HomeKey {
     Todo(u64),
     Held(u64),
     Message(u64),
+    NoHost,
+    TreeWatch,
     Protocol,
+    StoreWatch,
 }
 
 /// What `enter` opens on a line of home.
@@ -178,15 +197,19 @@ impl HomeLine<'_> {
 }
 
 impl Model {
-    /// The degraded states of the host: its protocol number, while the tree is watched with a number other than Orda's.
-    fn host_lines(&self) -> impl Iterator<Item = HostLine> {
-        self.host
-            .watched()
-            .filter(|watch| watch.version != VERSION)
-            .map(|watch| HostLine::Protocol {
+    /// The degraded states of the host: no host, the error that ended the watch of the tree, or its protocol number
+    /// while the tree is watched with a number other than Orda's, then the error that ended the watch of the store.
+    fn host_lines(&self) -> impl Iterator<Item = HostLine<'_>> {
+        let tree = match &self.host {
+            Link::Absent => Some(HostLine::Absent),
+            Link::Error(error) => Some(HostLine::Tree(error)),
+            Link::Watched(watch) => (watch.version != VERSION).then_some(HostLine::Protocol {
                 host: watch.version,
-            })
-            .into_iter()
+            }),
+        };
+
+        tree.into_iter()
+            .chain(self.store.error().map(HostLine::Store))
     }
 
     /// The lines of home: the degraded states of the host, the held actions, the contracts that no run has built,

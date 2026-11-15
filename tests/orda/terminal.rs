@@ -386,7 +386,8 @@ fn ctrl_c_quits_the_binary_from_the_draft_line() {
     pty.wait("the waiting run on home", |rows| {
         rows.iter().any(|row| row.contains("question 3 of 4"))
     });
-    pty.send("t");
+    // The waiting run is below the line of no host.
+    pty.send("\x1b[Bt");
     pty.send("5 levels");
     pty.wait("the draft line", |rows| {
         rows[usize::from(HEIGHT) - 1].contains("question 3 of 4  5 levels")

@@ -17,7 +17,7 @@ use ratatui::crossterm::event::KeyCode;
 use serde_json::json;
 
 use crate::support::{
-    Host as Served, Sandbox, fixture, fixtures_with, press, screen, screen_of, wait_until,
+    Host as Served, Sandbox, fixture, fixtures_with, press, presses, screen, screen_of, wait_until,
     write_parley, write_parley_as,
 };
 
@@ -123,7 +123,7 @@ fn the_new_screen_lists_the_same_contracts() {
 fn enter_opens_the_contract_screen_with_no_host() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox);
-    press(&mut app, KeyCode::Enter);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
 
     let View::Parley(view) = app.model().view() else {
         panic!("no contract screen");

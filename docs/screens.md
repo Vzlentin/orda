@@ -1164,31 +1164,34 @@ enter down · esc up
 ## Home with a run that starts (40 columns)
 
 ```text
-Orda  orda  main                        
+Orda  orda  main             1 needs you
                                         
+? host    no host: start an agent with n
 ○ ship    Decide the levels…   starting…
                                         
-n new · tab library · no host           
+n new · tab library                     
 ```
 
 ## Home with a run that starts (100 columns)
 
 ```text
- Orda   orda  main                                                                                  
+ Orda   orda  main                                                                      1 needs you 
                                                                                                     
+ ?  host      no host: start an agent with n                                                        
  ○  ship      Decide the levels and shades of the map                                     starting… 
                                                                                                     
- n new · P page · tab library · q quit · no host                                                    
+ n new · P page · tab library · q quit                                                              
 ```
 
 ## Home with a run that starts (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                                              
+ Orda   orda  main                                                                                                                                  1 needs you 
                                                                                                                                                                 
+ ?  host      no host: start an agent with n                                                                                                                    
  ○  ship      Decide the levels and shades of the map                                                                                                 starting… 
                                                                                                                                                                 
- n new · P page · tab library · q quit · no host                                                                                                                
+ n new · P page · tab library · q quit                                                                                                                          
 ```
 
 ## Empty home (40 columns)
@@ -1199,7 +1202,7 @@ Orda  orda  main
 Nothing needs you here.                 
                                         
                                         
-n new · tab library · no host           
+n new · tab library                     
 ```
 
 ## Empty home (100 columns)
@@ -1210,7 +1213,7 @@ n new · tab library · no host
  Nothing needs you here.                                                                            
                                                                                                     
                                                                                                     
- n new · P page · tab library · q quit · no host                                                    
+ n new · P page · tab library · q quit                                                              
 ```
 
 ## Empty home (160 columns)
@@ -1221,7 +1224,7 @@ n new · tab library · no host
  Nothing needs you here.                                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
- n new · P page · tab library · q quit · no host                                                                                                                
+ n new · P page · tab library · q quit                                                                                                                          
 ```
 
 ## Home with another protocol (40 columns)
@@ -1257,32 +1260,68 @@ n new · tab library
  n new · P page · tab library · q quit                                                                                                                          
 ```
 
+## Home with no host (40 columns)
+
+```text
+Orda  orda  main             1 needs you
+                                        
+? host    no host: start an agent with n
+                                        
+                                        
+n new · tab library                     
+```
+
+## Home with no host (100 columns)
+
+```text
+ Orda   orda  main                                                                      1 needs you 
+                                                                                                    
+ ?  host      no host: start an agent with n                                                        
+                                                                                                    
+                                                                                                    
+ n new · P page · tab library · q quit                                                              
+```
+
+## Home with no host (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                  1 needs you 
+                                                                                                                                                                
+ ?  host      no host: start an agent with n                                                                                                                    
+                                                                                                                                                                
+                                                                                                                                                                
+ n new · P page · tab library · q quit                                                                                                                          
+```
+
 ## Home with a contract (40 columns)
 
 ```text
-Orda  orda  main                        
+Orda  orda  main             1 needs you
                                         
+? host    no host: start an agent with n
 ✓ parley  Decide the levels…   not built
                                         
-enter open · n new · tab library · no ho
+n new · tab library                     
 ```
 
 ## Home with a contract (100 columns)
 
 ```text
- Orda   orda  main                                                                                  
+ Orda   orda  main                                                                      1 needs you 
                                                                                                     
+ ?  host      no host: start an agent with n                                                        
  ✓  parley    Decide the levels and shades                                     contract · not built 
                                                                                                     
- enter open · n new · P page · tab library · q quit · no host                                       
+ n new · P page · tab library · q quit                                                              
 ```
 
 ## Home with a contract (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                                              
+ Orda   orda  main                                                                                                                                  1 needs you 
                                                                                                                                                                 
+ ?  host      no host: start an agent with n                                                                                                                    
  ✓  parley    Decide the levels and shades                                                                                                 contract · not built 
                                                                                                                                                                 
- enter open · n new · P page · tab library · q quit · no host                                                                                                   
+ n new · P page · tab library · q quit                                                                                                                          
 ```

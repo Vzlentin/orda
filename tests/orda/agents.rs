@@ -492,15 +492,17 @@ fn a_change_of_a_node_under_a_run_node_reads_the_runs_and_home_takes_the_new_ste
 }
 
 #[test]
-fn no_host_shows_on_the_key_line_and_orda_tries_again() {
+fn no_host_shows_as_the_first_line_of_home_and_orda_tries_again() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox);
     assert!(app.receive(READ));
 
     assert_eq!(*app.model().host(), HostState::Absent);
+    let rows = screen_of(&app, 100, 8);
+    assert_eq!(rows[2], screen("Home with no host (100 columns)")[2]);
     assert_eq!(
-        screen_of(&app, 100, 8)[7],
-        format!("{:100}", " n new · P page · tab library · q quit · no host")
+        rows[7],
+        format!("{:100}", " n new · P page · tab library · q quit")
     );
 
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
@@ -512,10 +514,14 @@ fn no_host_shows_on_the_key_line_and_orda_tries_again() {
         *model.host() == HostState::Absent
     });
     assert!(app.model().agents().is_empty());
+    assert_eq!(
+        screen_of(&app, 100, 8)[2],
+        screen("Home with no host (100 columns)")[2]
+    );
 }
 
 #[test]
-fn an_error_of_the_host_shows_on_the_key_line_in_red() {
+fn an_error_of_the_host_shows_as_a_line_of_home() {
     let sandbox = Sandbox::new();
     let fixtures = copy(&sandbox, "host");
     std::fs::write(
@@ -525,22 +531,27 @@ fn an_error_of_the_host_shows_on_the_key_line_in_red() {
     .unwrap();
     let _host = Host::serve(&sandbox, "orda", &fixtures);
     let mut app = start(&sandbox);
-    wait_until(&mut app, "host error", |model| {
-        matches!(model.host(), HostState::Error(_))
+    wait_until(&mut app, "host error and the first read", |model| {
+        matches!(model.host(), HostState::Error(_)) && !model.reading()
     });
 
     let mut terminal = terminal(160, 8);
     draw(&mut terminal, &app);
+    let rows = rows(&terminal);
     assert_eq!(
-        rows(&terminal)[7],
+        rows[2],
         format!(
             "{:160}",
-            " The harness host sent an invalid reply: {\"ok\":true,\"value\":{\"nodes\":1}}"
+            " ?  host      tree watch: The harness host sent an invalid reply: {\"ok\":true,\"value\":{\"nodes\":1}}"
         )
     );
     assert_eq!(
+        rows[7],
+        format!("{:160}", " n new · P page · tab library · q quit")
+    );
+    assert_eq!(
         terminal.backend().buffer()[(1, 7)].fg,
-        Color::Rgb(0xe9, 0x87, 0x7f)
+        Color::Rgb(0xb2, 0xa4, 0x92)
     );
 }
 

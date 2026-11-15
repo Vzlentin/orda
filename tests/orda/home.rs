@@ -13,14 +13,21 @@ use crate::support::{
     screen, screen_of, terminal, wait_until, write_parley,
 };
 
-/// The app on the project `orda` of the fixtures of `home`, with its first read taken.
+/// The app on the project `orda` of the fixtures of `home`, with its first read taken, and the cursor on the first line
+/// below the line of no host.
 fn start(sandbox: &Sandbox) -> App {
     let repo = sandbox.home_project();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
     assert!(app.receive(READ));
     assert_eq!(app.model().error(), None);
+    press(&mut app, KeyCode::Down);
     app
+}
+
+/// The line of no host of home at `width` columns, 40 or 100.
+fn no_host(width: u16) -> String {
+    screen(&format!("Home with no host ({width} columns)"))[2].clone()
 }
 
 /// `row` with its right part replaced by `right` and the margin.
@@ -38,22 +45,22 @@ fn split(row: &str) -> (&str, &str) {
     row.split_at(at)
 }
 
-/// The home screen of 100 columns without the lines of the store, with the data of the fixtures: the counts and the
-/// steps of the running runs, and the keys `enter open · n new · P page · t answer · o in Pi · tab library · q quit` with
-/// `no host`.
+/// The home screen of 100 columns without the lines of the store, with the line of no host first and the data of the
+/// fixtures: the counts and the steps of the running runs, and the keys
+/// `enter open · n new · P page · t answer · o in Pi · tab library · q quit`.
 fn expected_100() -> Vec<String> {
     let screen = screen("Home (100 columns)");
     let mut rows = vec![
-        with_right(&screen[0], "1 needs you · 2 at work"),
+        with_right(&screen[0], "2 needs you · 2 at work"),
         screen[1].clone(),
+        no_host(100),
     ];
     rows.extend(screen[4..8].iter().cloned());
-    rows[3] = with_right(&rows[3], "item 2/2: Add the view › implement");
-    rows[4] = with_right(&rows[4], "research");
-    rows.push(screen[9].clone());
+    rows[4] = with_right(&rows[4], "item 2/2: Add the view › implement");
+    rows[5] = with_right(&rows[5], "research");
     rows.push(format!(
         "{:100}",
-        " enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host"
+        " enter open · n new · P page · t answer · o in Pi · tab library · q quit"
     ));
     rows
 }
@@ -75,7 +82,7 @@ fn draws_home_at_160_columns_with_more_room() {
         .iter()
         .enumerate()
         .map(|(index, row)| match index {
-            0 | 2..=5 => {
+            0 | 3..=6 => {
                 let (left, right) = split(row);
                 format!("{left}{}{right}", " ".repeat(60))
             }
@@ -92,16 +99,16 @@ fn draws_home_at_40_columns_with_cut_titles_and_short_places() {
     let app = start(&sandbox);
 
     let expected: Vec<String> = [
-        "Orda  orda  main             1 needs you",
+        "Orda  orda  main             2 needs you",
         "",
+        "? host    no host: start an agent with n",
         "? parley  Decide the l…  question 3 of 4",
         "◉ khan    orda: agents, a to…  implement",
         "◉ ship    Fix the flaky lock…   research",
         "✓ ship    Add the todo ver…  not on main",
         "",
         "",
-        "",
-        "enter open · n new · tab library · no ho",
+        "enter open · n new · tab library",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -116,7 +123,7 @@ fn draws_home_at_60_columns_with_each_place_keeping_up_to_half_of_the_room() {
     let app = start(&sandbox);
 
     assert_eq!(
-        screen_of(&app, 60, 8)[2..6],
+        screen_of(&app, 60, 8)[3..7],
         [
             "? parley  Decide the levels and shades       question 3 of 4",
             "◉ khan    orda: agents, a todo a…  item 2/2: Add the view ›…",
@@ -146,7 +153,7 @@ fn a_title_that_fills_the_room_at_60_columns_leaves_the_place_in_full() {
     );
 
     assert_eq!(
-        screen_of(&app, 60, 8)[4],
+        screen_of(&app, 60, 8)[5],
         "◉ ship    Fix the flaky lock test of harness, and…  research"
     );
 }
@@ -160,7 +167,7 @@ fn a_title_that_fills_the_room_at_100_columns_leaves_the_place_in_full() {
     // The room is 85 columns: the place keeps its 34 columns, and the title is cut to the 49 columns of the rest,
     // without the space before its cut.
     assert_eq!(
-        screen_of(&app, 100, 8)[3],
+        screen_of(&app, 100, 8)[4],
         " ◉  khan      orda: agents, a todo and a view, and the levels…   item 2/2: Add the view › implement "
     );
 }
@@ -186,14 +193,14 @@ fn draws_the_colors_of_the_design() {
         rows[y][..at].chars().count() as u16
     };
 
-    assert_eq!(buffer[(column(0, "1 needs"), 0)].fg, warning);
+    assert_eq!(buffer[(column(0, "2 needs"), 0)].fg, warning);
     assert_eq!(buffer[(column(0, "·"), 0)].fg, muted);
     assert_eq!(buffer[(column(0, "2 at"), 0)].fg, accent);
 
     for (y, mark, place) in [
-        (2, warning, warning),
-        (3, accent, accent),
-        (5, success, muted),
+        (3, warning, warning),
+        (4, accent, accent),
+        (6, success, muted),
     ] {
         assert_eq!(buffer[(1, y)].fg, mark, "row {y}");
         assert_eq!(buffer[(98, y)].fg, place, "row {y}");
@@ -277,10 +284,7 @@ fn a_first_read_that_fails_ends_the_reading() {
     assert!(app.receive(READ));
     assert!(!app.model().reading());
     assert_eq!(app.model().error(), Some("workflows: locked"));
-    assert_eq!(
-        screen_of(&app, 40, 6)[2],
-        format!("{:40}", "Nothing needs you here.")
-    );
+    assert_eq!(screen_of(&app, 40, 6)[2], no_host(40));
 }
 
 #[test]
@@ -365,20 +369,21 @@ fn the_cursor_has_the_selected_background_and_the_lines_scroll_to_keep_it_in_vie
     let mut full_terminal = terminal(100, 8);
     draw(&mut full_terminal, &app);
     let buffer = full_terminal.backend().buffer();
-    assert_eq!(buffer[(1, 2)].bg, selected);
-    assert_eq!(buffer[(98, 2)].bg, selected);
-    assert_eq!(buffer[(1, 2)].fg, Color::Rgb(0xb3, 0xa9, 0x50));
-    assert_eq!(buffer[(1, 3)].bg, Color::Reset);
+    assert_eq!(buffer[(1, 3)].bg, selected);
+    assert_eq!(buffer[(98, 3)].bg, selected);
+    assert_eq!(buffer[(1, 3)].fg, Color::Rgb(0xb3, 0xa9, 0x50));
+    assert_eq!(buffer[(1, 2)].bg, Color::Reset);
+    assert_eq!(buffer[(1, 4)].bg, Color::Reset);
 
     let down = Event::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
     for _ in 0..4 {
         app.update(&down);
     }
-    assert_eq!(app.model().home_cursor(), 3);
+    assert_eq!(app.model().home_cursor(), 4);
 
     let mut short = terminal(100, 6);
     draw(&mut short, &app);
-    assert_eq!(rows(&short)[2..5], full[3..6]);
+    assert_eq!(rows(&short)[2..5], full[4..7]);
     assert_eq!(short.backend().buffer()[(1, 4)].bg, selected);
 }
 
@@ -386,8 +391,8 @@ fn the_cursor_has_the_selected_background_and_the_lines_scroll_to_keep_it_in_vie
 fn the_key_line_has_only_the_keys_that_act_on_the_line_of_the_cursor() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox);
-    let all = " enter open · n new · P page · t answer · o in Pi · tab library · q quit · no host";
-    let no_answer = " enter open · n new · P page · o in Pi · tab library · q quit · no host";
+    let all = " enter open · n new · P page · t answer · o in Pi · tab library · q quit";
+    let no_answer = " enter open · n new · P page · o in Pi · tab library · q quit";
     let mut keys = Vec::new();
 
     // A parley, a busy khan, a running run and a run that ended: only the parley takes `t`.
@@ -399,7 +404,7 @@ fn the_key_line_has_only_the_keys_that_act_on_the_line_of_the_cursor() {
     assert_eq!(keys, [all, no_answer, no_answer, no_answer]);
     assert_eq!(
         screen_of(&app, 40, 8)[7],
-        "enter open · n new · tab library · no ho"
+        format!("{:40}", "enter open · n new · tab library")
     );
 }
 

@@ -35,7 +35,7 @@ fn a_digit_selects_the_project_at_its_place() {
 
     let mut terminal = terminal(100, 8);
     draw(&mut terminal, &app);
-    assert_eq!(rows(&terminal)[0].trim_end(), " Orda   other  topic");
+    assert!(rows(&terminal)[0].starts_with(" Orda   other  topic  "));
 
     app.update(&key('3', KeyModifiers::NONE));
     assert_eq!(shown(&app), ("main", None));

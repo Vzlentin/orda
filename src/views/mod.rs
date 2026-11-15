@@ -33,7 +33,7 @@ pub const WIDE: u16 = 100;
 /// Below this width, the views have their short forms: the short places of home, and the map as a list.
 const SHORT: u16 = 60;
 
-/// What the key line of home adds after the keys when no host runs.
+/// What the key line of the page adds after the keys when no host runs.
 const NO_HOST: &str = "no host";
 
 /// What the key line of home adds after the keys when the last request to the classifier of the todos failed.
@@ -119,7 +119,6 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             (View::Store(view), _) if view.page().is_some() && *model.store() == Link::Absent => {
                 Some(NO_HOST)
             }
-            (View::Home, Host::Absent) => Some(NO_HOST),
             (View::Home, Host::Watched(watch)) if watch.classifier == Classifier::Missing => {
                 Some(NO_CLASSIFIER)
             }
