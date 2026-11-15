@@ -1,10 +1,9 @@
-//! The runs of home and the library: one read of `workflows list` and of `workflows show` for the runs that run, and
-//! the thread that reads them, so that a read blocks no key and no draw. Orda runs no Git command for a run: the list
-//! tells which runs ended swept. Also the read of the map of a run, on a thread of its own.
+//! The runs of home and the library: one read of `workflows list`, and the thread that reads the parley files and then
+//! the runs, so that a read blocks no key and no draw. Orda runs no Git command for a run: the list tells which runs
+//! ended swept. Also the read of the map of a run from one `workflows show`, on a thread of its own.
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -15,20 +14,17 @@ use crate::host::Todo;
 use crate::model::agent::Leaf;
 use crate::model::contract::Parleys;
 use crate::model::map::{self, Child, Phase, Session, Source, Took, Tree};
-use crate::model::{self, Ended, Mark, Project, Run, Runs, Status};
+use crate::model::{self, Ended, Mark, Project, Run, Runs};
 use crate::parley;
 use crate::workflows::{
-    self, Call, Conversations, Entry, Kind, Listed, ListedRun, SUMMARIZER, Shown, Time,
+    self, Call, Conversations, Entry, Kind, Listed, ListedRun, SUMMARIZER, Time,
 };
 
 /// The time from the end of a read to the start of the next one.
 const PERIOD: Duration = Duration::from_secs(5);
 
-/// The most `workflows show` commands that run at the same time.
-const SHOWS: usize = 4;
-
 /// The runs of `project`: home, with what needs you first, then the newest run first, and the runs that ended, the
-/// newest first. It reads the show of each running run, whose state and steps are newer than the ones of the list.
+/// newest first.
 pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
     let listed: Vec<ListedRun> = workflows::list(env, project)?
         .into_iter()
@@ -38,28 +34,18 @@ pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
         })
         .collect();
 
-    let running: Vec<&str> = listed
-        .iter()
-        .filter(|run| model::needs_show(&run.status))
-        .map(|run| run.run_id.as_str())
-        .collect();
-
-    let shows = show_all(env, project, &running)?;
-
     let mut runs = Runs::default();
 
     for run in listed {
-        let shown = shows.get(&run.run_id);
-        let status = shown.map_or_else(|| run.status.clone(), |shown| shown.status.clone());
         let started = run.started_at.and_then(Time::epoch_millis);
 
-        if status.ended() {
+        if run.status.ended() {
             runs.ended.push(Ended {
                 id: run.run_id.clone(),
                 when: started.map(|at| day::month_day_time(at, env.zone)),
                 workflow: run.workflow.clone(),
                 title: run.title.clone(),
-                status: status.clone(),
+                status: run.status.clone(),
                 folder: run
                     .repository
                     .as_deref()
@@ -69,8 +55,7 @@ pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
             });
         }
 
-        let steps = shown.map_or(&[][..], |shown| shown.steps.as_slice());
-        runs.home.extend(line(run, status, steps, started));
+        runs.home.extend(line(run, started));
     }
 
     runs.home.sort_by(|a, b| {
@@ -87,65 +72,27 @@ fn needs_you(run: &Run) -> bool {
     run.status.mark() == Mark::NeedsYou
 }
 
-/// The line of home of `run` with `status`, the `steps` of its show and its start `started`, or nothing when it is not
-/// on home.
-fn line(run: ListedRun, status: Status, steps: &[String], started: Option<u64>) -> Option<Run> {
+/// The line of home of `run` with its start `started`, or nothing when it is not on home.
+fn line(run: ListedRun, started: Option<u64>) -> Option<Run> {
     let unswept = run.repository.is_some() && run.swept.is_none();
-    let place = model::place(&status, run.question.as_deref(), steps, unswept)?;
+    let place = model::place(&run.status, run.question.as_deref(), &run.steps, unswept)?;
 
     Some(Run {
         id: run.run_id,
         workflow: run.workflow,
         title: run.title,
-        status,
+        status: run.status,
         place,
         started,
         serves: run.serves,
     })
 }
 
-/// The shows of the runs `ids`, with at most `SHOWS` commands at the same time. The first error fails them all.
-fn show_all(
-    env: &Env,
-    project: &Project,
-    ids: &[&str],
-) -> Result<HashMap<String, Shown>, workflows::Error> {
-    let next = AtomicUsize::new(0);
-
-    thread::scope(|scope| {
-        let workers: Vec<_> = (0..SHOWS.min(ids.len()))
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut shows = Vec::new();
-
-                    while let Some(id) = ids.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        shows.push((id.to_string(), workflows::show(env, project, id)));
-                    }
-
-                    shows
-                })
-            })
-            .collect();
-
-        workers
-            .into_iter()
-            .flat_map(|worker| {
-                worker
-                    .join()
-                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-            })
-            .map(|(id, shown)| shown.map(|shown| (id, shown)))
-            .collect()
-    })
-}
-
-/// A read of the runs of the project `project`: its runs, or the error line of the read, and the parley files that the
-/// read used.
+/// A read of the runs of the project `project`: its runs, or the error line of the read.
 #[derive(Debug)]
 pub struct Read {
     pub project: String,
     pub runs: Result<Runs, String>,
-    pub parleys: Parleys,
 }
 
 /// What the app asks of the thread that reads the runs.
@@ -159,8 +106,9 @@ pub enum Ask {
     Timed(bool),
 }
 
-/// The thread that reads the parley files and the runs: at its start, at a request, and `PERIOD` after the end of each
-/// read while its timer is on. It ends with its `Reader`.
+/// The thread that reads the parley files and then the runs: at its start, at a request, and `PERIOD` after the end of
+/// each read while its timer is on. It sends the parley files before it reads the runs, so that the contracts show
+/// before the runs. It ends with its `Reader`.
 #[derive(Debug)]
 pub struct Reader {
     asks: Sender<Ask>,
@@ -168,7 +116,7 @@ pub struct Reader {
 
 impl Reader {
     /// Starts the thread with a read of `project`, with the timer on. It sends its reads to `reads`.
-    pub fn start<M: From<Read> + Send + 'static>(
+    pub fn start<M: From<Parleys> + From<Read> + Send + 'static>(
         env: Env,
         project: Project,
         reads: Sender<M>,
@@ -186,16 +134,23 @@ impl Reader {
     }
 }
 
-fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, reads: &Sender<M>) {
+fn serve<M: From<Parleys> + From<Read>>(
+    env: &Env,
+    mut project: Project,
+    asks: &Receiver<Ask>,
+    reads: &Sender<M>,
+) {
     let mut timed = true;
 
     loop {
-        let parleys = parley::shelf(env);
+        if reads.send(M::from(parley::shelf(env))).is_err() {
+            return;
+        }
+
         let runs = read(env, &project).map_err(|error| error.to_string());
         let read = Read {
             project: project.name.clone(),
             runs,
-            parleys,
         };
 
         if reads.send(M::from(read)).is_err() {
@@ -242,11 +197,9 @@ fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, r
     }
 }
 
-/// The levels of the run `id` of `project` at the time `now`, from `workflows show <run> --json` and `workflows show
-/// <run> --agents --json`.
+/// The levels of the run `id` of `project` at the time `now`, from `workflows show <run> --json`.
 pub fn tree(env: &Env, project: &Project, id: &str, now: Time) -> Result<Tree, workflows::Error> {
     let detail = workflows::detail(env, project, id)?;
-    let agents = workflows::agents(env, project, id)?;
 
     let mut items = HashMap::from([(detail.run_id.clone(), doing(&detail.todos, &detail.calls))]);
     child_items(&detail.calls, &mut items);
@@ -256,7 +209,7 @@ pub fn tree(env: &Env, project: &Project, id: &str, now: Time) -> Result<Tree, w
         workflow: detail.workflow,
         status: detail.status,
         steps: detail.steps,
-        phases: phases(&agents.agents, &detail.calls, now),
+        phases: phases(&detail.agents, &detail.calls, now),
         items,
     };
 

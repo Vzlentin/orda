@@ -38,7 +38,7 @@ use page::StoreView;
 use parley::{ParleyState, ParleyView, ViewStage};
 use preview::{Fields, Launch, Preview};
 use reply::Draft;
-use runs::{Listing, RunStart};
+use runs::{Kept, RunStart};
 use thread::ThreadAbove;
 use todo::{Classifier, Todo, sort};
 use walk::{Map, Origin};
@@ -387,7 +387,7 @@ pub enum Place {
     Status,
 }
 
-/// Where a run of `status` is, from its `question`, the `steps` of its show and its result, or nothing when it is not
+/// Where a run of `status` is, from its `question`, its `steps` and its result, or nothing when it is not
 /// on home: a run that ended and is not `unswept`. A run is unswept when it has a repository and workflows did not
 /// sweep it.
 pub fn place(
@@ -418,12 +418,7 @@ pub fn place(
     }
 }
 
-/// Whether `place` reads the show of a run of `status`: only a running run, for the steps that run.
-pub fn needs_show(status: &Status) -> bool {
-    status.state == State::Running
-}
-
-/// The texts of the steps that run (`◉`), outermost first, from the step lines of a show.
+/// The texts of the steps that run (`◉`), outermost first, from the step lines of a run.
 pub fn chain(steps: &[String]) -> Vec<String> {
     steps
         .iter()
@@ -539,7 +534,8 @@ pub struct Model {
     projects: Vec<Project>,
     current: usize,
     branch: Option<String>,
-    listing: Listing,
+    /// The runs of each project whose first read ended.
+    kept: Kept,
     /// The runs that `R` started, the newest first, until a read has them.
     starts: Vec<RunStart>,
     /// The parley files of the last read of the parley folder.
@@ -583,7 +579,7 @@ impl Model {
             projects,
             current,
             branch,
-            listing: Listing::Reading,
+            kept: Kept::default(),
             starts: Vec::new(),
             parleys: Parleys::default(),
             error: None,
@@ -885,11 +881,11 @@ impl Model {
         map.or(self.error()).or(page)
     }
 
-    /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change empties home, the
-    /// library and the error, which are of the other project, has no host and no store until the watches start again,
-    /// closes the draft line, and goes back from an agent and from a map to the view that opened the map, or to home
-    /// from khan, from a parley, from a map before a run and from the views of the store. It does nothing when no
-    /// project is there.
+    /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change shows the runs of
+    /// the last read of that project, or `reading…` until its first read, empties the starts of `R` and the error,
+    /// which are of the other project, has no host and no store until the watches start again, closes the draft line,
+    /// and goes back from an agent and from a map to the view that opened the map, or to home from khan, from a
+    /// parley, from a map before a run and from the views of the store. It does nothing when no project is there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
         if index >= self.projects.len() {
             return false;
@@ -899,7 +895,7 @@ impl Model {
 
         if changed {
             self.current = index;
-            self.forget_runs();
+            self.forget_starts();
             self.error = None;
             self.host = Link::default();
             self.store = Link::default();

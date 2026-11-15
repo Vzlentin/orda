@@ -159,26 +159,6 @@ fn where_a_run_is_follows_its_status() {
     );
 }
 
-#[test]
-fn the_show_is_read_for_a_run_that_runs_only() {
-    for state in [
-        State::Running,
-        State::Waiting,
-        State::Done,
-        State::Failed,
-        State::Aborted,
-        State::Orphaned,
-        State::EarlierVersion,
-        State::LaterVersion,
-    ] {
-        assert_eq!(
-            model::needs_show(&status(state)),
-            state == State::Running,
-            "{state:?}"
-        );
-    }
-}
-
 fn run(id: &str) -> Run {
     Run {
         id: id.to_owned(),

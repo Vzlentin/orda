@@ -648,10 +648,9 @@ impl App {
         }
     }
 
-    /// Takes a read of the runs, and gives whether it is of the selected project. The parley files of the read are kept,
-    /// whatever its project. Each read that it takes reads the map of a run that has not ended again, on a thread.
+    /// Takes a read of the runs, and gives whether it is of the selected project. Each read that it takes reads the map
+    /// of a run that has not ended again, on a thread.
     fn read_runs(&mut self, read: Read) -> bool {
-        self.model.shelve(read.parleys);
         let took = self.model.read(&read.project, read.runs);
 
         if took && let Some(id) = self.model.follow() {
@@ -673,8 +672,10 @@ impl App {
     }
 
     /// Takes the messages that came, after a wait of at most `timeout` for a message of the selected project, and gives
-    /// whether such a message came. While the watch of the tree runs, the runs are read again after an update of a run
-    /// node or of a node under one, and not on the timer. It first sets the time now of the model.
+    /// whether such a message came. A read of the parley folder is of no project: it is taken, and it does not count, so
+    /// that the read of the runs that comes after it ends the wait. While the watch of the tree runs, the runs are read
+    /// again after an update of a run node or of a node under one, and not on the timer. It first sets the time now of
+    /// the model.
     pub fn receive(&mut self, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         let mut taken = false;
@@ -718,7 +719,7 @@ impl App {
                 Message::Loaded(loaded) => self.loaded(loaded),
                 Message::Shelved(parleys) => {
                     self.model.shelve(parleys);
-                    true
+                    false
                 }
                 Message::Unsent(unsent) => {
                     self.model.unsent(&unsent.project, &unsent.to, unsent.error)

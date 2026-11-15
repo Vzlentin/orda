@@ -384,7 +384,7 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
     let fixtures = copy(&sandbox, "map");
-    fs::remove_file(fixtures.join("agents-20261109T074611-83f4987b.json")).unwrap();
+    fs::remove_file(fixtures.join("show-20261109T074611-83f4987b.json")).unwrap();
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
     assert!(app.receive(READ));
     press(&mut app, KeyCode::Down);
@@ -404,7 +404,7 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
         sandbox
             .log()
             .iter()
-            .any(|line| line.ends_with("show 20261109T074611-83f4987b --agents --json"))
+            .any(|line| line.ends_with(" show 20261109T074611-83f4987b --json"))
     );
 }
 
@@ -447,12 +447,12 @@ fn the_map_draws_at_any_size() {
     }
 }
 
-/// The number of reads of the agents of the campaign in the log of the fake `workflows`: one for each read of its map.
+/// The number of shows of the campaign in the log of the fake `workflows`: one for each read of its map.
 fn map_reads(sandbox: &Sandbox) -> usize {
     sandbox
         .log()
         .iter()
-        .filter(|line| line.ends_with(" show 20261109T074611-83f4987b --agents --json"))
+        .filter(|line| line.ends_with(" show 20261109T074611-83f4987b --json"))
         .count()
 }
 

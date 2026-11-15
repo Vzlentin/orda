@@ -1,7 +1,6 @@
-# The fake `workflows` command of the tests: `sh workflows.sh <dir> list --json` prints `<dir>/list.json`,
-# `sh workflows.sh <dir> show <run> --json` prints `<dir>/show-<run>.json`, and
-# `sh workflows.sh <dir> show <run> --agents --json` prints `<dir>/agents-<run>.json`, with `@HOME@` replaced by `$HOME`
-# and `@STATE@` by `$XDG_STATE_HOME`.
+# The fake `workflows` command of the tests: `sh workflows.sh <dir> list --json` prints `<dir>/list.json`, and
+# `sh workflows.sh <dir> show <run> --json` prints `<dir>/show-<run>.json`, with `@HOME@` replaced by `$HOME` and
+# `@STATE@` by `$XDG_STATE_HOME`.
 # `sh workflows.sh <dir> resume <run> ...` writes its arguments to `$HOME/resume.args`, one on each line.
 # `sh workflows.sh <dir> outline --json` prints `<dir>/outline.json`, and `sh workflows.sh <dir> outline <workflow> --json`
 # prints `<dir>/outline-<workflow>.json`.
@@ -47,13 +46,7 @@ outline)
 		file=$dir/outline-$2.json
 	fi
 	;;
-show)
-	if [ "${3-}" = --agents ]; then
-		file=$dir/agents-$2.json
-	else
-		file=$dir/show-$2.json
-	fi
-	;;
+show) file=$dir/show-$2.json ;;
 resume)
 	printf '%s\n' "$@" >"$HOME/resume.args"
 	echo "run $2"

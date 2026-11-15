@@ -414,7 +414,7 @@ fn a_step_at_work_has_the_time_since_the_first_start_of_its_agents_and_an_agent_
         r#""◉ judge"]"#,
     );
     replace(
-        &fixtures.join("agents-20261109T074611-83f4987b.json"),
+        &fixtures.join("show-20261109T074611-83f4987b.json"),
         r###"{"kind":"agent","depth":1,"mark":"✓","text":"## Vocabulary","phase":"judge","asks":1,"conversation":5094,"startedAt":"2026-11-09T09:58:05.574Z","facts":"1 ask  1m51s","endedAt":"2026-11-09T09:59:57.143Z"}"###,
         r###"{"kind":"agent","depth":1,"mark":"◉","text":"## Vocabulary","phase":"judge","asks":1,"conversation":5094,"startedAt":"2026-11-09T09:58:05.574Z","facts":"1 ask"},{"kind":"agent","depth":1,"mark":"✓","text":"Check","phase":"judge","asks":1,"conversation":5095,"startedAt":"2026-11-09T09:58:40.000Z","facts":"1 ask  20s","endedAt":"2026-11-09T09:59:00.000Z"}"###,
     );
@@ -529,7 +529,7 @@ fn an_agent_has_the_model_of_its_agent_row_else_none() {
     let sandbox = Sandbox::new();
     let fixtures = copy(&sandbox, "map");
     replace(
-        &fixtures.join("agents-20261109T074611-83f4987b.json"),
+        &fixtures.join("show-20261109T074611-83f4987b.json"),
         r#""phase":"split","asks":1,"conversation":253,"#,
         r#""phase":"split","model":{"provider":"anthropic","model":"claude-opus-4-5","thinking":"high"},"asks":1,"conversation":253,"#,
     );

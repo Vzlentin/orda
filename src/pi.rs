@@ -67,7 +67,7 @@ pub fn launch<M: From<Noted> + Send + 'static>(
 fn open(env: &Env, project: &Project, pick: &Pick) -> Result<Option<String>, String> {
     let target = match pick {
         Pick::Agent(target) => target.clone(),
-        Pick::Run(id) => workflows::show(env, project, id)
+        Pick::Run(id) => workflows::detail(env, project, id)
             .map_err(|error| error.to_string())?
             .agent
             .map(|agent| Target::Conversation(agent.conversation.to_string()))

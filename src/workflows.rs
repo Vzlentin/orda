@@ -45,6 +45,8 @@ pub struct ListedRun {
     pub swept: Option<Swept>,
     /// The Git repository of the worktree of the run, if it has one.
     pub repository: Option<PathBuf>,
+    /// The step and log lines of the progress of the run.
+    pub steps: Vec<String>,
 }
 
 /// A run directory whose run has no task: `{runId, state: "unstarted", repository: null}`.
@@ -71,25 +73,13 @@ pub enum Swept {
     Dropped,
 }
 
-/// A run of `workflows show <run> --json`, for its state and its steps.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Shown {
-    #[serde(flatten)]
-    pub status: Status,
-    /// The step and log lines of the progress of the run.
-    pub steps: Vec<String>,
-    /// The agent that `workflows attach` opens, when the run has one.
-    #[serde(default)]
-    pub agent: Option<RunAgent>,
-}
-
 /// The agent of a run, in `workflows show <run> --json`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct RunAgent {
     pub conversation: u64,
 }
 
-/// A run of `workflows show <run> --json`, with its todos and its calls, for its map.
+/// A run of `workflows show <run> --json`, with its todos, its calls and its agents, for its map.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detail {
@@ -103,6 +93,11 @@ pub struct Detail {
     /// The step and log lines of the progress of the run.
     pub steps: Vec<String>,
     pub calls: Vec<Call>,
+    /// The lines of the tree of the agents, in order.
+    pub agents: Vec<Entry>,
+    /// The agent that `workflows attach` opens, when the run has one.
+    #[serde(default)]
+    pub agent: Option<RunAgent>,
 }
 
 /// A call of a run.
@@ -283,13 +278,6 @@ impl Id {
     }
 }
 
-/// The agents of a run, from `workflows show <run> --agents --json`.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Agents {
-    /// The lines of the tree of the agents, in order.
-    pub agents: Vec<Entry>,
-}
-
 /// A line of the tree of the agents of a run.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(
@@ -404,19 +392,9 @@ pub fn list(env: &Env, project: &Project) -> Result<Vec<Listed>, Error> {
     run(env, project, &["list", "--json"])
 }
 
-/// The run `id`.
-pub fn show(env: &Env, project: &Project, id: &str) -> Result<Shown, Error> {
-    run(env, project, &["show", id, "--json"])
-}
-
-/// The run `id`, with its todos and its calls.
+/// The run `id`, with its todos, its calls and its agents.
 pub fn detail(env: &Env, project: &Project, id: &str) -> Result<Detail, Error> {
     run(env, project, &["show", id, "--json"])
-}
-
-/// The agents of the run `id`.
-pub fn agents(env: &Env, project: &Project, id: &str) -> Result<Agents, Error> {
-    run(env, project, &["show", id, "--agents", "--json"])
 }
 
 /// Resumes the waiting run `id` in the background with the answer `answer`. Its output, plain text, is not read.

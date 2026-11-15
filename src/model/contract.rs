@@ -78,14 +78,10 @@ impl Model {
         &self.parleys
     }
 
-    /// The contracts of the selected project that no run has built, in slug order. None while the first read of the
-    /// runs runs, so that a built contract does not show.
+    /// The contracts of the selected project that no run has built, in slug order. While the first read of the runs
+    /// runs, no run has built one.
     pub fn contracts(&self) -> Vec<&Shelved> {
-        if self.reading() {
-            return Vec::new();
-        }
-
-        let runs = self.listing.runs();
+        let runs = self.listed();
         let serves: Vec<&str> = runs
             .home
             .iter()

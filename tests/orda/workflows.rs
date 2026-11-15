@@ -54,8 +54,21 @@ fn parses_the_recorded_list() {
     let listed = workflows::list(&env, &project("orda", &sandbox.dir("orda"))).unwrap();
 
     assert_eq!(listed.len(), 14);
+    let campaign = run(&listed[1]);
+    assert_eq!(campaign.steps.len(), 20);
     assert_eq!(
-        *run(&listed[1]),
+        model::chain(&campaign.steps),
+        [
+            "item 2/13: Show the workflow runs of the project on home, from `workflows list --json` and \
+             `workflows show --json`",
+            "implement",
+        ]
+    );
+    assert_eq!(
+        ListedRun {
+            steps: Vec::new(),
+            ..campaign.clone()
+        },
         ListedRun {
             run_id: "20261111T080954-93273ab7".to_owned(),
             workflow: "campaign".to_owned(),
@@ -66,6 +79,7 @@ fn parses_the_recorded_list() {
             serves: None,
             swept: None,
             repository: Some(PathBuf::from("/home/vzl/Dev/orda")),
+            steps: Vec::new(),
         }
     );
     let judge = run(&listed[4]);
@@ -73,8 +87,11 @@ fn parses_the_recorded_list() {
     assert_eq!(judge.status, done("judged", 0, Some(1.0)));
     assert_eq!(judge.status.score().as_deref(), Some("1.00"));
     assert_eq!(judge.repository, None);
+    assert_eq!(judge.steps, ["✓ judge  3m49s", "  judge 1.00"]);
     let ship = run(&listed[7]);
     assert_eq!(ship.status.score().as_deref(), Some("0.00"));
+    assert_eq!(ship.steps.len(), 17);
+    assert_eq!(ship.steps[16], "  judge 0.00");
     assert_eq!(run(&listed[13]).workflow, "stdin");
     assert_eq!(run(&listed[13]).status, done("approved", 0, None));
 }
@@ -114,39 +131,6 @@ fn parses_how_a_run_was_swept() {
 }
 
 #[test]
-fn parses_the_recorded_shows() {
-    let sandbox = Sandbox::new();
-    let env = sandbox.fake(&sandbox.home, &fixture("recorded"));
-    let orda = project("orda", &sandbox.dir("orda"));
-
-    let ship = workflows::show(&env, &orda, "20261111T013051-f7407333").unwrap();
-    assert_eq!(ship.status, done("shipped", 0, Some(0.0)));
-    assert_eq!(ship.steps.len(), 17);
-    assert_eq!(ship.steps[16], "  judge 0.00");
-
-    let judge = workflows::show(&env, &orda, "20261111T035517-c535672c").unwrap();
-    assert_eq!(judge.status, done("judged", 0, Some(1.0)));
-    assert_eq!(judge.steps, ["✓ judge  3m49s", "  judge 1.00"]);
-
-    let campaign = workflows::show(&env, &orda, "20261111T080954-93273ab7").unwrap();
-    assert_eq!(campaign.status, status(State::Running));
-    assert_eq!(
-        model::chain(&campaign.steps),
-        [
-            "item 2/13: Show the workflow runs of the project on home, from `workflows list --json` and \
-             `workflows show --json`",
-            "implement",
-        ]
-    );
-
-    let main = project("main", &sandbox.home);
-    let done = workflows::show(&env, &main, "20261109T074611-83f4987b").unwrap();
-    assert_eq!(done.status.state, State::Done);
-    assert_eq!(done.status.score().as_deref(), Some("1.00"));
-    assert_eq!(done.steps.len(), 71);
-}
-
-#[test]
 fn parses_the_recorded_detail_and_agents() {
     let sandbox = Sandbox::new();
     let env = sandbox.fake(&sandbox.home, &fixture("recorded"));
@@ -174,9 +158,9 @@ fn parses_the_recorded_detail_and_agents() {
     };
     assert_eq!(child.calls.len(), 5);
 
-    let agents = workflows::agents(&env, &orda, id).unwrap();
+    assert_eq!(detail.agent, None);
     assert_eq!(
-        agents.agents[0],
+        detail.agents[0],
         Entry::Phase {
             depth: 0,
             text: "split".to_owned()
@@ -193,7 +177,7 @@ fn parses_the_recorded_detail_and_agents() {
         ended_at,
         facts,
         ..
-    } = &agents.agents[1]
+    } = &detail.agents[1]
     else {
         panic!("no agent");
     };
@@ -206,7 +190,7 @@ fn parses_the_recorded_detail_and_agents() {
     assert_eq!(ended_at.unwrap().0 - started_at.0, 59);
     assert_eq!(facts, "1 ask  59s");
     assert_eq!(
-        agents.agents[3],
+        detail.agents[3],
         Entry::Run {
             depth: 0,
             mark: Mark::EndedWell,
@@ -214,8 +198,25 @@ fn parses_the_recorded_detail_and_agents() {
         }
     );
 
-    let ee = workflows::agents(&env, &orda, "20261111T035447-ee47717c").unwrap();
+    let ee = workflows::detail(&env, &orda, "20261111T035447-ee47717c").unwrap();
     assert_eq!(ee.agents.len(), 283);
+}
+
+#[test]
+fn parses_each_recorded_show_as_a_detail() {
+    let sandbox = Sandbox::new();
+    let env = sandbox.fake(&sandbox.home, &fixture("recorded"));
+    let orda = project("orda", &sandbox.dir("orda"));
+
+    for (id, steps) in [
+        ("20261111T013051-f7407333", 17),
+        ("20261111T035517-c535672c", 2),
+        ("20261111T080954-93273ab7", 20),
+    ] {
+        let detail = workflows::detail(&env, &orda, id).unwrap();
+        assert_eq!(detail.run_id, id);
+        assert_eq!(detail.steps.len(), steps, "{id}");
+    }
 }
 
 #[test]
@@ -234,7 +235,7 @@ fn a_call_of_an_unknown_kind_fails_the_detail() {
 }
 
 #[test]
-fn the_map_reads_both_shows_in_the_project_directory() {
+fn the_map_reads_one_show_in_the_project_directory() {
     let sandbox = Sandbox::new();
     let dir = sandbox.dir("orda");
     let env = sandbox.fake(&sandbox.state, &fixture("recorded"));
@@ -250,16 +251,10 @@ fn the_map_reads_both_shows_in_the_project_directory() {
     let dirs = format!("{} {}", sandbox.state.display(), sandbox.config.display());
     assert_eq!(
         sandbox.log(),
-        [
-            format!(
-                "{} orda {dirs} show 20261109T074611-83f4987b --json",
-                dir.display()
-            ),
-            format!(
-                "{} orda {dirs} show 20261109T074611-83f4987b --agents --json",
-                dir.display()
-            ),
-        ]
+        [format!(
+            "{} orda {dirs} show 20261109T074611-83f4987b --json",
+            dir.display()
+        )]
     );
 }
 
@@ -301,7 +296,7 @@ fn runs_in_the_project_directory_with_its_name_and_the_test_directories() {
     let env = sandbox.fake(&sandbox.state, &fixture("recorded"));
 
     workflows::list(&env, &project("orda", &dir)).unwrap();
-    workflows::show(
+    workflows::detail(
         &env,
         &project("main", &sandbox.home),
         "20261109T074611-83f4987b",
@@ -350,7 +345,7 @@ fn a_failed_command_with_no_stderr_gives_its_exit_code() {
         "workflows list --json exited with 3"
     );
     assert_eq!(
-        workflows::show(&env, &main, "20261110T100001-a1b2c301")
+        workflows::detail(&env, &main, "20261110T100001-a1b2c301")
             .unwrap_err()
             .to_string(),
         "workflows show 20261110T100001-a1b2c301 --json exited with 3"

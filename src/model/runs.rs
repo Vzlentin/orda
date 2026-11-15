@@ -1,18 +1,16 @@
-//! The runs of the project in the model: whether their first read ended, the runs that `R` started, until a read has
-//! them, and the title of a run from the parley or the todo that it serves.
+//! The runs of the projects in the model: the runs of the last read of each project that a read ended, the runs that
+//! `R` started, until a read has them, and the title of a run from the parley or the todo that it serves.
+
+use std::collections::BTreeMap;
 
 use super::contract::{Parleys, Shelved};
 use super::todo::Todo;
 use super::{Ended, Model, Place, Run, Runs, Serves, State};
 
-/// The runs of the project.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Listing {
-    /// The first read of the runs of the project has not ended.
-    Reading,
-    /// The runs of the last read that succeeded, or none after a first read that failed.
-    Read(Runs),
-}
+/// The runs of each project whose first read ended, by project name: the runs of its last read that succeeded, or none
+/// after a first read that failed. A project with no runs here has its first read running.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Kept(BTreeMap<String, Runs>);
 
 /// The runs of a project that has none.
 static NONE: Runs = Runs {
@@ -20,13 +18,25 @@ static NONE: Runs = Runs {
     ended: Vec::new(),
 };
 
-impl Listing {
-    /// The runs, none while the first read runs.
-    pub fn runs(&self) -> &Runs {
-        match self {
-            Listing::Reading => &NONE,
-            Listing::Read(runs) => runs,
-        }
+impl Kept {
+    /// The runs of the project `name`, none while its first read runs.
+    pub fn runs(&self, name: &str) -> &Runs {
+        self.0.get(name).unwrap_or(&NONE)
+    }
+
+    /// Whether the first read of the project `name` ended.
+    pub fn has(&self, name: &str) -> bool {
+        self.0.contains_key(name)
+    }
+
+    /// Keeps `runs`, of a read of the project `name` that succeeded.
+    pub fn keep(&mut self, name: &str, runs: Runs) {
+        self.0.insert(name.to_owned(), runs);
+    }
+
+    /// Ends the first read of the project `name` after a read that failed, and keeps the runs that it has.
+    pub fn failed(&mut self, name: &str) {
+        self.0.entry(name.to_owned()).or_default();
     }
 }
 
@@ -51,32 +61,36 @@ impl Runs {
 }
 
 impl Model {
+    /// The runs of the selected project, none while its first read runs.
+    pub(super) fn listed(&self) -> &Runs {
+        self.kept.runs(&self.project().name)
+    }
+
     /// The runs of home, in their order.
     pub fn runs(&self) -> &[Run] {
-        &self.listing.runs().home
+        &self.listed().home
     }
 
     /// The runs that ended, the newest first, also those of a script from stdin.
     pub fn ended(&self) -> &[Ended] {
-        &self.listing.runs().ended
+        &self.listed().ended
     }
 
-    /// Forgets the runs of the project and the starts of `R`, until the first read of the runs of another project.
-    pub(super) fn forget_runs(&mut self) {
-        self.listing = Listing::Reading;
+    /// Forgets the starts of `R`, which are of the project that the app leaves. The runs of each project stay.
+    pub(super) fn forget_starts(&mut self) {
         self.starts.clear();
     }
 
     /// Removes each start whose run the last read has.
     pub(super) fn end_starts(&mut self) {
-        let runs = self.listing.runs();
+        let runs = self.kept.runs(&self.projects[self.current].name);
         self.starts
             .retain(|start| !start.run.as_ref().is_some_and(|id| runs.has(id)));
     }
 
-    /// Whether the first read of the runs of the project has not ended.
+    /// Whether the first read of the runs of the selected project has not ended.
     pub fn reading(&self) -> bool {
-        self.listing == Listing::Reading
+        !self.kept.has(&self.project().name)
     }
 
     /// The runs that `R` started, until a read has them, the newest first.
@@ -84,11 +98,11 @@ impl Model {
         &self.starts
     }
 
-    /// Takes a read of the runs of `project`: its runs, or an error that keeps the runs of the model. It ignores a read
-    /// of another project, and gives whether it took the read. The cursor of the library stays on its run. A read ends
-    /// the first read, also when it fails, and a read that has the run of a start ends its line. A running run with no
-    /// step that runs keeps the steps of the last read while it runs. The title of a run that serves a parley or a todo
-    /// is the title of that parley file or the text of that open todo.
+    /// Takes a read of the runs of `project`: its runs, which the model keeps for that project, or an error that keeps
+    /// the runs of the model. It ignores a read of another project, and gives whether it took the read. The cursor of
+    /// the library stays on its run. A read ends the first read, also when it fails, and a read that has the run of a
+    /// start ends its line. A running run with no step that runs keeps the steps of the last read while it runs. The
+    /// title of a run that serves a parley or a todo is the title of that parley file or the text of that open todo.
     pub fn read(&mut self, project: &str, runs: Result<Runs, String>) -> bool {
         if project != self.project().name {
             return false;
@@ -106,14 +120,12 @@ impl Model {
                 for run in &mut runs.ended {
                     run.title = title(run.serves.as_ref(), &run.title, parleys, todos);
                 }
-                self.listing = Listing::Read(runs);
+                self.kept.keep(project, runs);
                 self.end_starts();
                 self.error = None;
             }
             Err(error) => {
-                if self.reading() {
-                    self.listing = Listing::Read(Runs::default());
-                }
+                self.kept.failed(project);
                 self.error = Some(error);
             }
         }

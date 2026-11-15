@@ -246,6 +246,29 @@ fn a_read_blocks_no_key() {
     assert!(!app.model().reading());
 }
 
+#[test]
+fn a_return_to_a_project_shows_its_last_runs_while_it_reads_them_again() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
+    wait_until(&mut app, "the first read", |model| !model.reading());
+    let wait = sandbox.home.join("workflows.wait");
+    fs::write(&wait, "").unwrap();
+
+    press(&mut app, KeyCode::Char('2'));
+    assert_eq!(app.model().project().name, "main");
+    assert!(app.model().reading());
+    assert!(app.model().runs().is_empty());
+
+    press(&mut app, KeyCode::Char('1'));
+    assert_eq!(app.model().project().name, "orda");
+    assert!(!app.model().reading());
+    assert_eq!(app.model().runs().len(), 4);
+    assert_ne!(screen_of(&app, 40, 6)[2], format!("{:40}", "reading…"));
+
+    fs::remove_file(&wait).unwrap();
+}
+
 /// The app on the project `orda` of the fixtures of `home` with the host of the fixtures, whose first read of the runs
 /// waits, once the agents came.
 pub fn reading(sandbox: &Sandbox) -> (Host, App) {

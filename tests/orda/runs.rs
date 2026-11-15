@@ -56,16 +56,6 @@ fn ended_ids(runs: &[Ended]) -> Vec<&str> {
     runs.iter().map(|run| run.id.as_str()).collect()
 }
 
-/// The run IDs of the `show` calls of the log, sorted, as the shows run at the same time.
-fn shows(log: &[String]) -> Vec<&str> {
-    let mut ids: Vec<&str> = log
-        .iter()
-        .filter_map(|line| line.split_once(" show ")?.1.split(' ').next())
-        .collect();
-    ids.sort_unstable();
-    ids
-}
-
 #[test]
 fn reads_the_runs_of_home() {
     let sandbox = Sandbox::new();
@@ -202,24 +192,21 @@ fn sorts_the_runs_that_ended_by_run_id() {
 }
 
 #[test]
-fn reads_the_show_of_the_runs_that_run_only() {
+fn a_read_of_the_runs_runs_only_workflows_list() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
     let env = sandbox.fake(&repo, &fixture("home"));
     let project = orda(repo);
 
     let first = runs::read(&env, &project).unwrap();
-    let log = sandbox.log();
-    assert_eq!(
-        shows(&log),
-        ["20261110T100003-a1b2c303", "20261110T100004-a1b2c304"]
-    );
-
     let second = runs::read(&env, &project).unwrap();
+
     assert_eq!(second, first);
-    assert_eq!(
-        shows(&sandbox.log()[log.len()..]),
-        ["20261110T100003-a1b2c303", "20261110T100004-a1b2c304"]
+    let log = sandbox.log();
+    assert_eq!(log.len(), 2, "{log:?}");
+    assert!(
+        log.iter().all(|line| line.ends_with(" list --json")),
+        "{log:?}"
     );
 }
 
@@ -323,65 +310,4 @@ fn a_run_with_any_run_id_has_its_start_from_started_at() {
     // A done run with no result ended well, with the text `done`.
     assert_eq!(runs.ended[0].status.mark(), Mark::EndedWell);
     assert_eq!(runs.ended[0].status.as_str(), "done");
-}
-
-#[test]
-fn a_run_that_runs_has_the_status_of_its_show() {
-    let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
-    let fixtures = copy(&sandbox, "home");
-    let env = sandbox.fake(&repo, &fixtures);
-
-    replace(
-        &fixtures.join("show-20261110T100003-a1b2c303.json"),
-        r#""state":"running""#,
-        r#""state":"done","result":{"status":"shipped","code":0}"#,
-    );
-
-    let runs = runs::read(&env, &orda(repo)).unwrap();
-
-    // `...03` ended with a repository, and the list has no sweep of it, so it stays on home.
-    assert_eq!(
-        ids(&runs.home),
-        [
-            "20261110T100001-a1b2c301",
-            "20261110T100004-a1b2c304",
-            "20261110T100003-a1b2c303",
-            "20261110T100002-a1b2c302",
-        ]
-    );
-    assert_eq!(
-        place(&runs.home, "20261110T100003-a1b2c303"),
-        Some(&Place::NotOnMain(None))
-    );
-    assert_eq!(
-        ended_ids(&runs.ended),
-        [
-            "20261110T100007-a1b2c307",
-            "20261110T100006-a1b2c306",
-            "20261110T100005-a1b2c305",
-            "20261110T100003-a1b2c303",
-            "20261110T100002-a1b2c302",
-        ]
-    );
-    assert_eq!(
-        runs.ended[3].status,
-        result(State::Done, Some("shipped"), None)
-    );
-}
-
-#[test]
-fn a_failed_show_fails_the_read() {
-    let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
-    let fixtures = copy(&sandbox, "home");
-    let env = sandbox.fake(&repo, &fixtures);
-    fs::remove_file(fixtures.join("show-20261110T100003-a1b2c303.json")).unwrap();
-
-    let error = runs::read(&env, &orda(repo)).unwrap_err();
-
-    assert_eq!(
-        error.to_string(),
-        "workflows: no run 20261110T100003-a1b2c303"
-    );
 }

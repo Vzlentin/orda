@@ -40,8 +40,8 @@ fn start(sandbox: &Sandbox) -> App {
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
     write_contracts(sandbox);
     let mut app = App::start(sandbox.fake(&repo, &fixture("contract")), None).unwrap();
-    wait_until(&mut app, "the contract", |model| {
-        !model.contracts().is_empty()
+    wait_until(&mut app, "the contract and the runs", |model| {
+        !model.contracts().is_empty() && !model.reading()
     });
 
     app
@@ -67,6 +67,32 @@ fn home_shows_the_contracts_of_the_project_that_no_run_built() {
         let rows = screen(&heading);
         assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
     }
+}
+
+#[test]
+fn home_shows_the_contracts_while_the_first_read_of_the_runs_runs() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.dir("orda");
+    sandbox.repo(&repo, "main");
+    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    write_contracts(&sandbox);
+    let wait = sandbox.home.join("workflows.wait");
+    fs::write(&wait, "").unwrap();
+    let mut app = App::start(sandbox.fake(&repo, &fixture("contract")), None).unwrap();
+
+    wait_until(&mut app, "the contracts", |model| {
+        !model.contracts().is_empty()
+    });
+    assert!(app.model().reading());
+    // No run is read yet, so the contract that a run serves shows too.
+    assert_eq!(
+        slugs(app.model()),
+        ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
+    );
+
+    fs::remove_file(&wait).unwrap();
+    wait_until(&mut app, "the runs", |model| !model.reading());
+    assert_eq!(slugs(app.model()), ["levels-and-shades"]);
 }
 
 #[test]
@@ -271,8 +297,11 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
         live: 0,
     }));
 
-    // No contract until the first read of the runs ends.
-    assert_eq!(model.home().len(), 1);
+    // The contract shows while the first read of the runs runs, and after it.
+    assert!(model.reading());
+    let home = model.home();
+    assert!(matches!(home[0], HomeLine::Contract(contract) if contract.slug == "c"));
+    assert!(matches!(home[1], HomeLine::Agent(_)));
     model.read("orda", Ok(Runs::default()));
 
     let home = model.home();

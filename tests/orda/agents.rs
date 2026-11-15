@@ -509,7 +509,7 @@ fn a_change_of_a_node_under_a_run_node_reads_the_runs_and_home_takes_the_new_ste
     );
 
     replace(
-        &fixtures.join("show-20261110T100003-a1b2c303.json"),
+        &fixtures.join("list.json"),
         r#""steps":["◉ research"]"#,
         r#""steps":["✓ research  2m","◉ plan"]"#,
     );
