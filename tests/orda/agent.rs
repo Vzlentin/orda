@@ -7,8 +7,8 @@ use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::{Color, Modifier};
 
 use crate::support::{
-    Host, Sandbox, copy, draw, fixture, press, presses, replace, screen, screen_of, terminal,
-    wait_until,
+    Host, Sandbox, bold_split, copy, draw, fixture, press, presses, replace, rows, screen,
+    screen_of, terminal, wait_until,
 };
 
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
@@ -359,6 +359,51 @@ fn a_string_answer_shows_as_its_lines_with_no_blank_row_after_it() {
             40
         )
     );
+}
+
+#[test]
+fn a_string_answer_shows_its_bold_marks_and_the_prompt_shows_as_typed() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "map");
+    let show = fixtures.join("show-20261109T074611-83f4987b.json");
+    replace(
+        &show,
+        r#""result":{"summary":"The toolchain is on Vite+, and npm run check passes.","checks":["npm run check","npm test"],"commit":{"sha":"9e03423","files":67}}"#,
+        r#""result":"**Summary:** The repo is tiny.""#,
+    );
+    replace(
+        &show,
+        r###""prompt":"## memory"###,
+        r###""prompt":"## **memory**"###,
+    );
+    let mut app = start(sandbox.fake(&repo, &fixtures));
+    implement(&mut app);
+
+    for width in [40, 100, 160] {
+        let mut terminal = terminal(width, 14);
+        draw(&mut terminal, &app);
+        let buffer = terminal.backend().buffer();
+
+        assert!(
+            rows(&terminal)[..5].iter().all(|row| !row.contains("**")),
+            "{width} columns"
+        );
+        let (bold, plain) = bold_split(buffer, 4);
+        assert_eq!(
+            (bold.as_str(), plain.trim_start()),
+            ("Summary:", "answer    The repo is tiny."),
+            "{width} columns"
+        );
+        let at = rows(&terminal)[4].find("The").unwrap();
+        assert_eq!(buffer[(at as u16, 4)].fg, Color::Reset, "{width} columns");
+        let (bold, plain) = bold_split(buffer, 5);
+        assert_eq!(
+            (bold.as_str(), plain.trim_start()),
+            ("", "prompt   ## **memory**"),
+            "{width} columns"
+        );
+    }
 }
 
 #[test]

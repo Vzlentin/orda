@@ -116,26 +116,25 @@ fn label(asked: Asked) -> (Line<'static>, bool) {
     )
 }
 
-/// The lines of the draft `text` in `width` columns, each wrapped as `Marked::kept` wraps it, and each with the
-/// background of the cursor. The text shows as typed.
+/// The lines of the draft `text` in `width` columns, as `marks::typed` gives them, each with the background of the
+/// cursor.
 fn draft_lines<'a>(
     text: impl IntoIterator<Item = &'a str>,
     width: usize,
 ) -> impl Iterator<Item = (Line<'static>, bool)> {
-    text.into_iter()
-        .flat_map(move |line| Marked::plain(line.to_owned()).kept(width))
+    marks::typed(text, width)
+        .into_iter()
         .map(|line| (line, true))
 }
 
-/// The lines of the text of an answer `text` in `width` columns, with its bold and its tables (see `marks::lines`),
-/// each wrapped as `Marked::kept` wraps it.
+/// The lines of the text of an answer `text` in `width` columns, with its bold and its tables, as `marks::marked`
+/// gives them.
 fn marked_lines<'a>(
     text: impl IntoIterator<Item = &'a str>,
     width: usize,
 ) -> impl Iterator<Item = (Line<'static>, bool)> {
-    marks::lines(text)
+    marks::marked(text, width)
         .into_iter()
-        .flat_map(move |line| line.kept(width))
         .map(|line| (line, false))
 }
 

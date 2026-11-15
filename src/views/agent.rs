@@ -1,4 +1,5 @@
-//! The agent view: its name and its model, then its todos, its answer and its prompt, each after a label.
+//! The agent view: its name and its model, then its todos, its answer and its prompt, each after a label. A string
+//! answer shows with its marks, and the prompt shows as typed.
 
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect, Size};
@@ -7,7 +8,7 @@ use ratatui::text::{Line, Span};
 use serde_json::{Map, Value};
 use unicode_width::UnicodeWidthStr;
 
-use super::marks::Marked;
+use super::marks::{self, Marked};
 use super::wrap::wrap;
 use super::{MUTED, TEXT, color};
 use crate::model::agent::{AgentView, Answer};
@@ -109,24 +110,24 @@ fn lines(agent: &AgentView, width: usize) -> Vec<Line<'static>> {
     }
 
     let answer = match &agent.answer {
-        Some(Answer::Text(text)) => block(text, room),
+        Some(Answer::Text(text)) => marks::marked(text.lines(), room),
         Some(Answer::Json(value)) => json(value, room),
         None => Vec::new(),
     };
     let prompt = agent
         .prompt
         .as_deref()
-        .map_or_else(Vec::new, |prompt| block(prompt, room));
+        .map_or_else(Vec::new, |prompt| marks::typed(prompt.lines(), room));
 
     for (label, mut rows) in [("answer", answer), ("prompt", prompt)] {
-        while rows.last().is_some_and(|row| row.trim().is_empty()) {
+        while rows
+            .last()
+            .is_some_and(|row| line_text(row).trim().is_empty())
+        {
             rows.pop();
         }
         for (at, row) in rows.into_iter().enumerate() {
-            lines.push(field(
-                if at == 0 { label } else { "" },
-                vec![Span::raw(row)],
-            ));
+            lines.push(field(if at == 0 { label } else { "" }, row.spans));
         }
     }
 
@@ -153,17 +154,9 @@ fn name(agent: &AgentView, width: usize) -> Vec<Line<'static>> {
     ])]
 }
 
-/// The rows of `text` in `room` columns: each line wraps as `Marked::kept` wraps it, and shows as typed.
-fn block(text: &str, room: usize) -> Vec<String> {
-    text.lines()
-        .flat_map(|line| Marked::plain(line.to_owned()).kept(room))
-        .map(|line| line_text(&line))
-        .collect()
-}
-
 /// The rows of the JSON `value` in `room` columns: an object as its fields, a list as its items, and another value as
 /// JSON.
-fn json(value: &Value, room: usize) -> Vec<String> {
+fn json(value: &Value, room: usize) -> Vec<Line<'static>> {
     let mut rows = Vec::new();
 
     match value {
@@ -184,7 +177,7 @@ fn object(
     first: &str,
     at: usize,
     room: usize,
-    rows: &mut Vec<String>,
+    rows: &mut Vec<Line<'static>>,
 ) {
     let pad = " ".repeat(at);
     let inner = " ".repeat(at + STEP);
@@ -218,7 +211,7 @@ fn object(
 /// Adds to `rows` the items of a list at the column `at` of `room` columns, each after `- `, with `first` in place of
 /// the pad of the first row. A list or an object that is not empty starts after `- `, and its next rows are `STEP`
 /// columns in.
-fn list(items: &[Value], first: &str, at: usize, room: usize, rows: &mut Vec<String>) {
+fn list(items: &[Value], first: &str, at: usize, room: usize, rows: &mut Vec<Line<'static>>) {
     let pad = " ".repeat(at);
 
     for (index, item) in items.iter().enumerate() {
@@ -244,7 +237,7 @@ fn scalar(value: &Value) -> String {
 
 /// `text` in rows of `room` columns, after `first` on the first row and after as many spaces as `first` has columns on
 /// the next rows: each line of `text` wraps in the columns after `first`.
-fn hang_rows(first: &str, text: &str, room: usize) -> Vec<String> {
+fn hang_rows(first: &str, text: &str, room: usize) -> Vec<Line<'static>> {
     let pad = " ".repeat(first.width());
     let width = room.max(first.width() + 1);
     let mut lines: Vec<&str> = text.lines().collect();
@@ -259,7 +252,6 @@ fn hang_rows(first: &str, text: &str, room: usize) -> Vec<String> {
             let lead = if index == 0 { first } else { &pad };
             Marked::plain(format!("{lead}{line}")).rows(lead.len(), width)
         })
-        .map(|line| line_text(&line))
         .collect()
 }
 

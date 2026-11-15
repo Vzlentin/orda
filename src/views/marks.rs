@@ -1,5 +1,6 @@
-//! The marks of the text of a parley: bold between `**` pairs, and tables of rows between `|`, lined up in columns;
-//! and the wrap of a marked line in styled spans.
+//! The marks of the text of a parley and of the answer of an agent: bold between `**` pairs, and tables of rows
+//! between `|`, lined up in columns; the wrap of a marked line in styled spans; and the marked lines and the typed
+//! lines that the parley view and the agent view show.
 
 use std::ops::Range;
 
@@ -101,7 +102,7 @@ impl Marked {
 
     /// The text in lines of at most `width` columns, as `rows` wraps it after its first `kept_at` bytes, with its bold
     /// spans.
-    pub(super) fn kept(&self, width: usize) -> Vec<Line<'static>> {
+    fn kept(&self, width: usize) -> Vec<Line<'static>> {
         self.rows(kept_at(&self.text, width), width)
     }
 
@@ -154,10 +155,31 @@ impl Marked {
     }
 }
 
+/// The lines of `text` in `width` columns, with their marks (see `lines`), each wrapped as `Marked::kept` wraps it.
+pub(super) fn marked<'a>(
+    text: impl IntoIterator<Item = &'a str>,
+    width: usize,
+) -> Vec<Line<'static>> {
+    lines(text)
+        .into_iter()
+        .flat_map(|line| line.kept(width))
+        .collect()
+}
+
+/// The lines of `text` in `width` columns, as typed, each wrapped as `Marked::kept` wraps it.
+pub(super) fn typed<'a>(
+    text: impl IntoIterator<Item = &'a str>,
+    width: usize,
+) -> Vec<Line<'static>> {
+    text.into_iter()
+        .flat_map(|line| Marked::plain(line.to_owned()).kept(width))
+        .collect()
+}
+
 /// The lines of `text` with their marks. A table is two or more lines in a row that start with `|`, the second one a
 /// delimiter row, until the first line that does not start with `|`. Its cells line up in columns, each as wide as its
 /// widest cell, two spaces apart and with no `|`, and the delimiter row is a `─` run as wide as each column.
-pub(super) fn lines<'a>(text: impl IntoIterator<Item = &'a str>) -> Vec<Marked> {
+fn lines<'a>(text: impl IntoIterator<Item = &'a str>) -> Vec<Marked> {
     let text: Vec<&str> = text.into_iter().collect();
     let mut lines = Vec::new();
     let mut at = 0;

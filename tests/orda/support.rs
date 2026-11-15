@@ -22,7 +22,9 @@ use orda::views;
 use orda::watch::Link;
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use ratatui::style::Modifier;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -749,4 +751,19 @@ fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
             return;
         }
     }
+}
+
+/// The text of the cells of row `y` of `buffer` from column `x` that have `Modifier::BOLD`, and of those that do not.
+pub fn bold_split(buffer: &Buffer, y: u16) -> (String, String) {
+    let mut bold = String::new();
+    let mut plain = String::new();
+
+    for x in 0..buffer.area.width {
+        let cell = &buffer[(x, y)];
+        match cell.modifier.contains(Modifier::BOLD) {
+            true => bold.push_str(cell.symbol()),
+            false => plain.push_str(cell.symbol()),
+        }
+    }
+    (bold, plain.trim_end().to_owned())
 }

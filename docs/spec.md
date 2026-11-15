@@ -294,7 +294,7 @@ The view has the name of the agent in bold `#ffffff`, with its model `<provider>
 - `answer`: the whole answer: the result of the last `ask` of its conversation when it is a string, else the string `text` of the result, else the result as JSON fields. For khan, the last answer of the view of its `watch` (see [Host](#host)). There is no line when it has no answer. The blank lines at the end of the answer drop, so that `prompt` comes on the next row.
 - `prompt`: the whole `prompt` of the last `ask` of the conversation of the agent that has one, in `workflows show <run> --json`, or the work item of khan. There is no line when no `ask` has a prompt: the text of the agent line is never the prompt.
 
-An answer or a prompt that is a string shows as its lines. A JSON answer shows as fields:
+An answer or a prompt that is a string shows as its lines. A string answer shows with the marks of a parley (see [Parley](#parley)): the text between a `**` and the next `**` is bold, and a table lines up in columns. The prompt, the todos and the fields of a JSON answer show as typed. A JSON answer shows as fields:
 
 - An object has one line `key: value` for each of its keys, in their order. When `key: ` takes more than half of the room after the column of the key, the value goes on the next line, 2 columns in.
 - A list or an object that is not empty comes on the lines after `key:`, 2 columns in. A list has one line for each item, after `- `. An item that is an object or a list starts after `- `, and its next lines are 2 columns in.

@@ -16,12 +16,12 @@ use orda::model::{
 };
 use orda::workflows::Id;
 use ratatui::crossterm::event::{Event, KeyCode};
-use ratatui::style::{Color, Modifier};
+use ratatui::style::Color;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, copy, draw, fixture, model_screen, press, presses, replace, rows, safe_path,
-    screen, screen_of, start_on, terminal, until, wait_until, write_parley_as,
+    Host, Sandbox, bold_split, copy, draw, fixture, model_screen, press, presses, replace, rows,
+    safe_path, screen, screen_of, start_on, terminal, until, wait_until, write_parley_as,
 };
 
 /// The child of the parley in the watch events, in `state`.
@@ -1603,21 +1603,6 @@ fn bold_and_tables_of_an_answer_show_with_no_marks() {
         let rows = screen(&heading);
         assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
     }
-}
-
-/// The text of the cells of row `y` of `buffer` from column `x` that have `Modifier::BOLD`, and of those that do not.
-fn bold_split(buffer: &ratatui::buffer::Buffer, y: u16) -> (String, String) {
-    let mut bold = String::new();
-    let mut plain = String::new();
-
-    for x in 0..buffer.area.width {
-        let cell = &buffer[(x, y)];
-        match cell.modifier.contains(Modifier::BOLD) {
-            true => bold.push_str(cell.symbol()),
-            false => plain.push_str(cell.symbol()),
-        }
-    }
-    (bold, plain.trim_end().to_owned())
 }
 
 #[test]
