@@ -146,12 +146,12 @@ impl AgentView {
     }
 }
 
-/// What `o`, an answer, or the link of a parley leaves on the key line until the next key.
+/// What `o`, an answer, the link of a parley, or the look at an agent leaves on the key line until the next key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Note {
     /// A text in the muted color: the command that opens the agent in Pi outside hc, or the link of a parley.
     Hint(String),
-    /// The error that kept it from opening, or from sending.
+    /// The error that kept it from opening, from sending, or from the look at the agent.
     Failed(String),
 }
 
@@ -214,9 +214,9 @@ impl Model {
         }
     }
 
-    /// Takes what the host of `project` says of the agent `target`, while the agent view of `target` shows, and gives
-    /// whether it took it.
-    pub fn looked(&mut self, project: &str, target: &Target, seen: Seen) -> bool {
+    /// Takes what the host of `project` says of the agent `target`, or the error of its watch as a note, while the agent
+    /// view of `target` shows, and gives whether it took it.
+    pub fn looked(&mut self, project: &str, target: &Target, seen: Result<Seen, String>) -> bool {
         if project != self.project().name {
             return false;
         }
@@ -227,7 +227,10 @@ impl Model {
         if agent.target != *target {
             return false;
         }
-        agent.see(seen);
+        match seen {
+            Ok(seen) => agent.see(seen),
+            Err(error) => self.note = Some(Note::Failed(error)),
+        }
 
         true
     }

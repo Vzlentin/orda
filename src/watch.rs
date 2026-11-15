@@ -25,7 +25,7 @@ pub enum Link<T> {
     Absent,
     /// The watch runs, with what it gives.
     Watched(T),
-    /// The error that ended the watch, such as a version mismatch.
+    /// The error that ended the watch, such as a reply that does not parse.
     Error(String),
 }
 

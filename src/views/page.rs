@@ -231,6 +231,7 @@ fn kind(kind: RuleKind) -> &'static str {
     match kind {
         RuleKind::Conduct => "conduct",
         RuleKind::Domain => "domain",
+        RuleKind::Unknown => "other",
     }
 }
 
@@ -240,5 +241,6 @@ fn part_kind(kind: PartKind) -> &'static str {
         PartKind::Table => "table",
         PartKind::Example => "example",
         PartKind::Widget => "widget",
+        PartKind::Unknown => "other",
     }
 }

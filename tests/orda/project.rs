@@ -9,7 +9,8 @@ use orda::host::{self, Error};
 use orda::model::agent::Note;
 use orda::model::{Model, Project};
 use orda::project::{
-    self, Author, Decision, Direction, Event, HeldState, MessageMark, MessageState, Request, Store,
+    self, Author, Decision, Direction, Event, HeldState, MessageMark, MessageState, PartKind,
+    Request, RuleKind, RuleStatus, Store,
 };
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -108,7 +109,7 @@ fn an_event_replaces_changed_objects_inserts_new_ones_in_id_order_and_removes_id
             "ran": { "requestId": "req-1", "at": 1_794_575_580_000_u64 }, "at": 1_794_575_570_000_u64, "by": "orda"
         }],
         "removed": {
-            "persons": [], "rules": [], "terms": [], "threads": [8], "parts": [], "held": []
+            "persons": [], "rules": [], "terms": [], "threads": [8], "parts": [], "held": [], "parleys": [], "asks": []
         }
     })));
 
@@ -129,7 +130,7 @@ fn an_event_replaces_changed_objects_inserts_new_ones_in_id_order_and_removes_id
 fn a_removed_id_of_one_kind_keeps_the_objects_of_the_other_kinds_with_that_id() {
     let mut store = recorded();
     store.apply(event(json!({
-        "removed": { "persons": [], "rules": [1], "terms": [], "threads": [], "parts": [], "held": [] }
+        "removed": { "persons": [], "rules": [1], "terms": [], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [] }
     })));
 
     let expected = recorded();
@@ -151,8 +152,8 @@ fn an_event_of_the_host_changes_the_store_of_the_app() {
 
     host.push(
         "watch-project", &json!({ "event": {
-            "persons": [{ "id": 2, "name": "Bo" }], "rules": [], "terms": [], "threads": [], "parts": [], "held": [],
-            "removed": { "persons": [], "rules": [], "terms": [1], "threads": [], "parts": [], "held": [] }
+            "persons": [{ "id": 2, "name": "Bo" }], "rules": [], "terms": [], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [],
+            "removed": { "persons": [], "rules": [], "terms": [1], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [] }
         } })
         .to_string(),
     );
@@ -265,22 +266,24 @@ fn an_error_of_the_store_watch_shows_on_home_after_an_error_of_the_tree() {
 }
 
 #[test]
-fn a_host_of_protocol_15_gives_the_mismatch() {
+fn a_host_of_protocol_15_gives_its_store() {
     let sandbox = Sandbox::new();
     let fixtures = fixtures_with(
         &sandbox,
         "hello",
         "{\"ok\":true,\"value\":{\"version\":15,\"pid\":777}}\n",
     );
+    fs::copy(
+        fixture("project/watch-project.jsonl"),
+        fixtures.join("watch-project.jsonl"),
+    )
+    .unwrap();
     let _host = Host::serve(&sandbox, "orda", &fixtures);
 
-    assert_eq!(
-        host::watch_project(&sandbox.env(&sandbox.home), "orda").unwrap_err(),
-        Error::Failed(
-            "The harness host (pid 777) uses protocol 15, not 21. The host is older: stop it with kill 777 and run the command again"
-                .to_owned()
-        )
-    );
+    let (connection, store) = host::watch_project(&sandbox.env(&sandbox.home), "orda").unwrap();
+
+    assert_eq!(connection.version(), 15);
+    assert!(!store.rules.is_empty());
 }
 
 #[test]
@@ -428,4 +431,43 @@ fn a_project_change_drops_the_store() {
     model.set_store(Link::Watched(recorded()));
     assert!(model.select(1, None));
     assert_eq!(*model.store(), Link::Absent);
+}
+
+#[test]
+fn a_state_a_status_a_kind_or_a_direction_that_orda_does_not_know_parses_in_the_reply_and_in_an_event()
+ {
+    let sandbox = Sandbox::new();
+    let mut reply: Value = serde_json::from_str(&recorded_reply()).unwrap();
+    let store = &mut reply["value"];
+    store["rules"][0]["kind"] = json!("policy");
+    store["rules"][0]["status"] = json!("draft");
+    store["parts"][0]["kind"] = json!("video");
+    store["threads"][0]["waits"][0]["direction"] = json!("sideways");
+    store["threads"][0]["waits"][0]["state"] = json!("queued");
+    store["held"][0]["state"] = json!("expired");
+    let mut changed = store["held"][0].clone();
+    changed["id"] = json!(2);
+    changed["state"] = json!("snoozed");
+    let lines = format!(
+        "{reply}\n{}\n",
+        json!({ "event": store_event(json!({ "held": [changed] })) })
+    );
+    let fixtures = fixtures_with(&sandbox, "watch-project", &lines);
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+
+    let (mut connection, mut store) =
+        host::watch_project(&sandbox.env(&sandbox.home), "orda").unwrap();
+    store.apply(connection.event::<Event>().unwrap());
+
+    assert_eq!(store.rules[0].kind, RuleKind::Unknown);
+    assert_eq!(store.rules[0].status, RuleStatus::Open);
+    assert_eq!(store.parts[0].kind, PartKind::Unknown);
+    assert_eq!(store.threads[0].waits[0].direction, Direction::In);
+    assert_eq!(store.threads[0].waits[0].state, MessageState::Unknown);
+    let held: Vec<(u64, HeldState)> = store
+        .held
+        .iter()
+        .map(|held| (held.id, held.state))
+        .collect();
+    assert_eq!(held, [(1, HeldState::Unknown), (2, HeldState::Unknown)]);
 }

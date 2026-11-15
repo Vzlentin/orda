@@ -17,8 +17,9 @@ use crate::model::{AgentState, Mark};
 use crate::project::{self, Decision, Held, Store, ThreadMessages};
 use crate::workflows::Id;
 
-/// The version of the protocol of the host.
-pub const VERSION: u64 = 21;
+/// The version of the protocol that Orda was written for. Orda sends it in `hello`, and goes on with a host of another
+/// version.
+pub const VERSION: u64 = 29;
 
 /// The socket of the host of `project`: `<state>/harness/<project>/host.sock`.
 pub fn socket(env: &Env, project: &str) -> PathBuf {
@@ -32,7 +33,7 @@ pub enum Error {
     Absent,
     /// The host closed the connection.
     Closed,
-    /// An error reply, an invalid line, a version mismatch or an error of the socket, with its text.
+    /// An error reply, an invalid line or an error of the socket, with its text.
     Failed(String),
 }
 
@@ -52,19 +53,6 @@ fn failed(error: io::Error) -> Error {
 
 fn invalid(line: &str) -> Error {
     Error::Failed(format!("The harness host sent an invalid reply: {line}"))
-}
-
-/// The error of a host of protocol `host` (process `pid`), which is not the protocol of Orda.
-fn mismatch(host: u64, pid: u64) -> String {
-    if host > VERSION {
-        format!(
-            "This client uses harness protocol {VERSION} and the host (pid {pid}) uses {host}. Reload Pi with /reload, or use the harness CLI of the host's install"
-        )
-    } else {
-        format!(
-            "The harness host (pid {pid}) uses protocol {host}, not {VERSION}. The host is older: stop it with kill {pid} and run the command again"
-        )
-    }
 }
 
 /// A line from the host.
@@ -99,65 +87,60 @@ fn parse(text: &str) -> Option<Line> {
 #[derive(Deserialize)]
 struct Hello {
     version: u64,
-    pid: u64,
 }
 
-/// A connection to the host, after its `hello`. The replies come in request order, and the events of the watch of the
-/// connection come between them.
+/// A connection to the host, after its `hello`, with the protocol version of the host. The replies come in request
+/// order, and the events of the watch of the connection come between them.
 #[derive(Debug)]
 pub struct Connection {
     reader: BufReader<UnixStream>,
     writer: UnixStream,
+    version: u64,
 }
 
 impl Connection {
-    /// A connection to the host of `project`, after a `hello` that it accepted. A socket that does not exist or that
-    /// nothing listens at gives `Absent`.
+    /// A connection to the host of `project`, after a `hello` that it accepted. The `hello` is `external`, so a host of
+    /// another version accepts it too. A socket that does not exist or that nothing listens at gives `Absent`.
     pub fn open(env: &Env, project: &str) -> Result<Connection, Error> {
         let stream =
             UnixStream::connect(socket(env, project)).map_err(|error| match error.kind() {
                 io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => Error::Absent,
                 _ => failed(error),
             })?;
-        let writer = stream.try_clone().map_err(failed)?;
-        let mut connection = Connection {
-            reader: BufReader::new(stream),
+        let mut writer = stream.try_clone().map_err(failed)?;
+        let mut reader = BufReader::new(stream);
+        let hello: Hello = exchange(
+            &mut reader,
+            &mut writer,
+            &json!({
+                "type": "hello",
+                "version": VERSION,
+                "external": true,
+            }),
+        )?;
+
+        Ok(Connection {
+            reader,
             writer,
-        };
+            version: hello.version,
+        })
+    }
 
-        let hello: Hello = connection.request(&json!({ "type": "hello", "version": VERSION }))?;
-
-        if hello.version != VERSION {
-            return Err(Error::Failed(mismatch(hello.version, hello.pid)));
-        }
-
-        Ok(connection)
+    /// The protocol version of the host, from its `hello`.
+    pub fn version(&self) -> u64 {
+        self.version
     }
 
     /// Sends `request`, and gives its reply as a `T`. A value that is not a `T` is an invalid reply.
     pub fn request<T: DeserializeOwned>(&mut self, request: &Value) -> Result<T, Error> {
-        let mut line = request.to_string();
-        line.push('\n');
-        self.writer.write_all(line.as_bytes()).map_err(failed)?;
-
-        loop {
-            let (text, line) = self.line()?;
-
-            match line {
-                Line::Reply(Ok(value)) => {
-                    return serde_json::from_value(value).map_err(|_| invalid(&text));
-                }
-                Line::Reply(Err(error)) => return Err(Error::Failed(error)),
-                Line::Event(_) => {}
-            }
-        }
+        exchange(&mut self.reader, &mut self.writer, request)
     }
 
     /// The next event of the watch of the connection, as a `T`. It skips the replies. An event that is not a `T` is an
     /// invalid reply.
     pub fn event<T: DeserializeOwned>(&mut self) -> Result<T, Error> {
         loop {
-            let (text, line) = self.line()?;
+            let (text, line) = line(&mut self.reader)?;
 
             if let Line::Event(value) = line {
                 return serde_json::from_value(value).map_err(|_| invalid(&text));
@@ -169,22 +152,46 @@ impl Connection {
     pub fn socket(&self) -> io::Result<UnixStream> {
         self.writer.try_clone()
     }
+}
 
-    /// The next line, with its text. The end of the stream is `Closed`.
-    fn line(&mut self) -> Result<(String, Line), Error> {
-        let mut bytes = Vec::new();
+/// Sends `request` on `writer`, and gives its reply from `reader` as a `T`. It skips the events. A value that is not a
+/// `T` is an invalid reply.
+fn exchange<T: DeserializeOwned>(
+    reader: &mut BufReader<UnixStream>,
+    writer: &mut UnixStream,
+    request: &Value,
+) -> Result<T, Error> {
+    let mut text = request.to_string();
+    text.push('\n');
+    writer.write_all(text.as_bytes()).map_err(failed)?;
 
-        if self.reader.read_until(b'\n', &mut bytes).map_err(failed)? == 0 {
-            return Err(Error::Closed);
+    loop {
+        let (text, line) = line(reader)?;
+
+        match line {
+            Line::Reply(Ok(value)) => {
+                return serde_json::from_value(value).map_err(|_| invalid(&text));
+            }
+            Line::Reply(Err(error)) => return Err(Error::Failed(error)),
+            Line::Event(_) => {}
         }
+    }
+}
 
-        let text = String::from_utf8_lossy(&bytes);
-        let text = text.strip_suffix('\n').unwrap_or(&text).to_owned();
+/// The next line of `reader`, with its text. The end of the stream is `Closed`.
+fn line(reader: &mut BufReader<UnixStream>) -> Result<(String, Line), Error> {
+    let mut bytes = Vec::new();
 
-        match parse(&text) {
-            Some(line) => Ok((text, line)),
-            None => Err(invalid(&text)),
-        }
+    if reader.read_until(b'\n', &mut bytes).map_err(failed)? == 0 {
+        return Err(Error::Closed);
+    }
+
+    let text = String::from_utf8_lossy(&bytes);
+    let text = text.strip_suffix('\n').unwrap_or(&text).to_owned();
+
+    match parse(&text) {
+        Some(line) => Ok((text, line)),
+        None => Err(invalid(&text)),
     }
 }
 
@@ -305,15 +312,8 @@ pub struct Entries {
     pub items: Vec<Entry>,
 }
 
-/// An event of a `watch`: the change of a commit with the child, or the stop of the child.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-#[serde(untagged)]
-pub enum WatchEvent {
-    Change(Box<Changed>),
-    Stopped { stopped: bool },
-}
-
-/// The change of a commit to a watched conversation, with its child after the commit.
+/// An event of a `watch`: the change of a commit to the watched conversation, or an empty change after a rename, an end
+/// or a resume, with its child after it.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Changed {
     pub change: ViewChange,
@@ -414,7 +414,7 @@ pub fn watch(env: &Env, project: &str, target: &Target) -> Result<Watched, Error
 }
 
 /// Opens a connection to the host of `project`, and sends a `watch` of `target`. It gives the connection, whose events
-/// are `WatchEvent`s, and the reply.
+/// are `Changed` lines, and the reply.
 pub fn watch_target(
     env: &Env,
     project: &str,
@@ -534,13 +534,16 @@ pub enum TodoState {
     Doing,
     Done,
     Dropped,
+    /// A state that Orda does not know. It reads as open.
+    #[serde(other)]
+    Unknown,
 }
 
 impl TodoState {
     /// The mark of a todo in this state.
     pub fn mark(self) -> Mark {
         match self {
-            TodoState::Open => Mark::Open,
+            TodoState::Open | TodoState::Unknown => Mark::Open,
             TodoState::Doing => Mark::AtWork,
             TodoState::Done => Mark::EndedWell,
             TodoState::Dropped => Mark::Failed,
@@ -612,38 +615,34 @@ pub enum ChildState {
     Busy,
     Idle,
     Error,
-    Closed,
+    Ended,
+    /// A state that Orda does not know. It reads as idle.
+    #[serde(other)]
+    Unknown,
 }
 
 impl ChildState {
-    /// The state of an agent of home in this state: none for a closed child.
+    /// The state of an agent of home in this state: none for an ended child.
     pub fn agent(self) -> Option<AgentState> {
         match self {
             ChildState::Busy => Some(AgentState::Busy),
-            ChildState::Idle => Some(AgentState::Idle),
+            ChildState::Idle | ChildState::Unknown => Some(AgentState::Idle),
             ChildState::Error => Some(AgentState::Error),
-            ChildState::Closed => None,
+            ChildState::Ended => None,
         }
     }
 }
 
-/// The state of a run node: the status of its task.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum RunState {
-    Pending,
-    Running,
-    Completed,
-    Failed,
-    Aborted,
-}
-
-/// The kind of a node, with its state.
+/// The kind of a node, with the state of an agent node. Orda does not read the state of a run node, and reads a kind
+/// that it does not know as a run node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Kind {
-    Agent { state: ChildState },
-    Run { state: RunState },
+    Agent {
+        state: ChildState,
+    },
+    #[serde(other)]
+    Run,
 }
 
 /// The ID of the node of the project agent.

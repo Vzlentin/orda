@@ -153,7 +153,7 @@ fn the_cursor_of_a_list_moves_scrolls_and_keeps_its_object() {
     let mut store = page_store();
     store.apply(
         serde_json::from_value(store_event(json!({
-            "removed": { "persons": [], "rules": [1], "terms": [], "threads": [], "parts": [], "held": [] }
+            "removed": { "persons": [], "rules": [1], "terms": [], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [] }
         })))
         .unwrap(),
     );
@@ -299,4 +299,75 @@ fn the_list_keys_and_p_do_nothing_elsewhere() {
     assert!(shown_page(app.model()).is_some_and(|page| page.list().is_none()));
     assert_eq!(app.model().draft(), None);
     assert_eq!(app.model().note(), None);
+}
+
+/// The model of `page_model` with the store of `page_store` that `change` changed.
+fn model_with(change: impl FnOnce(&mut Value)) -> orda::model::Model {
+    let line: Value =
+        serde_json::from_str(&fs::read_to_string(fixture("page/watch-project.jsonl")).unwrap())
+            .unwrap();
+    let mut store = line["value"].clone();
+    change(&mut store);
+    let mut model = page_model();
+    model.set_store(Link::Watched(serde_json::from_value(store).unwrap()));
+    model
+}
+
+#[test]
+fn a_rule_or_a_part_of_a_kind_or_a_status_that_orda_does_not_know_shows_as_other_and_open() {
+    let mut model = model_with(|store| {
+        let mut draft = store["rules"][0].clone();
+        draft["id"] = json!(8);
+        draft["name"] = json!("draft-rule");
+        draft["kind"] = json!("policy");
+        draft["status"] = json!("draft");
+        draft["at"] = json!(1_794_600_000_000_u64);
+        let mut decided = draft.clone();
+        decided["id"] = json!(9);
+        decided["name"] = json!("decided-rule");
+        decided["status"] = json!("decided");
+        decided["at"] = json!(1_794_000_000_000_u64);
+        store["rules"]
+            .as_array_mut()
+            .unwrap()
+            .extend([draft, decided]);
+        store["parts"][1]["kind"] = json!("video");
+    });
+
+    // The status reads as open: the rule is on the page, with the mark `○` and the kind `other`.
+    assert_eq!(model.page()[3].key(), PageKey::Rule(8));
+    model.open_page();
+    let rows = model_screen(&model, 100, 12);
+    let words: Vec<&str> = rows[6].split_whitespace().take(3).collect();
+    assert_eq!(words, ["○", "other", "draft-rule"], "{}", rows[6]);
+
+    // A decided rule of an unknown kind comes after the decided domain rules, and a rule of an unknown status with the
+    // open rules.
+    let ids: Vec<u64> = model
+        .list(ListKind::Rules)
+        .iter()
+        .map(|line| line.id())
+        .collect();
+    assert_eq!(ids, [1, 2, 7, 3, 9, 5, 6, 8]);
+
+    model.open_list(ListKind::Parts);
+    let rows = model_screen(&model, 100, 6);
+    let words: Vec<&str> = rows[3].split_whitespace().take(2).collect();
+    assert_eq!(words, ["other", "Orda/gate.md"], "{}", rows[3]);
+}
+
+#[test]
+fn a_held_action_or_a_message_of_a_state_that_orda_does_not_know_has_no_line() {
+    let model = model_with(|store| {
+        store["held"][0]["state"] = json!("expired");
+        store["threads"][1]["waits"][0]["state"] = json!("queued");
+    });
+
+    let keys: Vec<PageKey> = model.page().iter().map(|line| line.key()).collect();
+    assert_eq!(keys[0], PageKey::Store(HomeKey::Message(17)));
+    assert_eq!(keys[1], PageKey::Rule(7));
+    let home: Vec<HomeKey> = model.home().iter().map(|line| line.key()).collect();
+    assert!(!home.contains(&HomeKey::Held(1)), "{home:?}");
+    assert!(!home.contains(&HomeKey::Message(19)), "{home:?}");
+    assert!(home.contains(&HomeKey::Message(17)), "{home:?}");
 }

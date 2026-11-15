@@ -79,7 +79,7 @@ pub fn spawn<M: From<Started> + Send + 'static>(
 
 /// One start: the project agent as the caller, after a start of the host when no host listens, the todo of a typed
 /// work item of khan, then the spawn. A parley gets its prompt files and the room `view` of the parley view. A child
-/// that the spawn gives closed is an error.
+/// that the spawn gives ended is an error.
 fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Begun, String> {
     let caller = match host::project_agent(env, &project.name) {
         Err(host::Error::Absent) => {

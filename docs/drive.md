@@ -20,8 +20,8 @@ A step passes only when each *See* holds. *Fail when* names the fails that the s
    - *Fail when*: the correction or `ok` does not reach the agent, or a `**` shows in a term.
 4. See the contract.
    - *Do*: wait until the view shows the contract. Press `x`, `q`, `?` and `A`. Run `harness --project <project> tree`, and read `$XDG_STATE_HOME/parley/<slug>.json`.
-   - *See*: the right part of the top line is `contract`, and the key line is `enter build · esc back`. The keys change nothing, and Orda does not quit. The tree has no `parley: <slug>` node. The file has `"project": "<project>"` and `"status": "contract"`. The `harness inspect` that `A` started is stopped.
-   - *Fail when*: a key reaches the agent, Orda quits, the parley node stays, or the `harness inspect` of `A` still runs.
+   - *See*: the right part of the top line is `contract`, and the key line is `enter build · esc back`. The keys change nothing, and Orda does not quit. The `parley: <slug>` node of the tree is ended: its line has the mark `✓` and the state `ended`. The file has `"project": "<project>"` and `"status": "contract"`. The `harness inspect` that `A` started is stopped.
+   - *Fail when*: a key reaches the agent, Orda quits, the parley node is not ended, or the `harness inspect` of `A` still runs.
 5. Open the contract from home.
    - *Do*: press `esc`, and press no other key for 10 s. Then press `enter` on the contract line, and `enter` again.
    - *See*: within 10 s, home shows `✓  parley  <title>  contract · not built`. The first `enter` opens the contract screen. The second `enter` opens new with the focus on `with` and `khan` selected, and the key line starts with `↑↓ · `. The work items of new list only the contracts of `<project>` that no run has built, each with `contract` at the end of its line.

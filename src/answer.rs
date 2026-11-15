@@ -8,14 +8,14 @@ use std::thread;
 
 use crate::env::Env;
 use crate::follow::{self, Handle, Post};
-use crate::host::{self, ChildState, WatchEvent, Watched};
+use crate::host::{self, Changed, ChildState, Watched};
 use crate::model::Project;
 use crate::model::agent::{Note, Noted, Target};
 use crate::model::parley::{ParleyState, Said};
 use crate::model::reply::{Recipient, Reply};
 use crate::workflows;
 
-/// The error of a parley whose child stopped or closed.
+/// The error of a parley whose child ended.
 const STOPPED: &str = "The parley stopped";
 
 /// What the watch of a parley says: the state of its agent, and its answers in entry order.
@@ -46,12 +46,12 @@ impl Listener {
     }
 }
 
-/// The state of the parley of a child in `state`.
+/// The state of the parley of a child in `state`. A state that Orda does not know reads as idle.
 fn state(state: ChildState) -> ParleyState {
     match state {
         ChildState::Busy => ParleyState::Busy,
-        ChildState::Idle | ChildState::Error => ParleyState::Idle,
-        ChildState::Closed => ParleyState::Ended(STOPPED.to_owned()),
+        ChildState::Idle | ChildState::Error | ChildState::Unknown => ParleyState::Idle,
+        ChildState::Ended => ParleyState::Ended(STOPPED.to_owned()),
     }
 }
 
@@ -79,36 +79,43 @@ pub fn listen<M: From<Heard> + Send + 'static>(
     Listener(stop)
 }
 
-/// One watch of a parley. It gives the error that ended it, and breaks after the drop of the `Listener`.
+/// One watch of a parley. It gives the error that ended it, and breaks after the drop of the `Listener` and after it
+/// sent an ended child, whose state already ends the parley.
 fn watch<M: From<Heard>>(
     env: &Env,
     project: &str,
     handle: String,
     post: &Post<M>,
 ) -> ControlFlow<(), String> {
-    let heard = |child_state: ChildState, answers: Vec<Said>| {
-        M::from(Heard {
-            listener: post.id(),
-            state: state(child_state),
-            answers,
-        })
+    let (
+        mut connection,
+        Watched {
+            mut view,
+            mut child,
+        },
+    ) = match host::watch_target(env, project, &Target::Handle(handle)) {
+        Ok(opened) => opened,
+        Err(error) => return ControlFlow::Continue(error.to_string()),
     };
-    let (mut connection, Watched { mut view, child }) =
-        match host::watch_target(env, project, &Target::Handle(handle)) {
-            Ok(opened) => opened,
-            Err(error) => return ControlFlow::Continue(error.to_string()),
-        };
 
     post.hold(connection.socket().ok())?;
-    post.send(heard(child.state, view.answers()))?;
 
     loop {
-        match connection.event::<WatchEvent>() {
-            Ok(WatchEvent::Change(changed)) => {
+        post.send(M::from(Heard {
+            listener: post.id(),
+            state: state(child.state),
+            answers: view.answers(),
+        }))?;
+
+        if child.state == ChildState::Ended {
+            return ControlFlow::Break(());
+        }
+
+        match connection.event::<Changed>() {
+            Ok(changed) => {
                 view.apply(changed.change);
-                post.send(heard(changed.child.state, view.answers()))?;
+                child = changed.child;
             }
-            Ok(WatchEvent::Stopped { .. }) => return ControlFlow::Continue(STOPPED.to_owned()),
             Err(error) => return ControlFlow::Continue(error.to_string()),
         }
     }

@@ -37,7 +37,7 @@ fn a_request_sends_hello_then_the_request_and_gives_the_typed_reply() {
     assert_eq!(
         host.requests(),
         [
-            json!({ "type": "hello", "version": 21 }),
+            json!({ "type": "hello", "version": 29, "external": true }),
             json!({ "type": "watch", "handle": "7f3a9c01" }),
         ]
     );
@@ -74,35 +74,40 @@ fn an_error_reply_gives_its_error() {
 }
 
 #[test]
-fn a_host_of_another_version_gives_the_mismatch() {
-    let older = "The harness host (pid 777) uses protocol 12, not 21. The host is older: stop it with kill 777 and run the command again";
-    let newer = "This client uses harness protocol 21 and the host (pid 777) uses 22. Reload Pi with /reload, or use the harness CLI of the host's install";
-    let refused = "This client uses harness protocol 21 and the host (pid 778) uses 22. Reload Pi with /reload, or use the harness CLI of the host's install";
-
-    for (hello, error) in [
-        (
-            "{\"ok\":true,\"value\":{\"version\":12,\"pid\":777}}".to_owned(),
-            older,
-        ),
-        (
-            "{\"ok\":true,\"value\":{\"version\":22,\"pid\":777}}".to_owned(),
-            newer,
-        ),
-        (
-            json!({ "ok": false, "error": refused }).to_string(),
-            refused,
-        ),
-    ] {
+fn a_host_of_another_version_serves_the_requests_and_keeps_its_number() {
+    for version in [12, 30] {
         let sandbox = Sandbox::new();
+        let hello = json!({ "ok": true, "value": { "version": version, "pid": 777 } });
         let fixtures = fixtures_with(&sandbox, "hello", &format!("{hello}\n"));
         let host = Host::serve(&sandbox, "orda", &fixtures);
 
+        let (connection, tree) = host::watch_tree(&sandbox.env(&sandbox.home), "orda").unwrap();
+
+        assert_eq!(connection.version(), version);
+        assert!(!tree.nodes().is_empty());
         assert_eq!(
-            watch(&sandbox, "7f3a9c01"),
-            Err(Error::Failed(error.to_owned()))
+            host.requests(),
+            [
+                json!({ "type": "hello", "version": 29, "external": true }),
+                json!({ "type": "watch-tree" }),
+            ]
         );
-        assert_eq!(host.requests().len(), 1, "{hello}");
     }
+}
+
+#[test]
+fn a_host_that_refuses_hello_gives_its_error() {
+    let refused = "The harness host refused the client";
+    let sandbox = Sandbox::new();
+    let hello = json!({ "ok": false, "error": refused });
+    let fixtures = fixtures_with(&sandbox, "hello", &format!("{hello}\n"));
+    let host = Host::serve(&sandbox, "orda", &fixtures);
+
+    assert_eq!(
+        watch(&sandbox, "7f3a9c01"),
+        Err(Error::Failed(refused.to_owned()))
+    );
+    assert_eq!(host.requests().len(), 1);
 }
 
 #[test]
@@ -254,4 +259,27 @@ fn a_todo_has_the_mark_of_harness_for_its_state() {
         .collect();
 
     assert_eq!(symbols, ["○", "◉", "✓", "✗"]);
+}
+
+#[test]
+fn a_node_of_a_kind_that_orda_does_not_know_parses_in_the_reply_and_in_an_event_and_is_no_agent() {
+    let sandbox = Sandbox::new();
+    let tool = |id: &str| json!({ "id": id, "parent": "agent", "name": id, "kind": "tool", "state": "calling", "todos": [] });
+    let lines = format!(
+        "{}\n{}\n",
+        json!({ "ok": true, "value": { "nodes": [node("agent", None, "idle"), tool("t1")] } }),
+        json!({ "event": { "nodes": [tool("t2"), node("b", Some("agent"), "busy")] } }),
+    );
+    let fixtures = fixtures_with(&sandbox, "watch-tree", &lines);
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+
+    let (mut connection, mut tree) = host::watch_tree(&sandbox.env(&sandbox.home), "orda").unwrap();
+    tree.apply(connection.event::<TreeEvent>().unwrap());
+
+    assert_eq!(ids(&tree), ["agent", "t1", "t2", "b"]);
+    assert_eq!(tree.nodes()[1].kind, host::Kind::Run);
+    assert_eq!(tree.nodes()[2].kind, host::Kind::Run);
+    // It reads as a run node: it has no line of an agent.
+    assert_eq!(agents::khan(&tree.nodes()[1], None), None);
+    assert!(agents::khan(&tree.nodes()[3], None).is_some());
 }

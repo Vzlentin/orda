@@ -11,15 +11,16 @@ use crate::model::{Mark, Project};
 use crate::workflows::{self, Entry, SUMMARIZER};
 use crate::{hc, host};
 
-/// What the host of the project `project` says of the agent `target`, or nothing when its watch failed.
+/// What the host of the project `project` says of the agent `target`, or the error of its watch.
 #[derive(Debug)]
 pub struct Looked {
     pub project: String,
     pub target: Target,
-    pub seen: Option<Seen>,
+    pub seen: Result<Seen, String>,
 }
 
-/// Watches `target` on the host of `project` once, on a thread of its own, and sends what it says to `sender`.
+/// Watches `target` on the host of `project` once, on a thread of its own, and sends what it says to `sender`, or the
+/// error of the watch. It sends nothing when no host listens or the host closed the connection.
 pub fn look<M: From<Looked> + Send + 'static>(
     env: Env,
     project: String,
@@ -27,9 +28,11 @@ pub fn look<M: From<Looked> + Send + 'static>(
     sender: Sender<M>,
 ) {
     thread::spawn(move || {
-        let seen = host::watch(&env, &project, &target)
-            .ok()
-            .map(|watched| watched.seen());
+        let seen = match host::watch(&env, &project, &target) {
+            Ok(watched) => Ok(watched.seen()),
+            Err(host::Error::Failed(error)) => Err(error),
+            Err(host::Error::Absent | host::Error::Closed) => return,
+        };
         // The send fails only when the app ended, and then no one waits for the look.
         let _ = sender.send(M::from(Looked {
             project,

@@ -17,7 +17,7 @@ use crate::support::{
 /// The khan of the fixture tree, with `state` and `todos`.
 fn khan_node(state: &str, todos: serde_json::Value) -> Node {
     serde_json::from_value(json!({
-        "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "state": state, "todos": todos
+        "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": todos
     }))
     .unwrap()
 }
@@ -90,14 +90,25 @@ fn an_idle_khan_needs_you_until_each_of_its_todos_is_done_or_dropped() {
     );
 
     assert_eq!(
-        agents::khan(&khan_node("closed", todos(&["open"])), None),
+        agents::khan(&khan_node("ended", todos(&["open"])), None),
         None
+    );
+}
+
+#[test]
+fn a_state_that_orda_does_not_know_reads_as_idle_or_open() {
+    let line = agents::khan(&khan_node("paused", todos(&["held", "doing"])), None).unwrap();
+
+    assert_eq!(line.state, AgentState::Idle);
+    assert_eq!(
+        line.todos.iter().map(|task| task.mark).collect::<Vec<_>>(),
+        [Mark::Open, Mark::AtWork]
     );
 }
 
 fn parley_node(state: &str) -> Node {
     serde_json::from_value(json!({
-        "id": "c0ffee02", "parent": "agent", "name": "parley: levels-and-shades", "kind": "agent", "state": state, "todos": []
+        "id": "c0ffee02", "parent": "agent", "name": "parley: levels-and-shades", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": []
     }))
     .unwrap()
 }
@@ -139,7 +150,7 @@ fn a_parley_has_the_title_of_its_file_and_its_first_question_with_no_answer_or_t
 }
 
 #[test]
-fn a_parley_with_its_contract_and_a_closed_parley_are_not_on_home() {
+fn a_parley_with_its_contract_and_an_ended_parley_are_not_on_home() {
     let contract = parley_file("contract", &[Some("a")]);
 
     assert_eq!(
@@ -147,7 +158,7 @@ fn a_parley_with_its_contract_and_a_closed_parley_are_not_on_home() {
         None
     );
     assert_eq!(
-        agents::parley(&parley_node("closed"), "levels-and-shades", None),
+        agents::parley(&parley_node("ended"), "levels-and-shades", None),
         None
     );
 }
@@ -326,8 +337,8 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
 
     host.push(
         "watch-tree", &json!({ "event": { "nodes": [
-            { "id": "0dd5e1f3", "parent": "agent", "name": "parley: no-file", "kind": "agent", "state": "busy", "todos": [] },
-            { "id": "0dd5e1f4", "parent": "agent", "name": "helper", "kind": "agent", "state": "busy", "todos": [] }
+            { "id": "0dd5e1f3", "parent": "agent", "name": "parley: no-file", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] },
+            { "id": "0dd5e1f4", "parent": "agent", "name": "helper", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] }
         ] } })
         .to_string(),
     );
@@ -337,7 +348,7 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
 
     host.push(
         "watch-tree", &json!({ "event": { "nodes": [
-            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "state": "idle", "todos": [
+            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "serves": { "kind": "spawner" }, "state": "idle", "todos": [
                 { "id": 1, "text": "campaign · item 1 of 2", "state": "done" },
                 { "id": 2, "text": "campaign · item 2 of 2", "state": "open" }
             ] }
@@ -396,7 +407,7 @@ fn while_the_watch_runs_the_runs_are_read_after_an_event_of_a_run_node_and_not_o
     // A change of khan is not a run node.
     host.push(
         "watch-tree", &json!({ "event": { "nodes": [
-            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "state": "busy", "todos": [] }
+            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] }
         ] } })
         .to_string(),
     );
@@ -508,8 +519,8 @@ fn an_error_of_the_host_shows_on_the_key_line_in_red() {
     let sandbox = Sandbox::new();
     let fixtures = copy(&sandbox, "host");
     std::fs::write(
-        fixtures.join("hello.jsonl"),
-        "{\"ok\":true,\"value\":{\"version\":12,\"pid\":777}}\n",
+        fixtures.join("watch-tree.jsonl"),
+        "{\"ok\":true,\"value\":{\"nodes\":1}}\n",
     )
     .unwrap();
     let _host = Host::serve(&sandbox, "orda", &fixtures);
@@ -524,7 +535,7 @@ fn an_error_of_the_host_shows_on_the_key_line_in_red() {
         rows(&terminal)[7],
         format!(
             "{:160}",
-            " The harness host (pid 777) uses protocol 12, not 21. The host is older: stop it with kill 777 and run the command again"
+            " The harness host sent an invalid reply: {\"ok\":true,\"value\":{\"nodes\":1}}"
         )
     );
     assert_eq!(

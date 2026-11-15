@@ -106,7 +106,7 @@ fn wait_todos(app: &mut App, answered: &[(u64, bool)]) {
 fn push_khan(host: &Host, app: &mut App, state: &str) {
     host.push(
         "watch-tree", &json!({ "event": { "nodes": [
-            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "state": state, "todos": [] }
+            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": [] }
         ] } })
         .to_string(),
     );
@@ -268,7 +268,7 @@ fn with_no_classifier_the_todos_stay_in_id_order_and_orda_asks_again_only_for_ne
     host.push(
         "watch-tree",
         &json!({ "event": { "nodes": [
-            { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": [
+            { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [
                 { "id": 1, "text": "Give workflows the todo verbs", "state": "open" },
                 { "id": 2, "text": "Archive librlm and pi-rlm", "state": "open" },
                 { "id": 3, "text": "Add the todo verbs to workflows", "state": "dropped" }
@@ -302,7 +302,7 @@ fn a_todo_whose_text_changes_is_asked_about_again() {
     host.push(
         "watch-tree",
         &json!({ "event": { "nodes": [
-            { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": [
+            { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [
                 { "id": 1, "text": "Give workflows the todo verbs", "state": "open" },
                 { "id": 2, "text": "Archive librlm", "state": "open" },
                 { "id": 3, "text": "Add the todo verbs to workflows", "state": "open" }

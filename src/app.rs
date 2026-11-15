@@ -665,9 +665,10 @@ impl App {
                     self.model.found(&search.project, search.rule, search.found)
                 }
                 Message::Map(opened) => self.model.opened(&opened.project, &opened.id, opened.tree),
-                Message::Look(looked) => looked
-                    .seen
-                    .is_some_and(|seen| self.model.looked(&looked.project, &looked.target, seen)),
+                Message::Look(looked) => {
+                    self.model
+                        .looked(&looked.project, &looked.target, looked.seen)
+                }
                 Message::Note(noted) => self.model.noted(&noted.project, noted.note),
                 Message::Heard(heard) => self.heard(heard),
                 Message::Loaded(loaded) => self.loaded(loaded),

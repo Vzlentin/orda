@@ -75,7 +75,7 @@ fn the_close_of_the_contract_screen_reads_the_parley_folder() {
         "ok": true,
         "value": {
             "nodes": [
-                { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": [] }
+                { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [] }
             ]
         }
     });

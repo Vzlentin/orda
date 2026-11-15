@@ -126,7 +126,7 @@ fn a_held_action_with_no_rule_in_the_store_shows_its_reason() {
 
     push(
         &host,
-        json!({ "removed": { "persons": [], "rules": [1], "terms": [], "threads": [], "parts": [], "held": [] } }),
+        json!({ "removed": { "persons": [], "rules": [1], "terms": [], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [] } }),
     );
     wait_until(&mut app, "rule removed", |model| match model.store() {
         Link::Watched(store) => store.rules.is_empty(),
@@ -149,7 +149,7 @@ fn a_wait_names_a_missing_person_by_its_id() {
 
     push(
         &host,
-        json!({ "removed": { "persons": [2], "rules": [], "terms": [], "threads": [], "parts": [], "held": [] } }),
+        json!({ "removed": { "persons": [2], "rules": [], "terms": [], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [] } }),
     );
     wait_until(&mut app, "person removed", |model| match model.store() {
         Link::Watched(store) => store.persons.len() == 1,

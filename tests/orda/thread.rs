@@ -6,7 +6,7 @@ use orda::model::page::{ListKind, StoreView};
 use orda::model::{Model, Open, View};
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::support::{
     Host, Sandbox, fixtures_from, model_screen, page_app, page_app_with, page_model, press,
@@ -248,4 +248,29 @@ fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
     assert!(model.select(1, None));
     assert_eq!(*model.view(), View::Home);
     assert_eq!(*model.store(), Link::Absent);
+}
+
+#[test]
+fn a_message_of_a_state_or_a_direction_that_orda_does_not_know_shows_no_state() {
+    let mut model = page_model();
+    model.move_cursor(Move::Down);
+    assert_eq!(model.open(), Some(Open::Thread(9)));
+    let mut read: Value = serde_json::from_str(
+        &fs::read_to_string(crate::support::fixture("page/thread-9.jsonl")).unwrap(),
+    )
+    .unwrap();
+    let messages = &mut read["value"]["messages"];
+    messages[0]["direction"] = json!("sideways");
+    messages[0]["state"] = json!("sent");
+    messages[1]["state"] = json!("queued");
+    assert!(model.read_thread(
+        "orda",
+        9,
+        Ok(serde_json::from_value(read["value"].clone()).unwrap())
+    ));
+
+    let rows = model_screen(&model, 100, 9);
+    assert_eq!(rows[2].trim_end(), " Benoit  12 Nov 10:45");
+    let user = rows.iter().find(|row| row.starts_with(" user ")).unwrap();
+    assert_eq!(user.trim_end(), " user  13 Nov 13:20");
 }

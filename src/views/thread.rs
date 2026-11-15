@@ -81,13 +81,15 @@ fn message_rows(message: &Message, model: &Model, width: usize) -> Vec<Line<'sta
     rows
 }
 
-/// The header of `message` in `width` columns: its author in bold, two spaces and its time, then for a message out,
-/// two spaces and its state, muted.
+/// The header of `message` in `width` columns: its author in bold, two spaces and its time, then for a message out
+/// of a state that Orda knows, two spaces and its state, muted.
 fn header(message: &Message, model: &Model, width: usize) -> Line<'static> {
     let mut place = day_time(message.at, model.zone());
 
-    if message.direction == Direction::Out {
-        place = format!("{place}  {}", state(message.state));
+    if message.direction == Direction::Out
+        && let Some(state) = state(message.state)
+    {
+        place = format!("{place}  {state}");
     }
     let author = author_name(message.from, model.persons()).into_owned();
 
@@ -102,13 +104,14 @@ fn header(message: &Message, model: &Model, width: usize) -> Line<'static> {
     ))
 }
 
-fn state(state: MessageState) -> &'static str {
+fn state(state: MessageState) -> Option<&'static str> {
     match state {
-        MessageState::Received => "received",
-        MessageState::Draft => "draft",
-        MessageState::Sent => "sent",
-        MessageState::Answered => "answered",
-        MessageState::Dropped => "dropped",
+        MessageState::Received => Some("received"),
+        MessageState::Draft => Some("draft"),
+        MessageState::Sent => Some("sent"),
+        MessageState::Answered => Some("answered"),
+        MessageState::Dropped => Some("dropped"),
+        MessageState::Unknown => None,
     }
 }
 

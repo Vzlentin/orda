@@ -169,7 +169,7 @@ fn an_event_of_the_store_writes_the_vault_and_the_last_term_removes_the_glossary
     host.push(
         "watch-project",
         &json!({ "event": store_event(json!({ "removed": {
-            "persons": [], "rules": [], "terms": [1], "threads": [], "parts": [], "held": []
+            "persons": [], "rules": [], "terms": [1], "threads": [], "parts": [], "held": [], "parleys": [], "asks": []
         } })) })
         .to_string(),
     );
@@ -196,4 +196,19 @@ fn a_vault_that_is_a_file_gives_a_failed_note_with_its_path() {
         "failed note",
         |model| matches!(model.note(), Some(Note::Failed(error)) if error.starts_with(&format!("{path}: "))),
     );
+}
+
+#[test]
+fn a_decided_rule_of_a_kind_that_orda_does_not_know_has_its_section_after_the_decided_domain_rules()
+{
+    let mut store = page_store();
+    store.rules[0].kind = orda::project::RuleKind::Unknown;
+    let rules = vault::rules("orda", &Lists::of(&store)).unwrap();
+
+    let no_push = "- **no-push**: Do not push without asking. (user, 2026-11-12, message 16)\n";
+    let expected = RULES.replace(no_push, "").replace(
+        "\n## Open\n",
+        &format!("\n## Decided other\n\n{no_push}\n## Open\n"),
+    );
+    assert_eq!(rules, expected);
 }

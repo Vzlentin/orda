@@ -72,6 +72,7 @@ pub fn rules(project: &str, lists: &Lists) -> Option<String> {
         let heading = match chunk[0].0 {
             RuleGroup::DecidedConduct => "Decided conduct",
             RuleGroup::DecidedDomain => "Decided domain",
+            RuleGroup::DecidedUnknown => "Decided other",
             RuleGroup::Open => "Open",
         };
         let _ = write!(text, "\n## {heading}\n\n");

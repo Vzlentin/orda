@@ -1,6 +1,6 @@
 use orda::app::App;
 use orda::env::Env;
-use orda::model::agent::{Above, Answer, Target, Task};
+use orda::model::agent::{Above, Answer, Note, Target, Task};
 use orda::model::read::Read;
 use orda::model::{Mark, Model, View};
 use ratatui::crossterm::event::{Event, KeyCode};
@@ -216,13 +216,41 @@ fn enter_on_khan_opens_its_agent_with_the_todos_of_the_tree_and_its_last_answer(
 }
 
 #[test]
+fn a_watch_reply_that_does_not_parse_shows_its_error_on_the_key_line_of_the_agent() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "host");
+    std::fs::write(
+        fixtures.join("watch-7f3a9c01.jsonl"),
+        "{\"ok\":true,\"value\":{\"view\":1}}\n",
+    )
+    .unwrap();
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = crate::support::start(&sandbox);
+    wait_until(&mut app, "khan", |model| model.agents().len() == 2);
+
+    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    wait_until(&mut app, "the error of the look", |model| {
+        model.note().is_some()
+    });
+
+    assert!(matches!(app.model().view(), View::Agent(_)));
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed(
+            "The harness host sent an invalid reply: {\"ok\":true,\"value\":{\"view\":1}}"
+                .to_owned()
+        ))
+    );
+}
+
+#[test]
 fn an_idle_khan_with_no_todo_waits_for_you_on_home() {
     let sandbox = Sandbox::new();
     let fixtures = copy(&sandbox, "host");
     replace(
         &fixtures.join("watch-tree.jsonl"),
-        r#""name":"khan","kind":"agent","state":"busy","todos":[{"id":1,"text":"campaign · item 1 of 2","state":"done"},{"id":2,"text":"campaign · item 2 of 2","state":"doing"}]"#,
-        r#""name":"khan","kind":"agent","state":"idle","todos":[]"#,
+        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"busy","todos":[{"id":1,"text":"campaign · item 1 of 2","state":"done"},{"id":2,"text":"campaign · item 2 of 2","state":"doing"}]"#,
+        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"idle","todos":[]"#,
     );
     replace(
         &fixtures.join("watch-7f3a9c01.jsonl"),

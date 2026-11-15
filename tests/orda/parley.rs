@@ -34,6 +34,7 @@ fn child(state: &str) -> Value {
         "model": "claude-opus-4-5",
         "thinking": "high",
         "cwd": "/home/vzl/Dev/orda",
+        "serves": { "kind": "spawner" },
     })
 }
 
@@ -218,8 +219,8 @@ fn the_recorded_reply_of_a_real_host_shows_its_question() {
         "ok": true,
         "value": {
             "nodes": [
-                { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": [] },
-                { "id": "d3448c", "parent": "agent", "name": "parley: pick-a-greeting-for-the-demo-readme", "kind": "agent", "state": "idle", "todos": [] }
+                { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [] },
+                { "id": "d3448c", "parent": "agent", "name": "parley: pick-a-greeting-for-the-demo-readme", "kind": "agent", "serves": { "kind": "spawner" }, "state": "idle", "todos": [] }
             ]
         }
     });
@@ -1037,7 +1038,8 @@ fn a_parley_that_stops_shows_its_error_in_red() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox, KeyCode::Enter);
 
-    host.push_watch("c0ffee02", r#"{"event":{"stopped":true}}"#);
+    let ended = json!({ "event": { "change": {}, "child": child("ended") } });
+    host.push_watch("c0ffee02", &ended.to_string());
     wait_until(
         &mut app,
         "a stopped parley",
@@ -1382,8 +1384,9 @@ fn the_contract_stops_the_parley_and_enter_opens_the_new_screen_on_it() {
         (Some("512"), Some("c0ffee02"))
     );
 
-    // The parley stops; its view keeps the terms, with no error.
-    host.push_watch("c0ffee02", r#"{"event":{"stopped":true}}"#);
+    // The parley ends; its view keeps the terms, with no error.
+    let ended = json!({ "event": { "change": {}, "child": child("ended") } });
+    host.push_watch("c0ffee02", &ended.to_string());
     wait_until(
         &mut app,
         "a stopped parley",

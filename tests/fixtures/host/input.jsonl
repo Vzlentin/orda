@@ -1,1 +1,1 @@
-{"ok":true,"value":{"verb":"Prompted","child":{"handle":"c0ffee02","name":"parley: levels-and-shades","state":"idle","provider":"anthropic","model":"claude-opus-4-5","thinking":"high","cwd":"/home/vzl/Dev/orda"}}}
+{"ok":true,"value":{"verb":"Prompted","child":{"handle":"c0ffee02","name":"parley: levels-and-shades","state":"idle","provider":"anthropic","model":"claude-opus-4-5","thinking":"high","cwd":"/home/vzl/Dev/orda","serves":{"kind":"spawner"}}}}

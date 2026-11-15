@@ -30,7 +30,7 @@ const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
 /// The typed work item of the new screen of `docs/screens.md`.
 const TYPED: &str = "Decide the levels and shades of the map";
 
-/// The fixtures of the host with a tree of the project agent and a closed parley `fix-the-map`. The list of the project
+/// The fixtures of the host with a tree of the project agent and an ended parley `fix-the-map`. The list of the project
 /// has two open todos, a todo whose slug is that of the parley file `levels-and-shades`, a todo whose slug is that of
 /// the parley node, and a done todo.
 fn fixtures(sandbox: &Sandbox) -> PathBuf {
@@ -46,8 +46,8 @@ fn fixtures(sandbox: &Sandbox) -> PathBuf {
         "ok": true,
         "value": {
             "nodes": [
-                { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": todos },
-                { "id": "0dd0dd01", "parent": "agent", "name": "parley: fix-the-map", "kind": "agent", "state": "closed", "todos": [] }
+                { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": todos },
+                { "id": "0dd0dd01", "parent": "agent", "name": "parley: fix-the-map", "kind": "agent", "serves": { "kind": "spawner" }, "state": "ended", "todos": [] }
             ]
         }
     });

@@ -30,17 +30,17 @@ const USER: &str = "pi.user";
 /// The line that comes before the prompts in the first message of a spawn.
 const TASK: &str = "Task:";
 
-/// The state of `node` as an agent of home, or nothing for a run node and a closed agent.
+/// The state of `node` as an agent of home, or nothing for a run node and an ended agent.
 fn state(node: &Node) -> Option<AgentState> {
     match node.kind {
         Kind::Agent { state } => state.agent(),
-        Kind::Run { .. } => None,
+        Kind::Run => None,
     }
 }
 
 /// The line of khan of `node`, whose work item is `task` when its view gave one, else its first todo, else `khan`. It
 /// is where its `doing` todo is, else at its state. An idle khan whose todos are all `done` or `dropped`, and a
-/// closed khan, have no line. An idle khan with no todo has a line, because it waits for the user.
+/// ended khan, have no line. An idle khan with no todo has a line, because it waits for the user.
 pub fn khan(node: &Node, task: Option<&str>) -> Option<Agent> {
     let state = state(node)?;
     let done = !node.todos.is_empty()
@@ -77,7 +77,7 @@ pub fn khan(node: &Node, task: Option<&str>) -> Option<Agent> {
 
 /// The line of the parley `slug` of `node`, with its parley file `file`. Its work item is the title of the file, else
 /// the slug. It is at its first decision with no answer, at the read-back when the file is open and each decision has
-/// an answer, else at its state. A parley whose file has the status `contract`, and a closed parley, have no line.
+/// an answer, else at its state. A parley whose file has the status `contract`, and an ended parley, have no line.
 pub fn parley(node: &Node, slug: &str, file: Option<&parley::File>) -> Option<Agent> {
     let state = state(node)?;
 

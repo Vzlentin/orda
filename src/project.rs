@@ -54,14 +54,19 @@ pub struct Person {
 pub enum RuleKind {
     Conduct,
     Domain,
+    /// A kind that Orda does not know. It shows as `other`.
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum RuleStatus {
-    Open,
     Decided,
     Retired,
+    /// Also a status that Orda does not know.
+    #[serde(other)]
+    Open,
 }
 
 /// A rule of the project, with who said it and the message that is its source.
@@ -86,15 +91,18 @@ pub struct Rule {
 pub enum RuleGroup {
     DecidedConduct,
     DecidedDomain,
+    DecidedUnknown,
     Open,
 }
 
 impl Rule {
-    /// Its group: the decided conduct rules, the decided domain rules, then the open rules. A retired rule has none.
+    /// Its group: the decided conduct rules, the decided domain rules, the decided rules of a kind that Orda does not
+    /// know, then the open rules. A retired rule has none.
     pub fn group(&self) -> Option<RuleGroup> {
         match (self.status, self.kind) {
             (RuleStatus::Decided, RuleKind::Conduct) => Some(RuleGroup::DecidedConduct),
             (RuleStatus::Decided, RuleKind::Domain) => Some(RuleGroup::DecidedDomain),
+            (RuleStatus::Decided, RuleKind::Unknown) => Some(RuleGroup::DecidedUnknown),
             (RuleStatus::Open, _) => Some(RuleGroup::Open),
             (RuleStatus::Retired, _) => None,
         }
@@ -147,8 +155,10 @@ pub struct ProjectThread {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Direction {
-    In,
     Out,
+    /// Also a direction that Orda does not know.
+    #[serde(other)]
+    In,
 }
 
 /// The state of a message: `received` for a message in, the others for a message out.
@@ -160,6 +170,9 @@ pub enum MessageState {
     Sent,
     Answered,
     Dropped,
+    /// A state that Orda does not know. The message does not wait, and shows no state.
+    #[serde(other)]
+    Unknown,
 }
 
 /// A message of a thread.
@@ -191,6 +204,9 @@ pub enum PartKind {
     Table,
     Example,
     Widget,
+    /// A kind that Orda does not know. It shows as `other`.
+    #[serde(other)]
+    Unknown,
 }
 
 /// A part of the vault that explains rules and terms.
@@ -212,6 +228,9 @@ pub enum HeldState {
     Held,
     Approved,
     Dropped,
+    /// A state that Orda does not know. The action is not held.
+    #[serde(other)]
+    Unknown,
 }
 
 /// A tool call that the gate held, with the rule that it breaks, absent when the gate failed.
