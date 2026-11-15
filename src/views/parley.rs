@@ -189,8 +189,9 @@ pub(super) fn room(body: Rect) -> ViewSize {
 /// The lines of `view` in `width` columns, each with whether it has the background of the cursor. While the view is
 /// behind its agent, only `working…`. While the agent works on a sent `?` or `A`, the label of its answer and
 /// `working…` come first, in place of the aside. Else, while the agent works before its first answer, the first line
-/// says so. The aside comes first: on a question, and on the terms when it answers a `?` or an `A` of the view, under
-/// the label of that key. On a question, its text lines, a blank line, then the lines of each option and of your own
+/// says so. The aside comes first: on a question, and on the terms when it answers a `?` or an `A` of the view. The
+/// label of the key that the last answer answers comes above the aside, or above the question when that answer is the
+/// question. On a question, its text lines, a blank line, then the lines of each option and of your own
 /// words, which show the sent draft. On the read-back and on the contract, the terms with a blank line between two,
 /// then the sent draft.
 fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
@@ -202,19 +203,20 @@ fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
     let head: Vec<(Line, bool)> = match asked {
         Some(asked) => vec![label(asked), working_line(), (Line::default(), false)],
         None if view.ask.is_none() && busy => vec![working_line()],
-        None => view
-            .aside
-            .iter()
-            .filter(|aside| stage == ViewStage::Question || aside.asked.is_some())
-            .flat_map(|aside| {
-                aside
-                    .asked
-                    .map(label)
-                    .into_iter()
-                    .chain(marked_lines(aside.text.lines(), width))
-                    .chain([(Line::default(), false)])
-            })
-            .collect(),
+        None => {
+            let shown =
+                stage == ViewStage::Question || (view.aside.is_some() && view.answered.is_some());
+            let answered = view.answered.filter(|_| shown);
+            let aside = view.aside.as_ref().filter(|_| shown);
+
+            answered
+                .map(label)
+                .into_iter()
+                .chain(aside.into_iter().flat_map(|aside| {
+                    marked_lines(aside.lines(), width).chain([(Line::default(), false)])
+                }))
+                .collect()
+        }
     };
     let draft = match &view.sent {
         Some(Sent::Own(text)) => Some(text.as_str()),

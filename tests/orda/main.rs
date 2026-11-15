@@ -24,6 +24,7 @@ mod pi;
 mod preview;
 mod project;
 mod projects;
+mod prompts;
 mod runs;
 mod sources;
 mod store;

@@ -211,14 +211,6 @@ impl Asked {
     }
 }
 
-/// The last answer of the agent when it is not its question, such as the link of `A`: its text, and the key of the view
-/// that it answers, when it answers a `?` or an `A`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Aside {
-    pub text: String,
-    pub asked: Option<Asked>,
-}
-
 /// What the parley view took from its watch: whether a new answer came, so that its parley file reads again, and the
 /// link of an answer to `A`, to open.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -271,8 +263,10 @@ pub struct ParleyView {
     pub state: ParleyState,
     /// Its last question, once an answer came.
     pub ask: Option<Ask>,
-    /// The last answer, when it is not the question.
-    pub aside: Option<Aside>,
+    /// The text of the last answer, when it is not the question, such as the link of `A`.
+    pub aside: Option<String>,
+    /// The key of the view that the last answer answers, when it answers a `?` or an `A`, until the next answer.
+    pub answered: Option<Asked>,
     /// The entry of the last answer that the view took.
     shown: Option<Id>,
     /// The answer that the view sent since the last answer of the agent, until a send fails.
@@ -300,6 +294,7 @@ impl ParleyView {
             state: ParleyState::Opening,
             ask: None,
             aside: None,
+            answered: None,
             shown: None,
             sent: None,
             pending: false,
@@ -410,8 +405,9 @@ impl Model {
     /// Takes the state of the watch of the parley of the parley view, and its answers in entry order, and gives what it
     /// took, or nothing when the view is not open. It takes the answers of the reply of the watch, and then a new last
     /// answer only while the agent waits. The question is the last answer with options, else the last answer. A last
-    /// answer after the question, such as the link of `A`, is the aside of the view. A new answer gives the parley file
-    /// to read again, and an answer to `A` gives its link. After a send, an idle state with no new last answer comes
+    /// answer after the question, such as the link of `A`, is the aside of the view. The view keeps the key of a `?` or
+    /// an `A` that a new answer answers, also when that answer is the question. A new answer gives the parley file to read
+    /// again, and an answer to `A` gives its link. After a send, an idle state with no new last answer comes
     /// before the turn of the send, so the view stays busy and takes nothing.
     pub fn heard(&mut self, state: ParleyState, answers: Vec<Said>) -> Option<Took> {
         let View::Parley(view) = &mut self.view else {
@@ -439,10 +435,8 @@ impl Model {
             .find(|(_, ask)| !ask.options.is_empty())
             .unwrap_or_else(|| (last, Ask::parse(&last.text)));
 
-        view.aside = (said.entry != last.entry).then(|| Aside {
-            text: last.text.clone(),
-            asked: sent.as_ref().and_then(Sent::asked),
-        });
+        view.aside = (said.entry != last.entry).then(|| last.text.clone());
+        view.answered = sent.as_ref().and_then(Sent::asked);
         view.ask = Some(ask);
 
         Some(Took {

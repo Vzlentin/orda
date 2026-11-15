@@ -550,72 +550,6 @@ fn a_table_that_does_not_parse_fails_the_start_with_its_path() {
     assert_eq!(requests(&host, &["spawn"]), Vec::<Value>::new());
 }
 
-/// The section `## <heading>` of the parley prompt, up to the next section or the end.
-fn parley_section(heading: &str) -> String {
-    let text = fs::read_to_string(format!(
-        "{}/.workflows/prompts/parley.md",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-    .unwrap();
-    let start = text
-        .find(&format!("\n## {heading}\n"))
-        .unwrap_or_else(|| panic!("no section {heading}"))
-        + 1;
-    let section = &text[start..];
-    let end = section.find("\n## ").unwrap_or(section.len());
-    section[..end].to_owned()
-}
-
-#[test]
-fn the_parley_prompt_writes_the_views_of_the_page_before_its_build() {
-    let page = parley_section("The page");
-
-    let write = page.find("page.html").unwrap();
-    let build = page.find("build.mjs <slug>").unwrap();
-    assert!(page.contains("<decision n=\"N\">"));
-    assert!(write < build);
-}
-
-#[test]
-fn the_parley_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
-    let page = parley_section("The page");
-
-    let serve = page.find("harness inspect").unwrap();
-    let load = page.find("GET").unwrap();
-    let answer = page.find("Answer with the link only").unwrap();
-    assert!(page.contains("no server listens"));
-    assert!(serve < load && load < answer);
-}
-
-#[test]
-fn the_parley_prompt_stops_the_server_that_it_started_before_the_contract() {
-    assert!(parley_section("The page").contains("& echo $!"));
-    let contract = parley_section("The contract");
-
-    let kill = contract.find("kill <pid>").unwrap();
-    let status = contract.find("status: \"contract\"").unwrap();
-    assert!(kill < status);
-    assert!(contract.contains("Never stop a server that you did not start."));
-}
-
-#[test]
-fn the_parley_prompt_asks_and_builds_the_page_from_the_views_files() {
-    assert!(parley_section("The views").contains("parley/<slug>.views/"));
-    assert!(parley_section("Ask").contains("<n>.txt"));
-    let page = parley_section("The page");
-    assert!(page.contains("<pre>"));
-    assert!(page.contains("&lt;"));
-}
-
-#[test]
-fn the_parley_prompt_keeps_the_goal_when_the_user_answers_in_his_own_words() {
-    let rules = parley_section("Rules");
-    assert!(
-        rules.contains("Never change the goal, the title or the list of decisions by yourself")
-    );
-    assert!(rules.contains("Only his yes changes it."));
-}
-
 /// The calls of the fake `harness`, each one with its arguments, once one came. It fails after `READ`.
 fn harness_calls(sandbox: &Sandbox, app: &mut App) -> Vec<Vec<String>> {
     until(
@@ -752,10 +686,62 @@ fn down_into_with_selects_parley_whatever_was_selected() {
     model.tab();
     model.move_cursor(Move::Down);
     assert_eq!(selection(&model), (Section::With, With::Khan, None));
+
+    // After `tab` back to the work item, the arrows move in the work items.
     model.tab();
+    assert_eq!(selection(&model), (Section::Item, With::Khan, None));
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::Item, With::Khan, Some(0)));
+    model.move_cursor(Move::Up);
+    assert_eq!(selection(&model), (Section::Item, With::Khan, None));
+
     model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);
     assert_eq!(selection(&model), (Section::With, With::Parley, Some(0)));
+}
+
+/// `model` with the workflows `ship` and `fix` from `outline`: the rows of `with` are `parley`, `khan`, `ship`,
+/// `custom` and the row of `fix`.
+fn outlined(mut model: Model) -> Model {
+    assert!(model.outlined("orda", Ok(vec!["ship".to_owned(), "fix".to_owned()])));
+    model
+}
+
+#[test]
+fn after_tab_the_arrows_move_in_with_and_up_from_its_first_row_leaves_it() {
+    let mut model = outlined(model());
+    model.tab();
+    assert_eq!(selection(&model), (Section::With, With::Parley, None));
+
+    // The first row: `↓` moves to the next row.
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::With, With::Khan, None));
+
+    // A middle row: `↓` and `↑` stay in `with`.
+    model.move_cursor(Move::Down);
+    let ship = With::Workflow("ship".to_owned());
+    assert_eq!(selection(&model), (Section::With, ship.clone(), None));
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Up);
+    assert_eq!(selection(&model), (Section::With, ship, None));
+
+    // The last row: `↓` stays, and `↑` moves up.
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Down);
+    let fix = With::Workflow("fix".to_owned());
+    assert_eq!(selection(&model), (Section::With, fix.clone(), None));
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::With, fix, None));
+    model.move_cursor(Move::Up);
+    assert_eq!(selection(&model), (Section::With, With::Custom, None));
+
+    // `↑` on the first row selects the last work item.
+    for _ in 0..3 {
+        model.move_cursor(Move::Up);
+    }
+    assert_eq!(selection(&model), (Section::With, With::Parley, None));
+    model.move_cursor(Move::Up);
+    assert_eq!(selection(&model), (Section::Item, With::Parley, Some(0)));
 }
 
 #[test]
@@ -766,6 +752,14 @@ fn with_no_work_item_the_arrows_move_between_the_typed_line_and_with() {
 
     model.move_cursor(Move::Down);
     assert_eq!(selection(&model), (Section::With, With::Parley, None));
+    model.move_cursor(Move::Up);
+    assert_eq!(selection(&model), (Section::Item, With::Parley, None));
+
+    // After `tab`, `↑` from the first row of `with` selects the typed line.
+    model.tab();
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::With, With::Khan, None));
+    model.move_cursor(Move::Up);
     model.move_cursor(Move::Up);
     assert_eq!(selection(&model), (Section::Item, With::Parley, None));
 }

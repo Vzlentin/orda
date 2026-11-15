@@ -955,6 +955,50 @@ fn an_idle_state_with_no_new_answer_after_a_send_keeps_the_view_busy() {
     assert_eq!(sent(&model), None);
 }
 
+#[test]
+fn an_explanation_that_repeats_the_options_shows_under_its_label() {
+    let mut model = asked();
+    assert!(model.parley_key('?', ROOM).is_some());
+    model.heard(ParleyState::Busy, vec![which()]);
+
+    // The explanation has the options again, so it is the question, and no aside.
+    let explanation = Said {
+        entry: Id::Number(2),
+        text: "Yes keeps the map, no drops it.\n\na  yes\nb  no".to_owned(),
+    };
+    model.heard(ParleyState::Idle, vec![which(), explanation]);
+
+    let rows: Vec<String> = model_screen(&model, 100, 12)
+        .iter()
+        .map(|row| row.trim().to_owned())
+        .collect();
+    assert_eq!(
+        rows[2..8],
+        [
+            "answer to ?",
+            "Yes keeps the map, no drops it.",
+            "",
+            "a  yes",
+            "b  no",
+            "c  your own words"
+        ],
+        "{rows:#?}"
+    );
+
+    // The next answer, to an option, has no label.
+    model.parley_key('a', ROOM);
+    let next = Said {
+        entry: Id::Number(3),
+        text: "Which now?\n\na  this\nb  that".to_owned(),
+    };
+    model.heard(ParleyState::Idle, vec![which(), next]);
+    let rows = model_screen(&model, 100, 12);
+    assert!(
+        !rows.iter().any(|row| row.contains("answer to")),
+        "{rows:#?}"
+    );
+}
+
 /// The sent answer of the parley view of `model`.
 fn sent(model: &Model) -> Option<Sent> {
     match model.view() {
