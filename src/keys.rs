@@ -1,4 +1,4 @@
-//! Keys to actions.
+//! Keys to actions, and the split of a terminal key with `Alt` into `esc` and the key.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
@@ -56,6 +56,28 @@ pub enum Action {
     Page,
     /// Open this list on the page.
     List(ListKind),
+}
+
+/// The keys that a terminal key stands for. A character, `enter`, `tab` or `backspace` with `Alt` and no `Ctrl` is
+/// `esc`, then the key with no `Alt`, because a terminal sends `esc` and one of these keys that come together as that
+/// key with `Alt`. Another key is only itself: a named key such as an arrow gets `Alt` only from a real `Alt` press.
+pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
+    let joined = matches!(
+        key.code,
+        KeyCode::Char(_) | KeyCode::Enter | KeyCode::Tab | KeyCode::Backspace
+    );
+    if !joined
+        || !key.modifiers.contains(KeyModifiers::ALT)
+        || key.modifiers.contains(KeyModifiers::CONTROL)
+    {
+        return vec![*key];
+    }
+    let esc = KeyEvent::new_with_kind(KeyCode::Esc, KeyModifiers::NONE, key.kind);
+    let plain = KeyEvent {
+        modifiers: key.modifiers - KeyModifiers::ALT,
+        ..*key
+    };
+    vec![esc, plain]
 }
 
 /// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, a character types and

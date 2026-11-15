@@ -394,3 +394,51 @@ fn ctrl_c_quits_the_binary_from_the_draft_line() {
     pty.send("\x03");
     exits_well(&mut pty);
 }
+
+#[test]
+fn an_alt_arrow_and_an_option_character_keep_the_new_screen_open() {
+    let sandbox = Sandbox::new();
+    let mut pty = Pty::spawn(orda_on(&sandbox, "map"));
+
+    pty.wait("home", |rows| rows[0].contains("Orda"));
+    pty.send("n");
+    pty.wait("new", |rows| {
+        rows.iter().any(|row| row.contains("work item"))
+    });
+    pty.send("abc");
+    pty.wait("the typed text", |rows| {
+        rows.iter().any(|row| row.contains("› abc▏"))
+    });
+    // A terminal sends Alt+← as a CSI modifier sequence, and a macOS Option key that types a character sends that
+    // character.
+    pty.send("\x1b[1;3D");
+    pty.send("é");
+    pty.wait("new with the typed character", |rows| {
+        rows.iter().any(|row| row.contains("› abcé▏"))
+    });
+    pty.send("\x03");
+    exits_well(&mut pty);
+}
+
+#[test]
+fn esc_and_n_in_one_write_go_back_to_home_and_open_a_new_screen() {
+    let sandbox = Sandbox::new();
+    let mut pty = Pty::spawn(orda_on(&sandbox, "map"));
+
+    pty.wait("home", |rows| rows[0].contains("Orda"));
+    pty.send("n");
+    pty.wait("new", |rows| {
+        rows.iter().any(|row| row.contains("work item"))
+    });
+    pty.send("abc");
+    pty.wait("the typed text", |rows| {
+        rows.iter().any(|row| row.contains("› abc▏"))
+    });
+    // A terminal parses `esc` and `n` that come in one write as `n` with `Alt`.
+    pty.send("\x1bn");
+    pty.wait("a new screen with no text", |rows| {
+        rows.iter().any(|row| row.contains("› ▏"))
+    });
+    pty.send("\x03");
+    exits_well(&mut pty);
+}

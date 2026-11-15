@@ -174,7 +174,7 @@ prompt   ## memory
    ✓  parley    orda: agents, a todo and a view                                            contract 
                                                                                                     
  with                                                                                               
-   parley       the questions first                                                                 
+ ▸ parley       the questions first                                                                 
    khan         it picks the workflows, and it lands                                                
    campaign     split it into items, and ship each one                                              
    ship         one item, onto a new branch                                                         
@@ -192,7 +192,7 @@ new
                                         
 work item                               
 › …ide the levels and shades of the map▏
-  ○ todo    Give workflows the todo ver…
+▸ ○ todo    Give workflows the todo ver…
   ○ todo    Archive librlm and pi-rlm   
   ✓ parley  orda: agents, a t…  contract
                                         
@@ -211,7 +211,7 @@ tab · enter start · esc back
                                                                                                                                                                 
  work item                                                                                                                                                      
  › Decide the levels and shades of the map▏                                                                                                                     
-   ○  todo      Give workflows the todo verbs                                                                                                                   
+ ▸ ○  todo      Give workflows the todo verbs                                                                                                                   
    ○  todo      Archive librlm and pi-rlm                                                                                                                       
    ✓  parley    orda: agents, a todo and a view                                                                                                        contract 
                                                                                                                                                                 
@@ -234,7 +234,7 @@ work item
   ✓ parley  orda: agents, a todo and a…   contract
                                                   
 with                                              
-  parley      the questions first                 
+▸ parley      the questions first                 
   khan        it picks the workflows, and it lands
   campaign    split it into items, and ship each… 
   ship        one item, onto a new branch         

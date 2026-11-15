@@ -42,7 +42,7 @@ fn a_digit_selects_the_project_at_its_place() {
 
     let before = app.model().clone();
     app.update(&key('9', KeyModifiers::NONE));
-    app.update(&key('1', KeyModifiers::ALT));
+    app.update(&key('1', KeyModifiers::CONTROL));
     assert_eq!(app.model(), &before);
 
     app.update(&key('1', KeyModifiers::NONE));
@@ -73,9 +73,34 @@ fn q_quits_and_ctrl_c_quits_from_every_mode() {
 
     for mode in [Mode::Commands, Mode::Line, Mode::Draft, Mode::Letters] {
         let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-        let alt_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::ALT);
+        let ctrl_q = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL);
 
         assert_eq!(keys::action(&ctrl_c, mode), Some(Action::Quit), "{mode:?}");
-        assert_eq!(keys::action(&alt_c, mode), None, "{mode:?}");
+        assert_eq!(keys::action(&ctrl_q, mode), None, "{mode:?}");
+    }
+}
+
+#[test]
+fn a_key_with_alt_and_no_ctrl_splits_into_esc_and_the_key() {
+    let alt_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::ALT);
+    let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+    let n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE);
+    assert_eq!(keys::split(&alt_n), vec![esc, n]);
+
+    for key in [
+        KeyEvent::new(
+            KeyCode::Char('n'),
+            KeyModifiers::CONTROL | KeyModifiers::ALT,
+        ),
+        KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL),
+        n,
+    ] {
+        assert_eq!(keys::split(&key), vec![key]);
+    }
+
+    let alt_left = KeyEvent::new(KeyCode::Left, KeyModifiers::ALT);
+    assert_eq!(keys::split(&alt_left), vec![alt_left]);
+    for mode in [Mode::Draft, Mode::Line, Mode::Letters, Mode::Commands] {
+        assert_eq!(keys::action(&alt_left, mode), None);
     }
 }

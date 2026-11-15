@@ -12,13 +12,14 @@ use super::{ACCENT, BACKGROUND, MUTED, TEXT, cut, cut_spans, tail};
 use crate::model::Model;
 use crate::model::new::{NewView, Row, Section, With};
 
-/// The key line of the new screen, in its short form when `short`. `enter` starts an agent, and opens the map before
-/// the run of a workflow or of a custom chain. Typing only writes the work item, so the long form names it only while
-/// the work item has the focus.
+/// The key line of the new screen, in its short form when `short`. `enter` starts an agent, opens the map before the
+/// run of a workflow, which the line names, or opens the empty map of `custom`. Typing only writes the work item, so
+/// the long form names it only while the work item has the focus.
 pub fn keys(view: &NewView, short: bool) -> String {
-    let enter = match view.with {
-        With::Parley | With::Khan => "start",
-        With::Workflow(_) | With::Custom => "map",
+    let enter = match &view.with {
+        With::Parley | With::Khan => "start".to_owned(),
+        With::Workflow(name) => format!("map of {name}"),
+        With::Custom => "empty map".to_owned(),
     };
     let keys = format!("tab · enter {enter} · esc back");
 
@@ -37,6 +38,31 @@ const PROMPT: &str = "› ";
 
 /// What comes after the typed work item.
 const CARET: &str = "▏";
+
+/// What comes before a selection that does not have the focus.
+const PICKED: &str = "▸";
+
+/// How a row of the new screen shows the selection.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pick {
+    /// Not selected.
+    No,
+    /// Selected, with the focus: the selected background.
+    Focus,
+    /// Selected, with the focus in the other section: `▸` in the accent color.
+    Other,
+}
+
+impl Pick {
+    /// The pick of a row that is `selected`, in a section that has the focus when `focus`.
+    fn of(selected: bool, focus: bool) -> Pick {
+        match (selected, focus) {
+            (false, _) => Pick::No,
+            (true, true) => Pick::Focus,
+            (true, false) => Pick::Other,
+        }
+    }
+}
 
 /// The left part of the top line: `new` in bold.
 pub fn top() -> Line<'static> {
@@ -57,7 +83,9 @@ fn heading(view: &NewView, section: Section, text: &'static str) -> Line<'static
 /// Draws `view` of `model` in `area`: the heading `work item`, the typed line, the work items, a blank line, then the
 /// heading `with` and its entries. The descriptions of `with` start at one column: after the widest name and two
 /// spaces, and not before the titles of the work items. The work items scroll to keep the selected one in view, and
-/// `with` keeps its rows under them. The selected row of each section has the selected background.
+/// `with` keeps its rows under them. Only the selected row of the section of the focus has the selected background.
+/// The selected row of the other section has `▸` in the accent color at its first column, except the typed line: with
+/// no `▸` on a work item, the typed line is the work item.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: bool) {
     let items = model.items();
     let cursor = view.cursor(&items);
@@ -65,27 +93,40 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     let marked = items.iter().map(|item| (Some(item.mark()), item.what()));
     let columns = Columns::new(width, wide, marked);
     let mut rows = area.top()..area.bottom();
-    let mut put = |line: Line<'static>, indent: u16, selected: bool| {
+    let on_item = view.focus == Section::Item;
+    let mut put = |line: Line<'static>, indent: u16, pick: Pick| {
         let Some(y) = rows.next() else { return };
         let row = Rect::new(area.x, y, area.width, 1);
         let inside = Rect::new(area.x + indent, y, area.width.saturating_sub(indent), 1);
 
         frame.render_widget(line, inside);
-        if selected {
-            frame
-                .buffer_mut()
-                .set_style(row, Style::new().bg(BACKGROUND));
+        match pick {
+            Pick::No => {}
+            Pick::Focus => {
+                frame
+                    .buffer_mut()
+                    .set_style(row, Style::new().bg(BACKGROUND));
+            }
+            Pick::Other => {
+                let mark = Rect::new(area.x, y, indent.min(area.width), 1);
+                frame.render_widget(Span::styled(PICKED, Style::new().fg(ACCENT)), mark);
+            }
         }
     };
 
-    put(heading(view, Section::Item, "work item"), 0, false);
+    put(heading(view, Section::Item, "work item"), 0, Pick::No);
     let room = usize::from(area.width).saturating_sub(PROMPT.width() + CARET.width());
     let typed = Line::from(vec![
         Span::styled(PROMPT, Style::new().fg(MUTED)),
         Span::raw(tail(&view.text, room)),
         Span::styled(CARET, Style::new().fg(ACCENT)),
     ]);
-    put(typed, 0, cursor.is_none());
+    let typed_pick = if on_item && cursor.is_none() {
+        Pick::Focus
+    } else {
+        Pick::No
+    };
+    put(typed, 0, typed_pick);
 
     // The heading, the typed line, a blank line, the heading of `with` and its entries keep their rows.
     let withs = view.rows();
@@ -96,11 +137,11 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     for (index, item) in items.iter().enumerate().skip(first).take(shown) {
         let place = item.place().map(|place| (place.to_owned(), MUTED));
         let line = columns.row(Some(item.mark()), item.what(), item.title(), place);
-        put(line, INDENT, cursor == Some(index));
+        put(line, INDENT, Pick::of(cursor == Some(index), on_item));
     }
 
-    put(Line::default(), 0, false);
-    put(heading(view, Section::With, "with"), 0, false);
+    put(Line::default(), 0, Pick::No);
+    put(heading(view, Section::With, "with"), 0, Pick::No);
 
     let widest = withs.iter().filter_map(|row| match row {
         Row::One { with, .. } => Some(with.name().width()),
@@ -127,7 +168,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
                 true,
             )),
         };
-        put(line, INDENT, selected);
+        put(line, INDENT, Pick::of(selected, !on_item));
     }
 }
 

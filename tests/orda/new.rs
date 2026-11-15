@@ -13,7 +13,7 @@ use orda::model::parley::ParleyState;
 use orda::model::{AgentState, Model, Open, Project, Runs, View};
 use orda::parley::File;
 use orda::views;
-use ratatui::crossterm::event::{Event, KeyCode};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
@@ -216,6 +216,7 @@ fn the_descriptions_of_with_start_at_one_column_at_50_columns() {
     assert_eq!(rows, screen("New (50 columns)"));
     let start = rows[13].find("review").unwrap();
     for row in &rows[9..15] {
+        let row = row.replace('▸', " ");
         assert!(
             row[..start].ends_with("  ") && !row[start..].starts_with(' '),
             "{row}"
@@ -239,7 +240,7 @@ fn the_new_screen_at_40_and_160_columns() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = open(&sandbox);
     type_text(&mut app, TYPED);
-    presses(&mut app, &[KeyCode::Tab, KeyCode::Down]);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Tab, KeyCode::Down]);
 
     assert_eq!(screen_of(&app, 40, 14), screen("New (40 columns)"));
     assert_eq!(screen_of(&app, 160, 13), screen("New (160 columns)"));
@@ -271,8 +272,16 @@ fn the_key_line_of_the_new_screen_says_what_enter_does_with_the_selection() {
     assert!(
         matches!(app.model().view(), View::New(view) if view.with == With::Workflow("campaign".to_owned()))
     );
-    assert_eq!(keys(&app, 100), "↑↓ · tab · enter map · esc back");
-    assert_eq!(keys(&app, 40), "tab · enter map · esc back");
+    assert_eq!(
+        keys(&app, 100),
+        "↑↓ · tab · enter map of campaign · esc back"
+    );
+    assert_eq!(keys(&app, 40), "tab · enter map of campaign · esc back");
+
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Down]);
+    assert!(matches!(app.model().view(), View::New(view) if view.with == With::Custom));
+    assert_eq!(keys(&app, 100), "↑↓ · tab · enter empty map · esc back");
+    assert_eq!(keys(&app, 40), "tab · enter empty map · esc back");
 }
 
 #[test]
@@ -291,10 +300,16 @@ fn the_entries_scroll_and_with_keeps_its_rows() {
     );
     assert_eq!(rows[7].trim_end(), "with");
 
-    // `↓` past the last work item moves the focus to `with`; a typed character selects the typed line again.
+    assert_eq!(rows[8].trim_end(), "▸ parley    the questions first");
+
+    // `↓` past the last work item moves the focus to `with`, and `▸` to the last work item; a typed character selects
+    // the typed line again.
     press(&mut app, KeyCode::Down);
     assert!(matches!(app.model().view(), View::New(view) if view.focus == Section::With));
-    assert_eq!(screen_of(&app, 40, 11), rows);
+    let mut moved = rows.clone();
+    moved[5] = format!("▸{}", &rows[5][1..]);
+    moved[8] = format!(" {}", &rows[8][3..]);
+    assert_eq!(screen_of(&app, 40, 11), moved);
     press(&mut app, KeyCode::Char('q'));
     assert_eq!(screen_of(&app, 40, 11)[3].trim_end(), "› q▏");
     assert_eq!(
@@ -870,6 +885,20 @@ fn a_parley_from_typed_text_shows_the_title_of_its_file_once_it_reads() {
     assert_eq!(top(&model), "parley  levels");
 }
 
+/// The rows of the body of `terminal` that have the selected background.
+fn backgrounds(terminal: &ratatui::Terminal<ratatui::backend::TestBackend>) -> Vec<u16> {
+    let buffer = terminal.backend().buffer();
+    (1..buffer.area.height - 1)
+        .filter(|&y| buffer[(1, y)].bg == BACKGROUND)
+        .collect()
+}
+
+/// Whether the cell at `x`, `y` of `terminal` is `▸` in the accent color, with no background.
+fn picked(terminal: &ratatui::Terminal<ratatui::backend::TestBackend>, x: u16, y: u16) -> bool {
+    let cell = &terminal.backend().buffer()[(x, y)];
+    cell.symbol() == "▸" && cell.fg == ACCENT && cell.bg == Color::Reset
+}
+
 #[test]
 fn draws_the_styles_of_the_new_screen() {
     let sandbox = Sandbox::new();
@@ -885,11 +914,11 @@ fn draws_the_styles_of_the_new_screen() {
     assert!(bold(1, 2) && buffer[(1, 2)].fg == TEXT);
     assert_eq!(buffer[(1, 8)].fg, MUTED);
 
-    // The typed line and `parley` are selected across the view; `›` is muted and the caret has the accent color.
-    for (x, y) in [(1, 3), (98, 3), (1, 9), (98, 9)] {
-        assert_eq!(buffer[(x, y)].bg, BACKGROUND, "{x} {y}");
-    }
-    assert_eq!(buffer[(1, 4)].bg, Color::Reset);
+    // Only the typed line is selected across the view; `parley` has `▸`. `›` is muted and the caret has the accent
+    // color.
+    assert_eq!(buffer[(98, 3)].bg, BACKGROUND);
+    assert_eq!(backgrounds(&terminal), [3]);
+    assert!(picked(&terminal, 1, 9));
     assert_eq!(buffer[(1, 3)].fg, MUTED);
     assert_eq!(buffer[(5, 3)].symbol(), "▏");
     assert_eq!(buffer[(5, 3)].fg, ACCENT);
@@ -899,13 +928,58 @@ fn draws_the_styles_of_the_new_screen() {
     assert_eq!(buffer[(91, 6)].fg, MUTED);
     assert_eq!(buffer[(16, 9)].fg, MUTED);
 
-    // tab moves the focus: the heading of `with` is bold white, and the selections stay.
+    // `↓` selects the first work item: only its line has the background, and `parley` keeps `▸`.
+    press(&mut app, KeyCode::Down);
+    draw(&mut terminal, &app);
+    assert_eq!(backgrounds(&terminal), [4]);
+    assert!(picked(&terminal, 1, 9));
+    assert_eq!(terminal.backend().buffer()[(1, 4)].symbol(), " ");
+
+    // tab moves the focus: the heading of `with` is bold white, `parley` has the background, and the work item `▸`.
     press(&mut app, KeyCode::Tab);
     draw(&mut terminal, &app);
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(1, 2)].fg, MUTED);
     assert_eq!(buffer[(1, 8)].fg, TEXT);
-    assert_eq!(buffer[(1, 3)].bg, BACKGROUND);
+    assert_eq!(backgrounds(&terminal), [9]);
+    assert!(picked(&terminal, 1, 4));
+    assert_eq!(buffer[(1, 9)].symbol(), " ");
+}
+
+#[test]
+fn alt_n_on_the_new_screen_is_esc_then_n() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open_on(&sandbox, true);
+    wait_until(
+        &mut app,
+        "the workflows",
+        |model| matches!(model.view(), View::New(view) if view.rows().len() == 7),
+    );
+    type_text(&mut app, TYPED);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Tab]);
+    for _ in 0..5 {
+        press(&mut app, KeyCode::Down);
+    }
+    assert!(
+        matches!(app.model().view(), View::New(view) if view.with == With::Custom && view.cursor(&app.model().items()).is_some())
+    );
+
+    app.update(&Event::Key(KeyEvent::new(
+        KeyCode::Char('n'),
+        KeyModifiers::ALT,
+    )));
+    let View::New(view) = app.model().view() else {
+        panic!("not on the new screen: {:?}", app.model().view())
+    };
+    assert_eq!(
+        (
+            view.text.as_str(),
+            view.cursor(&app.model().items()),
+            &view.with,
+            view.focus
+        ),
+        ("", None, &With::Parley, Section::Item)
+    );
 }
 
 #[test]

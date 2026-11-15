@@ -284,7 +284,8 @@ impl App {
     /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
     /// `Flow::Edit`. `y`, `x` and `u` on a held action or a wait of home or of the page send its request to the store on
     /// a thread. `P` opens the page, and its keys its lists. `enter` on a wait or a thread reads the thread on a thread,
-    /// and on a rule searches its source on a thread.
+    /// and on a rule searches its source on a thread. A terminal key acts as the keys of `keys::split`, in order, until
+    /// one gives a flow other than `Flow::Continue`.
     pub fn update(&mut self, event: &Event) -> Flow {
         let key = match event {
             Event::Key(key) => key,
@@ -294,6 +295,17 @@ impl App {
             }
             _ => return Flow::Continue,
         };
+        for key in keys::split(key) {
+            let flow = self.key(&key);
+            if flow != Flow::Continue {
+                return flow;
+            }
+        }
+        Flow::Continue
+    }
+
+    /// Updates the model by one key.
+    fn key(&mut self, key: &KeyEvent) -> Flow {
         self.model.clear_note();
         let was_parley = matches!(self.model.view(), View::Parley(_));
         let action = keys::action(key, self.model.mode());
