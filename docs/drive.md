@@ -28,7 +28,7 @@ A step passes only when each *See* holds. *Fail when* names the fails that the s
    - *Fail when*: the contract line needs a key to come, or new lists a contract of another project or a built one.
 6. Ship the contract.
    - *Do*: on new, select `ship` and press `enter`. On the map before the run, press `R`. Then open the map of the run from home, and press no key for some minutes. Then go back to home, and read it every few seconds until the run ends.
-   - *See*: `enter` opens the map before the run, and `R` starts the run. Home shows `○  ship  <title>  starting…`, then the line of the run with `<title>`, not a path. The place of the run is its status chain, such as `round 1/3: review`, and it never shows a bare `running` after the first step. The boxes of the map change with no key, and a box at work shows a duration that grows.
+   - *See*: `enter` opens the map before the run, and `R` starts the run. Home shows the line of the run with `<title>`, not a path. `○  ship  <title>  starting…` can show first, but the step does not require it. The place of the run is its status chain, such as `round 1/3: review`, and it never shows a bare `running` after the first step. The boxes of the map change with no key, and a box at work shows a duration that grows.
    - *Fail when*: the run does not start, or the map or home needs a key to change.
 7. Read the ended ship.
    - *Do*: when the run ended, look at home and new. Open the map, then the judge agent and the implement agent, and scroll with `↑` and `↓`.

@@ -841,7 +841,7 @@ impl Model {
 
     /// Takes the end of the start of `R` of the map `id` of `project`, and gives whether it is of the selected project.
     /// A run that started, with its run ID, goes to home from the new screen and from a map before a run, where its line
-    /// shows. Else the line goes, and the key line shows the error.
+    /// shows, until a read has the run, also the last read. Else the line goes, and the key line shows the error.
     pub fn ran(&mut self, project: &str, id: u64, started: Result<String, String>) -> bool {
         if project != self.project().name {
             return false;
@@ -858,6 +858,7 @@ impl Model {
                 if let Some(start) = self.starts.iter_mut().find(|start| start.preview == id) {
                     start.run = Some(run);
                 }
+                self.end_starts();
                 if matches!(self.view, View::Preview(_) | View::New(_)) {
                     self.view = View::Home;
                 }

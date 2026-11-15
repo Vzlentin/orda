@@ -57,7 +57,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Campaign map (100 columns)
 
 ```text
- campaign  Orda: move to Vite+ and build the page on Vite          ✓ 1.00 · 2h 14m · commit 9e03423 
+ campaign  Orda: move to Vite+ and build the page on Vite          ✓ 1.00 · 2h 00m · commit 9e03423 
                                                                                                     
    ╭─────────╮   ┏━━━━━━━━━━━━━━━━━━┓   ╭──────────────────╮   ╭──────────────────╮   ╭─────────╮   
    │ ✓ split │───┃ ✓ item 1         ┃───│ ✓ item 2         │───│ ✓ item 3         │───│ ✓ judge │   
@@ -686,7 +686,7 @@ enter down · esc up
 ## Campaign map (160 columns)
 
 ```text
- campaign  Orda: move to Vite+ and build the page on Vite                                                                      ✓ 1.00 · 2h 14m · commit 9e03423 
+ campaign  Orda: move to Vite+ and build the page on Vite                                                                      ✓ 1.00 · 2h 00m · commit 9e03423 
                                                                                                                                                                 
                                                                                                                                                                 
          ╭─────────────╮       ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓       ╭──────────────────────────╮       ╭──────────────────────────╮       ╭─────────────╮         

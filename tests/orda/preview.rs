@@ -801,3 +801,38 @@ fn r_puts_a_starting_line_on_home_at_once_until_a_read_has_its_run() {
     assert!(app.model().starts().is_empty());
     assert_eq!(app.model().home().len(), 1);
 }
+
+#[test]
+fn r_puts_no_starting_line_when_the_last_read_already_has_its_run() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "new");
+    fs::write(
+        fixtures.join("list.json"),
+        json!([{ "runId": RUN, "workflow": "ship", "title": TYPED, "status": "running", "repository": null }])
+            .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        fixtures.join(format!("show-{RUN}.json")),
+        json!({ "status": "running", "steps": ["◉ research"] }).to_string(),
+    )
+    .unwrap();
+    let mut app = start(&sandbox, &fixtures);
+    wait_until(&mut app, "the run", |model| model.runs().len() == 1);
+
+    type_text(&mut app, TYPED);
+    pick(&mut app, 3);
+    press(&mut app, KeyCode::Char('R'));
+    wait_until(&mut app, "home", |model| *model.view() == View::Home);
+
+    assert!(app.model().starts().is_empty());
+    let rows = screen_of(&app, 100, 10);
+    assert!(
+        rows.iter().any(|row| row.trim_end().ends_with("research")),
+        "{rows:#?}"
+    );
+    assert!(
+        !rows.iter().any(|row| row.contains("starting…")),
+        "{rows:#?}"
+    );
+}

@@ -29,7 +29,8 @@ impl Listing {
     }
 }
 
-/// A run that `R` started from the map before a run `preview`, until a read of the runs has it.
+/// A run that `R` started from the map before a run `preview`, until a read of the runs has it, also the last read
+/// when its start ends.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RunStart {
     pub preview: u64,
@@ -65,6 +66,13 @@ impl Model {
         self.starts.clear();
     }
 
+    /// Removes each start whose run the last read has.
+    pub(super) fn end_starts(&mut self) {
+        let runs = self.listing.runs();
+        self.starts
+            .retain(|start| !start.run.as_ref().is_some_and(|id| runs.has(id)));
+    }
+
     /// Whether the first read of the runs of the project has not ended.
     pub fn reading(&self) -> bool {
         self.listing == Listing::Reading
@@ -91,9 +99,8 @@ impl Model {
                         run.place = place;
                     }
                 }
-                self.starts
-                    .retain(|start| !start.run.as_ref().is_some_and(|id| runs.has(id)));
                 self.listing = Listing::Read(runs);
+                self.end_starts();
                 self.error = None;
             }
             Err(error) => {

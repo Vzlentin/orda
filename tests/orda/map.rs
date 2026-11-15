@@ -553,7 +553,6 @@ pub fn at_work() -> Model {
         workflow: "ship".to_owned(),
         status: Status::Running,
         steps: steps.map(String::from).to_vec(),
-        took: None,
         phases: vec![Phase {
             text: "implement".to_owned(),
             child: None,

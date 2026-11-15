@@ -103,8 +103,6 @@ pub struct Source {
     pub status: Status,
     /// The step and log lines of the progress of the run.
     pub steps: Vec<String>,
-    /// How long the run took, when it ended.
-    pub took: Option<Took>,
     /// The phases of the agents of the run and of its child runs, in order.
     pub phases: Vec<Phase>,
     /// The texts of the todos that each run set to `doing`, in order, by run ID: the work items of its item steps.
@@ -625,7 +623,22 @@ fn level(
     }
 }
 
-/// The levels of the run of `source`.
+/// The sum of the durations of the step lines of `lines`, not of the steps under them: every try of every step of
+/// the level, also in its rounds. `None` when no step line has a duration.
+fn total(lines: &[Line]) -> Option<Took> {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            Line::Step(step) => step.took,
+            Line::Log(_) => None,
+        })
+        .map(|took| took.0)
+        .reduce(|sum, seconds| sum + seconds)
+        .map(Took)
+}
+
+/// The levels of the run of `source`. The time of its top line is the sum of the durations of its top-level step
+/// lines, when the run ended, so that it agrees with the times of its boxes.
 pub fn tree(source: &Source) -> Tree {
     let lines = parse(&source.steps, &mut 0, 0);
     let mut pairing = Pairing {
@@ -640,16 +653,17 @@ pub fn tree(source: &Source) -> Tree {
         &source.items,
     );
     let (score, head) = last(&logs(&lines));
+    let ended = source.status.ended();
 
     Tree {
         level,
         outcome: Outcome {
             mark: source.status.mark(),
             score,
-            took: source.took,
+            took: ended.then(|| total(&lines)).flatten(),
             head,
         },
-        ended: source.status.ended(),
+        ended,
     }
 }
 

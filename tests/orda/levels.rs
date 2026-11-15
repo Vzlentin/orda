@@ -115,7 +115,7 @@ fn the_levels_of_the_recorded_campaign() {
         under(level, "all 3 items", 0).workflow.as_deref(),
         Some("judge")
     );
-    assert_eq!(outcome(&tree.outcome), "✓ 1.00 · 2h 14m · 9e03423");
+    assert_eq!(outcome(&tree.outcome), "✓ 1.00 · 2h 02m · 9e03423");
 }
 
 #[test]
@@ -186,7 +186,6 @@ fn steps_with_no_phases_have_rounds_and_the_head_of_the_root_commit() {
         workflow: "ship".to_owned(),
         status: Status::Finished("shipped".to_owned()),
         steps,
-        took: None,
         phases: Vec::new(),
         items: HashMap::new(),
     });
@@ -200,7 +199,7 @@ fn steps_with_no_phases_have_rounds_and_the_head_of_the_root_commit() {
     assert_eq!(rounds, [2, 3]);
     assert_eq!(level.anchor, 3);
     assert_eq!(level.workflow.as_deref(), Some("ship"));
-    assert_eq!(outcome(&tree.outcome), "✓ 0.00 · 8aabe63");
+    assert_eq!(outcome(&tree.outcome), "✓ 0.00 · 44m 55s · 8aabe63");
 }
 
 #[test]
@@ -217,7 +216,6 @@ fn the_items_of_a_child_run_take_the_texts_of_its_todos() {
         ]
         .map(String::from)
         .to_vec(),
-        took: None,
         phases: vec![
             Phase {
                 text: "campaign".to_owned(),
@@ -363,7 +361,6 @@ fn a_step_with_two_sessions_has_a_level_of_their_agents() {
         steps: ["✓ work  3m05s", "  +5 -1 in 1 file"]
             .map(String::from)
             .to_vec(),
-        took: None,
         phases: vec![Phase {
             text: "work".to_owned(),
             child: None,
@@ -450,7 +447,6 @@ fn a_box_at_work_has_its_time_first_and_then_its_diff() {
         ]
         .map(String::from)
         .to_vec(),
-        took: None,
         phases: vec![Phase {
             text: "implement".to_owned(),
             child: None,
@@ -463,4 +459,46 @@ fn a_box_at_work_has_its_time_first_and_then_its_diff() {
     assert_eq!(facts(&tree.level, "implement"), ["1h 02m", "+5 \u{2212}1"]);
     assert_eq!(facts(&tree.level, "research"), ["59s"]);
     assert!(!tree.ended);
+}
+
+/// The levels of a run of `status` with the steps `steps`, with no phases and no items.
+fn bare(status: Status, steps: &[&str]) -> Tree {
+    map::tree(&Source {
+        id: "root".to_owned(),
+        workflow: "ship".to_owned(),
+        status,
+        steps: steps.iter().map(|step| (*step).to_owned()).collect(),
+        phases: Vec::new(),
+        items: HashMap::new(),
+    })
+}
+
+#[test]
+fn the_time_of_the_top_line_is_the_sum_of_the_top_level_steps_when_the_run_ended() {
+    let steps = [
+        "✓ research  1m",
+        "✗ implement  2m",
+        "  +1 -1 in 1 file",
+        "✓ implement  3m",
+        "  ✓ item 1/1: a subject  20m",
+        "    ✓ nested  30m",
+        "✓ round 1/2: review  4m",
+        "  FIX",
+        "✓ round 2/2: review  5m",
+        "  SHIP",
+        "commit 1234567 a commit",
+        "✓ judge",
+    ];
+
+    let ended = bare(Status::Finished("shipped".to_owned()), &steps);
+    assert_eq!(ended.outcome.took, Some(Took(15 * 60)));
+
+    let running = bare(Status::Running, &steps);
+    assert_eq!(running.outcome.took, None);
+
+    let untimed = bare(
+        Status::Finished("shipped".to_owned()),
+        &["✓ research", "commit 1234567 a commit"],
+    );
+    assert_eq!(untimed.outcome.took, None);
 }

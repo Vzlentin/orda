@@ -440,7 +440,6 @@ fn steps_tree(status: &str, steps: &[&str]) -> Tree {
         workflow: "ship".to_owned(),
         status: self::status(status),
         steps: lines(steps),
-        took: None,
         phases: vec![Phase {
             text: "implement".to_owned(),
             child: None,

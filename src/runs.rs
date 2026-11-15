@@ -304,11 +304,6 @@ pub fn tree(env: &Env, project: &Project, id: &str, now: Time) -> Result<Tree, w
     child_items(&detail.calls, &mut items);
 
     let source = Source {
-        took: if detail.status.ended() {
-            span(&detail.calls)
-        } else {
-            None
-        },
         id: detail.run_id,
         workflow: detail.workflow,
         status: detail.status,
@@ -349,14 +344,6 @@ fn child_items(calls: &[Call], items: &mut HashMap<String, Vec<String>>) {
         }
         child_items(&call.calls, items);
     }
-}
-
-/// The time from the first start to the last end of `calls`.
-fn span(calls: &[Call]) -> Option<Took> {
-    let start = calls.iter().map(|call| call.started_at).min()?;
-    let end = calls.iter().filter_map(|call| call.ended_at).max()?;
-
-    took(start, end)
 }
 
 /// The time from `start` to `end`, when `end` is not before `start`.
