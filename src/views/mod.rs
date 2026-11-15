@@ -132,7 +132,9 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         let alert = note.or(model.alert().map(|alert| (alert, ERROR)));
         let keys = match (model.draft(), alert, notice) {
             (Some(draft), ..) => draft_line(draft, usize::from(width)),
-            (None, Some((text, color)), _) => Line::styled(text, Style::new().fg(color)),
+            (None, Some((text, color)), _) => {
+                Line::styled(tail(text, usize::from(width)), Style::new().fg(color))
+            }
             (None, None, Some(notice)) => {
                 Line::styled(format!("{keys} · {notice}"), Style::new().fg(MUTED))
             }

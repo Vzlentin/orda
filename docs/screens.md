@@ -245,6 +245,48 @@ with
 tab · enter start · esc back                      
 ```
 
+## New, a start that fails (40 columns)
+
+```text
+new                                     
+                                        
+work item                               
+› …ide the levels and shades of the map▏
+  ✓ parley  orda: agents, a t…  contract
+                                        
+with                                    
+▸ parley    the questions first         
+  khan      it picks the workflows, and…
+                                        
+                                        
+                                        
+                                        
+…ed version: harness --project orda stop
+```
+
+## New, a start that fails (100 columns)
+
+```text
+ new                                                                                                
+                                                                                                    
+ work item                                                                                          
+ › Decide the levels and shades of the map▏                                                         
+   ✓  parley    orda: agents, a todo and a view                                            contract 
+                                                                                                    
+ with                                                                                               
+ ▸ parley       the questions first                                                                 
+   khan         it picks the workflows, and it lands                                                
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ …stalled. Stop the host so it starts again with the installed version: harness --project orda stop 
+```
+
 ## Chain map before the run (100 columns)
 
 ```text

@@ -25,6 +25,7 @@ use crate::support::{
 const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
 const ACCENT: Color = Color::Rgb(0xc0, 0xa1, 0x72);
+const ERROR: Color = Color::Rgb(0xe9, 0x87, 0x7f);
 const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
 
 /// The typed work item of the new screen of `docs/screens.md`.
@@ -628,6 +629,40 @@ fn a_start_that_fails_shows_its_error_and_stays_on_the_new_screen() {
         screen_of(&app, 40, 14)[13],
         format!("{:40}", "no harness here")
     );
+}
+
+#[test]
+fn a_long_start_error_shows_its_end_on_the_key_line() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox);
+    fs::write(
+        sandbox.home.join("harness.fail"),
+        "The harness host of orda runs version 0.5.0, but version 0.6.1 is installed.\n\
+         Stop the host so it starts again with the installed version: harness --project orda stop\n",
+    )
+    .unwrap();
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+
+    assert_eq!(
+        screen_of(&app, 40, 14),
+        screen("New, a start that fails (40 columns)")
+    );
+    assert_eq!(
+        screen_of(&app, 100, 18),
+        screen("New, a start that fails (100 columns)")
+    );
+
+    let mut wide = terminal(160, 13);
+    draw(&mut wide, &app);
+    assert_eq!(
+        rows(&wide)[12],
+        " …ess host of orda runs version 0.5.0, but version 0.6.1 is installed. \
+         Stop the host so it starts again with the installed version: harness --project orda stop "
+    );
+    assert_eq!(wide.backend().buffer()[(1, 12)].fg, ERROR);
 }
 
 /// A model on the project `orda` with an empty read and no parley file.
