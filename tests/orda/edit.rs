@@ -16,7 +16,7 @@ use crate::preview::{
     add, folder, pick, ship_fixtures, start, start_with, type_text, write_scripts, write_tables,
 };
 use crate::support::{
-    Sandbox, copy, fixture, hc_calls, in_hc, press, presses, screen_of, wait_until,
+    Sandbox, copy, fake_calls, fixture, in_hc, press, presses, screen_of, wait_until,
 };
 
 /// The typed work item.
@@ -407,7 +407,7 @@ fn in_hc_e_opens_the_editor_beside_orda_and_the_map_follows_the_file() {
     assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Continue);
     let folder = folder(&sandbox);
     let script = folder.join(".workflows/scripts/ship.js");
-    let calls = hc_calls(&sandbox, &mut app, 2);
+    let calls = fake_calls(&sandbox, &mut app, "hc", 2);
     assert_eq!(calls[0], ["get", "--json", "t1"]);
     assert_eq!(
         calls[1],
@@ -449,7 +449,7 @@ fn in_hc_the_map_follows_the_file_after_a_failed_start_of_the_editor() {
     let fail = sandbox.home.join("hc.fail");
     fs::write(&fail, "").unwrap();
     press(&mut app, KeyCode::Char('e'));
-    hc_calls(&sandbox, &mut app, 1);
+    fake_calls(&sandbox, &mut app, "hc", 1);
     wait_until(&mut app, "the error", |model| {
         matches!(model.note(), Some(Note::Failed(_)))
     });
@@ -457,7 +457,7 @@ fn in_hc_the_map_follows_the_file_after_a_failed_start_of_the_editor() {
 
     // The second e starts the editor, and the map follows the file.
     press(&mut app, KeyCode::Char('e'));
-    hc_calls(&sandbox, &mut app, 3);
+    fake_calls(&sandbox, &mut app, "hc", 3);
     let script = folder(&sandbox).join(".workflows/scripts/ship.js");
     let mut text = fs::read_to_string(&script).unwrap();
     text.push_str("// edited\n");

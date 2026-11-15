@@ -10,7 +10,7 @@ use ratatui::style::Color;
 
 use crate::agent::{campaign_env, implement, start};
 use crate::support::{
-    Host, Sandbox, copy, draw, fixture, hc_calls, in_hc, press, screen_of, terminal, wait_until,
+    Host, Sandbox, copy, draw, fake_calls, fixture, in_hc, press, screen_of, terminal, wait_until,
 };
 
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
@@ -89,7 +89,7 @@ fn in_hc_o_runs_harness_attach_in_a_terminal_beside_orda() {
     implement(&mut app);
 
     press(&mut app, KeyCode::Char('o'));
-    let calls = hc_calls(&sandbox, &mut app, 2);
+    let calls = fake_calls(&sandbox, &mut app, "hc", 2);
 
     assert_eq!(calls[0], ["get", "--json", "t1"]);
     let state = format!("XDG_STATE_HOME={}", sandbox.state.display());
@@ -134,7 +134,7 @@ fn in_hc_with_no_host_o_runs_in_the_project_directory_with_no_name() {
     implement(&mut app);
 
     press(&mut app, KeyCode::Char('o'));
-    let calls = hc_calls(&sandbox, &mut app, 2);
+    let calls = fake_calls(&sandbox, &mut app, "hc", 2);
 
     assert_eq!(
         calls[1][..6],
@@ -163,7 +163,7 @@ fn an_hc_that_fails_shows_its_error_in_red_before_the_keys() {
     let mut terminal = terminal(100, 15);
     draw(&mut terminal, &app);
     assert_eq!(terminal.backend().buffer()[(1, 14)].fg, ERROR);
-    assert_eq!(hc_calls(&sandbox, &mut app, 1).len(), 1);
+    assert_eq!(fake_calls(&sandbox, &mut app, "hc", 1).len(), 1);
 }
 
 #[test]

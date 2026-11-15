@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use unicode_width::UnicodeWidthChar;
 
-use crate::support::{Host, Sandbox, fixture, safe_path, screen, until};
+use crate::support::{Host, Sandbox, finished_calls, fixture, safe_path, screen, until};
 
 const WIDTH: u16 = 100;
 const HEIGHT: u16 = 15;
@@ -230,7 +230,7 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
     let hc_log = || fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
     let run = until(
         || {
-            let run = hc_log().split_terminator("\n\n").nth(1).map(str::to_owned);
+            let run = finished_calls(&hc_log()).get(1).map(|call| call.join("\n"));
             if run.is_none() {
                 thread::sleep(Duration::from_millis(20));
             }

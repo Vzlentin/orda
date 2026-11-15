@@ -281,15 +281,23 @@ pub fn in_hc(env: Env) -> Env {
     }
 }
 
-/// The calls of the fake `hc`, each one with its arguments, once `count` calls came. It fails after `READ`.
-pub fn hc_calls(sandbox: &Sandbox, app: &mut App, count: usize) -> Vec<Vec<String>> {
+/// The finished calls in the log of a fake command, each one with its arguments. A blank line ends each call, so the
+/// text after the last blank line is a call that is still being written, and is left out.
+pub fn finished_calls(log: &str) -> Vec<Vec<String>> {
+    let finished = log.rfind("\n\n").map_or("", |end| &log[..end + 2]);
+    finished
+        .split_terminator("\n\n")
+        .map(|call| call.lines().map(String::from).collect())
+        .collect()
+}
+
+/// The finished calls of the fake command `name`, from `$HOME/<name>.log`, once `count` calls came. It fails after
+/// `READ`.
+pub fn fake_calls(sandbox: &Sandbox, app: &mut App, name: &str, count: usize) -> Vec<Vec<String>> {
+    let path = sandbox.home.join(format!("{name}.log"));
     until(
         || {
-            let log = fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
-            let calls: Vec<Vec<String>> = log
-                .split_terminator("\n\n")
-                .map(|call| call.lines().map(String::from).collect())
-                .collect();
+            let calls = finished_calls(&fs::read_to_string(&path).unwrap_or_default());
 
             if calls.len() >= count {
                 return Some(calls);
@@ -297,7 +305,7 @@ pub fn hc_calls(sandbox: &Sandbox, app: &mut App, count: usize) -> Vec<Vec<Strin
             app.receive(Duration::from_millis(50));
             None
         },
-        || format!("no {count} hc calls"),
+        || format!("no {count} {name} calls in {}", path.display()),
     )
 }
 
@@ -585,7 +593,8 @@ struct Shared {
 /// A fake harness host: a Unix socket at `<state>/harness/<project>/host.sock` that answers each request line with the
 /// lines of `<fixtures>/<type>.jsonl`, or of `<fixtures>/watch-<handle or conversation>.jsonl` for a `watch`, or of
 /// `<fixtures>/thread-<id>.jsonl` for a `thread` read when it exists, and with an error reply when the file does not
-/// exist. One thread serves each connection.
+/// exist. One thread serves each connection. The socket binds at `bind.sock` in the same folder, and takes the name
+/// `host.sock` once it listens, so that a client never finds a socket file that refuses it.
 pub struct Host {
     socket: PathBuf,
     shared: Arc<Shared>,
@@ -598,8 +607,11 @@ impl Host {
             .join("harness")
             .join(project)
             .join("host.sock");
-        fs::create_dir_all(socket.parent().unwrap()).unwrap();
-        let listener = UnixListener::bind(&socket).unwrap();
+        let folder = socket.parent().unwrap();
+        fs::create_dir_all(folder).unwrap();
+        let bound = folder.join("bind.sock");
+        let listener = UnixListener::bind(&bound).unwrap();
+        fs::rename(&bound, &socket).unwrap();
         let shared = Arc::new(Shared::default());
         let fixtures = fixtures.to_owned();
         let accepting = Arc::clone(&shared);

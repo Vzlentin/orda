@@ -18,8 +18,8 @@ use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, copy, draw, fixture, press, presses, rows, screen, screen_of, terminal, until,
-    wait_until, write_parley, write_views,
+    Host, Sandbox, copy, draw, fake_calls, fixture, press, presses, rows, screen, screen_of,
+    terminal, until, wait_until, write_parley, write_views,
 };
 
 const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
@@ -566,26 +566,6 @@ fn a_table_that_does_not_parse_fails_the_start_with_its_path() {
     assert_eq!(requests(&host, &["spawn"]), Vec::<Value>::new());
 }
 
-/// The calls of the fake `harness`, each one with its arguments, once one came. It fails after `READ`.
-fn harness_calls(sandbox: &Sandbox, app: &mut App) -> Vec<Vec<String>> {
-    until(
-        || {
-            let log = fs::read_to_string(sandbox.home.join("harness.log")).unwrap_or_default();
-
-            if !log.is_empty() {
-                return Some(
-                    log.split_terminator("\n\n")
-                        .map(|call| call.lines().map(String::from).collect())
-                        .collect(),
-                );
-            }
-            app.receive(Duration::from_millis(50));
-            None
-        },
-        || "no harness call".to_owned(),
-    )
-}
-
 #[test]
 fn with_no_host_enter_starts_the_host_with_harness_tree() {
     let sandbox = Sandbox::new();
@@ -595,7 +575,7 @@ fn with_no_host_enter_starts_the_host_with_harness_tree() {
     press(&mut app, KeyCode::Enter);
 
     assert_eq!(
-        harness_calls(&sandbox, &mut app),
+        fake_calls(&sandbox, &mut app, "harness", 1),
         [["--project", "orda", "tree", "--json"]]
     );
     let host = Host::serve(&sandbox, "orda", &fixtures(&sandbox));
