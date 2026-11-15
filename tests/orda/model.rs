@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use orda::day::Zone;
+use orda::host::VERSION;
 use orda::model::agent::{Above, Leaf, Pick};
 use orda::model::map::{self, Move, Phase, Session, Source, Tree};
 use orda::model::read::Read;
@@ -371,6 +372,7 @@ fn home() -> Model {
         }],
         classifier: Classifier::Working,
         parleys: Vec::new(),
+        version: VERSION,
     }));
     model
 }

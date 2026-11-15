@@ -1,13 +1,16 @@
 use std::fs;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use orda::app::{App, Flow};
+use orda::model::HomeKey;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
+use serde_json::json;
 
 use crate::support::{
-    Host, READ, Sandbox, copy, draw, fixture, press, replace, rows, screen, screen_of, terminal,
-    wait_until, write_parley,
+    Host, READ, Sandbox, copy, draw, fixture, fixtures_with, page_app_with, press, replace, rows,
+    screen, screen_of, terminal, wait_until, write_parley,
 };
 
 /// The app on the project `orda` of the fixtures of `home`, with its first read taken.
@@ -398,4 +401,73 @@ fn the_key_line_has_only_the_keys_that_act_on_the_line_of_the_cursor() {
         screen_of(&app, 40, 8)[7],
         "enter open · n new · tab library · no ho"
     );
+}
+
+/// The host fixtures with a `hello` that says `version`.
+fn speaks(sandbox: &Sandbox, version: u64) -> PathBuf {
+    let hello = json!({ "ok": true, "value": { "version": version, "pid": 4242 } });
+    fixtures_with(sandbox, "hello", &format!("{hello}\n"))
+}
+
+/// The app on the project `orda` of the fixtures of `home`, with the host of the fixtures that says `version` in its
+/// `hello`, once the agents, the runs and the watch of the store came.
+fn speaking(sandbox: &Sandbox, version: u64) -> (Host, App) {
+    let repo = sandbox.home_project();
+    let fixtures = speaks(sandbox, version);
+    let host = Host::serve(sandbox, "orda", &fixtures);
+    let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
+    wait_until(&mut app, "the agents and the runs", |model| {
+        model.agents().len() == 2
+            && model.runs().len() == 4
+            && host
+                .requests()
+                .contains(&json!({ "type": "watch-project" }))
+    });
+
+    (host, app)
+}
+
+#[test]
+fn home_shows_a_first_line_when_the_host_speaks_another_protocol_number_and_goes_on() {
+    let sandbox = Sandbox::new();
+    let (host, app) = speaking(&sandbox, 30);
+
+    assert_eq!(app.model().home()[0].key(), HomeKey::Protocol);
+    assert!(screen_of(&app, 100, 20)[2].contains("protocol: Orda 29, host 30"));
+    assert!(host.requests().contains(&json!({ "type": "watch-tree" })));
+}
+
+#[test]
+fn home_shows_no_line_of_the_protocol_when_the_host_speaks_29() {
+    let sandbox = Sandbox::new();
+    let (_host, app) = speaking(&sandbox, 29);
+
+    assert!(
+        app.model()
+            .home()
+            .iter()
+            .all(|line| line.key() != HomeKey::Protocol)
+    );
+}
+
+#[test]
+fn home_with_another_protocol_matches_the_screens() {
+    let sandbox = Sandbox::new();
+    let fixtures = speaks(&sandbox, 30);
+    fs::copy(
+        fixture("store/watch-tree.jsonl"),
+        fixtures.join("watch-tree.jsonl"),
+    )
+    .unwrap();
+    let (_host, mut app) = page_app_with(&sandbox, fixtures);
+    wait_until(&mut app, "first read", |model| !model.reading());
+
+    for width in [40, 100, 160] {
+        let heading = format!("Home with another protocol ({width} columns)");
+        let screen = screen(&heading);
+        let mut terminal = terminal(width, screen.len() as u16);
+        draw(&mut terminal, &app);
+
+        assert_eq!(rows(&terminal), screen, "{heading}");
+    }
 }

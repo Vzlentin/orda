@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use orda::app::App;
 use orda::day::Zone;
+use orda::host::VERSION;
 use orda::model::contract::{Parleys, Shelved};
 use orda::model::new::{Item, Section};
 use orda::model::todo::Classifier;
@@ -220,6 +221,7 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
         todos: Vec::new(),
         classifier: Classifier::Working,
         parleys: Vec::new(),
+        version: VERSION,
     }));
 
     // No contract until the first read of the runs ends.

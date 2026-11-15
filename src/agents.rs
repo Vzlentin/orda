@@ -220,6 +220,7 @@ fn follow<M: From<Report<Update>>>(
     outbox: &mut Outbox<M, Update>,
 ) -> ControlFlow<(), Error> {
     let mut sorter = Sorter::default();
+    let version = connection.version();
 
     loop {
         for node in tree.nodes() {
@@ -241,6 +242,7 @@ fn follow<M: From<Report<Update>>>(
                 todos: sorter.todos(&open),
                 classifier: sorter.classifier(),
                 parleys: parleys.clone(),
+                version,
             })
         };
 

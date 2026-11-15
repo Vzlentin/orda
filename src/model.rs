@@ -504,6 +504,8 @@ pub struct Watch {
     pub classifier: Classifier,
     /// The parley nodes under the project agent, in any state.
     pub parleys: Vec<ParleyNode>,
+    /// The protocol number of the host, from the `hello` of the watch.
+    pub version: u64,
 }
 
 /// A parley node under the project agent: its ID in the tree, and the slug of its parley.

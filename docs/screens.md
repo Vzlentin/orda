@@ -1182,6 +1182,39 @@ n new · tab library · no host
  n new · P page · tab library · q quit · no host                                                                                                                
 ```
 
+## Home with another protocol (40 columns)
+
+```text
+Orda  orda  main             1 needs you
+                                        
+? host    protocol: Orda 29, host 30    
+                                        
+                                        
+n new · tab library                     
+```
+
+## Home with another protocol (100 columns)
+
+```text
+ Orda   orda  main                                                                      1 needs you 
+                                                                                                    
+ ?  host      protocol: Orda 29, host 30                                                            
+                                                                                                    
+                                                                                                    
+ n new · P page · tab library · q quit                                                              
+```
+
+## Home with another protocol (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                  1 needs you 
+                                                                                                                                                                
+ ?  host      protocol: Orda 29, host 30                                                                                                                        
+                                                                                                                                                                
+                                                                                                                                                                
+ n new · P page · tab library · q quit                                                                                                                          
+```
+
 ## Home with a contract (40 columns)
 
 ```text

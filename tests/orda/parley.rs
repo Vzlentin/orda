@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use orda::app::App;
 use orda::day::Zone;
-use orda::host::{View as HostView, ViewChange};
+use orda::host::{VERSION, View as HostView, ViewChange};
 use orda::model::agent::{Note, Target};
 use orda::model::new::{Item, Section, With};
 use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent, Took, ViewSize, ViewStage};
@@ -875,6 +875,7 @@ fn parley_tree(title: &str, place: AgentPlace) -> Tree {
         todos: Vec::new(),
         classifier: Classifier::Working,
         parleys: Vec::new(),
+        version: VERSION,
     })
 }
 
@@ -1517,6 +1518,7 @@ fn home_shows_a_parley_that_reads_its_terms_back() {
         todos: Vec::new(),
         classifier: Classifier::Working,
         parleys: Vec::new(),
+        version: VERSION,
     }));
 
     assert_eq!(

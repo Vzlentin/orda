@@ -7,10 +7,11 @@ use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::todo::{Todo, sort};
 use super::{Agent, AgentState, Mark, Model, Role, Run, Status};
+use crate::host::VERSION;
 use crate::project::MessageState;
 
-/// A line of home: an agent, a run, a run that `R` starts, a contract that no run has built, a todo, or a held action or
-/// a wait of the store.
+/// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract that no run has
+/// built, a todo, or a held action or a wait of the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Agent(&'a Agent),
@@ -19,11 +20,42 @@ pub enum HomeLine<'a> {
     Contract(&'a Shelved),
     Todo(&'a Todo),
     Store(StoreLine<'a>),
+    Host(HostLine),
+}
+
+/// A line of home for a degraded state of the host, which needs you.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostLine {
+    /// The host speaks a protocol number other than the number of Orda.
+    Protocol { host: u64 },
+}
+
+impl HostLine {
+    pub fn key(self) -> HomeKey {
+        match self {
+            HostLine::Protocol { .. } => HomeKey::Protocol,
+        }
+    }
+
+    pub fn mark(self) -> Mark {
+        Mark::NeedsYou
+    }
+
+    pub fn what(self) -> &'static str {
+        "host"
+    }
+
+    /// The protocol numbers of Orda and of the host.
+    pub fn title(self) -> String {
+        match self {
+            HostLine::Protocol { host } => format!("protocol: Orda {VERSION}, host {host}"),
+        }
+    }
 }
 
 /// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
 /// run, the map before the run of a start, the slug of a contract, the ID of a todo, of a held action, or of the message
-/// of a wait.
+/// of a wait, or the degraded state of the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
     Agent(String),
@@ -33,6 +65,7 @@ pub enum HomeKey {
     Todo(u64),
     Held(u64),
     Message(u64),
+    Protocol,
 }
 
 /// What `enter` opens on a line of home.
@@ -66,9 +99,10 @@ impl<'a> HomeLine<'a> {
             HomeLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
                 Some(Opens::Wait(wait))
             }
-            HomeLine::Starting(_) | HomeLine::Todo(_) | HomeLine::Store(StoreLine::Held(..)) => {
-                None
-            }
+            HomeLine::Starting(_)
+            | HomeLine::Todo(_)
+            | HomeLine::Store(StoreLine::Held(..))
+            | HomeLine::Host(_) => None,
         }
     }
 
@@ -83,7 +117,8 @@ impl<'a> HomeLine<'a> {
             | HomeLine::Starting(_)
             | HomeLine::Contract(_)
             | HomeLine::Todo(_)
-            | HomeLine::Store(_) => None,
+            | HomeLine::Store(_)
+            | HomeLine::Host(_) => None,
         }
     }
 }
@@ -97,6 +132,7 @@ impl HomeLine<'_> {
             HomeLine::Contract(shelved) => HomeKey::Contract(shelved.slug.clone()),
             HomeLine::Todo(todo) => HomeKey::Todo(todo.id),
             HomeLine::Store(line) => line.key(),
+            HomeLine::Host(line) => line.key(),
         }
     }
 
@@ -108,11 +144,12 @@ impl HomeLine<'_> {
             HomeLine::Contract(_) => Mark::EndedWell,
             HomeLine::Todo(todo) => todo.mark(),
             HomeLine::Store(line) => line.mark(),
+            HomeLine::Host(line) => line.mark(),
         }
     }
 
-    /// What runs it: the workflow of a run, the role of an agent, `parley` for a contract, `todo`, `held`, `draft` or
-    /// `sent`.
+    /// What runs it: the workflow of a run, the role of an agent, `parley` for a contract, `todo`, `held`, `draft`,
+    /// `sent` or `host`.
     pub fn what(&self) -> &str {
         match self {
             HomeLine::Agent(agent) => agent.role.name(),
@@ -121,11 +158,12 @@ impl HomeLine<'_> {
             HomeLine::Contract(_) => Role::Parley.name(),
             HomeLine::Todo(_) => "todo",
             HomeLine::Store(line) => line.what(),
+            HomeLine::Host(line) => line.what(),
         }
     }
 
-    /// Its work item: the title of a contract, the text of a todo, the command of a held action, or the persons and the
-    /// topic of a wait.
+    /// Its work item: the title of a contract, the text of a todo, the command of a held action, the persons and the
+    /// topic of a wait, or the degraded state of the host.
     pub fn title(&self) -> Cow<'_, str> {
         match self {
             HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
@@ -134,13 +172,26 @@ impl HomeLine<'_> {
             HomeLine::Contract(shelved) => Cow::Borrowed(shelved.title()),
             HomeLine::Todo(todo) => Cow::Borrowed(&todo.text),
             HomeLine::Store(line) => line.title(),
+            HomeLine::Host(line) => Cow::Owned(line.title()),
         }
     }
 }
 
 impl Model {
-    /// The lines of home: the held actions, the contracts that no run has built, then the drafts, the agents, the runs,
-    /// the sent messages and the todos, those that need you first, each in their order.
+    /// The degraded states of the host: its protocol number, while the tree is watched with a number other than Orda's.
+    fn host_lines(&self) -> impl Iterator<Item = HostLine> {
+        self.host
+            .watched()
+            .filter(|watch| watch.version != VERSION)
+            .map(|watch| HostLine::Protocol {
+                host: watch.version,
+            })
+            .into_iter()
+    }
+
+    /// The lines of home: the degraded states of the host, the held actions, the contracts that no run has built,
+    /// then the drafts, the agents, the runs, the sent messages and the todos, those that need you first, each in their
+    /// order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let mut rest: Vec<HomeLine> = self
             .waits(MessageState::Draft)
@@ -158,8 +209,9 @@ impl Model {
             .collect();
         rest.sort_by_key(|line| line.mark() != Mark::NeedsYou);
 
-        self.held_lines()
-            .map(HomeLine::Store)
+        self.host_lines()
+            .map(HomeLine::Host)
+            .chain(self.held_lines().map(HomeLine::Store))
             .chain(self.contracts().into_iter().map(HomeLine::Contract))
             .chain(rest)
             .collect()

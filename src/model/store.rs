@@ -186,7 +186,8 @@ impl Model {
                 | HomeLine::Run(_)
                 | HomeLine::Starting(_)
                 | HomeLine::Contract(_)
-                | HomeLine::Todo(_) => return None,
+                | HomeLine::Todo(_)
+                | HomeLine::Host(_) => return None,
             },
             View::Store(view) => match self.page_line(view.page()?)? {
                 PageLine::Store(line) => line,

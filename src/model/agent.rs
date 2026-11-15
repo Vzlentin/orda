@@ -203,7 +203,8 @@ impl Model {
                 HomeLine::Todo(_)
                 | HomeLine::Starting(_)
                 | HomeLine::Contract(_)
-                | HomeLine::Store(_) => None,
+                | HomeLine::Store(_)
+                | HomeLine::Host(_) => None,
             },
             View::Library(_)
             | View::Map(_)
