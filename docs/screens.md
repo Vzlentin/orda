@@ -353,6 +353,46 @@ a b c answer · ? explain · A artifact ·
  a b c answer · ? explain · A artifact · esc back                                                                                                               
 ```
 
+## Parley after ? (100 columns)
+
+```text
+ parley  Decide the levels and shades                                               question 3 of 4 
+                                                                                                    
+   answer to ?                                                                                      
+   working…                                                                                         
+                                                                                                    
+   campaign ── ship ── rpi ── implement ── agent                                                    
+   level 4     3       2      1            0                                                        
+                                                                                                    
+   How many levels get a shade in the map?                                                          
+                                                                                                    
+   a  5 levels, one shade each, as the workflows nest today                                 my plan 
+   b  3 levels: your chain, a workflow, an agent                                                    
+   c  your own words                                                                                
+                                                                                                    
+ sent ? · the parley works · esc back                                                               
+```
+
+## Parley with the answer to A (100 columns)
+
+```text
+ parley  Decide the levels and shades                                               question 3 of 4 
+                                                                                                    
+   answer to A                                                                                      
+   The page: http://100.64.0.1:8484/parley/levels-and-shades                                        
+                                                                                                    
+   campaign ── ship ── rpi ── implement ── agent                                                    
+   level 4     3       2      1            0                                                        
+                                                                                                    
+   How many levels get a shade in the map?                                                          
+                                                                                                    
+   a  5 levels, one shade each, as the workflows nest today                                 my plan 
+   b  3 levels: your chain, a workflow, an agent                                                    
+   c  your own words                                                                                
+                                                                                                    
+ a b c answer · ? explain · A artifact · esc back                                                   
+```
+
 ## Parley read-back (40 columns)
 
 ```text

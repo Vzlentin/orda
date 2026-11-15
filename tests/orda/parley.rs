@@ -8,7 +8,7 @@ use orda::day::Zone;
 use orda::host::{View as HostView, ViewChange};
 use orda::model::agent::{Note, Target};
 use orda::model::new::{Item, Section, With};
-use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent, ViewSize};
+use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent, Took, ViewSize};
 use orda::model::reply::Recipient;
 use orda::model::todo::Classifier;
 use orda::model::{
@@ -43,8 +43,11 @@ fn parley_in(state: ParleyState) -> impl Fn(&orda::model::Model) -> bool {
     move |model| matches!(model.view(), View::Parley(view) if view.state == state)
 }
 
-/// Pushes an event of the watch of the parley in which it is idle, and waits until the view takes it.
+/// Pushes the events of the watch of a turn of the parley with no new answer: busy, then idle. It waits until the view
+/// takes them.
 fn idle(host: &Host, app: &mut App) {
+    let busy = json!({ "event": { "change": {}, "child": child("busy") } });
+    host.push_watch("c0ffee02", &busy.to_string());
     let idle = json!({ "event": { "change": {}, "child": child("idle") } });
     host.push_watch("c0ffee02", &idle.to_string());
     wait_until(app, "an idle parley", parley_in(ParleyState::Idle));
@@ -405,8 +408,8 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
 
     assert_eq!(app.model().note(), None);
     assert_eq!(
-        screen_of(&app, 100, 14),
-        screen("Parley with an answer (100 columns)")
+        screen_of(&app, 100, 15),
+        screen("Parley with the answer to A (100 columns)")
     );
 
     // A character that is not a letter answers nothing on a question; esc goes back to home.
@@ -415,6 +418,119 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
     press(&mut app, KeyCode::Esc);
     assert_eq!(*app.model().view(), View::Home);
     assert_eq!(host.requests_of("input", &mut app, 5).len(), 5);
+}
+
+#[test]
+fn a_sent_explain_or_artifact_shows_its_label_and_working_at_once() {
+    let after = screen("Parley after ? (100 columns)");
+
+    for key in ['?', 'A'] {
+        let sandbox = Sandbox::new();
+        let (_host, mut app) = open(&sandbox, KeyCode::Enter);
+        press(&mut app, KeyCode::Char(key));
+
+        let expected: Vec<String> = after
+            .iter()
+            .map(|row| {
+                row.replace("answer to ?", &format!("answer to {key}"))
+                    .replace("sent ?", &format!("sent {key}"))
+            })
+            .collect();
+        assert_eq!(screen_of(&app, 100, 15), expected, "{key}");
+    }
+
+    // On the read-back, the label and `working…` come above the terms.
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-read-back");
+    press(&mut app, KeyCode::Char('?'));
+    let rows = screen_of(&app, 100, 12);
+    assert_eq!(
+        rows[2..6].iter().map(|row| row.trim()).collect::<Vec<_>>(),
+        [
+            "answer to ?",
+            "working…",
+            "",
+            "1  The levels: 5 levels, one shade each, as the workflows nest today"
+        ]
+    );
+}
+
+#[test]
+fn the_answer_to_explain_shows_under_its_label() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    press(&mut app, KeyCode::Char('?'));
+    host.requests_of("input", &mut app, 1);
+    host.push_watch(
+        "c0ffee02",
+        &answered(49, "Each level is a depth of the map."),
+    );
+    wait_until(
+        &mut app,
+        "the explanation",
+        |model| matches!(model.view(), View::Parley(view) if view.aside.is_some()),
+    );
+
+    let rows = screen_of(&app, 100, 15);
+    assert_eq!(
+        rows[2..5].iter().map(|row| row.trim()).collect::<Vec<_>>(),
+        ["answer to ?", "Each level is a depth of the map.", ""]
+    );
+    let mut terminal = terminal(100, 15);
+    draw(&mut terminal, &app);
+    assert_eq!(terminal.backend().buffer()[(3, 2)].fg, MUTED);
+    assert_eq!(terminal.backend().buffer()[(3, 3)].fg, Color::Reset);
+}
+
+#[test]
+fn an_idle_line_before_the_turn_of_a_send_keeps_the_send() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open_on(&sandbox, safe_path());
+
+    press(&mut app, KeyCode::Char('A'));
+    host.requests_of("input", &mut app, 1);
+
+    // The host commits a digest before the submit, and writes its line while the child still reads idle.
+    let digest = json!({
+        "event": {
+            "change": { "entries": { "from": 2, "items": [
+                { "id": 49, "kind": "harness.digest", "model": [] }
+            ] } },
+            "child": child("idle"),
+        },
+    });
+    host.push_watch("c0ffee02", &digest.to_string());
+    until(
+        || app.receive(Duration::from_millis(50)).then_some(()),
+        || "the digest line was not taken".to_owned(),
+    );
+
+    // The view still waits for the turn: the key line keeps `sent A`, and a second `A` sends nothing.
+    assert_eq!(
+        screen_of(&app, 100, 15)[14],
+        format!(" {:98} ", "sent A · the parley works · esc back")
+    );
+    press(&mut app, KeyCode::Char('A'));
+
+    let busy = json!({ "event": { "change": {}, "child": child("busy") } });
+    host.push_watch("c0ffee02", &busy.to_string());
+    host.push_watch(
+        "c0ffee02",
+        &answered(
+            50,
+            "Here: https://100.64.0.1:8484/parley/levels-and-shades.",
+        ),
+    );
+
+    assert_eq!(
+        opened(&sandbox, &mut app, 1),
+        ["https://100.64.0.1:8484/parley/levels-and-shades"]
+    );
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 1)),
+        ["A\nview: 96x27"]
+    );
 }
 
 #[test]
@@ -731,8 +847,22 @@ fn a_send_that_fails_clears_the_mark() {
     );
 }
 
-/// The model of the project `orda` in the parley view of the parley `c0ffee02`, after it sent `b`.
-fn sent_b() -> Model {
+/// The room of the view at 100 columns and 30 rows.
+const ROOM: ViewSize = ViewSize {
+    columns: 96,
+    rows: 27,
+};
+
+/// The question of the parley `c0ffee02` in the models of the tests.
+fn which() -> Said {
+    Said {
+        entry: Id::Number(1),
+        text: "Which?\n\na  yes\nb  no".to_owned(),
+    }
+}
+
+/// The model of the project `orda` in the parley view of the parley `c0ffee02`, on its question.
+fn asked() -> Model {
     let project = Project {
         name: "orda".to_owned(),
         dir: "/orda".into(),
@@ -752,20 +882,48 @@ fn sent_b() -> Model {
         parleys: Vec::new(),
     }));
     model.open();
-    let said = Said {
-        entry: Id::Number(1),
-        text: "Which?\n\na  yes\nb  no".to_owned(),
-    };
-    model.heard(ParleyState::Idle, vec![said]);
-    model.parley_key(
-        'b',
-        ViewSize {
-            columns: 96,
-            rows: 27,
-        },
-    );
+    model.heard(ParleyState::Idle, vec![which()]);
 
     model
+}
+
+/// The model of `asked`, after it sent `b`.
+fn sent_b() -> Model {
+    let mut model = asked();
+    model.parley_key('b', ROOM);
+
+    model
+}
+
+#[test]
+fn an_idle_state_with_no_new_answer_after_a_send_keeps_the_view_busy() {
+    let mut model = asked();
+    assert!(model.parley_key('A', ROOM).is_some());
+
+    // An idle line from before the turn of the send takes nothing, and keeps the sent `A`.
+    assert_eq!(
+        model.heard(ParleyState::Idle, vec![which()]),
+        Some(Took::default())
+    );
+    assert!(parley_in(ParleyState::Busy)(&model));
+    assert_eq!(
+        model_screen(&model, 100, 12)[11],
+        format!(" {:98} ", "sent A · the parley works · esc back")
+    );
+    assert_eq!(model.parley_key('A', ROOM), None);
+
+    // The turn runs, then ends with the link, which opens.
+    model.heard(ParleyState::Busy, vec![which()]);
+    let page = Said {
+        entry: Id::Number(2),
+        text: LINK.to_owned(),
+    };
+    let took = model.heard(ParleyState::Idle, vec![which(), page]);
+    assert_eq!(
+        took.and_then(|took| took.link).as_deref(),
+        Some("http://100.64.0.1:8484/parley/levels-and-shades")
+    );
+    assert_eq!(sent(&model), None);
 }
 
 /// The sent answer of the parley view of `model`.

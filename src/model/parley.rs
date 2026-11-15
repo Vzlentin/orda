@@ -150,10 +150,8 @@ impl Ask {
 pub enum Sent {
     /// The key of an option.
     Option(char),
-    /// `?`, which asks the agent to explain its question.
-    Explain,
-    /// `A`, which asks the agent for the page of its open questions.
-    Page,
+    /// `?` or `A`.
+    Asked(Asked),
     /// A draft in your own words, with its text.
     Own(String),
     /// `ok`, which confirms the terms of the read-back.
@@ -161,23 +159,50 @@ pub enum Sent {
 }
 
 impl Sent {
+    /// The key that it asks with: `?` or `A`, and none for another answer.
+    pub fn asked(&self) -> Option<Asked> {
+        match self {
+            Sent::Asked(asked) => Some(*asked),
+            Sent::Option(_) | Sent::Own(_) | Sent::Ok => None,
+        }
+    }
+
     /// The key of the line that it marks, with `own` as the key of your own words: the key of its option, `own` for
     /// your own words, and none for `?`, `A` and `ok`.
     pub fn key(&self, own: Option<char>) -> Option<char> {
         match self {
             Sent::Option(key) => Some(*key),
             Sent::Own(_) => own,
-            Sent::Explain | Sent::Page | Sent::Ok => None,
+            Sent::Asked(_) | Sent::Ok => None,
         }
     }
 }
 
-/// The last answer of the agent when it is not its question, such as the link of `A`: its text, and whether it answers
-/// a `?` or an `A` of the view.
+/// A key of the parley view that asks the agent for an answer that is not an answer to its question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// `?`, which asks the agent to explain its question.
+    Explain,
+    /// `A`, which asks the agent for the page of its open questions.
+    Page,
+}
+
+impl Asked {
+    /// Its key: `?` or `A`.
+    pub fn key(self) -> char {
+        match self {
+            Asked::Explain => EXPLAIN,
+            Asked::Page => ARTIFACT,
+        }
+    }
+}
+
+/// The last answer of the agent when it is not its question, such as the link of `A`: its text, and the key of the view
+/// that it answers, when it answers a `?` or an `A`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Aside {
     pub text: String,
-    pub asked: bool,
+    pub asked: Option<Asked>,
 }
 
 /// What the parley view took from its watch: whether a new answer came, so that its parley file reads again, and the
@@ -238,6 +263,9 @@ pub struct ParleyView {
     shown: Option<Id>,
     /// The answer that the view sent since the last answer of the agent, until a send fails.
     pub sent: Option<Sent>,
+    /// Whether the last send waits for its turn: from the send until a busy line, a new answer, the failure of the send
+    /// or the end of the watch.
+    pending: bool,
     /// Its parley file, at its last read.
     pub file: Option<File>,
     /// The rows of the terms above the view.
@@ -260,6 +288,7 @@ impl ParleyView {
             aside: None,
             shown: None,
             sent: None,
+            pending: false,
             file,
             scroll: 0,
         }
@@ -294,13 +323,13 @@ impl ParleyView {
         Some(Recipient::Agent(Target::Handle(agent.id.clone())))
     }
 
-    /// Keeps `sent` as the answer that it sent, makes its agent busy until the watch tells otherwise, and gives the
-    /// answer `text` to its agent, which ends with the line of `size`, the room of the view. A view with no agent sends
-    /// nothing.
+    /// Keeps `sent` as the answer that it sent, makes its agent busy until its turn ends, and gives the answer `text`
+    /// to its agent, which ends with the line of `size`, the room of the view. A view with no agent sends nothing.
     pub(super) fn send(&mut self, sent: Sent, text: &str, size: ViewSize) -> Option<Reply> {
         let to = self.target()?;
         self.sent = Some(sent);
         self.state = ParleyState::Busy;
+        self.pending = true;
 
         Some(Reply {
             to,
@@ -341,6 +370,7 @@ impl Model {
             && view.target().as_ref() == Some(to)
         {
             view.sent = None;
+            view.pending = false;
             if view.state == ParleyState::Busy {
                 view.state = ParleyState::Idle;
             }
@@ -354,21 +384,24 @@ impl Model {
     /// took, or nothing when the view is not open. It takes the answers of the reply of the watch, and then a new last
     /// answer only while the agent waits. The question is the last answer with options, else the last answer. A last
     /// answer after the question, such as the link of `A`, is the aside of the view. A new answer gives the parley file
-    /// to read again, and an answer to `A` gives its link.
+    /// to read again, and an answer to `A` gives its link. After a send, an idle state with no new last answer comes
+    /// before the turn of the send, so the view stays busy and takes nothing.
     pub fn heard(&mut self, state: ParleyState, answers: Vec<Said>) -> Option<Took> {
         let View::Parley(view) = &mut self.view else {
             return None;
         };
+        let new = answers
+            .last()
+            .filter(|last| view.shown.as_ref() != Some(&last.entry));
         let first = view.state == ParleyState::Opening;
-        view.state = state;
+        view.pending &= state == ParleyState::Idle && new.is_none();
+        if !view.pending {
+            view.state = state;
+        }
 
-        let Some(last) = answers.last() else {
+        let Some(last) = new.filter(|_| first || view.state == ParleyState::Idle) else {
             return Some(Took::default());
         };
-
-        if !first && (view.state != ParleyState::Idle || view.shown.as_ref() == Some(&last.entry)) {
-            return Some(Took::default());
-        }
         view.shown = Some(last.entry.clone());
         let sent = view.sent.take();
 
@@ -381,13 +414,13 @@ impl Model {
 
         view.aside = (said.entry != last.entry).then(|| Aside {
             text: last.text.clone(),
-            asked: matches!(sent, Some(Sent::Explain | Sent::Page)),
+            asked: sent.as_ref().and_then(Sent::asked),
         });
         view.ask = Some(ask);
 
         Some(Took {
             load: true,
-            link: matches!(sent, Some(Sent::Page))
+            link: matches!(sent, Some(Sent::Asked(Asked::Page)))
                 .then(|| link(&last.text))
                 .flatten(),
         })
@@ -477,12 +510,14 @@ impl Model {
 fn question_answer(view: &ParleyView, key: char) -> Answer {
     match key {
         EXPLAIN => match view.agent.as_ref().map(|agent| &agent.place) {
-            Some(AgentPlace::Question { n, .. }) => Answer::Send(format!("?{n}"), Sent::Explain),
+            Some(AgentPlace::Question { n, .. }) => {
+                Answer::Send(format!("?{n}"), Sent::Asked(Asked::Explain))
+            }
             Some(AgentPlace::Doing(_) | AgentPlace::ReadBack | AgentPlace::State) | None => {
-                Answer::Send("?".to_owned(), Sent::Explain)
+                Answer::Send("?".to_owned(), Sent::Asked(Asked::Explain))
             }
         },
-        ARTIFACT => Answer::Send(ARTIFACT.to_string(), Sent::Page),
+        ARTIFACT => Answer::Send(ARTIFACT.to_string(), Sent::Asked(Asked::Page)),
         key if view
             .ask
             .iter()
@@ -506,8 +541,8 @@ fn question_answer(view: &ParleyView, key: char) -> Answer {
 /// What `key` does on the read-back: `?` and `A` send, and another character opens a draft with that character.
 fn read_back_answer(key: char) -> Answer {
     match key {
-        EXPLAIN => Answer::Send(EXPLAIN.to_string(), Sent::Explain),
-        ARTIFACT => Answer::Send(ARTIFACT.to_string(), Sent::Page),
+        EXPLAIN => Answer::Send(EXPLAIN.to_string(), Sent::Asked(Asked::Explain)),
+        ARTIFACT => Answer::Send(ARTIFACT.to_string(), Sent::Asked(Asked::Page)),
         key => Answer::Draft(key.to_string()),
     }
 }

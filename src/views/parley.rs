@@ -9,7 +9,9 @@ use unicode_width::UnicodeWidthStr;
 
 use super::home::{READ_BACK, agent_place};
 use super::{BACKGROUND, MUTED, TEXT, after, color, cut, hang, wrap, wrap_kept};
-use crate::model::parley::{Ask, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize};
+use crate::model::parley::{
+    Ask, Asked, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize,
+};
 use crate::model::{Mark, Role};
 use crate::parley::{Stage, Term};
 
@@ -22,8 +24,12 @@ const CONTRACT: &str = "contract";
 /// The mark before the words of a term.
 const YOU_SAID: &str = "you said";
 
-/// The first row of the view while the agent works before its first answer.
+/// The first row of the view while the agent works before its first answer, and the row under the label of a sent
+/// `?` or `A` until its answer.
 const WORKING: &str = "working…";
+
+/// The label of an answer to a `?` or an `A` of the view, before its key.
+const ANSWER_TO: &str = "answer to";
 
 /// The top line, in `width` columns. Its left part is `parley` in bold, two spaces, and the work item of the view, cut
 /// so that the place fits after two spaces. Its right part is the place: of the line of home of the parley in the color
@@ -88,11 +94,21 @@ pub fn keys(view: &ParleyView) -> String {
 fn sent_text(sent: &Sent) -> String {
     match sent {
         Sent::Option(key) => key.to_string(),
-        Sent::Explain => "?".to_owned(),
-        Sent::Page => "A".to_owned(),
+        Sent::Asked(asked) => asked.key().to_string(),
         Sent::Own(_) => "your words".to_owned(),
         Sent::Ok => "ok".to_owned(),
     }
+}
+
+/// The label of an answer to `asked`, in the muted color: `answer to ?` or `answer to A`.
+fn label(asked: Asked) -> (Line<'static>, bool) {
+    (
+        Line::styled(
+            format!("{ANSWER_TO} {}", asked.key()),
+            Style::new().fg(MUTED),
+        ),
+        false,
+    )
 }
 
 /// The lines of `text` in `width` columns, each wrapped as `wrap_kept` wraps it, and each with `mark`, whether it has
@@ -162,22 +178,34 @@ pub(super) fn room(body: Rect) -> ViewSize {
 }
 
 /// The lines of `view` in `width` columns, each with whether it has the background of the cursor. While the agent works
-/// before its first answer, the first line says so. The aside comes first: on a question, and on the terms when it
-/// answers a `?` or an `A` of the view. On a question, its text lines, a blank line, then the lines of each option and
-/// of your own words, which show the sent draft. On the read-back and on the contract, the terms with a blank line
-/// between two, then the sent draft.
+/// on a sent `?` or `A`, the label of its answer and `working…` come first, in place of the aside. Else, while the
+/// agent works before its first answer, the first line says so. The aside comes first: on a question, and on the terms
+/// when it answers a `?` or an `A` of the view, under the label of that key. On a question, its text lines, a blank
+/// line, then the lines of each option and of your own words, which show the sent draft. On the read-back and on the
+/// contract, the terms with a blank line between two, then the sent draft.
 fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
     let stage = view.stage();
 
-    let working = (view.ask.is_none() && view.state == ParleyState::Busy)
-        .then(|| (Line::styled(WORKING, Style::new().fg(MUTED)), false));
-    let aside = view
-        .aside
-        .as_ref()
-        .filter(|aside| matches!(stage, Stage::Question { .. }) || aside.asked)
-        .map(|aside| {
-            text_lines(aside.text.lines(), width, false).chain([(Line::default(), false)])
-        });
+    let busy = view.state == ParleyState::Busy;
+    let working_line = || (Line::styled(WORKING, Style::new().fg(MUTED)), false);
+    let asked = view.sent.as_ref().and_then(Sent::asked).filter(|_| busy);
+    let head: Vec<(Line, bool)> = match asked {
+        Some(asked) => vec![label(asked), working_line(), (Line::default(), false)],
+        None if view.ask.is_none() && busy => vec![working_line()],
+        None => view
+            .aside
+            .iter()
+            .filter(|aside| matches!(stage, Stage::Question { .. }) || aside.asked.is_some())
+            .flat_map(|aside| {
+                aside
+                    .asked
+                    .map(label)
+                    .into_iter()
+                    .chain(text_lines(aside.text.lines(), width, false))
+                    .chain([(Line::default(), false)])
+            })
+            .collect(),
+    };
     let draft = match &view.sent {
         Some(Sent::Own(text)) => Some(text.as_str()),
         _ => None,
@@ -191,11 +219,7 @@ fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
         Stage::ReadBack | Stage::Contract => terms(view, draft, width),
     };
 
-    let mut lines: Vec<(Line, bool)> = working
-        .into_iter()
-        .chain(aside.into_iter().flatten())
-        .chain(body)
-        .collect();
+    let mut lines: Vec<(Line, bool)> = head.into_iter().chain(body).collect();
 
     while lines.last().is_some_and(|(line, _)| line.width() == 0) {
         lines.pop();
