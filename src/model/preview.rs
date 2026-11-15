@@ -612,12 +612,8 @@ pub struct Preview {
     pub id: u64,
     /// The workflow that the map opened on, none for `custom`.
     pub workflow: Option<String>,
-    /// The work item, as the top line shows it.
-    pub title: String,
-    /// The work item, as the run gets it: the typed text, the text of a todo, or the path of a contract.
-    item: String,
-    /// The contract that the work item is, which the run serves.
-    serves: Option<Serves>,
+    /// What the work item is, which gives the run its title, its text and what it serves.
+    pub work: Work,
     pub state: Read<Chain>,
     /// The new screen that `esc` goes back to.
     new: Box<NewView>,
@@ -625,6 +621,48 @@ pub struct Preview {
     pub(super) running: bool,
     /// What `m` and the editor changed in the folder, until `s` saves it.
     pub changes: Changes,
+}
+
+/// The work item of a map before a run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Work {
+    /// A typed text, which names nothing that the run builds.
+    Typed(String),
+    /// A todo of the host, which the run serves by its ID.
+    Todo { id: u64, text: String },
+    /// A contract of a parley, which the run serves by its slug.
+    Contract {
+        slug: String,
+        path: String,
+        title: String,
+    },
+}
+
+impl Work {
+    /// The work item, as the top line shows it: the typed text, the text of a todo, or the title of a contract.
+    pub fn title(&self) -> &str {
+        match self {
+            Work::Typed(text) | Work::Todo { text, .. } => text,
+            Work::Contract { title, .. } => title,
+        }
+    }
+
+    /// The work item, as the run gets it: the typed text, the text of a todo, or the path of a contract.
+    fn text(&self) -> &str {
+        match self {
+            Work::Typed(text) | Work::Todo { text, .. } => text,
+            Work::Contract { path, .. } => path,
+        }
+    }
+
+    /// What the run serves: the todo by its ID, the parley of the contract by its slug, or nothing for a typed text.
+    fn serves(&self) -> Option<Serves> {
+        match self {
+            Work::Typed(_) => None,
+            Work::Todo { id, .. } => Some(Serves::Todo(*id)),
+            Work::Contract { slug, .. } => Some(Serves::Parley(slug.clone())),
+        }
+    }
 }
 
 /// The hint of `R` and `e` on an empty chain.
@@ -638,15 +676,9 @@ pub struct Launch {
 }
 
 impl Model {
-    /// Opens the map before a run of `workflow`, or the empty map of `custom`, on the work item `item`, shown as `title`,
-    /// that serves the contract `serves`, from the new screen, and gives it to read.
-    pub(super) fn open_preview(
-        &mut self,
-        workflow: Option<String>,
-        title: String,
-        item: String,
-        serves: Option<Serves>,
-    ) -> Option<Open> {
+    /// Opens the map before a run of `workflow`, or the empty map of `custom`, on the work item `work`, from the new
+    /// screen, and gives it to read.
+    pub(super) fn open_preview(&mut self, workflow: Option<String>, work: Work) -> Option<Open> {
         let View::New(new) = std::mem::replace(&mut self.view, View::Home) else {
             return None;
         };
@@ -655,9 +687,7 @@ impl Model {
         self.view = View::Preview(Box::new(Preview {
             id,
             workflow: workflow.clone(),
-            title,
-            item,
-            serves,
+            work,
             state: Read::Reading,
             new,
             running: false,
@@ -793,9 +823,10 @@ impl Model {
     }
 
     /// `R` on a map before a run: the command that runs its workflow, or the script of its chain of two or more
-    /// workflows, on the work item, in the background, with `--serves <slug>` for a contract. For an empty chain, in
-    /// `main`, and for a workflow with no text argument, the key line says why it does not run. It gives nothing while
-    /// a start of `R` runs, while the list of `+` is open, before the read, and for a work item with no letter or digit.
+    /// workflows, on the work item, in the background, with `--serves <slug>` for a contract and `--serves <ID>` for a
+    /// todo. For an empty chain, in `main`, and for a workflow with no text argument, the key line says why it does not
+    /// run. It gives nothing while a start of `R` runs, while the list of `+` is open, before the read, and for a work
+    /// item with no letter or digit.
     pub fn run(&mut self) -> Option<Open> {
         let View::Preview(preview) = &mut self.view else {
             return None;
@@ -830,7 +861,7 @@ impl Model {
             self.note = Some(Note::Hint(format!("{workflow} takes no work item")));
             return None;
         };
-        let item = preview.item.trim();
+        let item = preview.work.text().trim();
 
         if !item.chars().any(char::is_alphanumeric) {
             return None;
@@ -839,7 +870,7 @@ impl Model {
             .map(String::from)
             .to_vec();
 
-        if let Some(serves) = &preview.serves {
+        if let Some(serves) = preview.work.serves() {
             args.extend(["--serves".to_owned(), serves.arg()]);
         }
 
@@ -858,7 +889,7 @@ impl Model {
             RunStart {
                 preview: id,
                 workflow: workflow.to_owned(),
-                title: preview.title.clone(),
+                title: preview.work.title().to_owned(),
                 run: None,
             },
         );

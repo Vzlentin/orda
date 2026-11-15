@@ -150,7 +150,7 @@ pub fn pick(app: &mut App, downs: usize) {
 }
 
 /// The arguments of the start of the fake `workflows`, once it came.
-fn start_args(sandbox: &Sandbox, app: &mut App) -> Vec<String> {
+pub fn start_args(sandbox: &Sandbox, app: &mut App) -> Vec<String> {
     wait_until(app, "home", |model| *model.view() == View::Home);
     fs::read_to_string(sandbox.home.join("start.args"))
         .unwrap()
@@ -408,6 +408,35 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
 
     // The run is on home, and the folder went.
     assert_eq!(folders(&sandbox), 0);
+}
+
+#[test]
+fn r_runs_the_chain_of_custom_on_a_contract_with_its_slug_as_what_it_serves() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox, &fixture("new"));
+    press(&mut app, KeyCode::Down);
+    pick(&mut app, 5);
+    add(&mut app, "ship");
+    add(&mut app, "thermoloop");
+    press(&mut app, KeyCode::Char('R'));
+
+    let repo = sandbox.home.join("orda").display().to_string();
+    let path = sandbox
+        .state
+        .join("parley/orda-agents-a-todo-and-a-view.json");
+    assert_eq!(
+        start_args(&sandbox, &mut app),
+        [
+            "chain",
+            "--background",
+            "--json",
+            "--serves",
+            "orda-agents-a-todo-and-a-view",
+            "--repo",
+            &repo,
+            &path.display().to_string()
+        ]
+    );
 }
 
 #[test]

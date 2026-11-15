@@ -17,6 +17,7 @@ use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
+use crate::preview::{add, pick, start_args};
 use crate::support::{
     BAD, Host, NOW, Sandbox, bad_fixtures, copy, draw, fake_calls, fixture, press, presses, rows,
     screen, screen_of, scripts, terminal, until, wait_until, write_parley, write_views,
@@ -1060,4 +1061,74 @@ fn one_other_workflow_draws_as_the_row_of_the_other_workflows() {
     let cell = &terminal.backend().buffer()[(3, u16::try_from(y).unwrap())];
     assert_eq!(cell.symbol(), "f");
     assert!(cell.modifier.contains(Modifier::BOLD) && cell.fg == TEXT);
+}
+
+/// The ID and the text of the selected todo, after the workflows and `↓` on the new screen of `open_on`.
+fn select_todo(app: &mut App) -> (String, String) {
+    wait_until(
+        app,
+        "the workflows",
+        |model| matches!(model.view(), View::New(view) if view.rows().len() >= 7),
+    );
+    press(app, KeyCode::Down);
+    let model = app.model();
+    let View::New(view) = model.view() else {
+        panic!("{:?}", model.view())
+    };
+    let items = model.items();
+    let Some(Item::Todo(todo)) = view.cursor(&items).map(|index| items[index]) else {
+        panic!("{items:?}")
+    };
+
+    (todo.id.to_string(), todo.text.clone())
+}
+
+#[test]
+fn r_runs_ship_on_a_todo_with_its_id_as_what_it_serves() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open_on(&sandbox, Some(&fixture("new")));
+    let (id, text) = select_todo(&mut app);
+    pick(&mut app, 3);
+    press(&mut app, KeyCode::Char('R'));
+
+    let repo = sandbox.home.join("orda").display().to_string();
+    assert_eq!(
+        start_args(&sandbox, &mut app),
+        [
+            "ship",
+            "--background",
+            "--json",
+            "--serves",
+            &id,
+            "--repo",
+            &repo,
+            &text
+        ]
+    );
+}
+
+#[test]
+fn r_runs_the_chain_of_custom_on_a_todo_with_its_id_as_what_it_serves() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open_on(&sandbox, Some(&fixture("new")));
+    let (id, text) = select_todo(&mut app);
+    pick(&mut app, 5);
+    add(&mut app, "ship");
+    add(&mut app, "thermoloop");
+    press(&mut app, KeyCode::Char('R'));
+
+    let repo = sandbox.home.join("orda").display().to_string();
+    assert_eq!(
+        start_args(&sandbox, &mut app),
+        [
+            "chain",
+            "--background",
+            "--json",
+            "--serves",
+            &id,
+            "--repo",
+            &repo,
+            &text
+        ]
+    );
 }

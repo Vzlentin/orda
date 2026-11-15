@@ -60,7 +60,7 @@ pub fn top(preview: &Preview, width: usize, short: bool) -> (Line<'static>, Vec<
     let spans = vec![
         Span::styled(NEW, Style::new().fg(TEXT).add_modifier(Modifier::BOLD)),
         Span::raw("  "),
-        Span::raw(preview.title.clone()),
+        Span::raw(preview.work.title().to_owned()),
     ];
     let right = [repo, mark]
         .into_iter()

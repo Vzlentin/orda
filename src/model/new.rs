@@ -4,10 +4,8 @@
 use super::agent::Note;
 use super::contract::Shelved;
 use super::map::Move;
-use super::preview::Script;
-use super::{
-    Agent, AgentPlace, AgentState, Edit, Mark, Model, Open, Role, Serves, Todo, View, sort, step,
-};
+use super::preview::{Script, Work};
+use super::{Agent, AgentPlace, AgentState, Edit, Mark, Model, Open, Role, Todo, View, sort, step};
 
 /// The most characters of a slug.
 const SLUG: usize = 40;
@@ -431,17 +429,20 @@ impl Model {
         };
 
         if let Some(workflow) = map {
-            let (title, work, serves) = match item {
-                Some(Item::Contract(contract)) => (
-                    contract.title().to_owned(),
-                    contract.work(),
-                    Some(Serves::Parley(contract.slug.clone())),
-                ),
-                Some(item) => (item.title().to_owned(), item.title().to_owned(), None),
-                None => (text.to_owned(), text.to_owned(), None),
+            let work = match item {
+                Some(Item::Contract(contract)) => Work::Contract {
+                    slug: contract.slug.clone(),
+                    path: contract.work(),
+                    title: contract.title().to_owned(),
+                },
+                Some(Item::Todo(todo)) => Work::Todo {
+                    id: todo.id,
+                    text: todo.text.clone(),
+                },
+                None => Work::Typed(text.to_owned()),
             };
 
-            return self.open_preview(workflow, title, work, serves);
+            return self.open_preview(workflow, work);
         }
 
         let start = match (&view.with, item) {
