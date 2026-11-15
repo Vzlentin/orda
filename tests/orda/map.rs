@@ -184,6 +184,30 @@ fn below_60_columns_up_and_down_go_through_the_lines_of_the_list_of_the_campaign
 }
 
 #[test]
+fn a_key_that_comes_while_the_map_reads_acts_when_the_read_ends() {
+    let sandbox = Sandbox::new();
+    let mut app = home(&sandbox);
+    app.resize(Size::new(40, 14));
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Down);
+    assert!(!read(app.model()));
+
+    wait_until(&mut app, "read of the map", read);
+    assert_eq!(cursor(&app), (0, 1, 0));
+}
+
+#[test]
+fn esc_while_the_map_reads_drops_the_keys_that_came_before_it() {
+    let sandbox = Sandbox::new();
+    let mut app = home(&sandbox);
+    presses(&mut app, &[KeyCode::Enter, KeyCode::Right, KeyCode::Esc]);
+    assert_eq!(*app.model().view(), View::Home);
+
+    open(&mut app);
+    assert_eq!(cursor(&app), (0, 0, 0));
+}
+
+#[test]
 fn below_60_columns_down_goes_through_the_rounds_of_the_ship_to_its_judge() {
     let sandbox = Sandbox::new();
     let mut app = ship(&sandbox);

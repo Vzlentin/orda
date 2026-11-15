@@ -281,6 +281,8 @@ Below 60 columns, the map is a list: one line for each box of the main row, with
 - `esc` goes up a level, back to the box and the try that it went down from. From the root level, it goes back to home or to the library.
 - `tab` does nothing on a map. A digit that changes the project goes back to home or to the library.
 
+While the map reads, the arrows and `enter` wait, and act in order when its read ends. Any other key acts at once and drops them, such as `esc`, a digit or `q`. A read that fails drops them.
+
 ## Agent
 
 The agent view shows one agent: the session of a step at the last level of a map, or khan from home. It shows what Orda read when it opened. It is not read again while it shows, but the map under it follows its run (see [Runs](#runs)).
@@ -430,6 +432,7 @@ The note shows until the next key. `o` runs on a thread, so it blocks no key and
 - While the draft line is open, a character types in it, `backspace` erases, `enter` sends it and `esc` closes it. The other keys do nothing.
 - While the filter line is open, a character types in it, also `q` and the digits, and `backspace` erases. `tab`, `enter`, `esc` and the arrows keep their action.
 - Another key with `Ctrl` or `Alt` does nothing. The other keys do nothing.
+- Keys that come together, such as a paste or a fast burst, act in order, one by one.
 
 ## Roles
 

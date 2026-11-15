@@ -1,4 +1,5 @@
-//! The app: its start, the update of its model by an event, the reads of the runs, and the watch of the tree.
+//! The app: its start, the update of its model by an event, the keys held while a map reads, the reads of the runs,
+//! and the watch of the tree.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -7,7 +8,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use ratatui::crossterm::event::Event;
+use ratatui::crossterm::event::{Event, KeyEvent};
 use ratatui::layout::Size;
 
 use crate::agents::{self, Update};
@@ -20,6 +21,7 @@ use crate::model::agent::{Note, Noted};
 use crate::model::contract::Parleys;
 use crate::model::edit::Part;
 use crate::model::parley::Kept;
+use crate::model::read::Read as State;
 use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, Project, View};
 use crate::parley::{self, Loaded};
@@ -221,6 +223,8 @@ pub struct App {
     editing: Option<(File, Program)>,
     /// The size of the terminal at the last resize, 0x0 before the first.
     size: Size,
+    /// The keys of a move or `enter` that came while the map read, in order, which act when its read ends.
+    held: Vec<KeyEvent>,
     /// The files of the folder that an editor beside Orda has open, each one read for its changes.
     watched: BTreeSet<PathBuf>,
     sender: Sender<Message>,
@@ -252,6 +256,7 @@ impl App {
             threads: Vec::new(),
             editing: None,
             size: Size::default(),
+            held: Vec::new(),
             watched: BTreeSet::new(),
             sender,
             messages,
@@ -291,8 +296,17 @@ impl App {
         };
         self.model.clear_note();
         let was_parley = matches!(self.model.view(), View::Parley(_));
+        let action = keys::action(key, self.model.mode());
 
-        match keys::action(key, self.model.mode()) {
+        if matches!(self.model.view(), View::Map(map) if map.state == State::Reading) {
+            if matches!(action, Some(Action::Move(_) | Action::Open)) {
+                self.held.push(*key);
+                return Flow::Continue;
+            }
+            self.held.clear();
+        }
+
+        match action {
             Some(Action::Quit) => return Flow::Quit,
             Some(Action::Project(index)) => {
                 let Some(project) = self.model.projects().get(index) else {
@@ -635,6 +649,17 @@ impl App {
         took
     }
 
+    /// Applies the keys held while the map read, in order, when the map is ready, and drops them when its read failed.
+    fn release(&mut self) {
+        let held = std::mem::take(&mut self.held);
+
+        if matches!(self.model.view(), View::Map(map) if map.state.ready().is_some()) {
+            for key in held {
+                self.update(&Event::Key(key));
+            }
+        }
+    }
+
     /// Takes the messages that came, after a wait of at most `timeout` for a message of the selected project, and gives
     /// whether such a message came. While the watch of the tree runs, the runs are read again after an update of a run
     /// node or of a node under one, and not on the timer.
@@ -664,7 +689,13 @@ impl App {
                 Message::Found(search) => {
                     self.model.found(&search.project, search.rule, search.found)
                 }
-                Message::Map(opened) => self.model.opened(&opened.project, &opened.id, opened.tree),
+                Message::Map(opened) => {
+                    let took = self.model.opened(&opened.project, &opened.id, opened.tree);
+                    if took {
+                        self.release();
+                    }
+                    took
+                }
                 Message::Look(looked) => {
                     self.model
                         .looked(&looked.project, &looked.target, looked.seen)

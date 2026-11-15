@@ -187,28 +187,32 @@ fn draw(output: &str) -> Vec<String> {
 }
 
 #[test]
+fn the_binary_takes_the_keys_of_a_burst_that_comes_while_the_map_reads() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut pty = Pty::spawn(orda_walking(&sandbox));
+
+    pty.wait("campaign on home", |rows| {
+        rows.iter().any(|row| row.contains("campaign "))
+    });
+    pty.send("\t");
+    pty.wait("library", |rows| rows[0].contains("library · 1 run"));
+    let wait = sandbox.home.join("workflows.wait");
+    fs::write(&wait, "").unwrap();
+    pty.send("\r\x1b[C\r\x1b[C\x1b[C\r");
+    pty.wait("map that reads", |rows| rows[2].contains("reading…"));
+    fs::remove_file(&wait).unwrap();
+    pty.wait("agent", |rows| rows == screen("Agent (100 columns)"));
+
+    pty.send("q");
+    exits_well(&mut pty);
+}
+
+#[test]
 fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
     let _host = Host::serve(&sandbox, "orda", &fixture("host"));
-    let path = safe_path();
-    let mut command = sandbox.orda(&repo);
-    command
-        .env(
-            "ORDA_WORKFLOWS",
-            format!(
-                "sh {} {}",
-                fixture("workflows.sh").display(),
-                fixture("map").display()
-            ),
-        )
-        .env(
-            "PATH",
-            format!("{}:{}", fixture("bin").display(), path.display()),
-        )
-        .env("HC_TERMINAL_ID", "t1")
-        .env("TERM", "xterm-256color");
-    let mut pty = Pty::spawn(command);
+    let mut pty = Pty::spawn(orda_walking(&sandbox));
 
     pty.wait("campaign on home", |rows| {
         rows.iter().any(|row| row.contains("campaign "))
@@ -247,17 +251,7 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
     });
 
     pty.send("q");
-    let status = until(
-        || {
-            let status = pty.child.try_wait().unwrap();
-            if status.is_none() {
-                thread::sleep(Duration::from_millis(20));
-            }
-            status
-        },
-        || "orda did not quit".to_owned(),
-    );
-    assert!(status.success());
+    exits_well(&mut pty);
 }
 
 #[test]
@@ -321,6 +315,18 @@ fn orda_on(sandbox: &Sandbox, fixtures: &str) -> Command {
             ),
         )
         .env("TERM", "xterm-256color");
+    command
+}
+
+/// The binary on the `map` fixtures, with the fake `hc` first on `PATH` and the terminal id that the Agent screen of `docs/screens.md` needs.
+fn orda_walking(sandbox: &Sandbox) -> Command {
+    let mut command = orda_on(sandbox, "map");
+    command
+        .env(
+            "PATH",
+            format!("{}:{}", fixture("bin").display(), safe_path().display()),
+        )
+        .env("HC_TERMINAL_ID", "t1");
     command
 }
 
