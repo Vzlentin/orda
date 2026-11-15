@@ -1,6 +1,7 @@
 //! The runs of home and the library: one read of `workflows list`, and the thread that reads the parley files and then
 //! the runs, so that a read blocks no key and no draw. Orda runs no Git command for a run: the list tells which runs
-//! ended swept. Also the read of the map of a run from one `workflows show`, on a thread of its own.
+//! ended swept. Also the read of the map of a run from one `workflows show`, and the resume of a run from its map with
+//! `workflows resume`, each on a thread of its own: a resume that succeeds asks the reader to read the runs again.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -11,7 +12,7 @@ use std::time::{Duration, Instant};
 use crate::day;
 use crate::env::Env;
 use crate::host::Todo;
-use crate::model::agent::Leaf;
+use crate::model::agent::{Leaf, Note, Noted};
 use crate::model::contract::Parleys;
 use crate::model::map::{self, Child, Phase, Session, Source, Took, Tree};
 use crate::model::{self, Ended, Mark, Project, Run, Runs};
@@ -108,8 +109,8 @@ pub enum Ask {
 
 /// The thread that reads the parley files and then the runs: at its start, at a request, and `PERIOD` after the end of
 /// each read while its timer is on. It sends the parley files before it reads the runs, so that the contracts show
-/// before the runs. It ends with its `Reader`.
-#[derive(Debug)]
+/// before the runs. It ends when the last clone of its `Reader` drops.
+#[derive(Clone, Debug)]
 pub struct Reader {
     asks: Sender<Ask>,
 }
@@ -211,6 +212,7 @@ pub fn tree(env: &Env, project: &Project, id: &str, now: Time) -> Result<Tree, w
         steps: detail.steps,
         phases: phases(&detail.agents, &detail.calls, now),
         items,
+        resumable: detail.resumable,
     };
 
     Ok(map::tree(&source))
@@ -398,5 +400,26 @@ pub fn open<M: From<Opened> + Send + 'static>(
             id,
             tree,
         }));
+    });
+}
+
+/// Resumes the run `id` of `project` in the background on a thread of its own. When the resume succeeds, it asks
+/// `reader` to read the runs again. When it fails, it sends the error to `sender`.
+pub fn resume<M: From<Noted> + Send + 'static>(
+    env: Env,
+    project: Project,
+    id: String,
+    reader: Reader,
+    sender: Sender<M>,
+) {
+    thread::spawn(move || match workflows::resume(&env, &project, &id, None) {
+        Ok(()) => reader.ask(Ask::Again),
+        Err(error) => {
+            // The send fails only when the app ended, and then no one waits for the failure.
+            let _ = sender.send(M::from(Noted {
+                project: project.name,
+                note: Note::Failed(error.to_string()),
+            }));
+        }
     });
 }

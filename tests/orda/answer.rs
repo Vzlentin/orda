@@ -30,15 +30,6 @@ fn type_text(app: &mut App, text: &str) {
     }
 }
 
-/// The calls of the fake `workflows` that are not reads.
-fn resumes(sandbox: &Sandbox) -> Vec<String> {
-    sandbox
-        .log()
-        .into_iter()
-        .filter(|line| line.contains(" resume "))
-        .collect()
-}
-
 #[test]
 fn t_on_a_waiting_run_resumes_it_with_the_answer() {
     let sandbox = Sandbox::new();
@@ -68,7 +59,7 @@ fn t_on_a_waiting_run_resumes_it_with_the_answer() {
     });
 
     let answer = "5 levels, one shade each, as the workflows nest";
-    let log = resumes(&sandbox);
+    let log = sandbox.resumes();
     assert_eq!(log.len(), 1);
     assert!(
         log[0].ends_with(&format!(
@@ -131,7 +122,7 @@ fn esc_closes_the_draft_and_sends_nothing() {
     presses(&mut app, &[KeyCode::Down, KeyCode::Char('t')]);
     assert_eq!(app.model().draft(), None);
     app.receive(std::time::Duration::from_millis(200));
-    assert_eq!(resumes(&sandbox), Vec::<String>::new());
+    assert_eq!(sandbox.resumes(), Vec::<String>::new());
 }
 
 #[test]

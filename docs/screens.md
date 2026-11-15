@@ -1244,6 +1244,44 @@ enter down · esc up
  ←→ ↑↓ move · enter down · esc up                                                                                                                               
 ```
 
+## Map of a failed run (40 columns)
+
+```text
+ship  Resume a run from its map         
+                                        
+✓ research                        5m 24s
+✓ plan                           10m 43s
+✗ implement                      12m 34s
+                                        
+enter down · esc up · R resume          
+```
+
+## Map of a failed run (100 columns)
+
+```text
+ ship  Resume a run from its map                                                        ✗ · 28m 41s 
+                                                                                                    
+   ╭────────────╮   ╭────────────╮   ┏━━━━━━━━━━━━━┓                                                
+   │ ✓ research │───│ ✓ plan     │───┃ ✗ implement ┃                                                
+   │   5m 24s   │   │   10m 43s  │   ┃   12m 34s   ┃                                                
+   ╰────────────╯   ╰────────────╯   ┗━━━━━━━━━━━━━┛                                                
+                                                                                                    
+ ←→ ↑↓ move · enter down · esc up · R resume                                                        
+```
+
+## Map of a failed run (160 columns)
+
+```text
+ ship  Resume a run from its map                                                                                                                    ✗ · 28m 41s 
+                                                                                                                                                                
+   ╭────────────────────╮   ╭────────────────────╮   ┏━━━━━━━━━━━━━━━━━━━━━━┓                                                                                   
+   │ ✓ research         │───│ ✓ plan             │───┃ ✗ implement          ┃                                                                                   
+   │   5m 24s           │   │   10m 43s          │   ┃   12m 34s            ┃                                                                                   
+   ╰────────────────────╯   ╰────────────────────╯   ┗━━━━━━━━━━━━━━━━━━━━━━┛                                                                                   
+                                                                                                                                                                
+ ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+```
+
 ## Home with a run that starts (40 columns)
 
 ```text

@@ -41,9 +41,9 @@ A step passes only when each *See* holds. *Fail when* names the fails that the s
 9. Bring the host back while a ship works.
    - *Do*: while the ship of step 6 works, or a second small ship, find the process that listens at `$XDG_STATE_HOME/harness/<project>/host.sock`, and end it with `kill -9`.
    - *See*: within about 5 s, home shows `?  host  no host: start an agent with n` as its first line, and the line of the run stays.
-   - *Do*: in a shell in `<repo>` that sources the environment file, run `workflows list --json` and take the ID of the run of the ship. In the same kind of shell, run `workflows resume <run-id> --background`, with a timeout. Then read home every few seconds, and press no key.
-   - *See*: on home, the line `no host: start an agent with n` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main  <age>`.
-   - *Fail when*: the resume fails, the run does not go on, home needs a key to follow it, or the run ends with `✗` (failed, orphaned or aborted).
+   - *Do*: on home, open the map of the run of the ship with `enter`, and press `R`. Only when the key line then shows an error, in a shell in `<repo>` that sources the environment file, run `workflows list --json` and take the ID of the run of the ship, and in the same kind of shell, run `workflows resume <run-id> --background`, with a timeout. Then press `esc` to go back to home, read home every few seconds, and press no key.
+   - *See*: the key line of the map ends with `R resume`. On home, the line `no host: start an agent with n` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main  <age>`.
+   - *Fail when*: `R` shows an error or the map has no `R resume` (report the error, then resume from the shell), the resume fails, the run does not go on, home needs a key to follow it, or the run ends with `✗` (failed, orphaned or aborted).
 
 ## Start a drive
 
@@ -86,7 +86,7 @@ At the end, the drive stops each process that runs in `S` or in `T`. It always r
 - The project agent, and a spawn with no model, use the Pi settings of the user, with no packages.
 - The drive does not reach the Pi tools and widgets, the Pi gate, or the commands that Orda does not call.
 - With both `--harness` and `--workflows`, a host that workflows starts uses the harness in the `node_modules` of the workflows checkout.
-- With `--harness` and no `--workflows`, the `workflows resume` of step 9 starts the host with the harness in the `workflows` package on `PATH`, not with the `harness` under test. So the host of step 9 does not run the harness under test.
+- With `--harness` and no `--workflows`, the resume of step 9, by `R` or by the shell, starts the host with the harness in the `workflows` package on `PATH`, not with the `harness` under test. So the host of step 9 does not run the harness under test.
 - The drive needs `cargo`, `npm`, `node`, `uv` and `lsof` on the `PATH` of the host.
 
 ## Proof

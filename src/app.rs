@@ -351,7 +351,7 @@ impl App {
                 }
             }
             Some(Action::Run) => {
-                let open = self.model.run();
+                let open = self.model.run().or_else(|| self.model.resume());
                 self.read(open);
             }
             Some(Action::Submit) => {
@@ -525,10 +525,11 @@ impl App {
         }
     }
 
-    /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a parley, the read of a
-    /// thread, the search of the source of a rule, or the start of an agent, which first starts the host when none runs.
-    /// The new screen on a contract reads the parley files and the workflows on threads. The script of a chain goes into
-    /// the folder of its map at once.
+    /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a parley, the read of
+    /// a thread, the search of the source of a rule, the resume of a run, which asks the reader to read the runs again
+    /// when it succeeds, or the start of an agent, which first starts the host when none runs. The new screen on a
+    /// contract reads the parley files and the workflows on threads. The script of a chain goes into the folder of its
+    /// map at once.
     fn read(&mut self, open: Option<Open>) {
         let project = self.model.project().clone();
 
@@ -607,6 +608,15 @@ impl App {
                         }
                     }
                 }
+            }
+            Some(Open::Resume(id)) => {
+                runs::resume(
+                    self.env.clone(),
+                    project,
+                    id,
+                    self.reader.clone(),
+                    self.sender.clone(),
+                );
             }
             Some(Open::Run(launch)) => {
                 if let Some(folder) = self.folder(launch.id) {

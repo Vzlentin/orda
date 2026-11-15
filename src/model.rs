@@ -321,6 +321,8 @@ pub enum Open {
     Chain { id: u64, script: Option<String> },
     /// The start of a run from a map before the run.
     Run(Launch),
+    /// The resume of the run with this ID from its map.
+    Resume(String),
     /// The write of the model of `role` in the table of the folder of the map before a run `id`.
     Role {
         id: u64,

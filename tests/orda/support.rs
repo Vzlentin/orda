@@ -185,6 +185,14 @@ impl Sandbox {
             .collect()
     }
 
+    /// The lines of `log()` of the calls that resume a run.
+    pub fn resumes(&self) -> Vec<String> {
+        self.log()
+            .into_iter()
+            .filter(|line| line.contains(" resume "))
+            .collect()
+    }
+
     /// The project `orda` of the fixtures of `home`, a Git repository on `main`: `ship/add-the-todo-verbs` has a
     /// commit that `main` does not have, and `ship/rename-the-todo-states`, the branch of the run `...05`, is merged
     /// into `main`.

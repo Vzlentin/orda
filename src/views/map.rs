@@ -19,9 +19,20 @@ const KEYS: &str = "←→ ↑↓ move · enter down · esc up";
 /// The key line of the map below 60 columns, where the boxes are a list.
 const SHORT_KEYS: &str = "enter down · esc up";
 
-/// The key line of the map, in its short form when `short`.
-pub fn keys(short: bool) -> &'static str {
-    if short { SHORT_KEYS } else { KEYS }
+/// The key line of the map of a run that `R` resumes.
+const RESUME_KEYS: &str = "←→ ↑↓ move · enter down · esc up · R resume";
+
+/// The key line of the map of a run that `R` resumes, below 60 columns.
+const SHORT_RESUME_KEYS: &str = "enter down · esc up · R resume";
+
+/// The key line of `map`, in its short form when `short`.
+pub fn keys(map: &Map, short: bool) -> &'static str {
+    match (map.resumable(), short) {
+        (true, true) => SHORT_RESUME_KEYS,
+        (true, false) => RESUME_KEYS,
+        (false, true) => SHORT_KEYS,
+        (false, false) => KEYS,
+    }
 }
 
 /// The left part of the top line, in `width` columns: the workflow in bold, two spaces and the title at the root level,

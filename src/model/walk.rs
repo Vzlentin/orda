@@ -311,6 +311,11 @@ impl Map {
             rereading: false,
         }
     }
+
+    /// Whether `R` resumes its run: the map read its run, and the run is resumable.
+    pub fn resumable(&self) -> bool {
+        self.state.ready().is_some_and(|walk| walk.tree.resumable)
+    }
 }
 
 impl Model {
@@ -341,6 +346,14 @@ impl Model {
                 self.view = view;
                 None
             }
+        }
+    }
+
+    /// On a map of a run that `R` resumes, the resume of that run, at any level of the map.
+    pub fn resume(&self) -> Option<Open> {
+        match &self.view {
+            View::Map(map) if map.resumable() => Some(Open::Resume(map.id.clone())),
+            _ => None,
         }
     }
 

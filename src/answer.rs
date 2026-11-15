@@ -134,7 +134,7 @@ pub fn send<M: From<Unsent> + Send + 'static>(
             Recipient::Agent(target) => host::input(&env, &project.name, target, &reply.text)
                 .map(|_| ())
                 .map_err(|error| error.to_string()),
-            Recipient::Run(id) => workflows::resume(&env, &project, id, &reply.text)
+            Recipient::Run(id) => workflows::resume(&env, &project, id, Some(&reply.text))
                 .map_err(|error| error.to_string()),
         };
 

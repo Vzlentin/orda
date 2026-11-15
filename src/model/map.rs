@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use super::agent::Leaf;
-use super::{Mark, Status};
+use super::{Mark, State, Status};
 
 /// A duration, in whole seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -107,6 +107,8 @@ pub struct Source {
     pub phases: Vec<Phase>,
     /// The texts of the todos that each run set to `doing`, in order, by run ID: the work items of its item steps.
     pub items: HashMap<String, Vec<String>>,
+    /// Whether `workflows resume` takes the run.
+    pub resumable: bool,
 }
 
 /// A phase of the tree of the agents: the whole text of its step, the child run that it started first, if any, and the
@@ -145,6 +147,9 @@ pub struct Tree {
     pub outcome: Outcome,
     /// Whether the run ended, so that its map is not read again.
     pub ended: bool,
+    /// Whether `R` resumes the run: `workflows resume` takes it, and it does not wait. A waiting run takes its answer
+    /// with `t`.
+    pub resumable: bool,
 }
 
 /// One level of a run: the boxes of its main row, the rows of its higher rounds, and the workflow that ran it.
@@ -668,6 +673,7 @@ pub fn tree(source: &Source) -> Tree {
             head,
         },
         ended,
+        resumable: source.resumable && source.status.state != State::Waiting,
     }
 }
 

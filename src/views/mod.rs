@@ -75,7 +75,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         View::Map(map) => (
             map::path(map, usize::from(width)),
             map::outcome(map, short),
-            map::keys(short).to_owned(),
+            map::keys(map, short).to_owned(),
         ),
         View::Agent(view) => (
             agent::path(view, usize::from(width)),

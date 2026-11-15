@@ -98,6 +98,8 @@ pub struct Detail {
     /// The agent that `workflows attach` opens, when the run has one.
     #[serde(default)]
     pub agent: Option<RunAgent>,
+    /// Whether `workflows resume` takes the run.
+    pub resumable: bool,
 }
 
 /// A call of a run.
@@ -397,17 +399,14 @@ pub fn detail(env: &Env, project: &Project, id: &str) -> Result<Detail, Error> {
     run(env, project, &["show", id, "--json"])
 }
 
-/// Resumes the waiting run `id` in the background with the answer `answer`. Its output, plain text, is not read.
-pub fn resume(env: &Env, project: &Project, id: &str, answer: &str) -> Result<(), Error> {
-    let answer = format!("--answer={answer}");
+/// Resumes the run `id` in the background, with the answer `answer` when it waits. Its output, plain text, is not read.
+pub fn resume(env: &Env, project: &Project, id: &str, answer: Option<&str>) -> Result<(), Error> {
+    let answer = answer.map(|answer| format!("--answer={answer}"));
+    let mut args = vec!["resume", id];
+    args.extend(answer.as_deref());
+    args.push("--background");
 
-    output(
-        env,
-        project,
-        &project.dir,
-        &["resume", id, &answer, "--background"],
-    )
-    .map(|_| ())
+    output(env, project, &project.dir, &args).map(|_| ())
 }
 
 /// The entries of `workflows outline --json` in `dir`, one for each script, in its order.

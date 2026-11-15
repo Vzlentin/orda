@@ -36,7 +36,7 @@ pub enum Action {
     Submit,
     /// Answer the parley of the parley view with this character.
     Parley(char),
-    /// Run the workflow of the map before a run.
+    /// Run the workflow of the map before a run, or resume the run of a map.
     Run,
     /// Open the list of the workflows to add to the chain of the map before a run.
     Add,
