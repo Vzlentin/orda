@@ -16,7 +16,7 @@ use orda::app::{App, Flow};
 use orda::day::{Clock, Zone};
 use orda::env::{Env, Program};
 use orda::model::page::Page;
-use orda::model::{Model, Project, View};
+use orda::model::{Model, Project, State, Status, View};
 use orda::project::Store;
 use orda::views;
 use orda::watch::Link;
@@ -31,6 +31,14 @@ use tempfile::TempDir;
 /// The time now of the tests, 2026-11-13 13:42:40 UTC: 3 days after the runs of the fixtures, and 30 minutes after
 /// the times of the store.
 pub const NOW: u64 = 1_794_577_360_000;
+
+/// The status of a run of `state` with no result.
+pub fn status(state: State) -> Status {
+    Status {
+        state,
+        result: None,
+    }
+}
 
 /// The longest wait for a read: the timed read comes 5 s after the end of the read before it.
 pub const READ: Duration = Duration::from_secs(15);
@@ -177,11 +185,12 @@ impl Sandbox {
     }
 
     /// The project `orda` of the fixtures of `home`, a Git repository on `main`: `ship/add-the-todo-verbs` has a
-    /// commit that `main` does not have, and the default branch of the run `...05` is merged into `main`.
+    /// commit that `main` does not have, and `ship/rename-the-todo-states`, the branch of the run `...05`, is merged
+    /// into `main`.
     pub fn home_project(&self) -> PathBuf {
         let repo = self.dir("orda");
         self.repo(&repo, "main");
-        self.git(&repo, &["branch", "ship/20261110T100005-a1b2c305"]);
+        self.git(&repo, &["branch", "ship/rename-the-todo-states"]);
         self.git(&repo, &["switch", "-q", "-c", "ship/add-the-todo-verbs"]);
         self.commit(&repo, "add the todo verbs");
         self.git(&repo, &["switch", "-q", "main"]);

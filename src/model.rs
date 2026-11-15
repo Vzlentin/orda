@@ -51,79 +51,124 @@ pub struct Project {
     pub dir: PathBuf,
 }
 
-/// The status of a run, as `workflows list` and `workflows show` give it.
+/// The status of a run, as `workflows list` and `workflows show` give it: its state, and the result of a run that is
+/// `done` or `waiting`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(from = "String")]
-pub enum Status {
+pub struct Status {
+    pub state: State,
+    #[serde(default)]
+    pub result: Option<RunResult>,
+}
+
+/// What a run builds: a parley by slug, or a todo of the list of the project by ID.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Serves {
+    Parley(String),
+    Todo(u64),
+}
+
+impl Serves {
+    /// The value of `--serves`: the slug of a parley, or the ID of a todo.
+    pub fn arg(&self) -> String {
+        match self {
+            Serves::Parley(slug) => slug.clone(),
+            Serves::Todo(id) => id.to_string(),
+        }
+    }
+}
+
+/// The state of a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum State {
     Running,
+    EarlierVersion,
+    LaterVersion,
     Waiting,
+    Done,
     Failed,
     Aborted,
     Orphaned,
-    EarlierVersion,
-    LaterVersion,
-    Unstarted,
-    /// A finished run, with the `status` of its result, such as `shipped`, `done` or `blocked`.
-    Finished(String),
 }
 
-/// The result statuses for which the scripts of the package workflows exit 1.
-const FAILED_RESULTS: [&str; 3] = ["blocked", "stopped", "unjudged"];
-
-impl From<String> for Status {
-    fn from(status: String) -> Status {
-        match status.as_str() {
-            "running" => Status::Running,
-            "waiting" => Status::Waiting,
-            "failed" => Status::Failed,
-            "aborted" => Status::Aborted,
-            "orphaned" => Status::Orphaned,
-            "earlier-version" => Status::EarlierVersion,
-            "later-version" => Status::LaterVersion,
-            "unstarted" => Status::Unstarted,
-            _ => Status::Finished(status),
+impl State {
+    /// The state as workflows writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            State::Running => "running",
+            State::EarlierVersion => "earlier-version",
+            State::LaterVersion => "later-version",
+            State::Waiting => "waiting",
+            State::Done => "done",
+            State::Failed => "failed",
+            State::Aborted => "aborted",
+            State::Orphaned => "orphaned",
         }
+    }
+}
+
+/// The result of a run that is `done` or `waiting`: the status that its script returned, if any, its exit code, and the
+/// score of its last judge, if any.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct RunResult {
+    #[serde(default)]
+    pub status: Option<String>,
+    pub code: i64,
+    #[serde(default)]
+    pub score: Option<Score>,
+}
+
+/// A judge score, as a JSON number gives it, so never NaN.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct Score(pub f64);
+
+impl Eq for Score {}
+
+impl RunResult {
+    /// The score with two decimals, such as `0.83`.
+    pub fn score(&self) -> Option<String> {
+        self.score.map(|Score(score)| format!("{score:.2}"))
     }
 }
 
 impl Status {
-    /// The status as workflows writes it.
+    /// The status of a run: the status of its result, else its state.
     pub fn as_str(&self) -> &str {
-        match self {
-            Status::Running => "running",
-            Status::Waiting => "waiting",
-            Status::Failed => "failed",
-            Status::Aborted => "aborted",
-            Status::Orphaned => "orphaned",
-            Status::EarlierVersion => "earlier-version",
-            Status::LaterVersion => "later-version",
-            Status::Unstarted => "unstarted",
-            Status::Finished(result) => result,
-        }
+        self.result
+            .as_ref()
+            .and_then(|result| result.status.as_deref())
+            .unwrap_or(self.state.as_str())
     }
 
-    /// The mark of a run with this status.
+    /// The mark of a run with this status: a `done` run ended well when its result exits 0 or it has no result.
     pub fn mark(&self) -> Mark {
-        match self {
-            Status::Running => Mark::AtWork,
-            Status::Waiting => Mark::NeedsYou,
-            Status::Unstarted => Mark::Open,
-            Status::Failed
-            | Status::Aborted
-            | Status::Orphaned
-            | Status::EarlierVersion
-            | Status::LaterVersion => Mark::Failed,
-            Status::Finished(result) if FAILED_RESULTS.contains(&result.as_str()) => Mark::Failed,
-            Status::Finished(_) => Mark::EndedWell,
+        match self.state {
+            State::Running => Mark::AtWork,
+            State::Waiting => Mark::NeedsYou,
+            State::Done if self.result.as_ref().is_none_or(|result| result.code == 0) => {
+                Mark::EndedWell
+            }
+            State::Done
+            | State::Failed
+            | State::Aborted
+            | State::Orphaned
+            | State::EarlierVersion
+            | State::LaterVersion => Mark::Failed,
         }
     }
 
-    /// Whether the run ended: it finished, failed, or was aborted or orphaned. A waiting run has not ended.
+    /// Whether the run ended: it is done, failed, or was aborted or orphaned. A waiting run has not ended.
     pub fn ended(&self) -> bool {
         matches!(
-            self,
-            Status::Failed | Status::Aborted | Status::Orphaned | Status::Finished(_)
+            self.state,
+            State::Done | State::Failed | State::Aborted | State::Orphaned
         )
+    }
+
+    /// The judge score of its result, with two decimals.
+    pub fn score(&self) -> Option<String> {
+        self.result.as_ref().and_then(RunResult::score)
     }
 }
 
@@ -182,17 +227,21 @@ pub struct Run {
     pub id: String,
     /// What runs it: the name of its workflow.
     pub workflow: String,
-    /// Its work item.
+    /// Its work item: the title of what it serves, else the title that workflows gives.
     pub title: String,
     pub status: Status,
     pub place: Place,
+    /// When it started, in epoch milliseconds, if workflows gives it.
+    pub started: Option<u64>,
+    /// What it builds, when its start named it.
+    pub serves: Option<Serves>,
 }
 
 /// A line of the library: a run that ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ended {
     pub id: String,
-    /// When it started, as `when` gives it from its run ID, if the run ID has the form that `when` reads.
+    /// When it started, as `MM-DD HH:MM` in the time zone, if workflows gives its start.
     pub when: Option<String>,
     /// What ran it: the name of its workflow. A script from stdin has the workflow `stdin`.
     pub workflow: String,
@@ -202,6 +251,8 @@ pub struct Ended {
     pub status: Status,
     /// The name of the folder of its repository, if it has one.
     pub folder: Option<String>,
+    /// What it builds, when its start named it.
+    pub serves: Option<Serves>,
 }
 
 impl Ended {
@@ -225,13 +276,12 @@ fn library(ended: &[Ended]) -> impl Iterator<Item = &Ended> {
     ended.iter().filter(|run| run.workflow != STDIN)
 }
 
-/// The runs of one read: the lines of home, the runs that ended for the library, the newest first, and the work item of
-/// each run of the list, as it gives it, in any state.
+/// The runs of one read: the lines of home, and the runs that ended for the library, the newest first. Each run of the
+/// list that is not unstarted is on home, or ended, or both.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Runs {
     pub home: Vec<Run>,
     pub ended: Vec<Ended>,
-    pub works: Vec<String>,
 }
 
 /// The view that the frame shows.
@@ -327,24 +377,23 @@ pub enum Place {
     Steps(Vec<String>),
     /// The first line of the question of a waiting run.
     Question(String),
-    /// A run that ended and is not on main, with the judge score of its report, such as `judge 1.00`.
+    /// A run that ended and is not on main, with the judge score of its result, such as `judge 1.00`.
     NotOnMain(Option<String>),
     /// Its status: a running run with no step that runs and no steps from an earlier read while it runs, a waiting run
     /// with no question, or a run that another version saved.
     Status,
 }
 
-/// Where a run of `status` is, from the `report` and the `steps` of its show, or nothing when it is not on home: an
-/// unstarted run, or a run that ended and is on main. Only a run that ended calls `on_main`.
+/// Where a run of `status` is, from its `question`, the `steps` of its show and its result, or nothing when it is not
+/// on home: a run that ended and is on main. Only a run that ended calls `on_main`.
 pub fn place(
     status: &Status,
-    report: &[String],
+    question: Option<&str>,
     steps: &[String],
     on_main: impl FnOnce() -> bool,
 ) -> Option<Place> {
-    match status {
-        Status::Unstarted => None,
-        Status::Running => {
+    match status.state {
+        State::Running => {
             let chain = chain(steps);
             Some(if chain.is_empty() {
                 Place::Status
@@ -352,23 +401,21 @@ pub fn place(
                 Place::Steps(chain)
             })
         }
-        Status::Waiting => Some(question(report).map_or(Place::Status, Place::Question)),
-        Status::EarlierVersion | Status::LaterVersion => Some(Place::Status),
-        Status::Failed | Status::Aborted | Status::Orphaned | Status::Finished(_) => {
-            (!on_main()).then(|| Place::NotOnMain(judge(report)))
-        }
+        State::Waiting => Some(
+            question
+                .and_then(|question| question.lines().next())
+                .filter(|line| !line.trim().is_empty())
+                .map_or(Place::Status, |line| Place::Question(line.to_owned())),
+        ),
+        State::EarlierVersion | State::LaterVersion => Some(Place::Status),
+        State::Done | State::Failed | State::Aborted | State::Orphaned => (!on_main())
+            .then(|| Place::NotOnMain(status.score().map(|score| format!("judge {score}")))),
     }
 }
 
-/// Whether `place` reads the show of a run of `status`, with a repository when `repository`: a run that runs or waits,
-/// and a run that ended with a repository. A run that ended without one is on main, and the place of the other runs
-/// is their status or nothing.
-pub fn needs_show(status: &Status, repository: bool) -> bool {
-    match status {
-        Status::Running | Status::Waiting => true,
-        Status::Failed | Status::Aborted | Status::Orphaned | Status::Finished(_) => repository,
-        Status::EarlierVersion | Status::LaterVersion | Status::Unstarted => false,
-    }
+/// Whether `place` reads the show of a run of `status`: only a running run, for the steps that run.
+pub fn needs_show(status: &Status) -> bool {
+    status.state == State::Running
 }
 
 /// The texts of the steps that run (`◉`), outermost first, from the step lines of a show.
@@ -378,48 +425,6 @@ pub fn chain(steps: &[String]) -> Vec<String> {
         .filter_map(|line| line.trim_start_matches(' ').strip_prefix("◉ "))
         .map(String::from)
         .collect()
-}
-
-/// The first line of the question of a waiting run, which is its report.
-pub fn question(report: &[String]) -> Option<String> {
-    report
-        .first()?
-        .lines()
-        .next()
-        .filter(|line| !line.trim().is_empty())
-        .map(String::from)
-}
-
-/// The first judge score of a report: `judge`, a space, digits, a dot and digits, such as `judge 1.00`.
-pub fn judge(report: &[String]) -> Option<String> {
-    report.iter().find_map(|line| {
-        line.match_indices("judge ").find_map(|(at, word)| {
-            let alone = !line[..at].ends_with(|c: char| c.is_alphanumeric());
-            let rest = &line[at + word.len()..];
-            let whole = rest.bytes().take_while(u8::is_ascii_digit).count();
-            let fraction = rest[whole..]
-                .strip_prefix('.')?
-                .bytes()
-                .take_while(u8::is_ascii_digit)
-                .count();
-
-            (alone && whole > 0 && fraction > 0)
-                .then(|| line[at..at + word.len() + whole + 1 + fraction].to_owned())
-        })
-    })
-}
-
-/// The branch of a run: the last report line that is exactly `branch <name>`, with a name of one word, else
-/// `<workflow>/<run-id>`.
-pub fn branch(report: &[String], workflow: &str, id: &str) -> String {
-    report
-        .iter()
-        .rev()
-        .find_map(|line| {
-            let name = line.strip_prefix("branch ")?;
-            (!name.is_empty() && !name.contains(char::is_whitespace)).then(|| name.to_owned())
-        })
-        .unwrap_or_else(|| format!("{workflow}/{id}"))
 }
 
 /// What an agent of home is.

@@ -1,6 +1,6 @@
 //! The day of the civil calendar in UTC of a time in epoch milliseconds, the time zone that shows a time, and the
 //! display forms: `YYYY-MM-DD` in UTC, and `13 Nov`, `13 Nov 13:12` and `11-09 07:46` in the time zone. Also the
-//! start of a run from its run ID in UTC, the clock that gives the time now, and the age of a time, such as `2m`.
+//! clock that gives the time now, and the age of a time, such as `2m`.
 
 use std::fmt;
 use std::mem::MaybeUninit;
@@ -34,18 +34,6 @@ impl Day {
         let year = era * 400 + year_of_era + u64::from(month <= 2);
 
         Day { year, month, day }
-    }
-
-    /// The epoch milliseconds of the start of this day in UTC: the inverse of `Day::of`. A day before 1970 gives 0.
-    pub fn start(self) -> u64 {
-        let year = self.year - u64::from(self.month <= 2);
-        let era = year / 400;
-        let year_of_era = year % 400;
-        let from_march = (self.month + 9) % 12;
-        let of_year = (153 * from_march + 2) / 5 + self.day - 1;
-        let of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + of_year;
-
-        (era * 146_097 + of_era).saturating_sub(719_468) * 86_400_000
     }
 }
 
@@ -162,35 +150,4 @@ pub fn month_day_time(at: u64, zone: Zone) -> String {
         minutes / 60,
         minutes % 60
     )
-}
-
-/// When a run started, as `MM-DD HH:MM` in `zone`, from its run ID `YYYYMMDDTHHMMSS-<hex>` in UTC.
-pub fn when(id: &str, zone: Zone) -> Option<String> {
-    Some(month_day_time(started(id)?, zone))
-}
-
-/// When a run started, in epoch milliseconds, from its run ID `YYYYMMDDTHHMMSS-<hex>` in UTC. Seconds that are not
-/// two digits count as 0.
-pub fn started(id: &str) -> Option<u64> {
-    let (date, rest) = id.as_bytes().split_at_checked(8)?;
-    let time = rest.strip_prefix(b"T")?;
-    let (hours, minutes) = (time.get(..2)?, time.get(2..4)?);
-    let day = Day {
-        year: number(&date[..4])?,
-        month: number(&date[4..6])?,
-        day: number(&date[6..])?,
-    };
-    let seconds = time.get(4..6).and_then(number).unwrap_or(0);
-    let seconds = (number(hours)? * 60 + number(minutes)?) * 60 + seconds;
-
-    Some(day.start() + seconds * 1000)
-}
-
-/// The number of the ASCII digits `digits`, or none when one of them is not a digit.
-fn number(digits: &[u8]) -> Option<u64> {
-    digits.iter().try_fold(0, |number, &byte| {
-        char::from(byte)
-            .to_digit(10)
-            .map(|digit| number * 10 + u64::from(digit))
-    })
 }

@@ -1,6 +1,6 @@
-//! The runs of home and the library: one read of `workflows list` and `workflows show` with the Git checks of the runs
-//! that ended, and the thread that reads them, so that a read blocks no key and no draw. Also the read of the map of a
-//! run, on a thread of its own.
+//! The runs of home and the library: one read of `workflows list`, of `workflows show` for the runs that run, and the
+//! Git checks of the runs that ended, and the thread that reads them, so that a read blocks no key and no draw. Also
+//! the read of the map of a run, on a thread of its own.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -14,11 +14,13 @@ use crate::day;
 use crate::env::Env;
 use crate::host::Todo;
 use crate::model::agent::Leaf;
-use crate::model::contract::{self, Parleys};
+use crate::model::contract::Parleys;
 use crate::model::map::{self, Child, Phase, Session, Source, Took, Tree};
 use crate::model::{self, Ended, Mark, Project, Run, Runs, Status};
 use crate::parley;
-use crate::workflows::{self, Call, Conversations, Entry, Listed, SUMMARIZER, Shown, Time};
+use crate::workflows::{
+    self, Call, Conversations, Entry, Kind, Listed, ListedRun, SUMMARIZER, Shown, Time,
+};
 
 /// The time from the end of a read to the start of the next one.
 const PERIOD: Duration = Duration::from_secs(5);
@@ -26,70 +28,51 @@ const PERIOD: Duration = Duration::from_secs(5);
 /// The most `workflows show` commands that run at the same time.
 const SHOWS: usize = 4;
 
-/// The last show of each run, by run ID, for the whole session. A run ID is unique across projects, so the shows
-/// outlive a project change.
-#[derive(Debug, Default)]
-pub struct Cache(HashMap<String, Shown>);
-
-impl Cache {
-    /// The kept show of `run`, when the show ended and the list gives its status.
-    fn get(&self, run: &Listed) -> Option<&Shown> {
-        self.0
-            .get(&run.run_id)
-            .filter(|shown| shown.status.ended() && shown.status == run.status)
-    }
-}
-
 /// The runs of `project`: home, with what needs you first, then the newest run first, and the runs that ended, the
-/// newest first. It reads the show of each run whose place needs it, except a run that ended whose show `cache` has,
-/// and keeps the new shows in `cache`. The status of a run is the one of its show when it has one, which is newer than
-/// the one of the list. The title of a run whose work item is a parley file of `parleys` is the title of that file, and
-/// `works` keeps the work item of each run of the list.
-pub fn read(
-    env: &Env,
-    project: &Project,
-    parleys: &Parleys,
-    cache: &mut Cache,
-) -> Result<Runs, workflows::Error> {
-    let listed = workflows::list(env, project)?;
-
-    let missing: Vec<&str> = listed
-        .iter()
-        .filter(|run| {
-            model::needs_show(&run.status, run.repository.is_some()) && cache.get(run).is_none()
+/// newest first. It reads the show of each running run, whose state and steps are newer than the ones of the list.
+pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
+    let listed: Vec<ListedRun> = workflows::list(env, project)?
+        .into_iter()
+        .filter_map(|run| match run {
+            Listed::Run(run) => Some(*run),
+            Listed::Unstarted(_) => None,
         })
+        .collect();
+
+    let running: Vec<&str> = listed
+        .iter()
+        .filter(|run| model::needs_show(&run.status))
         .map(|run| run.run_id.as_str())
         .collect();
 
-    let fresh = show_all(env, project, &missing)?;
+    let shows = show_all(env, project, &running)?;
 
     let mut runs = Runs::default();
 
     for run in listed {
-        let shown = fresh.get(&run.run_id).or_else(|| cache.get(&run));
+        let shown = shows.get(&run.run_id);
         let status = shown.map_or_else(|| run.status.clone(), |shown| shown.status.clone());
-        let title = contract::run_title(parleys, &run.title);
-        runs.works.push(run.title.clone());
+        let started = run.started_at.and_then(Time::epoch_millis);
 
         if status.ended() {
             runs.ended.push(Ended {
                 id: run.run_id.clone(),
-                when: day::when(&run.run_id, env.zone),
+                when: started.map(|at| day::month_day_time(at, env.zone)),
                 workflow: run.workflow.clone(),
-                title: title.clone(),
+                title: run.title.clone(),
                 status: status.clone(),
                 folder: run
                     .repository
                     .as_deref()
                     .and_then(Path::file_name)
                     .map(|name| name.to_string_lossy().into_owned()),
+                serves: run.serves.clone(),
             });
         }
 
-        runs.home.extend(line(env, run, title, status, shown));
+        let steps = shown.map_or(&[][..], |shown| shown.steps.as_slice());
+        runs.home.extend(line(env, run, status, steps, started));
     }
-
-    cache.0.extend(fresh);
 
     runs.home.sort_by(|a, b| {
         needs_you(b)
@@ -105,36 +88,34 @@ fn needs_you(run: &Run) -> bool {
     run.status.mark() == Mark::NeedsYou
 }
 
-/// The line of home of `run` with `title` and `status`, or nothing when it is not on home.
+/// The line of home of `run` with `status`, the `steps` of its show and its start `started`, or nothing when it is not
+/// on home.
 fn line(
     env: &Env,
-    run: Listed,
-    title: String,
+    run: ListedRun,
     status: Status,
-    shown: Option<&Shown>,
+    steps: &[String],
+    started: Option<u64>,
 ) -> Option<Run> {
-    let (report, steps) = shown.map_or((&[][..], &[][..]), |shown| {
-        (shown.report.as_slice(), shown.steps.as_slice())
-    });
-
-    let place = model::place(&status, report, steps, || {
-        let branch = model::branch(report, &run.workflow, &run.run_id);
-        on_main(env, run.repository.as_deref(), &branch)
+    let place = model::place(&status, run.question.as_deref(), steps, || {
+        on_main(env, run.repository.as_deref(), run.branch.as_deref())
     })?;
 
     Some(Run {
         id: run.run_id,
         workflow: run.workflow,
-        title,
+        title: run.title,
         status,
         place,
+        started,
+        serves: run.serves,
     })
 }
 
-/// Whether a run that ended is on main: it has no repository, or `branch` does not exist in its repository, or
-/// `branch` is merged into `main` there.
-pub fn on_main(env: &Env, repository: Option<&Path>, branch: &str) -> bool {
-    let Some(dir) = repository else {
+/// Whether a run that ended is on main: it has no repository or no branch, or `branch` does not exist in its
+/// repository, or `branch` is merged into `main` there.
+pub fn on_main(env: &Env, repository: Option<&Path>, branch: Option<&str>) -> bool {
+    let (Some(dir), Some(branch)) = (repository, branch) else {
         return true;
     };
     let head = format!("refs/heads/{branch}");
@@ -238,12 +219,11 @@ impl Reader {
 }
 
 fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, reads: &Sender<M>) {
-    let mut cache = Cache::default();
     let mut timed = true;
 
     loop {
         let parleys = parley::shelf(env);
-        let runs = read(env, &project, &parleys, &mut cache).map_err(|error| error.to_string());
+        let runs = read(env, &project).map_err(|error| error.to_string());
         let read = Read {
             project: project.name.clone(),
             runs,
@@ -315,11 +295,11 @@ pub fn tree(env: &Env, project: &Project, id: &str, now: Time) -> Result<Tree, w
     Ok(map::tree(&source))
 }
 
-/// The texts of the todos of `todos` that the calls `calls` set to `doing` (`set <id> doing`), in call order.
+/// The texts of the todos of `todos` that the `todo` calls of `calls` set to `doing` (`set <id> doing`), in call order.
 fn doing(todos: &[Todo], calls: &[Call]) -> Vec<String> {
     calls
         .iter()
-        .filter(|call| call.kind == "todo")
+        .filter(|call| call.kind == Kind::Todo)
         .filter_map(|call| {
             let id: u64 = call
                 .label
@@ -335,14 +315,17 @@ fn doing(todos: &[Todo], calls: &[Call]) -> Vec<String> {
         .collect()
 }
 
-/// Adds the items of each child run of the `run` calls of `calls`, and of their child runs, by child run ID: the last
-/// word of the label.
+/// Adds the items of the child run of each `run` call of `calls` that has one, and of their child runs, by child run
+/// ID: the last word of the label.
 fn child_items(calls: &[Call], items: &mut HashMap<String, Vec<String>>) {
-    for call in calls.iter().filter(|call| call.kind == "run") {
+    for call in calls {
+        let Kind::Run { child: Some(child) } = &call.kind else {
+            continue;
+        };
         if let Some(run) = call.label.rsplit(' ').next() {
-            items.insert(run.to_owned(), doing(&call.todos, &call.calls));
+            items.insert(run.to_owned(), doing(&child.todos, &child.calls));
         }
-        child_items(&call.calls, items);
+        child_items(&child.calls, items);
     }
 }
 
@@ -407,13 +390,13 @@ fn phases(entries: &[Entry], calls: &[Call], now: Time) -> Vec<Phase> {
 }
 
 /// The session of the agent line `entry`, with the role, the prompt and the answer of its conversation in
-/// `conversations`, and its time: to its end, or to `now` while it is at work. A line that is not an agent, an agent with
-/// no conversation, and a summarizer give none.
+/// `conversations`, and its time: to its end, or to `now` while it is at work. A line that is not an agent and a summarizer
+/// give none.
 fn session(entry: &Entry, conversations: &Conversations, now: Time) -> Option<Session> {
     let Entry::Agent {
         mark,
         model,
-        conversation: Some(id),
+        conversation,
         started_at,
         ended_at,
         ..
@@ -421,7 +404,7 @@ fn session(entry: &Entry, conversations: &Conversations, now: Time) -> Option<Se
     else {
         return None;
     };
-    let id = id.to_string();
+    let id = conversation.to_string();
     let role = conversations
         .role(&id)
         .map_or_else(|| format!("conversation {id}"), str::to_owned);
@@ -440,7 +423,10 @@ fn session(entry: &Entry, conversations: &Conversations, now: Time) -> Option<Se
             prompt: conversations.prompt(&id).map(str::to_owned),
             conversation: id,
             role,
-            model: model.clone(),
+            model: model
+                .as_ref()
+                .map(|model| model.model.clone())
+                .unwrap_or_default(),
         },
     })
 }

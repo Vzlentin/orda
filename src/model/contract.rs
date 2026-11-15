@@ -1,11 +1,11 @@
-//! The contracts: the parley files of the parley folder, the contracts of the selected project that no run has built,
-//! and the title of a run whose work item is a parley file.
+//! The contracts: the parley files of the parley folder, and the contracts of the selected project that no run has
+//! built.
 
 use std::path::PathBuf;
 use std::time::Instant;
 
 use super::parley::ParleyView;
-use super::{Model, View};
+use super::{Model, Serves, View};
 use crate::parley::{self, CONTRACT, File};
 
 /// The parley files of the parley folder, as a read of the folder gives them.
@@ -51,8 +51,8 @@ impl Shelved {
 }
 
 /// The contracts of `parleys` of the project `project` that no run has built, in slug order: each file with the status
-/// `contract` and `project` as its project, whose path is not the title of a run of `works`.
-pub fn unbuilt<'a>(parleys: &'a Parleys, project: &str, works: &[String]) -> Vec<&'a Shelved> {
+/// `contract` and `project` as its project, whose slug is not in `serves`, the slugs of the parleys that runs serve.
+pub fn unbuilt<'a>(parleys: &'a Parleys, project: &str, serves: &[&str]) -> Vec<&'a Shelved> {
     parleys
         .files
         .iter()
@@ -61,30 +61,8 @@ pub fn unbuilt<'a>(parleys: &'a Parleys, project: &str, works: &[String]) -> Vec
                 file.status.as_deref() == Some(CONTRACT) && file.project.as_deref() == Some(project)
             })
         })
-        .filter(|shelved| !works.contains(&shelved.work()))
+        .filter(|shelved| !serves.contains(&shelved.slug.as_str()))
         .collect()
-}
-
-/// The title of a run with the work item `work`: when it is the path of a parley file of the parley folder of
-/// `parleys`, with a valid slug, the title of that file, else its slug. Another work item is its own title.
-pub fn run_title(parleys: &Parleys, work: &str) -> String {
-    let dir = parleys.dir.display().to_string();
-    let slug = work
-        .strip_prefix(dir.as_str())
-        .and_then(|rest| rest.strip_prefix('/'))
-        .and_then(|rest| rest.strip_suffix(".json"))
-        .filter(|slug| !dir.is_empty() && parley::valid(slug));
-
-    let Some(slug) = slug else {
-        return work.to_owned();
-    };
-
-    parleys
-        .files
-        .iter()
-        .find(|shelved| shelved.slug == slug)
-        .map_or(slug, Shelved::title)
-        .to_owned()
 }
 
 impl Model {
@@ -107,11 +85,19 @@ impl Model {
             return Vec::new();
         }
 
-        unbuilt(
-            &self.parleys,
-            &self.project().name,
-            &self.listing.runs().works,
-        )
+        let runs = self.listing.runs();
+        let serves: Vec<&str> = runs
+            .home
+            .iter()
+            .map(|run| &run.serves)
+            .chain(runs.ended.iter().map(|run| &run.serves))
+            .filter_map(|serves| match serves {
+                Some(Serves::Parley(slug)) => Some(slug.as_str()),
+                _ => None,
+            })
+            .collect();
+
+        unbuilt(&self.parleys, &self.project().name, &serves)
     }
 
     /// `enter` on a contract of home: opens its contract screen, from its file, with no agent.

@@ -406,7 +406,8 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
 }
 
 #[test]
-fn r_runs_thermoloop_with_the_work_item_as_its_item_option() {
+fn r_runs_thermoloop_on_a_contract_with_its_path_as_its_item_option_and_its_slug_as_what_it_serves()
+{
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox, &fixture("new"));
     press(&mut app, KeyCode::Down);
@@ -423,11 +424,19 @@ fn r_runs_thermoloop_with_the_work_item_as_its_item_option() {
             "thermoloop",
             "--background",
             "--json",
+            "--serves",
+            "orda-agents-a-todo-and-a-view",
             "--repo",
             &repo,
             "--item",
             &path.display().to_string()
         ]
+    );
+    assert!(
+        sandbox.log().iter().any(|line| line
+            .contains(" thermoloop --background --json --serves orda-agents-a-todo-and-a-view ")),
+        "{:?}",
+        sandbox.log()
     );
 }
 
@@ -436,7 +445,7 @@ fn a_run_that_did_not_start_shows_its_error_and_the_map_stays() {
     let sandbox = Sandbox::new();
     fs::write(
         sandbox.home.join("start.json"),
-        json!({ "runId": RUN, "status": "failed", "error": "No such branch" }).to_string(),
+        json!({ "runId": RUN, "state": "failed", "error": "No such branch" }).to_string(),
     )
     .unwrap();
     let mut app = start(&sandbox, &fixture("new"));
@@ -452,10 +461,10 @@ fn a_run_that_did_not_start_shows_its_error_and_the_map_stays() {
     assert!(matches!(app.model().view(), View::Preview(_)));
     assert!(app.model().starts().is_empty());
 
-    // An outcome with no error names the run and its status.
+    // An outcome with no error names the run and its state.
     fs::write(
         sandbox.home.join("start.json"),
-        json!({ "runId": RUN, "status": "aborted" }).to_string(),
+        json!({ "runId": RUN, "state": "aborted" }).to_string(),
     )
     .unwrap();
     press(&mut app, KeyCode::Char('R'));
@@ -790,13 +799,13 @@ fn r_puts_a_starting_line_on_home_at_once_until_a_read_has_its_run() {
 
     fs::write(
         fixtures.join("list.json"),
-        json!([{ "runId": RUN, "workflow": "ship", "title": TYPED, "status": "running", "repository": null }])
+        json!([{ "runId": RUN, "workflow": "ship", "title": TYPED, "state": "running", "resumable": true, "startedAt": "2026-11-11T12:00:00Z", "repository": null, "steps": ["◉ research"] }])
             .to_string(),
     )
     .unwrap();
     fs::write(
         fixtures.join(format!("show-{RUN}.json")),
-        json!({ "status": "running", "steps": ["◉ research"] }).to_string(),
+        json!({ "state": "running", "steps": ["◉ research"] }).to_string(),
     )
     .unwrap();
     wait_until(&mut app, "the run", |model| model.runs().len() == 1);
@@ -810,13 +819,13 @@ fn r_puts_no_starting_line_when_the_last_read_already_has_its_run() {
     let fixtures = copy(&sandbox, "new");
     fs::write(
         fixtures.join("list.json"),
-        json!([{ "runId": RUN, "workflow": "ship", "title": TYPED, "status": "running", "repository": null }])
+        json!([{ "runId": RUN, "workflow": "ship", "title": TYPED, "state": "running", "resumable": true, "startedAt": "2026-11-11T12:00:00Z", "repository": null, "steps": ["◉ research"] }])
             .to_string(),
     )
     .unwrap();
     fs::write(
         fixtures.join(format!("show-{RUN}.json")),
-        json!({ "status": "running", "steps": ["◉ research"] }).to_string(),
+        json!({ "state": "running", "steps": ["◉ research"] }).to_string(),
     )
     .unwrap();
     let mut app = start(&sandbox, &fixtures);

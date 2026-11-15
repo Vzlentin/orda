@@ -6,8 +6,8 @@
 # `sh workflows.sh <dir> outline --json` prints `<dir>/outline.json`, `sh workflows.sh <dir> outline <workflow> --json`
 # prints `<dir>/outline-<workflow>.json`, and `sh workflows.sh <dir> <workflow> --help` prints `<dir>/help-<workflow>.txt`.
 # `sh workflows.sh <dir> <workflow> --background --json ...` starts a run: it writes its arguments to
-# `$HOME/start.args`, one on each line, and prints `run <id>` and the outcome line of a run that started, or
-# `$HOME/start.json` when that file exists.
+# `$HOME/start.args`, one on each line, and prints `run <id>` and the outcome line of a run that started, with the
+# directory of the call as its repository, or `$HOME/start.json` when that file exists.
 # `outline` and a start write the files of `.workflows` of their directory to `$HOME/<outline or start>.files`, each
 # path on a line, then its text.
 #
@@ -69,7 +69,7 @@ resume)
 		if [ -e "$HOME/start.json" ]; then
 			cat "$HOME/start.json"
 		else
-			echo "{\"runId\":\"20261111T120000-0a1b2c3d\",\"status\":\"started\",\"workflow\":\"$1\"}"
+			echo "{\"runId\":\"20261111T120000-0a1b2c3d\",\"state\":\"running\",\"follow\":\"started\",\"workflow\":\"$1\",\"repository\":\"$PWD\"}"
 		fi
 		exit 0
 	else

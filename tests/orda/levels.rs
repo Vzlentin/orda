@@ -3,11 +3,11 @@ use std::fs;
 
 use orda::model::agent::{Answer, Leaf};
 use orda::model::map::{self, Below, Child, Level, Phase, Session, Source, Stage, Took, Tree};
-use orda::model::{Mark, Project, Status};
+use orda::model::{Mark, Project, RunResult, Score, State, Status};
 use orda::runs;
 use orda::workflows::Time;
 
-use crate::support::{Sandbox, copy, fixture, replace};
+use crate::support::{Sandbox, copy, fixture, replace, status};
 
 /// The levels of the run `id` of the fixtures of `dir`, read with the fake `workflows`.
 fn read(dir: &str, id: &str) -> Tree {
@@ -184,7 +184,7 @@ fn steps_with_no_phases_have_rounds_and_the_head_of_the_root_commit() {
     let tree = map::tree(&Source {
         id: "20261111T013051-f7407333".to_owned(),
         workflow: "ship".to_owned(),
-        status: Status::Finished("shipped".to_owned()),
+        status: serde_json::from_value(show.clone()).unwrap(),
         steps,
         phases: Vec::new(),
         items: HashMap::new(),
@@ -199,6 +199,7 @@ fn steps_with_no_phases_have_rounds_and_the_head_of_the_root_commit() {
     assert_eq!(rounds, [2, 3]);
     assert_eq!(level.anchor, 3);
     assert_eq!(level.workflow.as_deref(), Some("ship"));
+    // The score comes from the result, and the head from the last commit of the steps.
     assert_eq!(outcome(&tree.outcome), "✓ 0.00 · 44m 55s · 8aabe63");
 }
 
@@ -207,7 +208,7 @@ fn the_items_of_a_child_run_take_the_texts_of_its_todos() {
     let tree = map::tree(&Source {
         id: "root".to_owned(),
         workflow: "chain".to_owned(),
-        status: Status::Running,
+        status: status(State::Running),
         steps: [
             "✓ campaign  3m05s",
             "  ✓ item 1/2: the first subject  1m",
@@ -357,7 +358,7 @@ fn a_step_with_two_sessions_has_a_level_of_their_agents() {
     let tree = map::tree(&Source {
         id: "root".to_owned(),
         workflow: "fleet".to_owned(),
-        status: Status::Finished("done".to_owned()),
+        status: status(State::Done),
         steps: ["✓ work  3m05s", "  +5 -1 in 1 file"]
             .map(String::from)
             .to_vec(),
@@ -414,8 +415,8 @@ fn a_step_at_work_has_the_time_since_the_first_start_of_its_agents_and_an_agent_
     );
     replace(
         &fixtures.join("agents-20261109T074611-83f4987b.json"),
-        r###"{"kind":"agent","depth":1,"mark":"✓","text":"## Vocabulary","phase":"judge","model":"","asks":1,"conversation":5094,"startedAt":"2026-11-09T09:58:05.574Z","facts":"1 ask  1m51s","endedAt":"2026-11-09T09:59:57.143Z"}"###,
-        r###"{"kind":"agent","depth":1,"mark":"◉","text":"## Vocabulary","phase":"judge","model":"","asks":1,"conversation":5094,"startedAt":"2026-11-09T09:58:05.574Z","facts":"1 ask"},{"kind":"agent","depth":1,"mark":"✓","text":"Check","phase":"judge","model":"","asks":1,"conversation":5095,"startedAt":"2026-11-09T09:58:40.000Z","facts":"1 ask  20s","endedAt":"2026-11-09T09:59:00.000Z"}"###,
+        r###"{"kind":"agent","depth":1,"mark":"✓","text":"## Vocabulary","phase":"judge","asks":1,"conversation":5094,"startedAt":"2026-11-09T09:58:05.574Z","facts":"1 ask  1m51s","endedAt":"2026-11-09T09:59:57.143Z"}"###,
+        r###"{"kind":"agent","depth":1,"mark":"◉","text":"## Vocabulary","phase":"judge","asks":1,"conversation":5094,"startedAt":"2026-11-09T09:58:05.574Z","facts":"1 ask"},{"kind":"agent","depth":1,"mark":"✓","text":"Check","phase":"judge","asks":1,"conversation":5095,"startedAt":"2026-11-09T09:58:40.000Z","facts":"1 ask  20s","endedAt":"2026-11-09T09:59:00.000Z"}"###,
     );
     let env = sandbox.fake(&sandbox.home, &fixtures);
     let project = Project {
@@ -438,7 +439,7 @@ fn a_box_at_work_has_its_time_first_and_then_its_diff() {
     let tree = map::tree(&Source {
         id: "root".to_owned(),
         workflow: "ship".to_owned(),
-        status: Status::Running,
+        status: status(State::Running),
         steps: [
             "✓ research  59s",
             "◉ implement",
@@ -490,15 +491,55 @@ fn the_time_of_the_top_line_is_the_sum_of_the_top_level_steps_when_the_run_ended
         "✓ judge",
     ];
 
-    let ended = bare(Status::Finished("shipped".to_owned()), &steps);
+    let ended = bare(status(State::Done), &steps);
     assert_eq!(ended.outcome.took, Some(Took(15 * 60)));
 
-    let running = bare(Status::Running, &steps);
+    let running = bare(status(State::Running), &steps);
     assert_eq!(running.outcome.took, None);
 
     let untimed = bare(
-        Status::Finished("shipped".to_owned()),
+        status(State::Done),
         &["✓ research", "commit 1234567 a commit"],
     );
     assert_eq!(untimed.outcome.took, None);
+}
+
+#[test]
+fn the_score_of_the_top_line_comes_from_the_result_of_the_run() {
+    let steps = ["✓ judge  1m", "  judge 1.00", "commit 1234567 a commit"];
+    let scored = Status {
+        state: State::Done,
+        result: Some(RunResult {
+            status: Some("shipped".to_owned()),
+            code: 0,
+            score: Some(Score(0.83)),
+        }),
+    };
+
+    assert_eq!(
+        outcome(&bare(scored, &steps).outcome),
+        "✓ 0.83 · 1m 00s · 1234567"
+    );
+    // A run with no score in its result has none, whatever its log lines say.
+    assert_eq!(bare(status(State::Running), &steps).outcome.score, None);
+}
+
+#[test]
+fn an_agent_has_the_model_of_its_agent_row_else_none() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "map");
+    replace(
+        &fixtures.join("agents-20261109T074611-83f4987b.json"),
+        r#""phase":"split","asks":1,"conversation":253,"#,
+        r#""phase":"split","model":{"provider":"anthropic","model":"claude-opus-4-5","thinking":"high"},"asks":1,"conversation":253,"#,
+    );
+    let env = sandbox.fake(&sandbox.home, &fixtures);
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: sandbox.dir("orda"),
+    };
+    let tree = runs::tree(&env, &project, "20261109T074611-83f4987b", Time::now()).unwrap();
+
+    assert_eq!(agent(&tree.level, "split", 0).model, "claude-opus-4-5");
+    assert_eq!(agent(&tree.level, "judge", 0).model, "");
 }

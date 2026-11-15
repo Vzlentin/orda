@@ -7,14 +7,14 @@ use orda::day::Zone;
 use orda::model::map::{self, Move, Phase, Source, Took};
 use orda::model::read::Read;
 use orda::model::walk::Cursor;
-use orda::model::{Model, Place, Project, Run, Runs, Status, View};
+use orda::model::{Model, Place, Project, Run, Runs, State, View};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Size;
 use ratatui::style::Color;
 
 use crate::support::{
     Host, NOW, READ, Sandbox, copy, draw, fixture, model_screen, press, presses, replace, rows,
-    screen, screen_of, terminal, until, wait_until,
+    screen, screen_of, status, terminal, until, wait_until,
 };
 
 const SELECTED: Color = Color::Rgb(0x54, 0x37, 0x1d);
@@ -489,10 +489,10 @@ fn the_map_of_a_running_run_is_read_again_at_each_read_of_the_runs_until_the_run
     let show = fixtures.join("show-20261109T074611-83f4987b.json");
     replace(
         &fixtures.join("list.json"),
-        r#""status":"done""#,
-        r#""status":"running""#,
+        r#""state":"done""#,
+        r#""state":"running""#,
     );
-    replace(&show, r#""status":"done""#, r#""status":"running""#);
+    replace(&show, r#""state":"done""#, r#""state":"running""#);
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
     wait_until(&mut app, "runs and host", |model| {
@@ -516,7 +516,7 @@ fn the_map_of_a_running_run_is_read_again_at_each_read_of_the_runs_until_the_run
     });
     assert_eq!(map_reads(&sandbox), 2);
 
-    replace(&show, r#""status":"running""#, r#""status":"done""#);
+    replace(&show, r#""state":"running""#, r#""state":"done""#);
     push_run_node(&host);
     wait_until(&mut app, "the end of the run", |model| {
         followed(model) == Some((6, 2, true))
@@ -566,11 +566,12 @@ pub fn at_work() -> Model {
                 id: "20261113T120000-0a1b2c3d".to_owned(),
                 workflow: "ship".to_owned(),
                 title: "Follow a running run on home and on the map".to_owned(),
-                status: Status::Running,
+                status: status(State::Running),
                 place: Place::Steps(vec!["implement".to_owned()]),
+                started: None,
+                serves: None,
             }],
             ended: Vec::new(),
-            works: Vec::new(),
         }),
     );
     model.move_cursor(Move::Down);
@@ -584,7 +585,7 @@ pub fn at_work() -> Model {
     let tree = map::tree(&Source {
         id: "20261113T120000-0a1b2c3d".to_owned(),
         workflow: "ship".to_owned(),
-        status: Status::Running,
+        status: status(State::Running),
         steps: steps.map(String::from).to_vec(),
         phases: vec![Phase {
             text: "implement".to_owned(),

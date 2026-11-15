@@ -14,27 +14,61 @@ use crate::env::{self, Env};
 use crate::host::Todo;
 use crate::model::agent::Answer;
 use crate::model::preview::{Outline, Text, Usage};
-use crate::model::{Mark, Project, Status};
+use crate::model::{Mark, Project, Serves, State, Status};
 
-/// A run of `workflows list --json`.
+/// A run of `workflows list --json`: a run with a task, or a run directory whose run has no task.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum Listed {
+    Run(Box<ListedRun>),
+    Unstarted(Unstarted),
+}
+
+/// A run with a task of `workflows list --json`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Listed {
+pub struct ListedRun {
     pub run_id: String,
     pub workflow: String,
     pub title: String,
+    #[serde(flatten)]
     pub status: Status,
+    /// The question of a waiting run.
+    #[serde(default)]
+    pub question: Option<String>,
+    /// The branch of the worktree of the run, if it has one.
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub started_at: Option<Time>,
+    /// What the run builds, when its start named it.
+    #[serde(default)]
+    pub serves: Option<Serves>,
     /// The Git repository of the worktree of the run, if it has one.
     pub repository: Option<PathBuf>,
 }
 
-/// A run of `workflows show <run> --json`.
+/// A run directory whose run has no task: `{runId, state: "unstarted", repository: null}`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Unstarted {
+    pub run_id: String,
+    pub state: UnstartedState,
+    pub repository: Option<PathBuf>,
+}
+
+/// The state `unstarted`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnstartedState {
+    Unstarted,
+}
+
+/// A run of `workflows show <run> --json`, for its state and its steps.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Shown {
+    #[serde(flatten)]
     pub status: Status,
-    /// The report lines of a run that finished or waits. Other runs have none.
-    #[serde(default)]
-    pub report: Vec<String>,
     /// The step and log lines of the progress of the run.
     pub steps: Vec<String>,
 }
@@ -46,9 +80,8 @@ pub struct Detail {
     pub run_id: String,
     pub workflow: String,
     pub title: String,
+    #[serde(flatten)]
     pub status: Status,
-    #[serde(default)]
-    pub report: Vec<String>,
     /// The todos of the run, in ID order.
     pub todos: Vec<Todo>,
     /// The step and log lines of the progress of the run.
@@ -58,48 +91,90 @@ pub struct Detail {
 
 /// A call of a run.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Call {
-    /// What it is, such as `run`, `todo`, `session` or `sh`.
-    pub kind: String,
     /// For `run`, the workflow and the child run ID. For `todo`, such as `set <id> doing`.
     pub label: String,
-    pub started_at: Time,
-    pub ended_at: Option<Time>,
-    /// The todos of the child run of a `run` call.
+    /// The end of a call that ended.
     #[serde(default)]
+    pub end: Option<CallEnd>,
+    #[serde(flatten)]
+    pub kind: Kind,
+}
+
+/// The kind of a call, with the fields of that kind that Orda reads. An unknown kind fails the parse.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Kind {
+    /// A session, with the conversation that it opened and the model that it used.
+    Session {
+        args: SessionArgs,
+        #[serde(default)]
+        conversation: Option<u64>,
+        #[serde(default)]
+        model: Option<SessionModel>,
+    },
+    Ask {
+        args: AskArgs,
+    },
+    Sh,
+    Ok,
+    /// A run of a child workflow, with its child run once it started.
+    Run {
+        #[serde(default)]
+        child: Option<ChildRun>,
+    },
+    Input,
+    PastRuns,
+    Todo,
+}
+
+/// The arguments of a `session` that Orda reads: its role.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct SessionArgs {
+    pub profile: String,
+}
+
+/// The arguments of an `ask` that Orda reads: the conversation of its session and its prompt.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct AskArgs {
+    pub conversation: u64,
+    pub prompt: String,
+}
+
+/// The model that a session used.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct SessionModel {
+    pub provider: String,
+    pub model: String,
+    #[serde(default)]
+    pub thinking: Option<String>,
+}
+
+/// The child run of a `run` call: its todos and its calls.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ChildRun {
     pub todos: Vec<Todo>,
-    /// The calls of the child run of a `run` call.
-    #[serde(default)]
     pub calls: Vec<Call>,
-    #[serde(default)]
-    pub args: Args,
-    /// The conversation ID of a `session` that opened.
-    #[serde(default)]
-    pub conversation: Option<Id>,
-    /// What the call gave, such as the answer of an `ask`.
-    #[serde(default)]
-    pub result: Option<Value>,
+}
+
+/// The end of a call: `done` with its result, `failed` with its error, or `cancelled`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum CallEnd {
+    Done { at: Time, result: Value },
+    Failed { at: Time, error: String },
+    Cancelled { at: Time },
 }
 
 impl Call {
-    /// The role of a `session`: the profile of its arguments.
-    pub fn role(&self) -> Option<&str> {
-        self.args.profile.as_deref()
-    }
-
-    /// The conversation of a `session` that opened, or of an `ask`.
-    pub fn conversation(&self) -> Option<String> {
-        self.conversation
-            .as_ref()
-            .or(self.args.conversation.as_ref())
-            .map(Id::text)
-    }
-
-    /// The answer of an `ask`: its result when it is a string, else the string `text` of its result, else its result as
-    /// JSON.
+    /// The answer of an `ask`: the result of its `done` end when it is a string, else the string `text` of that result,
+    /// else that result as JSON.
     pub fn answer(&self) -> Option<Answer> {
-        match self.result.as_ref()? {
+        let Some(CallEnd::Done { result, .. }) = &self.end else {
+            return None;
+        };
+
+        match result {
             Value::String(text) => Some(Answer::Text(text.clone())),
             result => Some(match result.get("text") {
                 Some(Value::String(text)) => Answer::Text(text.clone()),
@@ -107,17 +182,14 @@ impl Call {
             }),
         }
     }
-}
 
-/// The arguments of a call that Orda uses: the role of a `session`, and the conversation and the prompt of an `ask`.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
-pub struct Args {
-    #[serde(default)]
-    pub profile: Option<String>,
-    #[serde(default)]
-    pub conversation: Option<Id>,
-    #[serde(default)]
-    pub prompt: Option<String>,
+    /// The calls of the child run of a `run` call, none for another call.
+    fn children(&self) -> &[Call] {
+        match &self.kind {
+            Kind::Run { child: Some(child) } => &child.calls,
+            _ => &[],
+        }
+    }
 }
 
 /// The role of a summarizer, which compresses the notes of the run memory: its sessions are no session of a step.
@@ -149,23 +221,24 @@ impl Conversations {
 
     fn add(&mut self, calls: &[Call]) {
         for call in calls {
-            match (call.kind.as_str(), call.conversation()) {
-                ("session", Some(id)) => {
-                    if let Some(role) = call.role() {
-                        self.roles.insert(id, role.to_owned());
-                    }
+            match &call.kind {
+                Kind::Session {
+                    args,
+                    conversation: Some(id),
+                    ..
+                } => {
+                    self.roles.insert(id.to_string(), args.profile.clone());
                 }
-                ("ask", Some(id)) => {
-                    if let Some(prompt) = &call.args.prompt {
-                        self.prompts.insert(id.clone(), prompt.clone());
-                    }
+                Kind::Ask { args } => {
+                    let id = args.conversation.to_string();
+                    self.prompts.insert(id.clone(), args.prompt.clone());
                     if let Some(answer) = call.answer() {
                         self.answers.insert(id, answer);
                     }
                 }
                 _ => {}
             }
-            self.add(&call.calls);
+            self.add(call.children());
         }
     }
 }
@@ -201,6 +274,7 @@ pub struct Agents {
     pub run_id: String,
     pub workflow: String,
     pub title: String,
+    #[serde(flatten)]
     pub status: Status,
     pub ended: bool,
     /// The lines of the tree of the agents, in order.
@@ -230,16 +304,18 @@ pub enum Entry {
         text: String,
         /// The phase of its call, cut at 80 characters, or none before the first phase.
         phase: Option<String>,
-        model: String,
+        #[serde(default)]
+        model: Option<SessionModel>,
         asks: u64,
-        conversation: Option<u64>,
+        conversation: u64,
         started_at: Time,
         ended_at: Option<Time>,
         facts: String,
     },
 }
 
-/// A time of a call, in whole seconds from 1970-01-01 UTC, from an ISO time with `Z`. The fraction is dropped.
+/// A time that workflows gives, in whole seconds from 1970-01-01 UTC, from an ISO time with `Z`. The fraction is
+/// dropped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(try_from = "String")]
 pub struct Time(pub i64);
@@ -252,6 +328,11 @@ impl Time {
             .map_or(0, |since| since.as_secs());
 
         Time(i64::try_from(seconds).unwrap_or(i64::MAX))
+    }
+
+    /// The time in milliseconds from 1970-01-01 UTC, none before 1970.
+    pub fn epoch_millis(self) -> Option<u64> {
+        u64::try_from(self.0).ok().map(|seconds| seconds * 1000)
     }
 }
 
@@ -419,15 +500,67 @@ fn parts(line: &str) -> Vec<&str> {
     parts
 }
 
-/// The outcome line of a start: the run and its status, `started` for a run that started, with its error when it did
-/// not start.
+/// The outcome line of a start: the run ID and the state of the run.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Outcome {
     pub run_id: String,
-    pub status: String,
-    #[serde(default)]
-    pub error: Option<String>,
+    #[serde(flatten)]
+    pub state: Started,
+}
+
+/// The state of a run that a start gives, with the fields of that state, tagged on `state`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum Started {
+    Done,
+    Waiting,
+    Failed { error: String },
+    Orphaned { error: String },
+    Aborted,
+    Running { follow: Follow },
+}
+
+impl Started {
+    /// The state of the run.
+    fn state(&self) -> State {
+        match self {
+            Started::Done => State::Done,
+            Started::Waiting => State::Waiting,
+            Started::Failed { .. } => State::Failed,
+            Started::Orphaned { .. } => State::Orphaned,
+            Started::Aborted => State::Aborted,
+            Started::Running { .. } => State::Running,
+        }
+    }
+}
+
+/// What the start command did with a run that runs: it `started` it in the background, `detached` from it, or lost its
+/// host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Follow {
+    Started,
+    Detached,
+    HostStopped,
+}
+
+impl Outcome {
+    /// The run ID of a run that started in the background, else the error of the outcome, or `The run <id> is
+    /// <state>`.
+    pub fn started(self) -> Result<String, String> {
+        match self.state {
+            Started::Running {
+                follow: Follow::Started,
+            } => Ok(self.run_id),
+            Started::Failed { error } | Started::Orphaned { error } => Err(error),
+            ref other => Err(format!(
+                "The run {} is {}",
+                self.run_id,
+                other.state().as_str()
+            )),
+        }
+    }
 }
 
 /// Starts `workflows <args>` in `dir`, such as `ship --background --json <item>`, and gives its outcome: the JSON of the

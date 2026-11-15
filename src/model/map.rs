@@ -140,7 +140,8 @@ pub struct Child {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tree {
     pub level: Level,
-    /// The outcome of the run: the mark of its status, its last judge score, how long it took and its last commit.
+    /// The outcome of the run: the mark of its status, the judge score of its result, how long it took and its last
+    /// commit.
     pub outcome: Outcome,
     /// Whether the run ended, so that its map is not read again.
     pub ended: bool,
@@ -368,12 +369,14 @@ fn commit(line: &str) -> Option<String> {
     (!sha.is_empty()).then(|| sha.to_owned())
 }
 
-/// The last judge score and the last commit of `logs`.
-fn last(logs: &[&str]) -> (Option<String>, Option<String>) {
-    (
-        logs.iter().rev().find_map(|line| score(line)),
-        logs.iter().rev().find_map(|line| commit(line)),
-    )
+/// The last judge score of `logs`.
+fn last_score(logs: &[&str]) -> Option<String> {
+    logs.iter().rev().find_map(|line| score(line))
+}
+
+/// The last commit of `logs`.
+fn head(logs: &[&str]) -> Option<String> {
+    logs.iter().rev().find_map(|line| commit(line))
 }
 
 /// The phases, paired with the steps in the order of a walk of the steps.
@@ -544,7 +547,8 @@ fn level(
                 Line::Step(_) => None,
             })
             .collect();
-        let (last_score, head) = last(&logs(&step.lines));
+        let logs = logs(&step.lines);
+        let (last_score, head) = (last_score(&logs), head(&logs));
         let diff = own.iter().find_map(|line| Diff::parse(line));
         let has_steps = step.lines.iter().any(|line| matches!(line, Line::Step(_)));
         let below = if has_steps {
@@ -652,14 +656,14 @@ pub fn tree(source: &Source) -> Tree {
         &mut pairing,
         &source.items,
     );
-    let (score, head) = last(&logs(&lines));
+    let head = head(&logs(&lines));
     let ended = source.status.ended();
 
     Tree {
         level,
         outcome: Outcome {
             mark: source.status.mark(),
-            score,
+            score: source.status.score(),
             took: ended.then(|| total(&lines)).flatten(),
             head,
         },

@@ -1,12 +1,10 @@
 use std::fs;
 use std::path::PathBuf;
 
-use orda::model::contract::Parleys;
-use orda::model::{Ended, Place, Project, Run, Runs, Status};
-use orda::runs::{self, Cache};
-use serde_json::json;
+use orda::model::{Ended, HomeLine, Mark, Place, Project, Run, RunResult, Score, State, Status};
+use orda::runs;
 
-use crate::support::{Sandbox, copy, fixture, replace};
+use crate::support::{Sandbox, copy, fixture, replace, status};
 
 fn orda(dir: PathBuf) -> Project {
     Project {
@@ -15,13 +13,32 @@ fn orda(dir: PathBuf) -> Project {
     }
 }
 
+/// The epoch milliseconds of 2026-11-10T10:00:00Z.
+const TEN: u64 = 1_794_304_800_000;
+
 fn run(id: &str, workflow: &str, title: &str, status: Status, place: Place) -> Run {
+    let second: u64 = id[13..15].parse().unwrap();
+
     Run {
         id: id.to_owned(),
         workflow: workflow.to_owned(),
         title: title.to_owned(),
         status,
         place,
+        started: Some(TEN + second * 1000),
+        serves: None,
+    }
+}
+
+/// The status of a run of `state` with a result of `status`, the exit code 0, and the score `score`.
+fn result(state: State, status: Option<&str>, score: Option<f64>) -> Status {
+    Status {
+        state,
+        result: Some(RunResult {
+            status: status.map(String::from),
+            code: 0,
+            score: score.map(Score),
+        }),
     }
 }
 
@@ -54,13 +71,7 @@ fn reads_the_runs_of_home() {
     let repo = sandbox.home_project();
     let env = sandbox.fake(&repo, &fixture("home"));
 
-    let runs = runs::read(
-        &env,
-        &orda(repo),
-        &Parleys::default(),
-        &mut Cache::default(),
-    )
-    .unwrap();
+    let runs = runs::read(&env, &orda(repo)).unwrap();
 
     assert_eq!(
         runs.home,
@@ -69,14 +80,14 @@ fn reads_the_runs_of_home() {
                 "20261110T100001-a1b2c301",
                 "parley",
                 "Decide the levels and shades",
-                Status::Waiting,
+                result(State::Waiting, None, None),
                 Place::Question("question 3 of 4".to_owned()),
             ),
             run(
                 "20261110T100004-a1b2c304",
                 "khan",
                 "orda: agents, a todo and a view",
-                Status::Running,
+                status(State::Running),
                 Place::Steps(vec![
                     "item 2/2: Add the view".to_owned(),
                     "implement".to_owned(),
@@ -86,14 +97,14 @@ fn reads_the_runs_of_home() {
                 "20261110T100003-a1b2c303",
                 "ship",
                 "Fix the flaky lock test of harness",
-                Status::Running,
+                status(State::Running),
                 Place::Steps(vec!["research".to_owned()]),
             ),
             run(
                 "20261110T100002-a1b2c302",
                 "ship",
                 "Add the todo verbs to a script",
-                Status::Finished("shipped".to_owned()),
+                result(State::Done, Some("shipped"), Some(1.0)),
                 Place::NotOnMain(Some("judge 1.00".to_owned())),
             ),
         ]
@@ -106,29 +117,26 @@ fn reads_the_runs_that_ended_the_newest_first() {
     let repo = sandbox.home_project();
     let env = sandbox.fake(&repo, &fixture("home"));
 
-    let runs = runs::read(
-        &env,
-        &orda(repo),
-        &Parleys::default(),
-        &mut Cache::default(),
-    )
-    .unwrap();
+    let runs = runs::read(&env, &orda(repo)).unwrap();
 
-    let ended = |id: &str, workflow: &str, title: &str, folder: Option<&str>| Ended {
-        id: id.to_owned(),
-        when: Some("11-10 10:00".to_owned()),
-        workflow: workflow.to_owned(),
-        title: title.to_owned(),
-        status: Status::from(
-            if workflow == "judge" {
-                "judged"
-            } else {
-                "shipped"
-            }
-            .to_owned(),
-        ),
-        folder: folder.map(String::from),
-    };
+    let ended =
+        |id: &str, workflow: &str, title: &str, score: Option<f64>, folder: Option<&str>| Ended {
+            id: id.to_owned(),
+            when: Some("11-10 10:00".to_owned()),
+            workflow: workflow.to_owned(),
+            title: title.to_owned(),
+            status: result(
+                State::Done,
+                Some(if workflow == "judge" {
+                    "judged"
+                } else {
+                    "shipped"
+                }),
+                score,
+            ),
+            folder: folder.map(String::from),
+            serves: None,
+        };
 
     assert_eq!(
         runs.ended,
@@ -137,24 +145,28 @@ fn reads_the_runs_that_ended_the_newest_first() {
                 "20261110T100007-a1b2c307",
                 "judge",
                 "Judge the todo verbs",
+                None,
                 None
             ),
             ended(
                 "20261110T100006-a1b2c306",
                 "ship",
                 "Remove the old todo file",
+                Some(1.0),
                 Some("orda")
             ),
             ended(
                 "20261110T100005-a1b2c305",
                 "ship",
                 "Rename the todo states",
+                Some(0.83),
                 Some("orda")
             ),
             ended(
                 "20261110T100002-a1b2c302",
                 "ship",
                 "Add the todo verbs to a script",
+                Some(1.0),
                 Some("orda")
             ),
         ]
@@ -172,19 +184,8 @@ fn sorts_the_runs_that_ended_by_run_id() {
         "20261110T100005-a1b2c305",
         "20261110T100009-a1b2c309",
     );
-    fs::rename(
-        fixtures.join("show-20261110T100005-a1b2c305.json"),
-        fixtures.join("show-20261110T100009-a1b2c309.json"),
-    )
-    .unwrap();
 
-    let runs = runs::read(
-        &env,
-        &orda(repo),
-        &Parleys::default(),
-        &mut Cache::default(),
-    )
-    .unwrap();
+    let runs = runs::read(&env, &orda(repo)).unwrap();
 
     assert_eq!(
         ended_ids(&runs.ended),
@@ -198,151 +199,80 @@ fn sorts_the_runs_that_ended_by_run_id() {
 }
 
 #[test]
-fn reads_the_show_of_a_run_that_ended_once() {
+fn reads_the_show_of_the_runs_that_run_only() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
     let env = sandbox.fake(&repo, &fixture("home"));
     let project = orda(repo);
-    let mut cache = Cache::default();
 
-    let first = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
+    let first = runs::read(&env, &project).unwrap();
     let log = sandbox.log();
     assert_eq!(
         shows(&log),
-        [
-            "20261110T100001-a1b2c301",
-            "20261110T100002-a1b2c302",
-            "20261110T100003-a1b2c303",
-            "20261110T100004-a1b2c304",
-            "20261110T100005-a1b2c305",
-            "20261110T100006-a1b2c306",
-        ]
+        ["20261110T100003-a1b2c303", "20261110T100004-a1b2c304"]
     );
 
-    let second = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
+    let second = runs::read(&env, &project).unwrap();
     assert_eq!(second, first);
     assert_eq!(
         shows(&sandbox.log()[log.len()..]),
-        [
-            "20261110T100001-a1b2c301",
-            "20261110T100003-a1b2c303",
-            "20261110T100004-a1b2c304",
-        ]
+        ["20261110T100003-a1b2c303", "20261110T100004-a1b2c304"]
     );
 }
 
 #[test]
-fn a_project_change_keeps_the_shows_of_the_runs_that_ended() {
-    let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
-    let env = sandbox.fake(&repo, &fixture("home"));
-    let project = orda(repo.clone());
-    let main = Project {
-        name: "main".to_owned(),
-        dir: sandbox.home.clone(),
-    };
-    let mut cache = Cache::default();
-
-    let first = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
-    // The `workflows` command of `sandbox.env` prints no run, for every project.
-    assert_eq!(
-        runs::read(&sandbox.env(&repo), &main, &Parleys::default(), &mut cache).unwrap(),
-        Runs::default()
-    );
-    let log = sandbox.log().len();
-
-    let third = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
-    assert_eq!(third, first);
-    assert_eq!(
-        shows(&sandbox.log()[log..]),
-        [
-            "20261110T100001-a1b2c301",
-            "20261110T100003-a1b2c303",
-            "20261110T100004-a1b2c304",
-        ]
-    );
-}
-
-#[test]
-fn reads_again_the_show_of_a_run_that_ended_with_another_status() {
+fn the_place_of_a_run_comes_from_its_question_its_branch_and_its_score() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
     let fixtures = copy(&sandbox, "home");
     let env = sandbox.fake(&repo, &fixtures);
-    let project = orda(repo);
-    let mut cache = Cache::default();
-
-    runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
-    let log = sandbox.log().len();
-
-    for file in ["list.json", "show-20261110T100002-a1b2c302.json"] {
-        replace(
-            &fixtures.join(file),
-            r#""title":"Add the todo verbs to a script","status":"shipped""#,
-            r#""title":"Add the todo verbs to a script","status":"blocked""#,
-        );
-    }
-
-    let runs = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
-    assert_eq!(
-        shows(&sandbox.log()[log..]),
-        [
-            "20261110T100001-a1b2c301",
-            "20261110T100002-a1b2c302",
-            "20261110T100003-a1b2c303",
-            "20261110T100004-a1b2c304",
-        ]
-    );
-    assert_eq!(runs.home[3].status, Status::Finished("blocked".to_owned()));
-}
-
-#[test]
-fn reads_again_the_show_of_a_run_that_ended_again_after_a_resume() {
-    let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
-    let id = "20261110T100002-a1b2c302";
-    // The default branch of the run, with a commit that `main` does not have.
-    sandbox.git(&repo, &["switch", "-q", "-c", &format!("ship/{id}")]);
-    sandbox.commit(&repo, "start the todo verbs");
-    sandbox.git(&repo, &["switch", "-q", "main"]);
-    let fixtures = copy(&sandbox, "home");
-    let env = sandbox.fake(&repo, &fixtures);
-    let project = orda(repo);
-    let mut cache = Cache::default();
     let list = fixtures.join("list.json");
-    let show = fixtures.join(format!("show-{id}.json"));
-    let listed =
-        |status: &str| format!(r#""title":"Add the todo verbs to a script","status":"{status}""#);
 
-    replace(&list, &listed("shipped"), &listed("failed"));
-    let failed = json!({ "status": "failed", "steps": ["✗ implement  1m"] });
-    fs::write(&show, failed.to_string()).unwrap();
-    let first = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
-    assert_eq!(place(&first.home, id), Some(&Place::NotOnMain(None)));
-
-    replace(&list, &listed("failed"), &listed("running"));
-    let running = json!({ "status": "running", "steps": ["◉ implement"] });
-    fs::write(&show, running.to_string()).unwrap();
-    let second = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
-    assert_eq!(
-        place(&second.home, id),
-        Some(&Place::Steps(vec!["implement".to_owned()]))
+    // A waiting run with a new question that its steps do not have: the place comes from `question`.
+    replace(
+        &list,
+        r#""question":"question 3 of 4\nHow many levels get a shade in the map?""#,
+        r#""question":"Which shade?\nThe map has 3 levels.""#,
+    );
+    // The merged branch of `...05` becomes the branch that `main` does not have.
+    replace(
+        &list,
+        r#""branch":"ship/rename-the-todo-states""#,
+        r#""branch":"ship/add-the-todo-verbs""#,
     );
 
-    replace(&list, &listed("running"), &listed("failed"));
-    let failed_again = json!({
-        "status": "failed",
-        "report": ["fix failed, judge 0.40", "branch ship/add-the-todo-verbs"],
-        "steps": ["✓ implement  2m", "✗ fix  1m"],
-    });
-    fs::write(&show, failed_again.to_string()).unwrap();
-    let log = sandbox.log().len();
-    let third = runs::read(&env, &project, &Parleys::default(), &mut cache).unwrap();
-    assert!(shows(&sandbox.log()[log..]).contains(&id));
+    let runs = runs::read(&env, &orda(repo)).unwrap();
+
     assert_eq!(
-        place(&third.home, id),
-        Some(&Place::NotOnMain(Some("judge 0.40".to_owned())))
+        place(&runs.home, "20261110T100001-a1b2c301"),
+        Some(&Place::Question("Which shade?".to_owned()))
     );
+    assert_eq!(
+        place(&runs.home, "20261110T100005-a1b2c305"),
+        Some(&Place::NotOnMain(Some("judge 0.83".to_owned())))
+    );
+}
+
+#[test]
+fn a_run_with_any_run_id_has_its_start_from_started_at() {
+    let sandbox = Sandbox::new();
+    let fixtures = sandbox.dir("fixtures");
+    let env = sandbox.fake(&sandbox.home, &fixtures);
+    fs::write(
+        fixtures.join("list.json"),
+        r#"[{"runId":"r-2","workflow":"parley","title":"a","state":"waiting","question":"Which?","resumable":true,"startedAt":"2026-11-10T10:00:02.500Z","repository":null,"steps":[]},{"runId":"r-1","workflow":"ship","title":"b","state":"done","resumable":false,"startedAt":"2026-11-10T10:00:00Z","repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"c","state":"done","resumable":false,"repository":null,"steps":[]}]"#,
+    )
+    .unwrap();
+
+    let runs = runs::read(&env, &orda(sandbox.home.clone())).unwrap();
+
+    assert_eq!(runs.home[0].started, Some(TEN + 2000));
+    assert_eq!(HomeLine::Run(&runs.home[0]).since(), Some(TEN + 2000));
+    assert_eq!(runs.ended[0].when.as_deref(), Some("11-10 10:00"));
+    assert_eq!(runs.ended[1].when, None);
+    // A done run with no result ended well, with the text `done`.
+    assert_eq!(runs.ended[0].status.mark(), Mark::EndedWell);
+    assert_eq!(runs.ended[0].status.as_str(), "done");
 }
 
 #[test]
@@ -354,17 +284,11 @@ fn a_run_that_runs_has_the_status_of_its_show() {
 
     replace(
         &fixtures.join("show-20261110T100003-a1b2c303.json"),
-        r#""status":"running","todos":[],"steps":["◉ research"]"#,
-        r#""status":"shipped","report":["branch ship/gone"],"todos":[],"steps":["✓ research  2m"]"#,
+        r#""state":"running""#,
+        r#""state":"done","result":{"status":"shipped","code":0}"#,
     );
 
-    let runs = runs::read(
-        &env,
-        &orda(repo),
-        &Parleys::default(),
-        &mut Cache::default(),
-    )
-    .unwrap();
+    let runs = runs::read(&env, &orda(repo)).unwrap();
 
     assert_eq!(
         ids(&runs.home),
@@ -384,11 +308,14 @@ fn a_run_that_runs_has_the_status_of_its_show() {
             "20261110T100002-a1b2c302",
         ]
     );
-    assert_eq!(runs.ended[3].status, Status::Finished("shipped".to_owned()));
+    assert_eq!(
+        runs.ended[3].status,
+        result(State::Done, Some("shipped"), None)
+    );
 }
 
 #[test]
-fn a_run_is_on_main_when_its_branch_is_merged_or_gone() {
+fn a_run_is_on_main_when_its_branch_is_merged_or_gone_or_missing() {
     let sandbox = Sandbox::new();
     let repo = sandbox.dir("repo");
     sandbox.repo(&repo, "main");
@@ -398,10 +325,11 @@ fn a_run_is_on_main_when_its_branch_is_merged_or_gone() {
     sandbox.git(&repo, &["switch", "-q", "main"]);
     let env = sandbox.env(&repo);
 
-    assert!(runs::on_main(&env, Some(&repo), "merged"));
-    assert!(runs::on_main(&env, Some(&repo), "gone"));
-    assert!(!runs::on_main(&env, Some(&repo), "ahead"));
-    assert!(runs::on_main(&env, None, "ahead"));
+    assert!(runs::on_main(&env, Some(&repo), Some("merged")));
+    assert!(runs::on_main(&env, Some(&repo), Some("gone")));
+    assert!(!runs::on_main(&env, Some(&repo), Some("ahead")));
+    assert!(runs::on_main(&env, Some(&repo), None));
+    assert!(runs::on_main(&env, None, Some("ahead")));
 }
 
 #[test]
@@ -412,13 +340,7 @@ fn a_failed_show_fails_the_read() {
     let env = sandbox.fake(&repo, &fixtures);
     fs::remove_file(fixtures.join("show-20261110T100003-a1b2c303.json")).unwrap();
 
-    let error = runs::read(
-        &env,
-        &orda(repo),
-        &Parleys::default(),
-        &mut Cache::default(),
-    )
-    .unwrap_err();
+    let error = runs::read(&env, &orda(repo)).unwrap_err();
 
     assert_eq!(
         error.to_string(),

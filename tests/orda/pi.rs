@@ -210,7 +210,7 @@ fn o_on_a_run_of_home_opens_its_last_agent_at_work_before_one_that_started_later
     let start_of_agents = text.find(r#""agents":["#).unwrap();
     let agent = |mark: &str, conversation: u64, started_at: &str| {
         format!(
-            r#"{{"kind":"agent","depth":0,"mark":"{mark}","text":"Work.","phase":"work","model":"","asks":1,"conversation":{conversation},"startedAt":"{started_at}","facts":"1 ask"}}"#
+            r#"{{"kind":"agent","depth":0,"mark":"{mark}","text":"Work.","phase":"work","asks":1,"conversation":{conversation},"startedAt":"{started_at}","facts":"1 ask"}}"#
         )
     };
     let list = [

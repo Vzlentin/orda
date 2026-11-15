@@ -6,8 +6,7 @@ use super::contract::Shelved;
 use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::todo::{Todo, sort};
-use super::{Agent, AgentState, Mark, Model, Role, Run, Status};
-use crate::day;
+use super::{Agent, AgentState, Mark, Model, Role, Run, State};
 use crate::host::VERSION;
 use crate::project::MessageState;
 use crate::watch::Link;
@@ -129,7 +128,7 @@ impl<'a> HomeLine<'a> {
     /// What `t` answers on it: a waiting run, an idle khan, or a parley.
     pub fn answers(self) -> Option<Answers<'a>> {
         match self {
-            HomeLine::Run(run) if run.status == Status::Waiting => Some(Answers::Run(run)),
+            HomeLine::Run(run) if run.status.state == State::Waiting => Some(Answers::Run(run)),
             HomeLine::Agent(agent) if agent.role == Role::Parley => Some(Answers::Parley),
             HomeLine::Agent(agent) if agent.state == AgentState::Idle => Some(Answers::Khan(agent)),
             HomeLine::Run(_)
@@ -196,12 +195,12 @@ impl HomeLine<'_> {
         }
     }
 
-    /// Since when it is, in epoch milliseconds: the start of a run from its run ID, the time of a held action, of the
-    /// message of a draft or a sent message, and the start of the work item of khan. A run that starts, a contract, a
+    /// Since when it is, in epoch milliseconds: the start of a run, the time of a held action, of the message of a draft
+    /// or a sent message, and the start of the work item of khan. A run that starts, a run with no start, a contract, a
     /// todo, a line of the host, a parley and a khan with no start have no time.
     pub fn since(&self) -> Option<u64> {
         match self {
-            HomeLine::Run(run) => day::started(&run.id),
+            HomeLine::Run(run) => run.started,
             HomeLine::Agent(agent) => agent.since,
             HomeLine::Store(line) => line.since(),
             HomeLine::Starting(_)

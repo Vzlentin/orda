@@ -7,22 +7,23 @@ use orda::day::Zone;
 use orda::host::VERSION;
 use orda::model::contract::{Parleys, Shelved};
 use orda::model::new::{Item, Section};
-use orda::model::todo::Classifier;
+use orda::model::todo::{Classifier, Todo};
 use orda::model::{
-    Agent, AgentPlace, AgentState, HomeLine, Host, Model, Project, Role, Runs, View, Watch,
+    Agent, AgentPlace, AgentState, HomeLine, Host, Model, Place, Project, Role, Run, Runs, Serves,
+    State, View, Watch,
 };
 use orda::parley::{self, File};
-use orda::runs::{self, Cache};
+use orda::runs;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::json;
 
 use crate::support::{
     Host as Served, NOW, Sandbox, fixture, fixtures_with, press, presses, screen, screen_of,
-    wait_until, write_parley, write_parley_as,
+    status, wait_until, write_parley, write_parley_as,
 };
 
 /// The parley folder of the sandbox: the contract `levels-and-shades` of `orda`, the contract
-/// `orda-agents-a-todo-and-a-view` of `orda`, which a run of the fixtures of `contract` has as its work item, a contract
+/// `orda-agents-a-todo-and-a-view` of `orda`, which a run of the fixtures of `contract` serves, a contract
 /// of `harness`, and a contract with no project.
 fn write_contracts(sandbox: &Sandbox) {
     write_parley_as(sandbox, "levels-and-shades-contract", "levels-and-shades");
@@ -157,7 +158,7 @@ fn enter_opens_the_contract_screen_with_no_host() {
 }
 
 #[test]
-fn a_run_on_a_parley_file_has_the_title_of_the_file_else_its_slug() {
+fn a_run_that_serves_a_parley_has_the_title_of_its_file_else_its_slug() {
     let sandbox = Sandbox::new();
     let repo = sandbox.dir("orda");
     write_contracts(&sandbox);
@@ -166,26 +167,70 @@ fn a_run_on_a_parley_file_has_the_title_of_the_file_else_its_slug() {
         name: "orda".to_owned(),
         dir: repo,
     };
+    let mut model = Model::new(vec![project.clone()], 0, None, Zone::Fixed(0), NOW);
 
-    let runs = runs::read(&env, &project, &parley::shelf(&env), &mut Cache::default()).unwrap();
-
-    let titles: Vec<&str> = runs.ended.iter().map(|run| run.title.as_str()).collect();
-    assert_eq!(titles, ["fix-the-map", "orda: agents, a todo and a view"]);
-    let path = |slug: &str| {
-        sandbox
-            .state
-            .join(format!("parley/{slug}.json"))
-            .display()
-            .to_string()
-    };
+    let runs = runs::read(&env, &project).unwrap();
+    let serves: Vec<Option<&Serves>> = runs.ended.iter().map(|run| run.serves.as_ref()).collect();
     assert_eq!(
-        runs.works,
+        serves,
         [
-            path("orda-agents-a-todo-and-a-view"),
-            path("fix-the-map"),
-            path("orda-agents-a-todo-and-a-view"),
+            Some(&Serves::Parley("fix-the-map".to_owned())),
+            Some(&Serves::Parley("orda-agents-a-todo-and-a-view".to_owned())),
         ]
     );
+    model.shelve(parley::shelf(&env));
+    model.read("orda", Ok(runs));
+
+    let titles: Vec<&str> = model.ended().iter().map(|run| run.title.as_str()).collect();
+    assert_eq!(titles, ["fix-the-map", "orda: agents, a todo and a view"]);
+    // The contract that a run serves has no line, and the other contract of the project has one.
+    let contracts: Vec<&str> = model
+        .contracts()
+        .iter()
+        .map(|shelved| shelved.slug.as_str())
+        .collect();
+    assert_eq!(contracts, ["levels-and-shades"]);
+}
+
+#[test]
+fn a_run_that_serves_a_todo_has_the_text_of_the_open_todo_else_its_title() {
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: PathBuf::from("/orda"),
+    };
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    model.set_host(Host::Watched(Watch {
+        agents: Vec::new(),
+        todos: vec![Todo {
+            id: 7,
+            text: "Rename the todo states".to_owned(),
+            answer: None,
+        }],
+        classifier: Classifier::Working,
+        parleys: Vec::new(),
+        version: VERSION,
+        live: 0,
+    }));
+    let run = |id: &str, todo: u64| Run {
+        id: id.to_owned(),
+        workflow: "ship".to_owned(),
+        title: "the title of workflows".to_owned(),
+        status: status(State::Running),
+        place: Place::Status,
+        started: None,
+        serves: Some(Serves::Todo(todo)),
+    };
+
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: vec![run("2", 7), run("1", 8)],
+            ended: Vec::new(),
+        }),
+    );
+
+    let titles: Vec<&str> = model.runs().iter().map(|run| run.title.as_str()).collect();
+    assert_eq!(titles, ["Rename the todo states", "the title of workflows"]);
 }
 
 #[test]

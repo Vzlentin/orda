@@ -1,7 +1,9 @@
-//! The runs of the project in the model: whether their first read ended, and the runs that `R` started, until a read
-//! has them.
+//! The runs of the project in the model: whether their first read ended, the runs that `R` started, until a read has
+//! them, and the title of a run from the parley or the todo that it serves.
 
-use super::{Ended, Model, Place, Run, Runs, Status};
+use super::contract::{Parleys, Shelved};
+use super::todo::Todo;
+use super::{Ended, Model, Place, Run, Runs, Serves, State};
 
 /// The runs of the project.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -16,7 +18,6 @@ pub enum Listing {
 static NONE: Runs = Runs {
     home: Vec::new(),
     ended: Vec::new(),
-    works: Vec::new(),
 };
 
 impl Listing {
@@ -86,7 +87,8 @@ impl Model {
     /// Takes a read of the runs of `project`: its runs, or an error that keeps the runs of the model. It ignores a read
     /// of another project, and gives whether it took the read. The cursor of the library stays on its run. A read ends
     /// the first read, also when it fails, and a read that has the run of a start ends its line. A running run with no
-    /// step that runs keeps the steps of the last read while it runs.
+    /// step that runs keeps the steps of the last read while it runs. The title of a run that serves a parley or a todo
+    /// is the title of that parley file or the text of that open todo.
     pub fn read(&mut self, project: &str, runs: Result<Runs, String>) -> bool {
         if project != self.project().name {
             return false;
@@ -94,10 +96,15 @@ impl Model {
 
         match runs {
             Ok(mut runs) => {
+                let (parleys, todos) = (&self.parleys, self.todos());
                 for run in &mut runs.home {
                     if let Some(place) = self.last_steps(run) {
                         run.place = place;
                     }
+                    run.title = title(run.serves.as_ref(), &run.title, parleys, todos);
+                }
+                for run in &mut runs.ended {
+                    run.title = title(run.serves.as_ref(), &run.title, parleys, todos);
                 }
                 self.listing = Listing::Read(runs);
                 self.end_starts();
@@ -116,14 +123,34 @@ impl Model {
 
     /// The steps of the last read of `run`, when it runs with no step that runs and it ran with steps.
     fn last_steps(&self, run: &Run) -> Option<Place> {
-        if run.status != Status::Running || run.place != Place::Status {
+        if run.status.state != State::Running || run.place != Place::Status {
             return None;
         }
 
         self.runs()
             .iter()
-            .find(|old| old.id == run.id && old.status == Status::Running)
+            .find(|old| old.id == run.id && old.status.state == State::Running)
             .map(|old| old.place.clone())
             .filter(|place| matches!(place, Place::Steps(_)))
+    }
+}
+
+/// The title of a run with the title `title` that serves `serves`: for a parley, the title of its file in `parleys`,
+/// else its slug; for a todo, the text of that todo in the open todos `todos`, else `title`. A run that serves nothing
+/// keeps `title`.
+fn title(serves: Option<&Serves>, title: &str, parleys: &Parleys, todos: &[Todo]) -> String {
+    match serves {
+        Some(Serves::Parley(slug)) => parleys
+            .files
+            .iter()
+            .find(|shelved| &shelved.slug == slug)
+            .map_or(slug.as_str(), Shelved::title)
+            .to_owned(),
+        Some(Serves::Todo(id)) => todos
+            .iter()
+            .find(|todo| todo.id == *id)
+            .map_or(title, |todo| todo.text.as_str())
+            .to_owned(),
+        None => title.to_owned(),
     }
 }

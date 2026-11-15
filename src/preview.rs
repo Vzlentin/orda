@@ -250,10 +250,7 @@ pub fn run<M: From<Ran> + Send + 'static>(
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let started = match workflows::start(&env, &project, &folder.path, &args) {
-            Ok(outcome) if outcome.status == "started" => Ok(outcome.run_id),
-            Ok(outcome) => Err(outcome
-                .error
-                .unwrap_or_else(|| format!("The run {} is {}", outcome.run_id, outcome.status))),
+            Ok(outcome) => outcome.started(),
             Err(error) => Err(error.to_string()),
         };
         drop(folder);

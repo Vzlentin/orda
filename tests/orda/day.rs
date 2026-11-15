@@ -1,4 +1,4 @@
-use orda::day::{Day, Zone, age, day, day_time, started, when};
+use orda::day::{Day, Zone, age, day, day_time, month_day_time};
 
 const UTC: Zone = Zone::Fixed(0);
 
@@ -22,7 +22,7 @@ fn a_day_is_the_civil_date_in_utc() {
 }
 
 #[test]
-fn the_start_of_a_day_is_its_first_millisecond_in_utc() {
+fn the_day_of_its_first_millisecond_in_utc_is_the_day() {
     for (day, at) in [
         ((1970, 1, 1), 0),
         ((2000, 2, 29), 951_782_400_000),
@@ -33,7 +33,6 @@ fn the_start_of_a_day_is_its_first_millisecond_in_utc() {
         let (year, month, day) = day;
         let day = Day { year, month, day };
 
-        assert_eq!(day.start(), at, "{day}");
         assert_eq!(Day::of(at), day);
     }
 }
@@ -63,46 +62,16 @@ fn a_time_is_its_day_month_hour_and_minute_in_the_time_zone() {
 }
 
 #[test]
-fn when_is_the_date_and_time_of_the_run_id() {
-    assert_eq!(
-        when("20261109T074611-83f4987b", UTC).as_deref(),
-        Some("11-09 07:46")
-    );
-    assert_eq!(when("20261109T0746", UTC).as_deref(), Some("11-09 07:46"));
-
-    for id in [
-        "",
-        "2026110",
-        "20261109T074",
-        "20261109-074611-83f4987b",
-        "2026a109T074611-83f4987b",
-        "20261109T07a611-83f4987b",
-        "2026110éT074611",
-        "20261109T07é611",
-    ] {
-        assert_eq!(when(id, UTC), None, "{id}");
-    }
-}
-
-#[test]
-fn when_shows_the_utc_run_id_in_the_time_zone() {
+fn a_month_day_time_is_in_the_time_zone() {
     let india = Zone::Fixed(19_800);
 
+    assert_eq!(month_day_time(1_794_210_371_000, UTC), "11-09 07:46");
+    assert_eq!(month_day_time(1_794_210_371_000, india), "11-09 13:16");
+    assert_eq!(month_day_time(1_794_254_400_000, india), "11-10 01:30");
+    assert_eq!(month_day_time(1_798_747_200_000, india), "01-01 01:30");
     assert_eq!(
-        when("20261109T074611-83f4987b", india).as_deref(),
-        Some("11-09 13:16")
-    );
-    assert_eq!(
-        when("20261109T200000-83f4987b", india).as_deref(),
-        Some("11-10 01:30")
-    );
-    assert_eq!(
-        when("20261231T200000", india).as_deref(),
-        Some("01-01 01:30")
-    );
-    assert_eq!(
-        when("20260301T020000", Zone::Fixed(-18_000)).as_deref(),
-        Some("02-28 21:00")
+        month_day_time(1_772_330_400_000, Zone::Fixed(-18_000)),
+        "02-28 21:00"
     );
 }
 
@@ -127,11 +96,4 @@ fn an_age_is_rounded_down_in_seconds_minutes_hours_or_days() {
         ["0s", "0s", "59s", "1m", "59m", "1h", "23h", "1d", "11d"]
     );
     assert_eq!(age(now + 5_000, now), "0s");
-}
-
-#[test]
-fn a_run_started_at_the_second_of_its_run_id() {
-    assert_eq!(started("20261113T134240-83f4987b"), Some(1_794_577_360_000));
-    assert_eq!(started("20261113T1342"), Some(1_794_577_320_000));
-    assert_eq!(started("20261113T13a2"), None);
 }

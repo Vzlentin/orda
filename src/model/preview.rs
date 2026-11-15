@@ -13,7 +13,7 @@ use super::map::Move;
 use super::new::NewView;
 use super::read::Read;
 use super::runs::RunStart;
-use super::{Model, Open, View};
+use super::{Model, Open, Serves, View};
 
 /// A workflow of `workflows outline --json`, with the steps of its script.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -597,6 +597,8 @@ pub struct Preview {
     pub title: String,
     /// The work item, as the run gets it: the typed text, the text of a todo, or the path of a contract.
     item: String,
+    /// The contract that the work item is, which the run serves.
+    serves: Option<Serves>,
     pub state: Read<Chain>,
     /// The new screen that `esc` goes back to.
     new: Box<NewView>,
@@ -618,12 +620,13 @@ pub struct Launch {
 
 impl Model {
     /// Opens the map before a run of `workflow`, or the empty map of `custom`, on the work item `item`, shown as `title`,
-    /// from the new screen, and gives it to read.
+    /// that serves the contract `serves`, from the new screen, and gives it to read.
     pub(super) fn open_preview(
         &mut self,
         workflow: Option<String>,
         title: String,
         item: String,
+        serves: Option<Serves>,
     ) -> Option<Open> {
         let View::New(new) = std::mem::replace(&mut self.view, View::Home) else {
             return None;
@@ -635,6 +638,7 @@ impl Model {
             workflow: workflow.clone(),
             title,
             item,
+            serves,
             state: Read::Reading,
             new,
             running: false,
@@ -770,9 +774,9 @@ impl Model {
     }
 
     /// `R` on a map before a run: the command that runs its workflow, or the script of its chain of two or more
-    /// workflows, on the work item, in the background. For an empty chain, in `main`, and for a workflow with no text
-    /// argument, the key line says why it does not run. It gives nothing while a start of `R` runs, while the list of
-    /// `+` is open, before the read, and for a work item with no letter or digit.
+    /// workflows, on the work item, in the background, with `--serves <slug>` for a contract. For an empty chain, in
+    /// `main`, and for a workflow with no text argument, the key line says why it does not run. It gives nothing while
+    /// a start of `R` runs, while the list of `+` is open, before the read, and for a work item with no letter or digit.
     pub fn run(&mut self) -> Option<Open> {
         let View::Preview(preview) = &mut self.view else {
             return None;
@@ -815,6 +819,10 @@ impl Model {
         let mut args: Vec<String> = [workflow, "--background", "--json"]
             .map(String::from)
             .to_vec();
+
+        if let Some(serves) = &preview.serves {
+            args.extend(["--serves".to_owned(), serves.arg()]);
+        }
 
         if usage.repo {
             args.extend(["--repo".to_owned(), dir.display().to_string()]);

@@ -10,135 +10,86 @@ use orda::model::store::StoreKey;
 use orda::model::todo::{Classifier, Todo};
 use orda::model::walk::Origin;
 use orda::model::{
-    self, Ended, HomeKey, HomeLine, Host, Mark, Model, Open, Place, Project, Run, Runs, Status,
-    View, Watch,
+    self, Ended, HomeKey, HomeLine, Host, Mark, Model, Open, Place, Project, Run, RunResult, Runs,
+    Score, State, Status, View, Watch,
 };
 
-use crate::support::NOW;
+use crate::support::{NOW, status};
 
 fn lines(lines: &[&str]) -> Vec<String> {
     lines.iter().map(|line| line.to_string()).collect()
 }
 
-fn status(text: &str) -> Status {
-    Status::from(text.to_owned())
+/// The status of a `done` run whose result has the status `status`, the exit code `code` and the score `score`.
+fn done(status: Option<&str>, code: i64, score: Option<f64>) -> Status {
+    Status {
+        state: State::Done,
+        result: Some(RunResult {
+            status: status.map(String::from),
+            code,
+            score: score.map(Score),
+        }),
+    }
 }
 
 #[test]
-fn each_status_has_its_mark() {
+fn each_state_has_its_mark() {
     let cases = [
-        ("running", Mark::AtWork, "◉"),
-        ("waiting", Mark::NeedsYou, "?"),
-        ("failed", Mark::Failed, "✗"),
-        ("aborted", Mark::Failed, "✗"),
-        ("orphaned", Mark::Failed, "✗"),
-        ("earlier-version", Mark::Failed, "✗"),
-        ("later-version", Mark::Failed, "✗"),
-        ("blocked", Mark::Failed, "✗"),
-        ("stopped", Mark::Failed, "✗"),
-        ("unjudged", Mark::Failed, "✗"),
-        ("shipped", Mark::EndedWell, "✓"),
-        ("done", Mark::EndedWell, "✓"),
-        ("judged", Mark::EndedWell, "✓"),
-        ("approved", Mark::EndedWell, "✓"),
-        ("unstarted", Mark::Open, "○"),
+        (State::Running, Mark::AtWork, "◉"),
+        (State::Waiting, Mark::NeedsYou, "?"),
+        (State::Failed, Mark::Failed, "✗"),
+        (State::Aborted, Mark::Failed, "✗"),
+        (State::Orphaned, Mark::Failed, "✗"),
+        (State::EarlierVersion, Mark::Failed, "✗"),
+        (State::LaterVersion, Mark::Failed, "✗"),
+        (State::Done, Mark::EndedWell, "✓"),
     ];
 
-    for (text, mark, symbol) in cases {
-        let status = status(text);
+    for (state, mark, symbol) in cases {
+        let status = status(state);
 
-        assert_eq!(status.as_str(), text);
-        assert_eq!(status.mark(), mark, "{text}");
-        assert_eq!(status.mark().symbol(), symbol, "{text}");
+        assert_eq!(status.as_str(), state.as_str());
+        assert_eq!(status.mark(), mark, "{state:?}");
+        assert_eq!(status.mark().symbol(), symbol, "{state:?}");
     }
-
-    assert_eq!(status("shipped"), Status::Finished("shipped".to_owned()));
-    assert_eq!(status("later-version"), Status::LaterVersion);
 }
 
 #[test]
-fn a_run_ended_when_it_finished_failed_or_was_aborted_or_orphaned() {
-    for text in ["failed", "aborted", "orphaned", "shipped", "blocked"] {
-        assert!(status(text).ended(), "{text}");
+fn a_done_run_ended_well_when_its_result_exits_0_whatever_its_status() {
+    let rejected = done(Some("rejected"), 1, None);
+    assert_eq!(rejected.mark(), Mark::Failed);
+    assert_eq!(rejected.as_str(), "rejected");
+
+    let blocked = done(Some("blocked"), 0, None);
+    assert_eq!(blocked.mark(), Mark::EndedWell);
+    assert_eq!(blocked.as_str(), "blocked");
+
+    let exit = done(None, 2, None);
+    assert_eq!(exit.mark(), Mark::Failed);
+    assert_eq!(exit.as_str(), "done");
+}
+
+#[test]
+fn the_score_of_a_result_has_two_decimals() {
+    assert_eq!(done(None, 0, Some(0.83)).score().as_deref(), Some("0.83"));
+    assert_eq!(done(None, 0, Some(1.0)).score().as_deref(), Some("1.00"));
+    assert_eq!(done(None, 0, None).score(), None);
+    assert_eq!(status(State::Done).score(), None);
+}
+
+#[test]
+fn a_run_ended_when_it_is_done_failed_or_was_aborted_or_orphaned() {
+    for state in [State::Failed, State::Aborted, State::Orphaned, State::Done] {
+        assert!(status(state).ended(), "{state:?}");
     }
 
-    for text in [
-        "running",
-        "waiting",
-        "earlier-version",
-        "later-version",
-        "unstarted",
+    for state in [
+        State::Running,
+        State::Waiting,
+        State::EarlierVersion,
+        State::LaterVersion,
     ] {
-        assert!(!status(text).ended(), "{text}");
-    }
-}
-
-#[test]
-fn the_judge_score_is_the_first_one_of_the_report() {
-    let cases: [(&[&str], Option<&str>); 8] = [
-        (
-            &[
-                "judge failed",
-                "shipped Add it in 2 rounds, judge 0.83, 4f2a9c1",
-                "judge 1.00",
-            ],
-            Some("judge 0.83"),
-        ),
-        (&["judge 1.00: the title"], Some("judge 1.00")),
-        (&["  item, judge 12.5"], Some("judge 12.5")),
-        (&["prejudge 1.00", "judge 1."], None),
-        (&["judge .50", "judge 1"], None),
-        (&["judge failed"], None),
-        (&["judge  1.00"], None),
-        (&[], None),
-    ];
-
-    for (report, score) in cases {
-        assert_eq!(model::judge(&lines(report)).as_deref(), score, "{report:?}");
-    }
-}
-
-#[test]
-fn the_branch_is_the_last_branch_line_else_the_workflow_and_the_run() {
-    let cases: [(&[&str], &str); 6] = [
-        (&["branch one", "branch two"], "two"),
-        (&["branch feat/a-b", "lesson x"], "feat/a-b"),
-        (
-            &["branch ship/x is in conflict with main; kept ship/1"],
-            "ship/20261110T100002-a1b2c302",
-        ),
-        (&[" branch one", "branch "], "ship/20261110T100002-a1b2c302"),
-        (&["branches one"], "ship/20261110T100002-a1b2c302"),
-        (&[], "ship/20261110T100002-a1b2c302"),
-    ];
-
-    for (report, branch) in cases {
-        assert_eq!(
-            model::branch(&lines(report), "ship", "20261110T100002-a1b2c302"),
-            branch,
-            "{report:?}"
-        );
-    }
-}
-
-#[test]
-fn the_question_is_the_first_line_of_the_report() {
-    let cases: [(&[&str], Option<&str>); 4] = [
-        (
-            &["question 3 of 4\nHow many levels get a shade in the map?"],
-            Some("question 3 of 4"),
-        ),
-        (&["one", "two"], Some("one")),
-        (&["\nHow many?"], None),
-        (&[], None),
-    ];
-
-    for (report, question) in cases {
-        assert_eq!(
-            model::question(&lines(report)).as_deref(),
-            question,
-            "{report:?}"
-        );
+        assert!(!status(state).ended(), "{state:?}");
     }
 }
 
@@ -163,64 +114,63 @@ fn the_chain_has_the_steps_that_run_outermost_first() {
 
 #[test]
 fn where_a_run_is_follows_its_status() {
-    let report = lines(&["shipped Add it in 2 rounds, judge 1.00, 4f2a9c1"]);
+    let shipped = done(Some("shipped"), 0, Some(1.0));
     let steps = lines(&["◉ research"]);
     let unused = || -> bool { panic!("on_main of a run that did not end") };
+    let waiting = status(State::Waiting);
 
-    assert_eq!(model::place(&status("unstarted"), &[], &[], unused), None);
     assert_eq!(
-        model::place(&status("running"), &[], &steps, unused),
+        model::place(&status(State::Running), None, &steps, unused),
         Some(Place::Steps(vec!["research".to_owned()]))
     );
     assert_eq!(
-        model::place(&status("running"), &[], &[], unused),
+        model::place(&status(State::Running), None, &[], unused),
         Some(Place::Status)
     );
     assert_eq!(
-        model::place(&status("waiting"), &[], &[], unused),
+        model::place(&waiting, None, &[], unused),
         Some(Place::Status)
     );
     assert_eq!(
-        model::place(&status("earlier-version"), &[], &[], unused),
+        model::place(&waiting, Some("question 3 of 4\nHow many?"), &[], unused),
+        Some(Place::Question("question 3 of 4".to_owned()))
+    );
+    assert_eq!(
+        model::place(&waiting, Some("\nHow many?"), &[], unused),
         Some(Place::Status)
     );
     assert_eq!(
-        model::place(&status("shipped"), &report, &[], || true),
-        None
+        model::place(&status(State::EarlierVersion), None, &[], unused),
+        Some(Place::Status)
     );
+    assert_eq!(model::place(&shipped, None, &[], || true), None);
     assert_eq!(
-        model::place(&status("shipped"), &report, &[], || false),
+        model::place(&shipped, None, &[], || false),
         Some(Place::NotOnMain(Some("judge 1.00".to_owned())))
     );
     assert_eq!(
-        model::place(&status("failed"), &[], &steps, || false),
+        model::place(&status(State::Failed), None, &steps, || false),
         Some(Place::NotOnMain(None))
     );
 }
 
 #[test]
-fn the_show_is_read_for_a_run_that_runs_or_waits_or_ended_with_a_repository() {
-    let cases = [
-        ("running", [true, true]),
-        ("waiting", [true, true]),
-        ("failed", [false, true]),
-        ("aborted", [false, true]),
-        ("orphaned", [false, true]),
-        ("shipped", [false, true]),
-        ("blocked", [false, true]),
-        ("earlier-version", [false, false]),
-        ("later-version", [false, false]),
-        ("unstarted", [false, false]),
-    ];
-
-    for (text, needs) in cases {
-        for (repository, needs) in [false, true].into_iter().zip(needs) {
-            assert_eq!(
-                model::needs_show(&status(text), repository),
-                needs,
-                "{text}, repository {repository}"
-            );
-        }
+fn the_show_is_read_for_a_run_that_runs_only() {
+    for state in [
+        State::Running,
+        State::Waiting,
+        State::Done,
+        State::Failed,
+        State::Aborted,
+        State::Orphaned,
+        State::EarlierVersion,
+        State::LaterVersion,
+    ] {
+        assert_eq!(
+            model::needs_show(&status(state)),
+            state == State::Running,
+            "{state:?}"
+        );
     }
 }
 
@@ -229,8 +179,10 @@ fn run(id: &str) -> Run {
         id: id.to_owned(),
         workflow: "ship".to_owned(),
         title: "Add it".to_owned(),
-        status: Status::Running,
+        status: status(State::Running),
         place: Place::Steps(vec!["research".to_owned()]),
+        started: None,
+        serves: None,
     }
 }
 
@@ -240,8 +192,9 @@ fn ended(id: &str) -> Ended {
         when: None,
         workflow: "ship".to_owned(),
         title: "Add it".to_owned(),
-        status: status("shipped"),
+        status: done(Some("shipped"), 0, None),
         folder: None,
+        serves: None,
     }
 }
 
@@ -250,7 +203,6 @@ fn read(id: &str) -> Runs {
     Runs {
         home: vec![run(id)],
         ended: vec![ended(id)],
-        works: Vec::new(),
     }
 }
 
@@ -259,7 +211,6 @@ fn library(ids: &[&str]) -> Runs {
     Runs {
         home: Vec::new(),
         ended: ids.iter().map(|id| ended(id)).collect(),
-        works: Vec::new(),
     }
 }
 
@@ -311,21 +262,23 @@ fn a_running_run_keeps_its_last_steps_while_a_read_has_none() {
             ..run("1")
         }],
         ended: Vec::new(),
-        works: Vec::new(),
     };
     model.read(
         "orda",
-        Ok(with(Status::Running, Place::Steps(lines(&["research"])))),
+        Ok(with(
+            status(State::Running),
+            Place::Steps(lines(&["research"])),
+        )),
     );
 
-    model.read("orda", Ok(with(Status::Running, Place::Status)));
+    model.read("orda", Ok(with(status(State::Running), Place::Status)));
     assert_eq!(model.runs()[0].place, Place::Steps(lines(&["research"])));
 
-    model.read("orda", Ok(with(Status::Waiting, Place::Status)));
+    model.read("orda", Ok(with(status(State::Waiting), Place::Status)));
     assert_eq!(model.runs()[0].place, Place::Status);
 
     // A run that waited and runs again has no steps to keep.
-    model.read("orda", Ok(with(Status::Running, Place::Status)));
+    model.read("orda", Ok(with(status(State::Running), Place::Status)));
     assert_eq!(model.runs()[0].place, Place::Status);
 }
 
@@ -364,7 +317,6 @@ fn home() -> Model {
         Ok(Runs {
             home: vec![run("2"), run("1")],
             ended: Vec::new(),
-            works: Vec::new(),
         }),
     );
     model.set_host(Host::Watched(Watch {
@@ -400,7 +352,6 @@ fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
         Ok(Runs {
             home: vec![run("3"), run("2"), run("1")],
             ended: Vec::new(),
-            works: Vec::new(),
         }),
     );
     assert_eq!(model.home_cursor(), 3);
@@ -470,11 +421,11 @@ fn enter_opens_the_map_of_a_run_of_home_and_enter_and_o_do_nothing_on_a_todo() {
 }
 
 /// The levels of a run of `status` with the steps `steps`, each with no step under it, and `implement` with one agent.
-fn steps_tree(status: &str, steps: &[&str]) -> Tree {
+fn steps_tree(status: Status, steps: &[&str]) -> Tree {
     map::tree(&Source {
         id: "2".to_owned(),
         workflow: "ship".to_owned(),
-        status: self::status(status),
+        status,
         steps: lines(steps),
         phases: vec![Phase {
             text: "implement".to_owned(),
@@ -525,7 +476,7 @@ fn a_map_follows_its_run_once_at_a_time_keeps_its_cursor_and_stops_when_the_run_
         "orda",
         "2",
         Ok(steps_tree(
-            "running",
+            self::status(State::Running),
             &["✓ research  1m", "✓ plan  2m", "◉ review"]
         ))
     ));
@@ -545,10 +496,17 @@ fn a_map_follows_its_run_once_at_a_time_keeps_its_cursor_and_stops_when_the_run_
     assert!(model.opened(
         "orda",
         "2",
-        Ok(steps_tree("running", &["✓ research  1m", "◉ implement"]))
+        Ok(steps_tree(
+            status(State::Running),
+            &["✓ research  1m", "◉ implement"]
+        ))
     ));
     assert_eq!(map_of(&model), (1, 2, false));
-    assert!(!model.opened("orda", "2", Ok(steps_tree("running", &["✓ research  1m"]))));
+    assert!(!model.opened(
+        "orda",
+        "2",
+        Ok(steps_tree(status(State::Running), &["✓ research  1m"]))
+    ));
 
     // The map under the agent view follows too, and the read of a run that ended is the last.
     assert!(matches!(model.open(), Some(Open::Agent(_))));
@@ -557,7 +515,7 @@ fn a_map_follows_its_run_once_at_a_time_keeps_its_cursor_and_stops_when_the_run_
         "orda",
         "2",
         Ok(steps_tree(
-            "shipped",
+            done(Some("shipped"), 0, None),
             &["✓ research  1m", "✓ implement  3m"]
         ))
     ));

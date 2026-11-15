@@ -124,7 +124,7 @@ fn agent_of(env: &Env, project: &Project, id: &str) -> Result<Target, String> {
         .filter_map(|entry| match entry {
             Entry::Agent {
                 mark,
-                conversation: Some(conversation),
+                conversation,
                 started_at,
                 ..
             } if !summarizer(*conversation) => Some((*mark, *conversation, *started_at)),
