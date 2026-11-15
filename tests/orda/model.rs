@@ -116,40 +116,39 @@ fn the_chain_has_the_steps_that_run_outermost_first() {
 fn where_a_run_is_follows_its_status() {
     let shipped = done(Some("shipped"), 0, Some(1.0));
     let steps = lines(&["◉ research"]);
-    let unused = || -> bool { panic!("on_main of a run that did not end") };
     let waiting = status(State::Waiting);
 
     assert_eq!(
-        model::place(&status(State::Running), None, &steps, unused),
+        model::place(&status(State::Running), None, &steps, false),
         Some(Place::Steps(vec!["research".to_owned()]))
     );
     assert_eq!(
-        model::place(&status(State::Running), None, &[], unused),
+        model::place(&status(State::Running), None, &[], false),
         Some(Place::Status)
     );
     assert_eq!(
-        model::place(&waiting, None, &[], unused),
+        model::place(&waiting, None, &[], false),
         Some(Place::Status)
     );
     assert_eq!(
-        model::place(&waiting, Some("question 3 of 4\nHow many?"), &[], unused),
+        model::place(&waiting, Some("question 3 of 4\nHow many?"), &[], false),
         Some(Place::Question("question 3 of 4".to_owned()))
     );
     assert_eq!(
-        model::place(&waiting, Some("\nHow many?"), &[], unused),
+        model::place(&waiting, Some("\nHow many?"), &[], false),
         Some(Place::Status)
     );
     assert_eq!(
-        model::place(&status(State::EarlierVersion), None, &[], unused),
+        model::place(&status(State::EarlierVersion), None, &[], false),
         Some(Place::Status)
     );
-    assert_eq!(model::place(&shipped, None, &[], || true), None);
+    assert_eq!(model::place(&shipped, None, &[], false), None);
     assert_eq!(
-        model::place(&shipped, None, &[], || false),
+        model::place(&shipped, None, &[], true),
         Some(Place::NotOnMain(Some("judge 1.00".to_owned())))
     );
     assert_eq!(
-        model::place(&status(State::Failed), None, &steps, || false),
+        model::place(&status(State::Failed), None, &steps, true),
         Some(Place::NotOnMain(None))
     );
 }

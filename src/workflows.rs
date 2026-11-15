@@ -36,14 +36,14 @@ pub struct ListedRun {
     /// The question of a waiting run.
     #[serde(default)]
     pub question: Option<String>,
-    /// The branch of the worktree of the run, if it has one.
-    #[serde(default)]
-    pub branch: Option<String>,
     #[serde(default)]
     pub started_at: Option<Time>,
     /// What the run builds, when its start named it.
     #[serde(default)]
     pub serves: Option<Serves>,
+    /// How `workflows sweep` ended the worktree of the run, once it did.
+    #[serde(default)]
+    pub swept: Option<Swept>,
     /// The Git repository of the worktree of the run, if it has one.
     pub repository: Option<PathBuf>,
 }
@@ -62,6 +62,14 @@ pub struct Unstarted {
 #[serde(rename_all = "lowercase")]
 pub enum UnstartedState {
     Unstarted,
+}
+
+/// How `workflows sweep` ended the worktree of a run: its branch landed on main, or it was dropped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Swept {
+    Landed,
+    Dropped,
 }
 
 /// A run of `workflows show <run> --json`, for its state and its steps.

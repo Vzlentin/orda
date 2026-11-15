@@ -5,7 +5,7 @@ use orda::env::{Env, Program};
 use orda::model::agent::Answer;
 use orda::model::{self, Mark, Project, RunResult, Score, Serves, State, Status};
 use orda::runs;
-use orda::workflows::{self, Call, CallEnd, Entry, Kind, Listed, ListedRun, Time};
+use orda::workflows::{self, Call, CallEnd, Entry, Kind, Listed, ListedRun, Swept, Time};
 
 use crate::support::{Sandbox, fixture, status};
 
@@ -62,9 +62,9 @@ fn parses_the_recorded_list() {
             title: "Orda: the Rust terminal app of the design, in place of the web page".to_owned(),
             status: status(State::Running),
             question: None,
-            branch: None,
             started_at: Some(Time(1_794_384_594)),
             serves: None,
+            swept: None,
             repository: Some(PathBuf::from("/home/vzl/Dev/orda")),
         }
     );
@@ -74,10 +74,6 @@ fn parses_the_recorded_list() {
     assert_eq!(judge.status.score().as_deref(), Some("1.00"));
     assert_eq!(judge.repository, None);
     let ship = run(&listed[7]);
-    assert_eq!(
-        ship.branch.as_deref(),
-        Some("feat/add-the-khan-and-parley-role-prompts")
-    );
     assert_eq!(ship.status.score().as_deref(), Some("0.00"));
     assert_eq!(run(&listed[13]).workflow, "stdin");
     assert_eq!(run(&listed[13]).status, done("approved", 0, None));
@@ -101,6 +97,20 @@ fn parses_an_unstarted_run_and_what_a_run_serves() {
     // A done run with no result ended well, with the text `done`.
     assert_eq!(run(&listed[1]).status.mark(), Mark::EndedWell);
     assert_eq!(run(&listed[1]).status.as_str(), "done");
+}
+
+#[test]
+fn parses_how_a_run_was_swept() {
+    let sandbox = Sandbox::new();
+    let env = script(
+        &sandbox,
+        r#"printf '%s' '[{"runId":"r-2","workflow":"ship","title":"t","state":"done","resumable":false,"swept":"landed","repository":"/r","steps":[]},{"runId":"r-1","workflow":"ship","title":"t","state":"done","resumable":false,"swept":"dropped","repository":"/r","steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","resumable":false,"repository":"/r","steps":[]}]'"#,
+    );
+    let listed = workflows::list(&env, &project("main", &sandbox.home)).unwrap();
+
+    assert_eq!(run(&listed[0]).swept, Some(Swept::Landed));
+    assert_eq!(run(&listed[1]).swept, Some(Swept::Dropped));
+    assert_eq!(run(&listed[2]).swept, None);
 }
 
 #[test]

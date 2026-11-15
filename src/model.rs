@@ -377,7 +377,7 @@ pub enum Place {
     Steps(Vec<String>),
     /// The first line of the question of a waiting run.
     Question(String),
-    /// A run that ended and is not on main, with the judge score of its result, such as `judge 1.00`.
+    /// A run that ended with a repository and that workflows did not sweep, with the judge score of its result, such as `judge 1.00`.
     NotOnMain(Option<String>),
     /// Its status: a running run with no step that runs and no steps from an earlier read while it runs, a waiting run
     /// with no question, or a run that another version saved.
@@ -385,12 +385,13 @@ pub enum Place {
 }
 
 /// Where a run of `status` is, from its `question`, the `steps` of its show and its result, or nothing when it is not
-/// on home: a run that ended and is on main. Only a run that ended calls `on_main`.
+/// on home: a run that ended and is not `unswept`. A run is unswept when it has a repository and workflows did not
+/// sweep it.
 pub fn place(
     status: &Status,
     question: Option<&str>,
     steps: &[String],
-    on_main: impl FnOnce() -> bool,
+    unswept: bool,
 ) -> Option<Place> {
     match status.state {
         State::Running => {
@@ -408,8 +409,9 @@ pub fn place(
                 .map_or(Place::Status, |line| Place::Question(line.to_owned())),
         ),
         State::EarlierVersion | State::LaterVersion => Some(Place::Status),
-        State::Done | State::Failed | State::Aborted | State::Orphaned => (!on_main())
-            .then(|| Place::NotOnMain(status.score().map(|score| format!("judge {score}")))),
+        State::Done | State::Failed | State::Aborted | State::Orphaned => {
+            unswept.then(|| Place::NotOnMain(status.score().map(|score| format!("judge {score}"))))
+        }
     }
 }
 

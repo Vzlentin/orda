@@ -1,10 +1,9 @@
-//! The runs of home and the library: one read of `workflows list`, of `workflows show` for the runs that run, and the
-//! Git checks of the runs that ended, and the thread that reads them, so that a read blocks no key and no draw. Also
-//! the read of the map of a run, on a thread of its own.
+//! The runs of home and the library: one read of `workflows list` and of `workflows show` for the runs that run, and
+//! the thread that reads them, so that a read blocks no key and no draw. Orda runs no Git command for a run: the list
+//! tells which runs ended swept. Also the read of the map of a run, on a thread of its own.
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
@@ -71,7 +70,7 @@ pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
         }
 
         let steps = shown.map_or(&[][..], |shown| shown.steps.as_slice());
-        runs.home.extend(line(env, run, status, steps, started));
+        runs.home.extend(line(run, status, steps, started));
     }
 
     runs.home.sort_by(|a, b| {
@@ -90,16 +89,9 @@ fn needs_you(run: &Run) -> bool {
 
 /// The line of home of `run` with `status`, the `steps` of its show and its start `started`, or nothing when it is not
 /// on home.
-fn line(
-    env: &Env,
-    run: ListedRun,
-    status: Status,
-    steps: &[String],
-    started: Option<u64>,
-) -> Option<Run> {
-    let place = model::place(&status, run.question.as_deref(), steps, || {
-        on_main(env, run.repository.as_deref(), run.branch.as_deref())
-    })?;
+fn line(run: ListedRun, status: Status, steps: &[String], started: Option<u64>) -> Option<Run> {
+    let unswept = run.repository.is_some() && run.swept.is_none();
+    let place = model::place(&status, run.question.as_deref(), steps, unswept)?;
 
     Some(Run {
         id: run.run_id,
@@ -110,18 +102,6 @@ fn line(
         started,
         serves: run.serves,
     })
-}
-
-/// Whether a run that ended is on main: it has no repository or no branch, or `branch` does not exist in its
-/// repository, or `branch` is merged into `main` there.
-pub fn on_main(env: &Env, repository: Option<&Path>, branch: Option<&str>) -> bool {
-    let (Some(dir), Some(branch)) = (repository, branch) else {
-        return true;
-    };
-    let head = format!("refs/heads/{branch}");
-
-    !git(env, dir, &["rev-parse", "--verify", "--quiet", &head])
-        || git(env, dir, &["merge-base", "--is-ancestor", &head, "main"])
 }
 
 /// The shows of the runs `ids`, with at most `SHOWS` commands at the same time. The first error fails them all.
@@ -157,18 +137,6 @@ fn show_all(
             .map(|(id, shown)| shown.map(|shown| (id, shown)))
             .collect()
     })
-}
-
-/// Runs Git with `args` in `dir`, with no input and no output, and gives whether it succeeded.
-fn git(env: &Env, dir: &Path, args: &[&str]) -> bool {
-    env.command("git")
-        .args(args)
-        .current_dir(dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
 }
 
 /// A read of the runs of the project `project`: its runs, or the error line of the read, and the parley files that the

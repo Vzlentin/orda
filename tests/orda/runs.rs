@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use orda::model::{Ended, HomeLine, Mark, Place, Project, Run, RunResult, Score, State, Status};
 use orda::runs;
 
-use crate::support::{Sandbox, copy, fixture, replace, status};
+use crate::support::{Sandbox, copy, finished_calls, fixture, replace, status};
 
 fn orda(dir: PathBuf) -> Project {
     Project {
@@ -221,7 +221,7 @@ fn reads_the_show_of_the_runs_that_run_only() {
 }
 
 #[test]
-fn the_place_of_a_run_comes_from_its_question_its_branch_and_its_score() {
+fn the_place_of_a_run_comes_from_its_question_its_sweep_and_its_score() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
     let fixtures = copy(&sandbox, "home");
@@ -234,12 +234,8 @@ fn the_place_of_a_run_comes_from_its_question_its_branch_and_its_score() {
         r#""question":"question 3 of 4\nHow many levels get a shade in the map?""#,
         r#""question":"Which shade?\nThe map has 3 levels.""#,
     );
-    // The merged branch of `...05` becomes the branch that `main` does not have.
-    replace(
-        &list,
-        r#""branch":"ship/rename-the-todo-states""#,
-        r#""branch":"ship/add-the-todo-verbs""#,
-    );
+    // `...05` was not swept: its branch is merged into `main`, and it is on home all the same.
+    replace(&list, r#""swept":"landed","#, "");
 
     let runs = runs::read(&env, &orda(repo)).unwrap();
 
@@ -251,6 +247,55 @@ fn the_place_of_a_run_comes_from_its_question_its_branch_and_its_score() {
         place(&runs.home, "20261110T100005-a1b2c305"),
         Some(&Place::NotOnMain(Some("judge 0.83".to_owned())))
     );
+}
+
+#[test]
+fn a_run_that_ended_is_on_home_only_when_it_has_a_repository_and_no_sweep() {
+    let sandbox = Sandbox::new();
+    let fixtures = sandbox.dir("fixtures");
+    let folder = sandbox.dir("not-a-repo");
+    let env = sandbox.fake(&sandbox.home, &fixtures);
+    let run = |id: &str, swept: &str| {
+        format!(
+            r#"{{"runId":"{id}","workflow":"ship","title":"{id}","state":"done","result":{{"status":"shipped","code":0,"score":1}},"resumable":false,{swept}"repository":"{}","steps":[]}}"#,
+            folder.display()
+        )
+    };
+    fs::write(
+        fixtures.join("list.json"),
+        format!(
+            "[{},{},{}]",
+            run("r-3", r#""swept":"landed","#),
+            run("r-2", r#""swept":"dropped","#),
+            run("r-1", "")
+        ),
+    )
+    .unwrap();
+
+    let runs = runs::read(&env, &orda(sandbox.home.clone())).unwrap();
+
+    assert_eq!(ids(&runs.home), ["r-1"]);
+    assert_eq!(
+        place(&runs.home, "r-1"),
+        Some(&Place::NotOnMain(Some("judge 1.00".to_owned())))
+    );
+    assert_eq!(ended_ids(&runs.ended), ["r-3", "r-2", "r-1"]);
+}
+
+#[test]
+fn a_read_of_the_runs_runs_no_git_command() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "home");
+    let env = sandbox.fake(&repo, &fixtures);
+    let log = sandbox.home.join("git.log");
+    let calls = || finished_calls(&fs::read_to_string(&log).unwrap_or_default()).len();
+    let before = calls();
+
+    runs::read(&env, &orda(repo)).unwrap();
+
+    assert!(before > 0, "the setup ran no git through the fake git");
+    assert_eq!(calls(), before);
 }
 
 #[test]
@@ -290,13 +335,19 @@ fn a_run_that_runs_has_the_status_of_its_show() {
 
     let runs = runs::read(&env, &orda(repo)).unwrap();
 
+    // `...03` ended with a repository, and the list has no sweep of it, so it stays on home.
     assert_eq!(
         ids(&runs.home),
         [
             "20261110T100001-a1b2c301",
             "20261110T100004-a1b2c304",
+            "20261110T100003-a1b2c303",
             "20261110T100002-a1b2c302",
         ]
+    );
+    assert_eq!(
+        place(&runs.home, "20261110T100003-a1b2c303"),
+        Some(&Place::NotOnMain(None))
     );
     assert_eq!(
         ended_ids(&runs.ended),
@@ -312,24 +363,6 @@ fn a_run_that_runs_has_the_status_of_its_show() {
         runs.ended[3].status,
         result(State::Done, Some("shipped"), None)
     );
-}
-
-#[test]
-fn a_run_is_on_main_when_its_branch_is_merged_or_gone_or_missing() {
-    let sandbox = Sandbox::new();
-    let repo = sandbox.dir("repo");
-    sandbox.repo(&repo, "main");
-    sandbox.git(&repo, &["branch", "merged"]);
-    sandbox.git(&repo, &["switch", "-q", "-c", "ahead"]);
-    sandbox.commit(&repo, "ahead");
-    sandbox.git(&repo, &["switch", "-q", "main"]);
-    let env = sandbox.env(&repo);
-
-    assert!(runs::on_main(&env, Some(&repo), Some("merged")));
-    assert!(runs::on_main(&env, Some(&repo), Some("gone")));
-    assert!(!runs::on_main(&env, Some(&repo), Some("ahead")));
-    assert!(runs::on_main(&env, Some(&repo), None));
-    assert!(runs::on_main(&env, None, Some("ahead")));
 }
 
 #[test]
