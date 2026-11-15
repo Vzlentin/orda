@@ -1,9 +1,10 @@
-//! The process environment, read once. Tests build an `Env` with temporary directories.
+//! The process environment, read once, and the run of a child command in it, with its error line.
+//! Tests build an `Env` with temporary directories.
 
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -140,9 +141,24 @@ impl Env {
     }
 }
 
+/// Runs `command`, which `label` names in its errors, with no input, and gives its stdout. A command that does not start
+/// gives `<label>: <error>`, and a command that fails gives its error line.
+pub fn run(mut command: Command, label: &str) -> Result<Vec<u8>, String> {
+    let output = command
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|error| format!("{label}: {error}"))?;
+
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(failure(label, &output))
+    }
+}
+
 /// The error line of `output` of a command that failed: its stderr lines joined with a space, else `<command> exited
 /// with <code>`.
-pub fn failure(command: &str, output: &Output) -> String {
+fn failure(command: &str, output: &Output) -> String {
     let stderr = String::from_utf8_lossy(&output.stderr);
     let lines: Vec<&str> = stderr
         .lines()

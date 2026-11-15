@@ -2,7 +2,6 @@
 //! start of the host when none runs, the add of a typed work item of khan to the list of the project, and the spawn of
 //! the child of the project agent.
 
-use std::process::Stdio;
 use std::sync::mpsc::Sender;
 use std::thread;
 
@@ -156,17 +155,8 @@ fn launch_host(env: &Env, project: &str) -> Result<(), String> {
     let args = ["--project", project, "tree", "--json"];
     let command = format!("harness {}", args.join(" "));
 
-    let output = env
-        .command(&env.harness.name)
-        .args(&env.harness.args)
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("{command}: {error}"))?;
+    let mut cmd = env.command(&env.harness.name);
+    cmd.args(&env.harness.args).args(args);
 
-    if output.status.success() {
-        Ok(())
-    } else {
-        Err(env::failure(&command, &output))
-    }
+    env::run(cmd, &command).map(|_| ())
 }

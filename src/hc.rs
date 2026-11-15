@@ -1,7 +1,6 @@
 //! The `hc` command: the labels of the hc terminal of Orda, and the commands that run in hc terminals beside it.
 
 use std::collections::BTreeMap;
-use std::process::Stdio;
 
 use serde::Deserialize;
 
@@ -43,16 +42,9 @@ pub fn labels(env: &Env, terminal: &str) -> Result<Vec<String>, String> {
 /// Runs `hc` with `args` and no input, and gives its output. A command that fails gives its error line.
 pub fn run(env: &Env, args: &[String]) -> Result<String, String> {
     let command = format!("hc {}", args.join(" "));
-    let output = env
-        .command("hc")
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("{command}: {error}"))?;
+    let mut cmd = env.command("hc");
+    cmd.args(args);
+    let stdout = env::run(cmd, &command)?;
 
-    if !output.status.success() {
-        return Err(env::failure(&command, &output));
-    }
-
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    Ok(String::from_utf8_lossy(&stdout).into_owned())
 }

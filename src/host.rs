@@ -402,16 +402,7 @@ pub struct Child {
     pub provider: String,
     pub model: String,
     pub thinking: String,
-    /// Its working directory.
-    pub cwd: PathBuf,
     pub state: ChildState,
-}
-
-impl Child {
-    /// Its label: its name, else its handle.
-    pub fn label(&self) -> &str {
-        self.name.as_deref().unwrap_or(&self.handle)
-    }
 }
 
 /// A request of the type `kind` to `target`: with its handle, or with its conversation.

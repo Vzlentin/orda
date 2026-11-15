@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
@@ -79,6 +78,15 @@ pub struct Shown {
     pub status: Status,
     /// The step and log lines of the progress of the run.
     pub steps: Vec<String>,
+    /// The agent that `workflows attach` opens, when the run has one.
+    #[serde(default)]
+    pub agent: Option<RunAgent>,
+}
+
+/// The agent of a run, in `workflows show <run> --json`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct RunAgent {
+    pub conversation: u64,
 }
 
 /// A run of `workflows show <run> --json`, with its todos and its calls, for its map.
@@ -277,14 +285,7 @@ impl Id {
 
 /// The agents of a run, from `workflows show <run> --agents --json`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Agents {
-    pub run_id: String,
-    pub workflow: String,
-    pub title: String,
-    #[serde(flatten)]
-    pub status: Status,
-    pub ended: bool,
     /// The lines of the tree of the agents, in order.
     pub agents: Vec<Entry>,
 }
@@ -542,20 +543,11 @@ fn parse<T: DeserializeOwned>(args: &[&str], stdout: &[u8]) -> Result<T, Error> 
 /// fails gives its stderr lines joined with a space, else `workflows <args> exited with <code>`.
 fn output(env: &Env, project: &Project, dir: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
     let command = format!("workflows {}", args.join(" "));
-
-    let output = env
-        .command(&env.workflows.name)
-        .args(&env.workflows.args)
+    let mut cmd = env.command(&env.workflows.name);
+    cmd.args(&env.workflows.args)
         .args(args)
         .current_dir(dir)
-        .env("HARNESS_PROJECT", &project.name)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| Error(format!("{command}: {error}")))?;
+        .env("HARNESS_PROJECT", &project.name);
 
-    if !output.status.success() {
-        return Err(Error(env::failure(&command, &output)));
-    }
-
-    Ok(output.stdout)
+    env::run(cmd, &command).map_err(Error)
 }

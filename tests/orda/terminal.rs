@@ -227,19 +227,29 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
     pty.wait("agent", |rows| rows == screen("Agent (100 columns)"));
 
     pty.send("o");
-    let hc_log = || fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
-    let run = until(
+    let harness_log = || fs::read_to_string(sandbox.home.join("harness.log")).unwrap_or_default();
+    let attach = until(
         || {
-            let run = finished_calls(&hc_log()).get(1).map(|call| call.join("\n"));
-            if run.is_none() {
+            let attach = finished_calls(&harness_log())
+                .into_iter()
+                .find(|call| call.iter().any(|arg| arg == "attach"))
+                .map(|call| call.join("\n"));
+            if attach.is_none() {
                 thread::sleep(Duration::from_millis(20));
             }
-            run
+            attach
         },
-        || format!("no hc run: {}", hc_log()),
+        || format!("no harness attach: {}", harness_log()),
     );
-    assert!(run.starts_with("run\n--bg\n"), "{run}");
-    assert!(run.ends_with("\nattach\n--conversation\n769"), "{run}");
+    assert!(
+        attach.ends_with("attach\n--conversation\n769\n--side"),
+        "{attach}"
+    );
+    let hc_log = fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
+    assert!(
+        finished_calls(&hc_log).iter().all(|call| call[0] != "run"),
+        "{hc_log}"
+    );
 
     pty.send("\x1b");
     pty.wait("ship map again", |rows| {
@@ -318,7 +328,8 @@ fn orda_on(sandbox: &Sandbox, fixtures: &str) -> Command {
     command
 }
 
-/// The binary on the `map` fixtures, with the fake `hc` first on `PATH` and the terminal id that the Agent screen of `docs/screens.md` needs.
+/// The binary on the `map` fixtures, with the fake `hc` and the fake `harness` first on `PATH`, and the terminal id that
+/// the Agent screen of `docs/screens.md` needs.
 fn orda_walking(sandbox: &Sandbox) -> Command {
     let mut command = orda_on(sandbox, "map");
     command

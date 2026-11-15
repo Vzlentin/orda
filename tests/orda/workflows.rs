@@ -175,8 +175,6 @@ fn parses_the_recorded_detail_and_agents() {
     assert_eq!(child.calls.len(), 5);
 
     let agents = workflows::agents(&env, &orda, id).unwrap();
-    assert_eq!(agents.run_id, id);
-    assert!(agents.ended);
     assert_eq!(
         agents.agents[0],
         Entry::Phase {
@@ -217,7 +215,7 @@ fn parses_the_recorded_detail_and_agents() {
     );
 
     let ee = workflows::agents(&env, &orda, "20261111T035447-ee47717c").unwrap();
-    assert_eq!(ee.workflow, "campaign");
+    assert_eq!(ee.agents.len(), 283);
 }
 
 #[test]

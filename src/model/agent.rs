@@ -18,7 +18,7 @@ pub enum Target {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pick {
     Agent(Target),
-    /// The run with this ID: its agent that works, else its last agent that started.
+    /// The run with this ID: its `agent` in `workflows show <run> --json`.
     Run(String),
 }
 

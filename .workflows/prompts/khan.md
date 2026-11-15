@@ -58,7 +58,7 @@ The target is the branch that the work item names, `main` by default. For a `shi
 5. Push the target branch with `git push`.
 6. When step 2 did not find the run branch on `<remote>`, delete it there with `git push <remote> --delete <run branch>`. Else, keep it.
 7. Wait for the CI of the target push as in step 3, with `--branch <target>`. The merge is a fast-forward, so `<sha>` is the same commit. When no trigger matches a push to the target branch, do not wait. When a CI run fails, stop and end your turn with the failure.
-8. For a `ship` or `campaign` run, run `workflows prune <run-id> --yes`. It removes the worktree, the local branch and the terminals of the run. For a `thermoloop` run, do not run `workflows prune`: it takes only a run with its own worktree, and the worktree of a `thermoloop` run belongs to its child run. When the report of the `thermoloop` run ends with `worktree <path>`, run `git worktree remove <path>`. Else, there is nothing to remove. Do not delete the branch of the change, because it existed before the run.
+8. For a `ship` or `campaign` run, run `workflows sweep <run-id> --yes`. It removes the worktree and the local branch of the run. For a `thermoloop` run, do not run `workflows sweep`: it takes only a run with its own worktree, and the worktree of a `thermoloop` run belongs to its child run. When the report of the `thermoloop` run ends with `worktree <path>`, run `git worktree remove <path>`. Else, there is nothing to remove. Do not delete the branch of the change, because it existed before the run.
 
 Then start the next run, or end your turn with the landed commits.
 

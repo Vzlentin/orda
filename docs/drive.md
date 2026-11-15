@@ -75,7 +75,7 @@ A drive costs up to the budget of the tester, plus the real parley and ship that
 
 ## State folder
 
-`tools/drive-folder.sh` makes and removes the folders of a drive. The state of a drive is in `S`, the folder `drive` of the folder of the run: `${XDG_STATE_HOME:-~/.local/state}/workflows/runs/<run>/drive`. `workflows prune` keeps it. `S` holds the environment file `env.sh`, the wrappers and the fake `open` in `bin/`, the Pi agent folder `pi-agent/`, the `config/` and `state/` folders of the project `qa`, the log of the stack check `check.log`, its repository `repo/`, the log of the fake `open`, the answers of the tester `answer-<turn>.md`, and the build logs.
+`tools/drive-folder.sh` makes and removes the folders of a drive. The state of a drive is in `S`, the folder `drive` of the folder of the run: `${XDG_STATE_HOME:-~/.local/state}/workflows/runs/<run>/drive`. `workflows sweep` keeps it. `S` holds the environment file `env.sh`, the wrappers and the fake `open` in `bin/`, the Pi agent folder `pi-agent/`, the `config/` and `state/` folders of the project `qa`, the log of the stack check `check.log`, its repository `repo/`, the log of the fake `open`, the answers of the tester `answer-<turn>.md`, and the build logs.
 
 A socket path has at most 104 bytes on macOS, and `S` can be long. So the sockets go through `T`, `/tmp/drive-<run>`: it holds the socket of `term.py`, and `T/state` is a link to `S/state`. `T/state` is the `XDG_STATE_HOME` of the programs under test, so the socket of the harness host is also short.
 
