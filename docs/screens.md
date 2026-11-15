@@ -592,6 +592,65 @@ enter ok · type to correct · ? explain ·
  enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                     
 ```
 
+## Parley read-back with a goal (40 columns)
+
+```text
+parley  Decide the levels an…  read-back
+                                        
+  goal  Each level of the map shows in  
+        its own shade, so the eye finds 
+        the level of a box at once      
+                                        
+  1  The levels: 5 levels, one shade    
+     each, as the workflows nest today  
+                                        
+  2  The shades: the theme colors, one  
+     for each level                     
+                                        
+  3  The accent: the accent of the theme
+                                        
+  4  The muted color: the muted color of
+enter ok · type to correct · ? explain ·
+```
+
+## Parley read-back with a goal (100 columns)
+
+```text
+ parley  Decide the levels and shades                                                     read-back 
+                                                                                                    
+   goal  Each level of the map shows in its own shade, so the eye finds the level of a box at once  
+                                                                                                    
+   1  The levels: 5 levels, one shade each, as the workflows nest today                             
+                                                                                                    
+   2  The shades: the theme colors, one for each level                                              
+                                                                                                    
+   3  The accent: the accent of the theme                                                           
+                                                                                                    
+   4  The muted color: the muted color of the theme, a step darker on the selected line             
+      you said  darker on the selected line, so the cursor reads                                    
+                                                                                                    
+ enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                         
+```
+
+## Parley read-back with a goal (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                                 read-back 
+                                                                                                                                                                
+   goal  Each level of the map shows in its own shade, so the eye finds the level of a box at once                                                              
+                                                                                                                                                                
+   1  The levels: 5 levels, one shade each, as the workflows nest today                                                                                         
+                                                                                                                                                                
+   2  The shades: the theme colors, one for each level                                                                                                          
+                                                                                                                                                                
+   3  The accent: the accent of the theme                                                                                                                       
+                                                                                                                                                                
+   4  The muted color: the muted color of the theme, a step darker on the selected line                                                                         
+      you said  darker on the selected line, so the cursor reads                                                                                                
+                                                                                                                                                                
+ enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                     
+```
+
 ## Parley contract (40 columns)
 
 ```text

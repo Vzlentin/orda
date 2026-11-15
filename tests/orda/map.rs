@@ -209,22 +209,34 @@ fn esc_while_the_map_reads_drops_the_keys_that_came_before_it() {
 }
 
 #[test]
-fn below_60_columns_down_goes_through_the_rounds_of_the_ship_to_its_judge() {
-    let sandbox = Sandbox::new();
-    let mut app = ship(&sandbox);
-    app.resize(Size::new(40, 10));
-    assert_eq!(cursor(&app), (0, 2, 0));
+fn below_60_columns_down_goes_through_the_rounds_of_the_ship_to_its_judge_and_the_first_up_goes_back()
+ {
+    for width in [40, 50] {
+        let sandbox = Sandbox::new();
+        let mut app = ship(&sandbox);
+        app.resize(Size::new(width, 10));
+        assert_eq!(cursor(&app), (0, 2, 0), "{width} columns");
 
-    for line in [(0, 3, 0), (1, 0, 0), (1, 1, 0), (0, 4, 0)] {
+        for line in [(0, 3, 0), (1, 0, 0), (1, 1, 0), (0, 4, 0)] {
+            press(&mut app, KeyCode::Down);
+            assert_eq!(cursor(&app), line, "{width} columns");
+        }
+
+        let rows = screen_of(&app, width, 10);
+        assert!(rows[8].starts_with("✓ judge"), "{width} columns: {rows:?}");
+        let mut terminal = terminal(width, 10);
+        draw(&mut terminal, &app);
+        assert_eq!(
+            terminal.backend().buffer()[(0, 8)].bg,
+            SELECTED,
+            "{width} columns"
+        );
+
         press(&mut app, KeyCode::Down);
-        assert_eq!(cursor(&app), line);
+        assert_eq!(cursor(&app), (0, 4, 0), "{width} columns");
+        press(&mut app, KeyCode::Up);
+        assert_eq!(cursor(&app), (1, 1, 0), "{width} columns");
     }
-
-    let rows = screen_of(&app, 40, 10);
-    assert!(rows[8].starts_with("✓ judge"), "{rows:?}");
-    let mut terminal = terminal(40, 10);
-    draw(&mut terminal, &app);
-    assert_eq!(terminal.backend().buffer()[(0, 8)].bg, SELECTED);
 }
 
 #[test]

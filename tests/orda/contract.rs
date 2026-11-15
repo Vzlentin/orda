@@ -275,6 +275,7 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
             file: Some(File {
                 status: Some("contract".to_owned()),
                 title: Some("The c".to_owned()),
+                goal: None,
                 project: Some("orda".to_owned()),
                 asks: Vec::new(),
             }),

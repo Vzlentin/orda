@@ -1,5 +1,6 @@
 //! The parley view: the sketch and the question of the last answer of a parley agent, then its options, each with its
-//! key, and the key of your own words. On the read-back and on the contract, the terms of the parley file.
+//! key, and the key of your own words. On the read-back, the goal of the parley file, then its terms. On the contract,
+//! its terms.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -25,6 +26,9 @@ const CONTRACT: &str = "contract";
 
 /// The mark before the words of a term.
 const YOU_SAID: &str = "you said";
+
+/// The mark before the goal of a parley file.
+const GOAL: &str = "goal";
 
 /// The first row of the view while the agent works before its first answer, the row under the label of a sent `?` or
 /// `A` until its answer, and the only row while the view is behind its agent.
@@ -157,6 +161,31 @@ fn term_lines(term: &Term, width: usize) -> Vec<Line<'static>> {
     rows.into_iter().chain(words).collect()
 }
 
+/// The lines of the goal of the parley file of `view` in `width` columns, then a blank line, or none when the file has
+/// no goal: `goal` in the muted color, two spaces, and the goal wrapped in the room after them. The next lines start at
+/// the column of the goal.
+fn goal(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
+    let Some(goal) = view.file.as_ref().and_then(|file| file.goal.as_deref()) else {
+        return Vec::new();
+    };
+    let lead = " ".repeat(GOAL.len() + 2);
+    let mut rows = Marked::parse(&format!("{lead}{goal}")).rows(lead.len(), width);
+
+    if let Some(first) = rows.first_mut()
+        && let Some(span) = first.spans.first_mut()
+    {
+        span.content = span.content[lead.len()..].to_owned().into();
+        first.spans.insert(0, Span::raw("  "));
+        first
+            .spans
+            .insert(0, Span::styled(GOAL, Style::new().fg(MUTED)));
+    }
+    rows.into_iter()
+        .chain([Line::default()])
+        .map(|line| (line, false))
+        .collect()
+}
+
 /// The lines of the option `key` with `label` in `width` columns: the key, two spaces, and the label wrapped in the
 /// room after them. The next lines start at the column of the label. The plan has `my plan` in the muted color at the
 /// right edge of its last line: when that line has no room for two spaces and `my plan`, it wraps again in the room
@@ -192,8 +221,8 @@ pub(super) fn room(body: Rect) -> ViewSize {
 /// says so. The aside comes first: on a question, and on the terms when it answers a `?` or an `A` of the view. The
 /// label of the key that the last answer answers comes above the aside, or above the question when that answer is the
 /// question. On a question, its text lines, a blank line, then the lines of each option and of your own
-/// words, which show the sent draft. On the read-back and on the contract, the terms with a blank line between two,
-/// then the sent draft.
+/// words, which show the sent draft. On the read-back, the goal and a blank line first. On the read-back and on the
+/// contract, the terms with a blank line between two, then the sent draft.
 fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
     let stage = view.stage();
 
@@ -229,7 +258,11 @@ fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
             .map(|ask| question(view, ask, draft, width))
             .unwrap_or_default(),
         ViewStage::Behind => return vec![working_line()],
-        ViewStage::ReadBack | ViewStage::Contract => terms(view, draft, width),
+        ViewStage::ReadBack => goal(view, width)
+            .into_iter()
+            .chain(terms(view, draft, width))
+            .collect(),
+        ViewStage::Contract => terms(view, draft, width),
     };
 
     let mut lines: Vec<(Line, bool)> = head.into_iter().chain(body).collect();

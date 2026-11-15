@@ -41,12 +41,14 @@ pub fn title_or<'a>(file: Option<&'a File>, other: &'a str) -> &'a str {
     file.and_then(|file| file.title.as_deref()).unwrap_or(other)
 }
 
-/// A parley file: its status, its title, its project, and its decisions as asks.
+/// A parley file: its status, its title, its goal, its project, and its decisions as asks.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(from = "RawFile")]
 pub struct File {
     pub status: Option<String>,
     pub title: Option<String>,
+    /// The goal of the parley: what its decisions are for.
+    pub goal: Option<String>,
     /// The name of the harness project of the parley, which the parley tool writes.
     pub project: Option<String>,
     pub asks: Vec<Ask>,
@@ -59,6 +61,8 @@ struct RawFile {
     status: Option<String>,
     #[serde(default)]
     title: Option<String>,
+    #[serde(default)]
+    goal: Option<String>,
     #[serde(default)]
     project: Option<String>,
     #[serde(default)]
@@ -108,6 +112,7 @@ impl From<RawFile> for File {
         File {
             status: raw.status,
             title: raw.title,
+            goal: raw.goal,
             project: raw.project,
             asks: raw.decisions.into_iter().map(Ask::from).collect(),
         }

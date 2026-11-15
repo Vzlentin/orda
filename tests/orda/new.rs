@@ -708,6 +708,7 @@ fn model() -> Model {
             file: Some(File {
                 status: Some("contract".to_owned()),
                 title: Some("The c".to_owned()),
+                goal: None,
                 project: Some("orda".to_owned()),
                 asks: Vec::new(),
             }),
@@ -930,6 +931,7 @@ fn a_parley_from_typed_text_shows_the_title_of_its_file_once_it_reads() {
     let file = File {
         status: None,
         title: Some("The levels of the map".to_owned()),
+        goal: None,
         project: Some("orda".to_owned()),
         asks: Vec::new(),
     };

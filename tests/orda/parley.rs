@@ -1375,6 +1375,54 @@ fn the_read_back_shows_the_terms_and_enter_sends_ok() {
 }
 
 #[test]
+fn the_read_back_shows_the_goal() {
+    let sandbox = Sandbox::new();
+    let (_host, app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-goal");
+
+    for width in [40, 100, 160] {
+        let heading = format!("Parley read-back with a goal ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+
+    let mut terminal = terminal(100, 20);
+    draw(&mut terminal, &app);
+    let buffer = terminal.backend().buffer();
+    for x in 3..7 {
+        assert_eq!(buffer[(x, 2)].fg, MUTED, "{x}");
+    }
+    assert_ne!(buffer[(9, 2)].fg, MUTED);
+}
+
+#[test]
+fn a_correction_that_changes_only_the_goal_shows_the_new_goal() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-goal");
+
+    presses(
+        &mut app,
+        &[KeyCode::Char('g'), KeyCode::Char('o'), KeyCode::Enter],
+    );
+    host.requests_of("input", &mut app, 1);
+    replace(
+        &sandbox.state.join("parley/levels-and-shades.json"),
+        "so the eye finds the level of a box at once",
+        "so a box tells its level by its shade",
+    );
+    host.push_watch("c0ffee02", &answered(50, "The goal changed."));
+
+    until(
+        || {
+            app.receive(Duration::from_millis(50));
+            screen_of(&app, 100, 30)[2]
+                .contains("so a box tells its level by its shade")
+                .then_some(())
+        },
+        || "no new goal on the read-back".to_owned(),
+    );
+}
+
+#[test]
 fn the_close_of_the_parley_view_reads_the_parley_folder() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-read-back");
