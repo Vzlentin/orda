@@ -8,7 +8,8 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::home::{READ_BACK, agent_place};
-use super::{BACKGROUND, MUTED, TEXT, after, color, cut, hang, wrap, wrap_kept};
+use super::marks::{self, Marked};
+use super::{BACKGROUND, MUTED, TEXT, color, cut};
 use crate::model::parley::{
     Ask, Asked, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize, ViewStage,
 };
@@ -115,16 +116,27 @@ fn label(asked: Asked) -> (Line<'static>, bool) {
     )
 }
 
-/// The lines of `text` in `width` columns, each wrapped as `wrap_kept` wraps it, and each with `mark`, whether it has
-/// the background of the cursor.
-fn text_lines<'a>(
+/// The lines of the draft `text` in `width` columns, each wrapped as `Marked::kept` wraps it, and each with the
+/// background of the cursor. The text shows as typed.
+fn draft_lines<'a>(
     text: impl IntoIterator<Item = &'a str>,
     width: usize,
-    mark: bool,
 ) -> impl Iterator<Item = (Line<'static>, bool)> {
     text.into_iter()
-        .flat_map(move |line| wrap_kept(line, width))
-        .map(move |line| (Line::from(line), mark))
+        .flat_map(move |line| Marked::plain(line.to_owned()).kept(width))
+        .map(|line| (line, true))
+}
+
+/// The lines of the text of an answer `text` in `width` columns, with its bold and its tables (see `marks::lines`),
+/// each wrapped as `Marked::kept` wraps it.
+fn marked_lines<'a>(
+    text: impl IntoIterator<Item = &'a str>,
+    width: usize,
+) -> impl Iterator<Item = (Line<'static>, bool)> {
+    marks::lines(text)
+        .into_iter()
+        .flat_map(move |line| line.kept(width))
+        .map(|line| (line, false))
 }
 
 /// The lines of `term` in `width` columns: its number, two spaces, its title, `: ` and its label, wrapped with the next
@@ -133,44 +145,37 @@ fn text_lines<'a>(
 fn term_lines(term: &Term, width: usize) -> Vec<Line<'static>> {
     let key = format!("{}  ", term.n);
     let said = format!("{}{YOU_SAID}  ", " ".repeat(key.width()));
-    let text = format!("{}: {}", term.title, term.label);
+    let text = format!("{key}{}: {}", term.title, term.label);
 
-    let rows = hang(&text, &key, width).into_iter().map(Line::from);
+    let rows = Marked::parse(&text).rows(key.len(), width);
     let words = term
         .words
         .iter()
-        .flat_map(|words| hang(words, &said, width))
-        .map(|line| Line::styled(line, Style::new().fg(MUTED)));
+        .flat_map(|words| Marked::parse(&format!("{said}{words}")).rows(said.len(), width))
+        .map(|line| line.style(Style::new().fg(MUTED)));
 
-    rows.chain(words).collect()
+    rows.into_iter().chain(words).collect()
 }
 
 /// The lines of the option `key` with `label` in `width` columns: the key, two spaces, and the label wrapped in the
-/// room after them. The next lines start at the column of the label. The first line of the plan leaves room for
-/// `my plan`, in the muted color at its right edge.
+/// room after them. The next lines start at the column of the label. The plan has `my plan` in the muted color at the
+/// right edge of its last line: when that line has no room for two spaces and `my plan`, it wraps again in the room
+/// less them.
 fn option_lines(key: char, label: &str, plan: bool, width: usize) -> Vec<Line<'static>> {
     let lead = format!("{key}  ");
+    let text = Marked::plain(format!("{lead}{label}"));
 
     if !plan {
-        return hang(label, &lead, width)
-            .into_iter()
-            .map(Line::from)
-            .collect();
+        return text.rows(lead.len(), width);
     }
-    let room = width.saturating_sub(lead.width());
-    let mut rows = after(
-        &lead,
-        wrap(label, room.saturating_sub(2 + MY_PLAN.width()), room),
-    )
-    .into_iter();
-    let first = rows.next().unwrap_or_default();
-    let spaces = width.saturating_sub(first.width() + MY_PLAN.width());
-    let head = Line::from(vec![
-        Span::raw(format!("{first}{}", " ".repeat(spaces))),
-        Span::styled(MY_PLAN, Style::new().fg(MUTED)),
-    ]);
-
-    std::iter::once(head).chain(rows.map(Line::from)).collect()
+    let mut rows = text.rows_before(lead.len(), width, 2 + MY_PLAN.width());
+    if let Some(last) = rows.last_mut() {
+        let spaces = width.saturating_sub(last.width() + MY_PLAN.width());
+        last.spans.push(Span::raw(" ".repeat(spaces)));
+        last.spans
+            .push(Span::styled(MY_PLAN, Style::new().fg(MUTED)));
+    }
+    rows
 }
 
 /// The room of the answer in `body`, the body of the parley view: its columns after the indent, and its rows.
@@ -206,7 +211,7 @@ fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
                     .asked
                     .map(label)
                     .into_iter()
-                    .chain(text_lines(aside.text.lines(), width, false))
+                    .chain(marked_lines(aside.text.lines(), width))
                     .chain([(Line::default(), false)])
             })
             .collect(),
@@ -252,7 +257,7 @@ fn terms(view: &ParleyView, draft: Option<&str>, width: usize) -> Vec<(Line<'sta
 
     if let Some(draft) = draft {
         lines.push((Line::default(), false));
-        lines.extend(text_lines(draft.lines(), width, true));
+        lines.extend(draft_lines(draft.lines(), width));
     }
     lines
 }
@@ -270,7 +275,7 @@ fn question(
     let marked = view.sent.as_ref().and_then(|sent| sent.key(own));
 
     let mut lines: Vec<(Line, bool)> =
-        text_lines(ask.text.iter().map(String::as_str), width, false).collect();
+        marked_lines(ask.text.iter().map(String::as_str), width).collect();
 
     let mut options: Vec<(Line, bool)> = ask
         .options

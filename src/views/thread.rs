@@ -7,7 +7,8 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::{MUTED, TEXT, cut, draw_rows, reading, wrap};
+use super::wrap::wrap;
+use super::{MUTED, TEXT, cut, draw_rows, reading};
 use crate::day::day_time;
 use crate::model::Model;
 use crate::model::read::Read;

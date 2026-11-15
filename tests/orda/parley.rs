@@ -16,7 +16,7 @@ use orda::model::{
 };
 use orda::workflows::Id;
 use ratatui::crossterm::event::{Event, KeyCode};
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
 use crate::support::{
@@ -120,8 +120,8 @@ fn t_on_the_parley_opens_its_view_at_40_and_160_columns() {
             "  How many levels get a shade in the",
             "  map?",
             "",
-            "  a  5 levels, one shade each,   my plan",
-            "     as the workflows nest today",
+            "  a  5 levels, one shade each, as the",
+            "     workflows nest today        my plan",
             "  b  3 levels: your chain, a workflow,",
             "     an agent",
             "  c  your own words",
@@ -173,15 +173,16 @@ fn answer(id: u64, text: &str) -> Value {
     })
 }
 
-/// The fixtures of `host` in the sandbox, whose reply of the watch of the parley ends with the answer `text`.
-fn reply_with(sandbox: &Sandbox, text: &str) -> PathBuf {
+/// The fixtures of `host` in the sandbox, whose reply of the watch of the parley ends with the answers `texts`, in
+/// order.
+fn reply_with(sandbox: &Sandbox, texts: &[&str]) -> PathBuf {
     let fixtures = copy(sandbox, "host");
     let path = fixtures.join("watch-c0ffee02.jsonl");
     let mut reply: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
-    reply["value"]["view"]["entries"]
-        .as_array_mut()
-        .unwrap()
-        .push(answer(49, text));
+    let entries = reply["value"]["view"]["entries"].as_array_mut().unwrap();
+    for (id, text) in (49..).zip(texts) {
+        entries.push(answer(id, text));
+    }
     fs::write(&path, format!("{reply}\n")).unwrap();
     fixtures
 }
@@ -189,7 +190,7 @@ fn reply_with(sandbox: &Sandbox, text: &str) -> PathBuf {
 #[test]
 fn a_reply_whose_last_answer_has_no_options_shows_it_above_the_question() {
     let sandbox = Sandbox::new();
-    let _host = Host::serve(&sandbox, "orda", &reply_with(&sandbox, LINK));
+    let _host = Host::serve(&sandbox, "orda", &reply_with(&sandbox, &[LINK]));
     let mut app = crate::support::start(&sandbox);
     wait_until(&mut app, "agents", |model| model.agents().len() == 2);
 
@@ -599,8 +600,8 @@ fn long_options_wrap_under_their_label_and_keep_every_word() {
         [
             "  Which one do you pick for the long run of the test?",
             "",
-            "  a  alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike        my plan",
-            "     november oscar papa quebec romeo sierra tango",
+            "  a  alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima mike november oscar",
+            "     papa quebec romeo sierra tango                                                        my plan",
             "  b  uniform victor whiskey xray yankee zulu, then the long tail of the second option that wraps",
             "     too",
             "  c  your own words",
@@ -614,16 +615,15 @@ fn long_options_wrap_under_their_label_and_keep_every_word() {
 
     let rows = screen_of(&app, 40, 15);
     assert_eq!(
-        rows[2..14],
+        rows[2..13],
         [
             "  Which one do you pick for the long run",
             "  of the test?",
             "",
-            "  a  alpha bravo charlie delta   my plan",
-            "     echo foxtrot golf hotel india",
-            "     juliett kilo lima mike november",
-            "     oscar papa quebec romeo sierra",
-            "     tango",
+            "  a  alpha bravo charlie delta echo",
+            "     foxtrot golf hotel india juliett",
+            "     kilo lima mike november oscar papa",
+            "     quebec romeo sierra tango   my plan",
             "  b  uniform victor whiskey xray yankee",
             "     zulu, then the long tail of the",
             "     second option that wraps too",
@@ -1427,7 +1427,7 @@ fn a_parley_that_works_before_its_first_answer_says_so() {
 fn a_wrapped_line_of_an_answer_starts_at_the_column_of_its_first_line() {
     let sandbox = Sandbox::new();
     let text = "README.md\n    an indented line that is much wider than the room of the view at forty columns\n\nWhich?\n\na  yes\nb  no";
-    let _host = Host::serve(&sandbox, "orda", &reply_with(&sandbox, text));
+    let _host = Host::serve(&sandbox, "orda", &reply_with(&sandbox, &[text]));
     let mut app = crate::support::start(&sandbox);
     wait_until(&mut app, "agents", |model| model.agents().len() == 2);
     press(&mut app, KeyCode::Enter);
@@ -1511,4 +1511,136 @@ fn a_tree_event_at_the_read_back_reads_the_parley_file_again() {
         },
         || "no read-back after the tree event".to_owned(),
     );
+}
+
+/// A question whose text has a table with bold in its heading and one row longer than the others.
+const TABLE: &str = "| **option** | lines | cost |
+|---|---|---|
+| a | 5 | none |
+| b | 12 | a second file to keep |
+
+Which one do you keep?
+
+a  five levels in one file  my plan
+b  twelve lines in two files";
+
+/// An explanation of the question `TABLE`, with bold and a list item that wraps at 40 columns.
+const EXPLAINED: &str = "**Option a:** five levels in one file.
+- **Gains:** each level of the map gets its own shade.";
+
+/// The app with the parley view open on a reply that ends with the answers `texts`, once its question shows.
+fn open_with(sandbox: &Sandbox, texts: &[&str]) -> (Host, App) {
+    let host = Host::serve(sandbox, "orda", &reply_with(sandbox, texts));
+    let mut app = crate::support::start(sandbox);
+    wait_until(&mut app, "agents", |model| model.agents().len() == 2);
+    press(&mut app, KeyCode::Enter);
+    let aside = texts.len() > 1;
+    wait_until(
+        &mut app,
+        "the question",
+        |model| matches!(model.view(), View::Parley(view) if view.ask.is_some() && view.aside.is_some() == aside),
+    );
+
+    (host, app)
+}
+
+#[test]
+fn bold_and_tables_of_an_answer_show_with_no_marks() {
+    let sandbox = Sandbox::new();
+    let (_host, app) = open_with(&sandbox, &[TABLE, EXPLAINED]);
+
+    for width in [40, 100, 160] {
+        let heading = format!("Parley with marks ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+}
+
+/// The text of the cells of row `y` of `buffer` from column `x` that have `Modifier::BOLD`, and of those that do not.
+fn bold_split(buffer: &ratatui::buffer::Buffer, y: u16) -> (String, String) {
+    let mut bold = String::new();
+    let mut plain = String::new();
+
+    for x in 0..buffer.area.width {
+        let cell = &buffer[(x, y)];
+        match cell.modifier.contains(Modifier::BOLD) {
+            true => bold.push_str(cell.symbol()),
+            false => plain.push_str(cell.symbol()),
+        }
+    }
+    (bold, plain.trim_end().to_owned())
+}
+
+#[test]
+fn the_text_between_two_stars_is_bold_and_keeps_its_color() {
+    let sandbox = Sandbox::new();
+    let (_host, app) = open_with(&sandbox, &[TABLE, EXPLAINED]);
+    let mut terminal = terminal(100, 16);
+    draw(&mut terminal, &app);
+    let buffer = terminal.backend().buffer();
+
+    assert!(rows(&terminal).iter().all(|row| !row.contains("**")));
+    assert_eq!(
+        bold_split(buffer, 2),
+        (
+            "Option a:".to_owned(),
+            "    five levels in one file.".to_owned()
+        )
+    );
+    assert_eq!(
+        bold_split(buffer, 3),
+        (
+            "Gains:".to_owned(),
+            "   -  each level of the map gets its own shade.".to_owned()
+        )
+    );
+    assert_eq!(bold_split(buffer, 5).0, "option");
+    assert_eq!(buffer[(5, 2)].fg, Color::Reset);
+}
+
+/// The plan of finding 14: at 50 columns, a first-row rule puts `my plan` between two of its words.
+const PLAN: &str = "# Print a greeting, above the print line";
+
+#[test]
+fn my_plan_ends_the_last_row_of_the_plan() {
+    let sandbox = Sandbox::new();
+    let question = format!("Where does the greeting go?\n\na  {PLAN}  my plan\nb  below it");
+    let (_host, app) = open_with(&sandbox, &[&question]);
+
+    assert_eq!(
+        screen_of(&app, 50, 9)[2..7],
+        [
+            "  Where does the greeting go?",
+            "",
+            "  a  # Print a greeting, above the print",
+            "     line                                  my plan",
+            "  b  below it",
+        ]
+        .map(|row| format!("{row:50}"))
+    );
+
+    for width in [40u16, 100, 160] {
+        let rows = screen_of(&app, width, 10);
+        let first = rows
+            .iter()
+            .position(|row| row.trim_start().starts_with("a  #"))
+            .unwrap();
+        let last = rows
+            .iter()
+            .position(|row| row.trim_start().starts_with("b  below"))
+            .unwrap()
+            - 1;
+        let edge = if width < 60 { "my plan" } else { "my plan " };
+        assert!(rows[last].ends_with(edge), "{width}: {rows:?}");
+        let words: Vec<&str> = rows[first..=last]
+            .iter()
+            .flat_map(|row| row.split_whitespace())
+            .collect();
+        let plan: Vec<&str> = PLAN.split_whitespace().chain(["my", "plan"]).collect();
+        assert_eq!(
+            words,
+            ["a"].into_iter().chain(plan).collect::<Vec<_>>(),
+            "{width}"
+        );
+    }
 }

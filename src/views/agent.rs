@@ -7,7 +7,9 @@ use ratatui::text::{Line, Span};
 use serde_json::{Map, Value};
 use unicode_width::UnicodeWidthStr;
 
-use super::{MUTED, TEXT, after, color, wrap, wrap_kept};
+use super::marks::Marked;
+use super::wrap::wrap;
+use super::{MUTED, TEXT, color};
 use crate::model::agent::{AgentView, Answer};
 
 /// The key line of the agent view.
@@ -143,10 +145,11 @@ fn name(agent: &AgentView, width: usize) -> Vec<Line<'static>> {
     ])]
 }
 
-/// The rows of `text` in `room` columns: each line wraps as `wrap_kept` wraps it.
+/// The rows of `text` in `room` columns: each line wraps as `Marked::kept` wraps it, and shows as typed.
 fn block(text: &str, room: usize) -> Vec<String> {
     text.lines()
-        .flat_map(|line| wrap_kept(line, room))
+        .flat_map(|line| Marked::plain(line.to_owned()).kept(room))
+        .map(|line| line_text(&line))
         .collect()
 }
 
@@ -234,10 +237,30 @@ fn scalar(value: &Value) -> String {
 /// `text` in rows of `room` columns, after `first` on the first row and after as many spaces as `first` has columns on
 /// the next rows: each line of `text` wraps in the columns after `first`.
 fn hang_rows(first: &str, text: &str, room: usize) -> Vec<String> {
-    after(
-        first,
-        parts(text, room.saturating_sub(first.width()).max(1)),
-    )
+    let pad = " ".repeat(first.width());
+    let width = room.max(first.width() + 1);
+    let mut lines: Vec<&str> = text.lines().collect();
+    if lines.is_empty() {
+        lines.push("");
+    }
+
+    lines
+        .into_iter()
+        .enumerate()
+        .flat_map(|(index, line)| {
+            let lead = if index == 0 { first } else { &pad };
+            Marked::plain(format!("{lead}{line}")).rows(lead.len(), width)
+        })
+        .map(|line| line_text(&line))
+        .collect()
+}
+
+/// The text of the spans of `line`.
+fn line_text(line: &Line) -> String {
+    line.spans
+        .iter()
+        .map(|span| span.content.as_ref())
+        .collect()
 }
 
 /// The parts of `text` in `width` columns: each line of `text` wraps, and an empty text gives one empty part.

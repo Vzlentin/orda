@@ -5,11 +5,13 @@ mod boxes;
 mod home;
 mod library;
 mod map;
+mod marks;
 mod new;
 mod page;
 pub mod parley;
 mod preview;
 mod thread;
+mod wrap;
 
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect, Size};
@@ -380,103 +382,5 @@ fn color(mark: Mark) -> Color {
         Mark::EndedWell => SUCCESS,
         Mark::Failed => ERROR,
         Mark::Open | Mark::Stopped => MUTED,
-    }
-}
-
-/// `line` in lines of at most `width` columns, the first one in at most `first` columns: it breaks at the last space that
-/// fits, and drops the spaces there, else at the last character that fits.
-fn wrap(line: &str, first: usize, width: usize) -> Vec<String> {
-    let mut lines = Vec::new();
-    let mut rest = line;
-
-    loop {
-        let room = if lines.is_empty() { first } else { width };
-
-        if rest.width() <= room {
-            break;
-        }
-
-        let mut used = 0;
-        let mut end = 0;
-        let mut space = None;
-
-        for (at, char) in rest.char_indices() {
-            used += char.width().unwrap_or(0);
-
-            // A space just after the room is a place to break too.
-            if char == ' ' {
-                space = Some(at);
-            }
-            if used > room {
-                break;
-            }
-            end = at + char.len_utf8();
-        }
-
-        // A first character wider than the line still takes a line of its own.
-        let end = end.max(rest.chars().next().map_or(0, char::len_utf8));
-
-        match space.filter(|space| *space > 0) {
-            Some(space) => {
-                lines.push(rest[..space].trim_end().to_owned());
-                rest = rest[space..].trim_start_matches(' ');
-            }
-            None => {
-                lines.push(rest[..end].to_owned());
-                rest = &rest[end..];
-            }
-        }
-    }
-
-    lines.push(rest.to_owned());
-    lines
-}
-
-/// `line` in lines of at most `width` columns, as `wrap` breaks it, with each next line at the column of the first
-/// character of `line` that is not a space, or after its list marker (`- `, `* ` or digits and `. `) when it has one.
-fn wrap_kept(line: &str, width: usize) -> Vec<String> {
-    let indent = line.len() - line.trim_start_matches(' ').len();
-    let at = indent + marker(&line[indent..]);
-
-    if at == 0 || at >= width {
-        return wrap(line, width, width);
-    }
-    hang(&line[at..], &line[..at], width)
-}
-
-/// `text` wrapped by `wrap` in the columns of `width` after `lead`, with `lead` before its first line.
-fn hang(text: &str, lead: &str, width: usize) -> Vec<String> {
-    let room = width.saturating_sub(lead.width());
-
-    after(lead, wrap(text, room, room))
-}
-
-/// `parts` with `lead` before the first one, and as many spaces as `lead` has columns before each next one.
-fn after(lead: &str, parts: Vec<String>) -> Vec<String> {
-    let pad = " ".repeat(lead.width());
-
-    parts
-        .into_iter()
-        .enumerate()
-        .map(|(index, part)| match index {
-            0 => format!("{lead}{part}"),
-            _ => format!("{pad}{part}"),
-        })
-        .collect()
-}
-
-/// The width of the list marker at the start of `text`: `- `, `* `, or ASCII digits then `. `. Zero when it has none.
-fn marker(text: &str) -> usize {
-    if text.starts_with("- ") || text.starts_with("* ") {
-        return 2;
-    }
-    let digits = text.len()
-        - text
-            .trim_start_matches(|char: char| char.is_ascii_digit())
-            .len();
-
-    match digits > 0 && text[digits..].starts_with(". ") {
-        true => digits + 2,
-        false => 0,
     }
 }

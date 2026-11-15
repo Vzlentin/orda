@@ -307,8 +307,8 @@ parley  Decide the levels and s…  3 of 4
   How many levels get a shade in the    
   map?                                  
                                         
-  a  5 levels, one shade each,   my plan
-     as the workflows nest today        
+  a  5 levels, one shade each, as the   
+     workflows nest today        my plan
   b  3 levels: your chain, a workflow,  
      an agent                           
   c  your own words                     
@@ -402,6 +402,73 @@ a b c answer · ? explain · A artifact ·
                                                                                                     
                                                                                                     
  the parley works · esc back                                                                        
+```
+
+## Parley with marks (40 columns)
+
+```text
+parley  Decide the levels and s…  3 of 4
+                                        
+  Option a: five levels in one file.    
+  - Gains: each level of the map gets   
+    its own shade.                      
+                                        
+  option  lines  cost                   
+  ──────  ─────  ─────────────────────  
+  a       5      none                   
+  b       12     a second file to keep  
+                                        
+  Which one do you keep?                
+                                        
+  a  five levels in one file     my plan
+  b  twelve lines in two files          
+  c  your own words                     
+                                        
+a b c answer · ? explain · A artifact · 
+```
+
+## Parley with marks (100 columns)
+
+```text
+ parley  Decide the levels and shades                                               question 3 of 4 
+                                                                                                    
+   Option a: five levels in one file.                                                               
+   - Gains: each level of the map gets its own shade.                                               
+                                                                                                    
+   option  lines  cost                                                                              
+   ──────  ─────  ─────────────────────                                                             
+   a       5      none                                                                              
+   b       12     a second file to keep                                                             
+                                                                                                    
+   Which one do you keep?                                                                           
+                                                                                                    
+   a  five levels in one file                                                               my plan 
+   b  twelve lines in two files                                                                     
+   c  your own words                                                                                
+                                                                                                    
+ a b c answer · ? explain · A artifact · esc back                                                   
+```
+
+## Parley with marks (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                           question 3 of 4 
+                                                                                                                                                                
+   Option a: five levels in one file.                                                                                                                           
+   - Gains: each level of the map gets its own shade.                                                                                                           
+                                                                                                                                                                
+   option  lines  cost                                                                                                                                          
+   ──────  ─────  ─────────────────────                                                                                                                         
+   a       5      none                                                                                                                                          
+   b       12     a second file to keep                                                                                                                         
+                                                                                                                                                                
+   Which one do you keep?                                                                                                                                       
+                                                                                                                                                                
+   a  five levels in one file                                                                                                                           my plan 
+   b  twelve lines in two files                                                                                                                                 
+   c  your own words                                                                                                                                            
+                                                                                                                                                                
+ a b c answer · ? explain · A artifact · esc back                                                                                                               
 ```
 
 ## Parley read-back (40 columns)
