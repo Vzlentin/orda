@@ -13,7 +13,7 @@ use serde_json::Value;
 use crate::env::{self, Env};
 use crate::host::Todo;
 use crate::model::agent::Answer;
-use crate::model::preview::{Outline, Text, Usage};
+use crate::model::preview::Script;
 use crate::model::{Mark, Project, Serves, State, Status};
 
 /// A run of `workflows list --json`: a run with a task, or a run directory whose run has no task.
@@ -423,81 +423,23 @@ pub fn resume(env: &Env, project: &Project, id: &str, answer: &str) -> Result<()
     .map(|_| ())
 }
 
-/// The workflows of `workflows outline --json` in `dir`, with the steps of each one.
-pub fn outline(env: &Env, project: &Project, dir: &Path) -> Result<Vec<Outline>, Error> {
+/// The entries of `workflows outline --json` in `dir`, one for each script, in its order.
+pub fn outline(env: &Env, project: &Project, dir: &Path) -> Result<Vec<Script>, Error> {
     let args = ["outline", "--json"];
 
     parse(&args, &output(env, project, dir, &args)?)
 }
 
-/// The outline of `workflow` in `dir`, from `workflows outline <workflow> --json`.
+/// The entry of `workflow` in `dir`, from `workflows outline <workflow> --json`.
 pub fn outline_of(
     env: &Env,
     project: &Project,
     dir: &Path,
     workflow: &str,
-) -> Result<Outline, Error> {
+) -> Result<Script, Error> {
     let args = ["outline", workflow, "--json"];
 
     parse(&args, &output(env, project, dir, &args)?)
-}
-
-/// The usage of `workflow` in `dir`, from the line `usage: …` of `workflows <workflow> --help`, as workflows gives no
-/// JSON of the arguments of a workflow.
-pub fn usage(env: &Env, project: &Project, dir: &Path, workflow: &str) -> Result<Usage, Error> {
-    let args = [workflow, "--help"];
-    let stdout = output(env, project, dir, &args)?;
-    let text = String::from_utf8_lossy(&stdout);
-
-    text.lines()
-        .find_map(|line| line.strip_prefix("usage: "))
-        .map(read_usage)
-        .ok_or_else(|| Error(format!("workflows {}: no usage line", args.join(" "))))
-}
-
-/// The usage of the usage line `line`: whether it has `--repo`, and its text argument. A positional text argument, such
-/// as `[<item.md> | <text>]`, wins over a text option, such as `[--item <item.md | text>]`.
-fn read_usage(line: &str) -> Usage {
-    let mut usage = Usage::default();
-
-    for part in parts(line) {
-        if let Some(option) = part.strip_prefix("--") {
-            let (name, value) = option.split_once(' ').unwrap_or((option, ""));
-
-            usage.repo |= name == "repo";
-            if value.ends_with("| text>") && usage.text.is_none() {
-                usage.text = Some(Text::Option(name.to_owned()));
-            }
-        } else if part.starts_with('<') && part.ends_with("| <text>") {
-            usage.text = Some(Text::Positional);
-        }
-    }
-
-    usage
-}
-
-/// The parts of a usage line: the text in each `[…]`, and each word outside them, with the `<…>` value after an option.
-fn parts(line: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut rest = line.trim();
-
-    while !rest.is_empty() {
-        let (part, after) = if let Some(inside) = rest.strip_prefix('[') {
-            inside.split_once(']').unwrap_or((inside, ""))
-        } else if rest.starts_with("--")
-            && let Some((option, value)) = rest.split_once(' ')
-            && value.starts_with('<')
-            && let Some(close) = value.find('>')
-        {
-            rest.split_at(option.len() + 1 + close + 1)
-        } else {
-            rest.split_once(' ').unwrap_or((rest, ""))
-        };
-        parts.push(part);
-        rest = after.trim_start();
-    }
-
-    parts
 }
 
 /// The outcome line of a start: the run ID and the state of the run.

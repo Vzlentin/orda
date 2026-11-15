@@ -9,7 +9,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::boxes::{self, GAP, PAD, Placed};
 use super::{MUTED, TEXT, cut_spans};
-use crate::model::preview::{Node, Preview};
+use crate::model::preview::{Node, Outline, Preview};
 use crate::model::walk::Cursor;
 
 /// The key line of the chain of a map before a run, of the list of `+`, and of a level under the chain, with the short
@@ -73,8 +73,8 @@ pub fn top(preview: &Preview, width: usize, short: bool) -> (Line<'static>, Vec<
 }
 
 /// Draws the level of `preview` that shows in `area`: as boxes, or as a list when `short`. The chain ends with `+` from
-/// 60 columns. The list of `+` shows the workflows of `outline`, with the labels of their steps. A map that reads or
-/// failed draws nothing.
+/// 60 columns. The list of `+` shows the workflows of `outline`, with the labels of their steps, or the error of a bad
+/// meta. A map that reads or failed draws nothing.
 pub fn draw(frame: &mut Frame, area: Rect, preview: &Preview, short: bool) {
     let Some(chain) = preview.state.ready() else {
         return;
@@ -85,13 +85,14 @@ pub fn draw(frame: &mut Frame, area: Rect, preview: &Preview, short: bool) {
     if let Some(adding) = chain.adding() {
         let entries = chain
             .plan
-            .outlines
+            .scripts
             .iter()
             .enumerate()
-            .map(|(index, outline)| {
+            .map(|(index, script)| {
+                let about = script.outline().map_or_else(str::to_owned, Outline::labels);
                 (
-                    vec![Span::raw(outline.workflow.clone())],
-                    outline.labels(),
+                    vec![Span::raw(script.workflow().to_owned())],
+                    about,
                     index == adding,
                 )
             })

@@ -4,6 +4,7 @@
 use super::agent::Note;
 use super::contract::Shelved;
 use super::map::Move;
+use super::preview::Script;
 use super::{
     Agent, AgentPlace, AgentState, Edit, Mark, Model, Open, Role, Serves, Todo, View, sort, step,
 };
@@ -27,8 +28,8 @@ pub enum With {
     Custom,
 }
 
-/// The workflows of `with` that have a row of their own, in order, with what they do. Orda holds these texts, as
-/// `outline` gives no description.
+/// The workflows of `with` that have a row of their own, in order, with what they do. Orda holds these texts, as the
+/// screens show them.
 const DESCRIBED: [(&str, &str); 3] = [
     ("campaign", "split it into items, and ship each one"),
     ("ship", "one item, onto a new branch"),
@@ -53,6 +54,8 @@ pub enum Row {
     One { with: With, about: &'static str },
     /// The other workflows of `outline`, in its order.
     Others(Vec<String>),
+    /// A script of `outline` whose meta is bad, with its error. It cannot be selected.
+    Bad { workflow: String, error: String },
 }
 
 impl Row {
@@ -60,14 +63,16 @@ impl Row {
         match self {
             Row::One { with: one, .. } => one == with,
             Row::Others(names) => matches!(with, With::Workflow(name) if names.contains(name)),
+            Row::Bad { .. } => false,
         }
     }
 
-    /// The entry that `↑` and `↓` select in the row.
+    /// The entry that `↑` and `↓` select in the row. A script with a bad meta has none.
     fn first(&self) -> Option<With> {
         match self {
             Row::One { with, .. } => Some(with.clone()),
             Row::Others(names) => names.first().cloned().map(With::Workflow),
+            Row::Bad { .. } => None,
         }
     }
 }
@@ -135,8 +140,8 @@ pub struct NewView {
     pub text: String,
     pub focus: Section,
     pub with: With,
-    /// The workflows of `workflows outline --json` in the directory of the project, in its order.
-    workflows: Vec<String>,
+    /// The scripts of `workflows outline --json` in the directory of the project, in its order.
+    scripts: Vec<Script>,
     /// The selected work item of the list, or none for the typed line.
     item: Option<Key>,
 }
@@ -149,16 +154,30 @@ impl NewView {
         items.iter().position(|item| item.key() == *key)
     }
 
-    /// The rows of `with`: `parley`, `khan`, the workflows with a row of their own that `outline` gives, `custom` when it
-    /// gives a workflow, then one row of the other workflows of `outline`, when it has any.
+    /// The rows of `with`: `parley`, `khan`, the workflows with a row of their own that `outline` gives with a good
+    /// meta, `custom` when it gives one, one row of the other workflows with a good meta, when it has any, then one row
+    /// for each script with a bad meta.
     pub fn rows(&self) -> Vec<Row> {
-        let described = |workflow: &String| DESCRIBED.iter().any(|(name, _)| name == workflow);
-        let others: Vec<String> = self
-            .workflows
+        let workflows: Vec<&str> = self
+            .scripts
+            .iter()
+            .filter(|script| script.outline().is_ok())
+            .map(Script::workflow)
+            .collect();
+        let described = |workflow: &&str| DESCRIBED.iter().any(|(name, _)| name == workflow);
+        let others: Vec<String> = workflows
             .iter()
             .filter(|workflow| !described(workflow))
-            .cloned()
+            .map(|workflow| (*workflow).to_owned())
             .collect();
+        let bad = self.scripts.iter().filter_map(|script| {
+            let error = script.outline().err()?;
+
+            Some(Row::Bad {
+                workflow: script.workflow().to_owned(),
+                error: error.to_owned(),
+            })
+        });
         let agents = [
             (With::Parley, "the questions first"),
             (With::Khan, "it picks the workflows, and it lands"),
@@ -169,12 +188,13 @@ impl NewView {
             .chain(
                 DESCRIBED
                     .iter()
-                    .filter(|(name, _)| self.workflows.iter().any(|workflow| workflow == name))
+                    .filter(|(name, _)| workflows.contains(name))
                     .map(|(name, about)| (With::Workflow((*name).to_owned()), *about)),
             )
-            .chain((!self.workflows.is_empty()).then_some((With::Custom, "an empty map")))
+            .chain((!workflows.is_empty()).then_some((With::Custom, "an empty map")))
             .map(|(with, about)| Row::One { with, about })
             .chain((!others.is_empty()).then_some(Row::Others(others)))
+            .chain(bad)
             .collect()
     }
 
@@ -257,7 +277,7 @@ impl Model {
                 text: String::new(),
                 focus: Section::Item,
                 with: With::Parley,
-                workflows: Vec::new(),
+                scripts: Vec::new(),
                 item: None,
             }));
         }
@@ -274,7 +294,7 @@ impl Model {
             text: String::new(),
             focus: Section::With,
             with: With::Parley,
-            workflows: Vec::new(),
+            scripts: Vec::new(),
             item: Some(Key::Contract(slug.to_owned())),
         };
 
@@ -311,8 +331,8 @@ impl Model {
             .collect()
     }
 
-    /// Takes the workflows of `outline` in the directory of `project`, or the error of its read, for the new screen.
-    pub fn outlined(&mut self, project: &str, workflows: Result<Vec<String>, String>) -> bool {
+    /// Takes the scripts of `outline` in the directory of `project`, or the error of its read, for the new screen.
+    pub fn outlined(&mut self, project: &str, scripts: Result<Vec<Script>, String>) -> bool {
         if project != self.project().name {
             return false;
         }
@@ -320,8 +340,8 @@ impl Model {
             return false;
         };
 
-        match workflows {
-            Ok(workflows) => view.workflows = workflows,
+        match scripts {
+            Ok(scripts) => view.scripts = scripts,
             Err(error) => self.note = Some(Note::Failed(error)),
         }
 

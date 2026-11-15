@@ -1,2 +1,0 @@
-usage: workflows thermoloop [--item <item.md | text>] [--base <value>] [--rounds <n>] [--repo <repository>] [--prompts <folder>] [--agents <name>=<provider/id>:<thinking>,...] [<change>] [--background] [--json]
-Review a change (the current branch, a PR, a ref or a range), and fix it in rounds until the reviewer answers SHIP.

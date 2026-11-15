@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use super::agent::Note;
-use super::chain::{CHAIN, Meta};
-use super::preview::{self, Chain, Fields, Outline, Preview};
+use super::chain::CHAIN;
+use super::preview::{self, Chain, Fields, Preview, Script};
 use super::reply::Draft;
 use super::{Model, Open, View};
 
@@ -34,13 +34,6 @@ impl Part {
             Part::Script(workflow) => format!("no script {workflow}.js"),
         }
     }
-}
-
-/// What a changed script gives: its new outline, and its meta or the error of its read.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Script {
-    pub outline: Outline,
-    pub meta: Result<Meta, String>,
 }
 
 /// What changed in the folder of a map before a run: the roles that `m` set, and the parts that the editor changed.
@@ -182,8 +175,9 @@ impl Model {
     }
 
     /// Takes the change of `part` by the editor in the folder of the map `id` of `project`, while it shows, and gives
-    /// whether it took it. A script gives its new outline and meta, which replace those of the map. `chain.js` is no
-    /// change, as Orda writes it again at each change of the chain. A read that failed shows its error.
+    /// whether it took it. A script gives its new entry of `outline`, which replaces that of the map, and an entry with
+    /// a bad meta shows its error. `chain.js` is no change, as Orda writes it again at each change of the chain. A read
+    /// that failed shows its error.
     pub fn edited(
         &mut self,
         project: &str,
@@ -203,8 +197,11 @@ impl Model {
 
         match read {
             Ok(Some(script)) => {
+                if let Err(error) = script.outline() {
+                    self.note = Some(Note::Failed(error.to_owned()));
+                }
                 if let Some(chain) = preview.state.ready_mut() {
-                    chain.reread(script.outline, script.meta);
+                    chain.reread(script);
                 }
             }
             Ok(None) => {}

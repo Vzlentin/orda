@@ -725,7 +725,7 @@ impl App {
                 }
                 Message::Started(started) => self.started(started),
                 Message::Outline(outlined) => {
-                    self.model.outlined(&outlined.project, outlined.workflows)
+                    self.model.outlined(&outlined.project, outlined.scripts)
                 }
                 Message::Preview(previewed) => self.previewed(previewed),
                 Message::Edited(edited) => {

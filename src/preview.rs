@@ -9,18 +9,17 @@ use std::sync::mpsc::Sender;
 use std::thread::{self, JoinHandle};
 
 use crate::env::{self, Env};
-use crate::meta;
 use crate::model::Project;
 use crate::model::chain::CHAIN;
-use crate::model::preview::{Help, Plan, Roles, Table};
+use crate::model::preview::{self, Plan, Roles, Script, Table};
 use crate::projects::MAIN;
 use crate::workflows;
 
-/// The workflows of `outline` in the directory of a project, or the error of the read.
+/// The scripts of `outline` in the directory of a project, or the error of the read.
 #[derive(Debug)]
 pub struct Outlined {
     pub project: String,
-    pub workflows: Result<Vec<String>, String>,
+    pub scripts: Result<Vec<Script>, String>,
 }
 
 /// The read of the map before a run `id`: its temporary folder and what it shows, or its error.
@@ -95,28 +94,21 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Reads the workflows of `outline` in the directory of `project` on a thread, and sends them to `sender`.
+/// Reads the scripts of `outline` in the directory of `project` on a thread, and sends them to `sender`.
 pub fn list<M: From<Outlined> + Send + 'static>(env: Env, project: Project, sender: Sender<M>) {
     thread::spawn(move || {
-        let workflows = workflows::outline(&env, &project, &project.dir)
-            .map(|outlines| {
-                outlines
-                    .into_iter()
-                    .map(|outline| outline.workflow)
-                    .collect()
-            })
-            .map_err(|error| error.to_string());
+        let scripts =
+            workflows::outline(&env, &project, &project.dir).map_err(|error| error.to_string());
         // The send fails only when the app ended, and then no one waits for the read.
         let _ = sender.send(M::from(Outlined {
             project: project.name,
-            workflows,
+            scripts,
         }));
     });
 }
 
 /// Reads the map before a run `id` of `workflow`, or the empty map of `custom`, on a thread: it makes its folder, and
-/// reads `outline` and the usage of the workflow in it, the meta of the workflows, and the tables of the models of the
-/// roles. It sends the read to `sender`.
+/// reads `outline` and the tables of the models of the roles in it. It sends the read to `sender`.
 pub fn read<M: From<Previewed> + Send + 'static>(
     env: Env,
     project: Project,
@@ -135,30 +127,21 @@ pub fn read<M: From<Previewed> + Send + 'static>(
     })
 }
 
-/// The folder of a map before a run of `workflow`, or of the empty map of `custom`, and what the map shows. The read of
-/// the meta of a workflow that fails keeps its error, which shows only when the chain needs that meta.
+/// The folder of a map before a run of `workflow`, or of the empty map of `custom`, and what the map shows. The read
+/// fails when `outline` does not give `workflow`, or gives the error of its meta. The error of the meta of another
+/// workflow shows only when the chain needs that meta.
 fn plan(
     env: &Env,
     project: &Project,
     workflow: Option<String>,
 ) -> Result<(Arc<Folder>, Plan), String> {
     let folder = Folder::make(env)?;
-    let outlines =
+    let scripts =
         workflows::outline(env, project, &folder.path).map_err(|error| error.to_string())?;
-    let help = match workflow {
-        Some(workflow) => Some(Help {
-            usage: workflows::usage(env, project, &folder.path, &workflow)
-                .map_err(|error| error.to_string())?,
-            workflow,
-        }),
-        None => None,
-    };
-    let metas = outlines
-        .iter()
-        .map(|outline| outline.workflow.as_str())
-        .chain(help.as_ref().map(|help| help.workflow.as_str()))
-        .map(|workflow| (workflow.to_owned(), meta::read(env, &folder.path, workflow)))
-        .collect();
+
+    if let Some(workflow) = &workflow {
+        preview::outline_of(&scripts, workflow)?;
+    }
     let roles = roles(env, &folder.path.join(WORKFLOWS))?;
     let dir = (project.name != MAIN).then(|| project.dir.clone());
     let shown = dir.as_deref().map(|dir| shown(env, dir));
@@ -166,9 +149,7 @@ fn plan(
     Ok((
         Arc::new(folder),
         Plan {
-            outlines,
-            help,
-            metas,
+            scripts,
             roles,
             dir,
             shown,

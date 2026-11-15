@@ -9,11 +9,12 @@ use orda::model::agent::Note;
 use orda::model::new::{Row, With};
 use orda::model::read::Read;
 use ratatui::crossterm::event::KeyCode;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::chain::node_check;
 use crate::support::{
-    Sandbox, copy, fixture, press, presses, replace, screen, screen_of, wait_until, write_parley,
+    BAD, Sandbox, bad_fixtures, copy, fixture, press, presses, replace, screen, screen_of,
+    wait_until, write_parley,
 };
 
 /// The typed work item.
@@ -56,8 +57,8 @@ pub fn write_tables(sandbox: &Sandbox) {
     .unwrap();
 }
 
-/// The recorded scripts of the package, in the saved folder, which the temporary folder copies, so that Orda reads
-/// their meta.
+/// The recorded scripts of the package, in the saved folder, which the temporary folder copies, so that the editor
+/// opens them.
 pub fn write_scripts(sandbox: &Sandbox) {
     let scripts = sandbox
         .state
@@ -83,9 +84,9 @@ pub fn add(app: &mut App, workflow: &str) {
     };
     let index = chain
         .plan
-        .outlines
+        .scripts
         .iter()
-        .position(|outline| outline.workflow == workflow)
+        .position(|script| script.workflow() == workflow)
         .unwrap();
     presses(app, &vec![KeyCode::Down; index]);
     press(app, KeyCode::Enter);
@@ -118,7 +119,7 @@ pub fn open_new(app: &mut App) {
     wait_until(
         app,
         "the workflows",
-        |model| matches!(model.view(), View::New(view) if view.rows().len() == 7),
+        |model| matches!(model.view(), View::New(view) if view.rows().len() >= 7),
     );
 }
 
@@ -229,7 +230,6 @@ fn the_with_list_has_the_workflows_of_outline_and_the_arrows_pick_one_of_the_oth
 #[test]
 fn the_chain_map_before_the_run_at_100_columns() {
     let sandbox = Sandbox::new();
-    write_scripts(&sandbox);
     let mut app = start(&sandbox, &fixture("new"));
     press(&mut app, KeyCode::Down);
     pick(&mut app, 2);
@@ -386,6 +386,11 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
         start_args(&sandbox, &mut app),
         ["ship", "--background", "--json", "--repo", &repo, TYPED]
     );
+    assert!(
+        !sandbox.log().iter().any(|line| line.contains("--help")),
+        "{:?}",
+        sandbox.log()
+    );
 
     // It ran in the temporary folder, with the project, and the folder had the saved folder.
     let log = sandbox.log();
@@ -435,6 +440,11 @@ fn r_runs_thermoloop_on_a_contract_with_its_path_as_its_item_option_and_its_slug
     assert!(
         sandbox.log().iter().any(|line| line
             .contains(" thermoloop --background --json --serves orda-agents-a-todo-and-a-view ")),
+        "{:?}",
+        sandbox.log()
+    );
+    assert!(
+        !sandbox.log().iter().any(|line| line.contains("--help")),
         "{:?}",
         sandbox.log()
     );
@@ -519,7 +529,16 @@ fn a_map_that_does_not_read_shows_its_error_and_removes_its_folder() {
     let sandbox = Sandbox::new();
     let fixtures = copy(&sandbox, "new");
     let mut app = start(&sandbox, &fixtures);
-    fs::remove_file(fixtures.join("help-ship.txt")).unwrap();
+    let error = "ship: meta.outline/0/kind must be agent, run or loop";
+    let outline = fixtures.join("outline.json");
+    let mut entries: Vec<Value> =
+        serde_json::from_str(&fs::read_to_string(&outline).unwrap()).unwrap();
+    for entry in &mut entries {
+        if entry["workflow"] == "ship" {
+            *entry = json!({ "workflow": "ship", "error": error });
+        }
+    }
+    fs::write(&outline, Value::from(entries).to_string()).unwrap();
     press(&mut app, KeyCode::Tab);
     presses(&mut app, &[KeyCode::Down; 3]);
     press(&mut app, KeyCode::Enter);
@@ -529,7 +548,19 @@ fn a_map_that_does_not_read_shows_its_error_and_removes_its_folder() {
         |model| matches!(model.view(), View::Preview(preview) if matches!(preview.state, Read::Failed(_))),
     );
 
-    assert_eq!(app.model().alert(), Some("workflows: no run --help"));
+    assert_eq!(app.model().alert(), Some(error));
+    assert_eq!(folders(&sandbox), 0);
+
+    // A workflow that `outline` no longer gives does not read either.
+    fs::write(&outline, "[]").unwrap();
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the error",
+        |model| matches!(model.view(), View::Preview(preview) if matches!(preview.state, Read::Failed(_))),
+    );
+    assert_eq!(app.model().alert(), Some("ship: not in workflows outline"));
     assert_eq!(folders(&sandbox), 0);
 }
 
@@ -551,7 +582,6 @@ fn hint(app: &App) -> Option<&Note> {
 #[test]
 fn custom_opens_an_empty_chain_that_plus_and_minus_change_and_r_runs_its_script() {
     let sandbox = Sandbox::new();
-    write_scripts(&sandbox);
     let mut app = start(&sandbox, &fixture("new"));
     type_text(&mut app, TYPED);
     pick(&mut app, 5);
@@ -646,9 +676,33 @@ return { ...step2, subject: subjectOf(item) }
 }
 
 #[test]
+fn a_script_with_a_bad_meta_shows_its_error_in_the_plus_list_and_enter_shows_it_on_the_key_line() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox, &bad_fixtures(&sandbox));
+    type_text(&mut app, TYPED);
+    pick(&mut app, 5);
+
+    press(&mut app, KeyCode::Char('+'));
+    let rows = screen_of(&app, 100, 14);
+    assert_eq!(rows[10].trim_end(), format!(" bad{BAD:>95}"));
+
+    // `enter` on it adds nothing, shows its error, and the list stays open.
+    press(&mut app, KeyCode::Esc);
+    add(&mut app, "bad");
+    assert_eq!(hint(&app), Some(&Note::Failed(BAD.to_owned())));
+    let View::Preview(preview) = app.model().view() else {
+        panic!("{:?}", app.model().view())
+    };
+    let Read::Ready(chain) = &preview.state else {
+        panic!("{:?}", preview.state)
+    };
+    assert_eq!(chain.adding(), Some(8));
+    assert!(chain.level().is_empty());
+}
+
+#[test]
 fn a_chain_needs_every_workflow_to_take_one_work_item() {
     let sandbox = Sandbox::new();
-    write_scripts(&sandbox);
     let mut app = start(&sandbox, &fixture("new"));
     type_text(&mut app, TYPED);
     press(&mut app, KeyCode::Tab);
@@ -694,7 +748,6 @@ fn chain_of(app: &App) -> (Vec<String>, usize) {
 #[test]
 fn plus_adds_after_the_box_of_the_cursor_and_minus_removes_the_last_workflow() {
     let sandbox = Sandbox::new();
-    write_scripts(&sandbox);
     let mut app = start(&sandbox, &fixture("new"));
     type_text(&mut app, TYPED);
     pick(&mut app, 5);

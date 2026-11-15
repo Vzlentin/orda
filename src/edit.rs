@@ -1,6 +1,6 @@
 //! The I/O of the changes of a map before a run: the table of the models of the roles of its folder, the editor of a
-//! prompt or a script of its folder, in the terminal of Orda or in an hc terminal beside it, the read of a changed
-//! script, and the save of the changes into the saved folder.
+//! prompt or a script of its folder, copied from the package of workflows when no folder has it, in the terminal of Orda
+//! or in an hc terminal beside it, the read of a changed script, and the save of the changes into the saved folder.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -14,10 +14,10 @@ use serde_json::{Map, Value, json};
 use crate::env::{Env, Program};
 use crate::model::Project;
 use crate::model::agent::{Note, Noted};
-use crate::model::edit::{Changes, Part, Script};
-use crate::model::preview::Fields;
+use crate::model::edit::{Changes, Part};
+use crate::model::preview::{Fields, Script};
 use crate::preview::{self, Folder, WORKFLOWS};
-use crate::{hc, meta, workflows};
+use crate::{hc, workflows};
 
 /// The wait between two reads of a file that the editor of an hc terminal has open.
 const POLL: Duration = Duration::from_millis(200);
@@ -25,7 +25,7 @@ const POLL: Duration = Duration::from_millis(200);
 /// The file of the table of the models of the roles in a `.workflows` folder.
 const AGENTS: &str = "agents.json";
 
-/// What a change of `part` in the folder of the map before a run `id` gives: for a script, its new outline and meta.
+/// What a change of `part` in the folder of the map before a run `id` gives: for a script, its new entry of `outline`.
 #[derive(Debug)]
 pub struct Edited {
     pub project: String,
@@ -66,6 +66,23 @@ pub fn write_role(folder: &Folder, role: &str, fields: &Fields) -> Result<(), St
     write_table(&path, table)
 }
 
+/// The folder of the package of `workflows`: the parent of the parent of the real path of the last word of its command
+/// line, such as `<package>/dist/cli.js` or `<package>/src/cli.ts`. A word with no `/` is found on the `PATH` of `env`,
+/// such as the link `bin/workflows` to `<package>/dist/cli.js`.
+pub fn package(env: &Env) -> Option<PathBuf> {
+    let last = env.workflows.args.last().unwrap_or(&env.workflows.name);
+    let path = if last.contains('/') {
+        PathBuf::from(last)
+    } else {
+        std::env::split_paths(env.path.as_ref()?)
+            .map(|dir| dir.join(last))
+            .find(|path| path.is_file())?
+    };
+    let real = fs::canonicalize(path).ok()?;
+
+    Some(real.parent()?.parent()?.to_path_buf())
+}
+
 /// The path of `part` in `folder`, to open in the editor: the copy of the folder, else a copy from the saved folder,
 /// else from the package of workflows. None when no folder has it.
 pub fn prepare(env: &Env, folder: &Folder, part: &Part) -> Result<Option<PathBuf>, String> {
@@ -76,7 +93,7 @@ pub fn prepare(env: &Env, folder: &Folder, part: &Part) -> Result<Option<PathBuf
     }
     let sources = [
         Some(preview::saved(env)),
-        meta::package(env).map(|package| package.join("workflows")),
+        package(env).map(|package| package.join("workflows")),
     ];
     let Some(source) = sources
         .into_iter()
@@ -146,8 +163,8 @@ pub fn beside<M: From<Noted> + Send + 'static>(
     })
 }
 
-/// Reads `file` every 200 ms on a thread of its own while the folder lives, and sends each change with the new outline
-/// and meta of a script. A missing file is no change. The thread holds the folder only while it reads a change.
+/// Reads `file` every 200 ms on a thread of its own while the folder lives, and sends each change with the new entry of
+/// `outline` of a script. A missing file is no change. The thread holds the folder only while it reads a change.
 pub fn poll<M: From<Edited> + Send + 'static>(
     env: Env,
     project: Project,
@@ -204,7 +221,7 @@ fn open_beside(env: &Env, beside: &Beside, folder: &Path, path: &Path) -> Result
     hc::run(env, &args).map(|_| ())
 }
 
-/// What a change of `part` in `folder` gives: for a script, `workflows outline <workflow> --json` and its meta.
+/// What a change of `part` in `folder` gives: for a script, its entry of `workflows outline <workflow> --json`.
 fn reread(
     env: &Env,
     project: &Project,
@@ -213,15 +230,9 @@ fn reread(
 ) -> Result<Option<Script>, String> {
     match part {
         Part::Prompt(_) => Ok(None),
-        Part::Script(workflow) => {
-            let outline = workflows::outline_of(env, project, folder, workflow)
-                .map_err(|error| error.to_string())?;
-
-            Ok(Some(Script {
-                outline,
-                meta: meta::read(env, folder, workflow),
-            }))
-        }
+        Part::Script(workflow) => workflows::outline_of(env, project, folder, workflow)
+            .map(Some)
+            .map_err(|error| error.to_string()),
     }
 }
 

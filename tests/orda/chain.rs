@@ -1,20 +1,19 @@
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::process::Command;
 
-use orda::env::Program;
-use orda::meta;
 use orda::model::agent::Note;
-use orda::model::chain::{self, Link, Meta};
-use orda::model::preview::{Text, Usage};
+use orda::model::chain::{self, Link, Meta, Placement};
+use orda::model::preview::{Script, Text, Usage};
 
-use crate::support::{Sandbox, fixture, output};
+use crate::support::{BAD, Sandbox, fixture, output, scripts};
 
-/// The meta of the recorded script of `workflow`.
+/// The meta of `workflow` in the fixture of `workflows outline --json`.
 fn recorded(workflow: &str) -> Meta {
-    let script = fs::read_to_string(fixture(&format!("scripts/{workflow}.js"))).unwrap();
-    meta::parse(&script).unwrap()
+    match scripts(&[workflow]).remove(0) {
+        Script::Good(outline) => outline.meta,
+        bad => panic!("{bad:?}"),
+    }
 }
 
 fn link(workflow: &str, arg: &str, done: &str) -> Link {
@@ -43,9 +42,9 @@ pub fn node_check(script: &str, dir: &Path) {
 }
 
 #[test]
-fn the_meta_of_the_recorded_scripts_gives_their_usage() {
+fn the_meta_of_the_catalog_gives_their_usage() {
     let campaign = recorded("campaign");
-    assert!(campaign.worktree && !campaign.repo);
+    assert_eq!(campaign.placement, Placement::Worktree);
     assert_eq!(campaign.exit.get("done"), Some(&0));
     assert_eq!(
         campaign.usage(),
@@ -56,13 +55,16 @@ fn the_meta_of_the_recorded_scripts_gives_their_usage() {
     );
 
     // thermoloop's positional argument is the change, a string, so the work item goes to --item.
+    let thermoloop = recorded("thermoloop");
+    assert_eq!(thermoloop.placement, Placement::Repo);
     assert_eq!(
-        recorded("thermoloop").usage(),
+        thermoloop.usage(),
         Usage {
             repo: true,
             text: Some(Text::Option("item".to_owned()))
         }
     );
+    assert_eq!(recorded("implement").placement, Placement::Here);
     assert_eq!(
         recorded("implement").usage(),
         Usage {
@@ -74,19 +76,51 @@ fn the_meta_of_the_recorded_scripts_gives_their_usage() {
 }
 
 #[test]
-fn the_literal_takes_comments_quotes_escapes_and_trailing_commas() {
-    let meta = meta::parse(
-        "// a script\nexport const meta = {\n  /* the args */ args: { 'the-item': { type: `text`, label: \"a \\\"b\\\" \\u00e9\", }, n: { type: \"number\", default: -1.5e2 } },\n  exit: { \"done\": 0, stopped: 1, }, // the end\n}\n",
-    )
-    .unwrap();
-    assert_eq!(meta.usage().text, Some(Text::Option("the-item".to_owned())));
-    assert_eq!(meta.exit.len(), 2);
-
-    // A script without meta takes no arguments, and a meta that computes is not a literal.
-    assert_eq!(meta::parse("return 1").unwrap(), Meta::default());
+fn an_entry_of_the_catalog_is_a_good_meta_with_its_outline_or_the_error_of_a_bad_meta() {
+    let catalog: Vec<Script> =
+        serde_json::from_str(&fs::read_to_string(fixture("new/outline.json")).unwrap()).unwrap();
+    let workflows: Vec<&str> = catalog.iter().map(Script::workflow).collect();
     assert_eq!(
-        meta::parse("// meta\nexport const meta = { args: makeArgs() }"),
-        Err("meta: `makeArgs` is not a literal on line 2".to_owned())
+        workflows,
+        [
+            "campaign",
+            "fix",
+            "implement",
+            "judge",
+            "optimize",
+            "rpi",
+            "ship",
+            "thermoloop"
+        ]
+    );
+    assert!(
+        catalog
+            .iter()
+            .all(|script| matches!(script, Script::Good(_)))
+    );
+
+    let ship: Script =
+        serde_json::from_str(&fs::read_to_string(fixture("new/outline-ship.json")).unwrap())
+            .unwrap();
+    let Script::Good(ship) = ship else {
+        panic!("{ship:?}")
+    };
+    assert_eq!(ship.workflow, "ship");
+    assert_eq!(
+        ship.labels(),
+        "research ─ plan ─ implement ─ review, in rounds ─ judge ─ commit"
+    );
+    assert_eq!(ship.meta.placement, Placement::Worktree);
+
+    let bad: Script =
+        serde_json::from_str(&fs::read_to_string(fixture("new/outline-bad.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        bad,
+        Script::Bad {
+            workflow: "bad".to_owned(),
+            error: BAD.to_owned(),
+        }
     );
 }
 
@@ -159,56 +193,4 @@ return { ...step2, subject: subjectOf(item) }
     assert!(script.contains(r#"await run("a\"b", { "the-item": item, start })"#));
     assert!(script.contains(r#"if (step1.status !== "ok\"") return step1"#));
     node_check(&script, &sandbox.temp);
-}
-
-#[test]
-fn the_package_is_the_parent_of_the_parent_of_the_real_path_of_the_last_word() {
-    let sandbox = Sandbox::new();
-    let package = sandbox.home.join("workflows");
-    fs::create_dir_all(package.join("src")).unwrap();
-    fs::create_dir_all(package.join("dist")).unwrap();
-    fs::write(package.join("src/cli.ts"), "").unwrap();
-    fs::write(package.join("dist/cli.js"), "").unwrap();
-    let mut env = sandbox.env(&sandbox.home);
-
-    // A checkout: node <package>/src/cli.ts.
-    env.workflows = Program {
-        name: "node".to_owned(),
-        args: vec![package.join("src/cli.ts").display().to_string()],
-    };
-    assert_eq!(meta::package(&env), Some(package.clone()));
-
-    // An install: the link bin/workflows on PATH to <package>/dist/cli.js.
-    let bin = sandbox.home.join("bin");
-    fs::create_dir(&bin).unwrap();
-    symlink(package.join("dist/cli.js"), bin.join("workflows")).unwrap();
-    env.workflows = Program::parse(None, "workflows");
-    env.path = Some(sandbox.temp.clone().into());
-    assert_eq!(meta::package(&env), None);
-    env.path = Some(format!("{}:{}", sandbox.temp.display(), bin.display()).into());
-    assert_eq!(meta::package(&env), Some(package.clone()));
-
-    // The script of the folder wins over the script of the package.
-    let scripts = package.join("workflows/scripts");
-    fs::create_dir_all(&scripts).unwrap();
-    fs::copy(fixture("scripts/ship.js"), scripts.join("ship.js")).unwrap();
-    let folder = sandbox.temp.join("folder");
-    fs::create_dir_all(folder.join(".workflows/scripts")).unwrap();
-    assert_eq!(
-        meta::read(&env, &folder, "ship").unwrap().usage().text,
-        Some(Text::Positional)
-    );
-    fs::copy(
-        fixture("scripts/thermoloop.js"),
-        folder.join(".workflows/scripts/ship.js"),
-    )
-    .unwrap();
-    assert_eq!(
-        meta::read(&env, &folder, "ship").unwrap().usage().text,
-        Some(Text::Option("item".to_owned()))
-    );
-    assert_eq!(
-        meta::read(&env, &folder, "rpi"),
-        Err("rpi: no script rpi.js".to_owned())
-    );
 }

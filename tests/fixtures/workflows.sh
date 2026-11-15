@@ -3,8 +3,8 @@
 # `sh workflows.sh <dir> show <run> --agents --json` prints `<dir>/agents-<run>.json`, with `@HOME@` replaced by `$HOME`
 # and `@STATE@` by `$XDG_STATE_HOME`.
 # `sh workflows.sh <dir> resume <run> ...` writes its arguments to `$HOME/resume.args`, one on each line.
-# `sh workflows.sh <dir> outline --json` prints `<dir>/outline.json`, `sh workflows.sh <dir> outline <workflow> --json`
-# prints `<dir>/outline-<workflow>.json`, and `sh workflows.sh <dir> <workflow> --help` prints `<dir>/help-<workflow>.txt`.
+# `sh workflows.sh <dir> outline --json` prints `<dir>/outline.json`, and `sh workflows.sh <dir> outline <workflow> --json`
+# prints `<dir>/outline-<workflow>.json`.
 # `sh workflows.sh <dir> <workflow> --background --json ...` starts a run: it writes its arguments to
 # `$HOME/start.args`, one on each line, and prints `run <id>` and the outcome line of a run that started, with the
 # directory of the call as its repository, or `$HOME/start.json` when that file exists.
@@ -60,9 +60,7 @@ resume)
 	exit 0
 	;;
 *)
-	if [ "${2-}" = --help ]; then
-		file=$dir/help-$1.txt
-	elif [ "${2-}" = --background ]; then
+	if [ "${2-}" = --background ]; then
 		files start
 		printf '%s\n' "$@" >"$HOME/start.args"
 		echo "run 20261111T120000-0a1b2c3d"

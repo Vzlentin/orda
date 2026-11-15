@@ -3,12 +3,12 @@
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::style::{Modifier, Style};
+use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::home::Columns;
-use super::{ACCENT, BACKGROUND, MUTED, TEXT, cut, cut_spans, tail};
+use super::{ACCENT, BACKGROUND, ERROR, MUTED, TEXT, cut, cut_spans, tail};
 use crate::model::Model;
 use crate::model::new::{NewView, Row, Section, With};
 
@@ -81,8 +81,9 @@ fn heading(view: &NewView, section: Section, text: &'static str) -> Line<'static
 }
 
 /// Draws `view` of `model` in `area`: the heading `work item`, the typed line, the work items, a blank line, then the
-/// heading `with` and its entries. The descriptions of `with` start at one column: after the widest name and two
-/// spaces, and not before the titles of the work items. The work items scroll to keep the selected one in view, and
+/// heading `with` and its entries. The descriptions of `with`, and the errors of the scripts with a bad meta in the
+/// error color, start at one column: after the widest name and two spaces, and not before the titles of the work
+/// items. The work items scroll to keep the selected one in view, and
 /// `with` keeps its rows under them. Only the selected row of the section of the focus has the selected background.
 /// The selected row of the other section has `▸` in the accent color at its first column, except the typed line: with
 /// no `▸` on a work item, the typed line is the work item.
@@ -145,6 +146,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
 
     let widest = withs.iter().filter_map(|row| match row {
         Row::One { with, .. } => Some(with.name().width()),
+        Row::Bad { workflow, .. } => Some(workflow.width()),
         Row::Others(_) => None,
     });
     let field = columns.before().max(widest.max().unwrap_or(0) + 2);
@@ -152,16 +154,8 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     for row in &withs {
         let selected = row.contains(&view.with);
         let line = match row {
-            Row::One { with, about } => {
-                let name = with.name().to_owned();
-                let about = cut(about, usize::from(width).saturating_sub(field), true);
-                let pad = " ".repeat(field - name.width());
-                Line::from(vec![
-                    Span::raw(name),
-                    Span::raw(pad),
-                    Span::styled(about, Style::new().fg(MUTED)),
-                ])
-            }
+            Row::One { with, about } => described(with.name(), about, MUTED, field, width),
+            Row::Bad { workflow, error } => described(workflow, error, ERROR, field, width),
             Row::Others(others) => Line::from(cut_spans(
                 others_spans(others, selected.then_some(view.with.name())),
                 usize::from(width),
@@ -170,6 +164,18 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
         };
         put(line, INDENT, Pick::of(selected, !on_item));
     }
+}
+
+/// The row of `name` and its text `about` in `color`, which starts at the column `field`, cut to `width`.
+fn described(name: &str, about: &str, color: Color, field: usize, width: u16) -> Line<'static> {
+    let about = cut(about, usize::from(width).saturating_sub(field), true);
+    let pad = " ".repeat(field.saturating_sub(name.width()));
+
+    Line::from(vec![
+        Span::raw(name.to_owned()),
+        Span::raw(pad),
+        Span::styled(about, Style::new().fg(color)),
+    ])
 }
 
 /// The row of the other workflows: their names joined with ` · `. When `picked` is one of them, its name is bold

@@ -1,2 +1,0 @@
-usage: workflows implement [--message <value>] [--round <n>] [--prompts <folder>] [--agents <name>=<provider/id>:<thinking>,...] [<plan.md> | <text>] [--background] [--json]
-Implement a plan in the current directory, and commit the change.

@@ -1,14 +1,12 @@
-//! The script of the drive, `.workflows/scripts/drive.js`: its syntax, the command line that its `meta` gives, the
-//! syntax of its stack check `tools/stack-check.mjs`, the Pi agent folder that `tools/pi-agent.sh` makes for it, and
-//! the folders of the drive that `tools/drive-folder.sh` makes and removes.
+//! The script of the drive, `.workflows/scripts/drive.js`: its syntax, the syntax of its stack check
+//! `tools/stack-check.mjs`, the Pi agent folder that `tools/pi-agent.sh` makes for it, and the folders of the drive that
+//! `tools/drive-folder.sh` makes and removes.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use orda::meta;
 use serde_json::{Value, json};
 
 use crate::chain::node_check;
@@ -20,32 +18,9 @@ const STACK_CHECK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/stack-chec
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/drive-folder.sh");
 
 #[test]
-fn the_drive_script_parses_and_takes_its_options_with_no_repo() {
+fn the_drive_script_parses() {
     let script = fs::read_to_string(SCRIPT).unwrap();
     node_check(&script, &Sandbox::new().temp);
-
-    let meta = meta::parse(&script).unwrap();
-    let kinds: Vec<(&str, &str)> = meta
-        .args
-        .iter()
-        .map(|(name, arg)| (name.as_str(), arg.kind.as_str()))
-        .collect();
-    assert_eq!(
-        kinds,
-        [
-            ("budget", "number"),
-            ("contract", "string"),
-            ("harness", "string"),
-            ("repo", "string"),
-            ("workflows", "string"),
-        ]
-    );
-    assert!(meta.args.values().all(|arg| !arg.positional));
-    assert!(!meta.repo && !meta.worktree);
-    assert_eq!(
-        meta.exit,
-        BTreeMap::from([("failed".to_owned(), 1), ("passed".to_owned(), 0)])
-    );
 }
 
 #[test]

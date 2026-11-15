@@ -287,6 +287,30 @@ with
  …stalled. Stop the host so it starts again with the installed version: harness --project orda stop 
 ```
 
+## New, a script with a bad meta (100 columns)
+
+```text
+ new                                                                                                
+                                                                                                    
+ work item                                                                                          
+ › Decide the levels and shades of the map▏                                                         
+   ○  todo      Give workflows the todo verbs                                                       
+   ○  todo      Archive librlm and pi-rlm                                                           
+   ✓  parley    orda: agents, a todo and a view                                            contract 
+                                                                                                    
+ with                                                                                               
+ ▸ parley       the questions first                                                                 
+   khan         it picks the workflows, and it lands                                                
+   campaign     split it into items, and ship each one                                              
+   ship         one item, onto a new branch                                                         
+   thermoloop   review a change, and fix it in rounds                                               
+   custom       an empty map                                                                        
+   fix · implement · judge · optimize · rpi                                                         
+   bad          bad: meta.outline/0/kind must be agent, run or loop                                 
+                                                                                                    
+ type, or ↑↓ · tab · enter start · esc back                                                         
+```
+
 ## Chain map before the run (100 columns)
 
 ```text

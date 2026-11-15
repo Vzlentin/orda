@@ -1,5 +1,5 @@
-//! The map before a run: the outline of a workflow as levels of boxes, the models of the roles of its steps, and the
-//! command that `R` runs.
+//! The map before a run: the entries of `workflows outline`, the outline of a workflow as levels of boxes, the models of
+//! the roles of its steps, and the command that `R` runs.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -15,10 +15,49 @@ use super::read::Read;
 use super::runs::RunStart;
 use super::{Model, Open, Serves, View};
 
-/// A workflow of `workflows outline --json`, with the steps of its script.
+/// An entry of `workflows outline --json`: a script with a checked meta, or a script whose meta is bad, with the error
+/// that a run of it gives.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(untagged)]
+pub enum Script {
+    Good(Outline),
+    Bad { workflow: String, error: String },
+}
+
+impl Script {
+    pub fn workflow(&self) -> &str {
+        match self {
+            Script::Good(outline) => &outline.workflow,
+            Script::Bad { workflow, .. } => workflow,
+        }
+    }
+
+    /// Its outline when its meta is good, else the error of its meta.
+    pub fn outline(&self) -> Result<&Outline, &str> {
+        match self {
+            Script::Good(outline) => Ok(outline),
+            Script::Bad { error, .. } => Err(error),
+        }
+    }
+}
+
+/// The outline of `workflow` in `scripts`, else the error of its meta, or the error that `outline` does not give it.
+pub fn outline_of<'a>(scripts: &'a [Script], workflow: &str) -> Result<&'a Outline, String> {
+    scripts
+        .iter()
+        .find(|script| script.workflow() == workflow)
+        .ok_or_else(|| format!("{workflow}: not in workflows outline"))?
+        .outline()
+        .map_err(str::to_owned)
+}
+
+/// A script with a checked meta: its workflow, its meta and the steps of its outline.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Outline {
     pub workflow: String,
+    #[serde(flatten)]
+    pub meta: Meta,
+    #[serde(rename = "outline")]
     pub steps: Vec<Step>,
 }
 
@@ -77,13 +116,13 @@ impl Step {
 /// The text argument of a workflow, which takes the work item.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Text {
-    /// The positional argument, such as `[<item.md> | <text>]`.
+    /// The positional argument.
     Positional,
-    /// The option `--<name>`, such as `[--item <item.md | text>]`.
+    /// The option `--<name>`.
     Option(String),
 }
 
-/// What Orda reads in the usage line of a workflow.
+/// What the command line of a workflow takes, from its meta.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Usage {
     /// The workflow takes `--repo`.
@@ -191,22 +230,11 @@ impl Roles {
     }
 }
 
-/// The workflow that the map opened on, and its usage from `--help`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Help {
-    pub workflow: String,
-    pub usage: Usage,
-}
-
 /// What the read of the map before a run gives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Plan {
-    /// The workflows of `outline` in the temporary folder.
-    pub outlines: Vec<Outline>,
-    /// The usage of the workflow of the map, none for the empty map of `custom`.
-    pub help: Option<Help>,
-    /// The meta of each workflow of `outline` and of the workflow of the map, or the error of its read.
-    pub metas: BTreeMap<String, Result<Meta, String>>,
+    /// The scripts of `outline` in the temporary folder, in its order.
+    pub scripts: Vec<Script>,
     pub roles: Roles,
     /// The directory of the project, none for `main`.
     pub dir: Option<PathBuf>,
@@ -215,19 +243,16 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// The meta of `workflow`, else the note of the error of its read.
+    /// The meta of `workflow`, else the note of the error of its entry.
     fn meta(&self, workflow: &str) -> Result<&Meta, Note> {
-        match self.metas.get(workflow) {
-            Some(Ok(meta)) => Ok(meta),
-            Some(Err(error)) => Err(Note::Failed(error.clone())),
-            None => Err(Note::Failed(format!("{workflow}: no meta"))),
-        }
+        outline_of(&self.scripts, workflow)
+            .map(|outline| &outline.meta)
+            .map_err(Note::Failed)
     }
 
+    /// The outline of `workflow`, when its meta is good.
     fn outline(&self, workflow: &str) -> Option<&Outline> {
-        self.outlines
-            .iter()
-            .find(|outline| outline.workflow == workflow)
+        outline_of(&self.scripts, workflow).ok()
     }
 
     /// The role of `step`: of an agent, or of the one agent of the workflow of a run.
@@ -424,19 +449,16 @@ impl Chain {
         }
     }
 
-    /// Takes the new outline and meta of a workflow after a change of its script, for the workflow that the map has
-    /// them for, and keeps each cursor on a box.
-    pub(super) fn reread(&mut self, outline: Outline, meta: Result<Meta, String>) {
-        if let Some(metas) = self.plan.metas.get_mut(&outline.workflow) {
-            *metas = meta;
-        }
+    /// Takes the new entry of a workflow after a change of its script, for the workflow that the map has an entry for,
+    /// and keeps each cursor on a box.
+    pub(super) fn reread(&mut self, script: Script) {
         if let Some(old) = self
             .plan
-            .outlines
+            .scripts
             .iter_mut()
-            .find(|old| old.workflow == outline.workflow)
+            .find(|old| old.workflow() == script.workflow())
         {
-            *old = outline;
+            *old = script;
         }
         let counts: Vec<usize> = self
             .under
@@ -449,12 +471,9 @@ impl Chain {
         }
     }
 
-    /// The usage of `workflow`: from `--help` when the map opened on it, else from its meta.
+    /// The usage of `workflow`, from its meta.
     fn usage(&self, workflow: &str) -> Result<Usage, Note> {
-        match &self.plan.help {
-            Some(help) if help.workflow == workflow => Ok(help.usage.clone()),
-            _ => self.plan.meta(workflow).map(Meta::usage),
-        }
+        self.plan.meta(workflow).map(Meta::usage)
     }
 
     /// The right part of the top line: the directory of the project, when the run takes it. The one workflow of a
@@ -475,7 +494,7 @@ impl Chain {
         if let Some(adding) = &mut self.adding {
             *adding = match to {
                 Move::Up => adding.saturating_sub(1),
-                Move::Down => (*adding + 1).min(self.plan.outlines.len().saturating_sub(1)),
+                Move::Down => (*adding + 1).min(self.plan.scripts.len().saturating_sub(1)),
                 Move::Left | Move::Right => *adding,
             };
             return;
@@ -558,7 +577,7 @@ impl Chain {
     /// `enter` in the list of `+`: adds its workflow after the box of the cursor, or first in an empty chain, with the
     /// cursor on it, and closes the list. The workflow needs one work item and one status that exits 0.
     fn add(&mut self) -> Option<Result<Option<String>, Note>> {
-        let workflow = self.plan.outlines.get(self.adding?)?.workflow.clone();
+        let workflow = self.plan.scripts.get(self.adding?)?.workflow().to_owned();
         let cursor = if self.workflows.is_empty() {
             0
         } else {

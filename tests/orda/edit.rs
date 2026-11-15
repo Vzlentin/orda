@@ -1,9 +1,11 @@
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use orda::app::{App, Flow};
-use orda::env::Env;
+use orda::edit;
+use orda::env::{Env, Program};
 use orda::model::agent::Note;
 use orda::model::edit::Part;
 use orda::model::preview::Chain;
@@ -70,7 +72,7 @@ fn saved(sandbox: &Sandbox) -> PathBuf {
 
 /// The prompt `review.md` in the package of the fake `workflows` of `fixtures`, a copy of the fixtures in the sandbox.
 fn package_prompt(sandbox: &Sandbox, fixtures: &Path) -> PathBuf {
-    let package = orda::meta::package(&sandbox.fake(&sandbox.home, fixtures)).unwrap();
+    let package = edit::package(&sandbox.fake(&sandbox.home, fixtures)).unwrap();
     assert!(package.starts_with(sandbox.home.parent().unwrap()));
     let prompts = package.join("workflows/prompts");
     fs::create_dir_all(&prompts).unwrap();
@@ -244,7 +246,8 @@ fn p_opens_a_copy_of_the_package_prompt_in_the_editor_in_the_folder() {
 fn e_opens_the_script_and_the_map_takes_its_new_outline() {
     let sandbox = Sandbox::new();
     write_scripts(&sandbox);
-    let mut app = start(&sandbox, &fixture("new"));
+    let fixtures = copy(&sandbox, "new");
+    let mut app = start(&sandbox, &fixtures);
     ship(&mut app, 0);
 
     assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Edit);
@@ -267,6 +270,22 @@ fn e_opens_the_script_and_the_map_takes_its_new_outline() {
         sandbox.log()
     );
     assert!(screen_of(&app, 100, 10)[0].trim_end().ends_with(CHANGED));
+
+    // A script whose meta turns bad gives its error, and the map has no step of it.
+    let error = "ship: meta.outline/0/kind must be agent, run or loop";
+    fs::write(
+        fixtures.join("outline-ship.json"),
+        json!({ "workflow": "ship", "error": error }).to_string(),
+    )
+    .unwrap();
+    press(&mut app, KeyCode::Char('e'));
+    app.edit();
+    wait_until(&mut app, "the error of the meta", |model| {
+        model.note().is_some()
+    });
+    assert_eq!(app.model().note(), Some(&Note::Failed(error.to_owned())));
+    assert!(labels(&app).is_empty());
+    press(&mut app, KeyCode::Esc);
 
     // A read that fails shows its error.
     fs::write(sandbox.home.join("workflows.fail"), "No outline").unwrap();
@@ -304,7 +323,16 @@ fn e_on_a_chain_of_two_workflows_opens_chain_js_which_is_no_change() {
     let fixtures = copy(&sandbox, "new");
     fs::write(
         fixtures.join("outline-chain.json"),
-        json!({ "workflow": "chain", "steps": [] }).to_string(),
+        json!({
+            "workflow": "chain",
+            "description": "",
+            "args": { "item": { "type": "text", "positional": true } },
+            "placement": "worktree",
+            "exit": {},
+            "outline": [],
+            "usage": "workflows chain [--repo <repository>] [--base <branch>] [--branch <name>] [--prompts <folder>] [--agents <name>=<provider/id>:<thinking>,...] [--serves <todo-id | parley-slug>] [<item.md> | <text>] [--background] [--json]"
+        })
+        .to_string(),
     )
     .unwrap();
     let mut app = start(&sandbox, &fixtures);
@@ -464,4 +492,32 @@ fn in_hc_the_map_follows_the_file_after_a_failed_start_of_the_editor() {
     fs::write(&script, text).unwrap();
     wait_until(&mut app, "the change", changed);
     assert_eq!(labels(&app).last().unwrap(), "commit");
+}
+
+#[test]
+fn the_package_is_the_parent_of_the_parent_of_the_real_path_of_the_last_word() {
+    let sandbox = Sandbox::new();
+    let package = sandbox.home.join("workflows");
+    fs::create_dir_all(package.join("src")).unwrap();
+    fs::create_dir_all(package.join("dist")).unwrap();
+    fs::write(package.join("src/cli.ts"), "").unwrap();
+    fs::write(package.join("dist/cli.js"), "").unwrap();
+    let mut env = sandbox.env(&sandbox.home);
+
+    // A checkout: node <package>/src/cli.ts.
+    env.workflows = Program {
+        name: "node".to_owned(),
+        args: vec![package.join("src/cli.ts").display().to_string()],
+    };
+    assert_eq!(edit::package(&env), Some(package.clone()));
+
+    // An install: the link bin/workflows on PATH to <package>/dist/cli.js.
+    let bin = sandbox.home.join("bin");
+    fs::create_dir(&bin).unwrap();
+    symlink(package.join("dist/cli.js"), bin.join("workflows")).unwrap();
+    env.workflows = Program::parse(None, "workflows");
+    env.path = Some(sandbox.temp.clone().into());
+    assert_eq!(edit::package(&env), None);
+    env.path = Some(format!("{}:{}", sandbox.temp.display(), bin.display()).into());
+    assert_eq!(edit::package(&env), Some(package));
 }

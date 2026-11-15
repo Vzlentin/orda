@@ -8,18 +8,23 @@ use serde::Deserialize;
 use super::agent::Note;
 use super::preview::{Text, Usage};
 
-/// The `meta` of a workflow script: its arguments, whether it takes a worktree or a repository, and the exit code of each
-/// status.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+/// The checked `meta` of a workflow script, from its entry of `workflows outline --json`: its arguments, where it runs,
+/// and the exit code of each status.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Meta {
-    #[serde(default)]
     pub args: BTreeMap<String, Arg>,
-    #[serde(default)]
-    pub worktree: bool,
-    #[serde(default)]
-    pub repo: bool,
-    #[serde(default)]
+    pub placement: Placement,
     pub exit: BTreeMap<String, i64>,
+}
+
+/// Where a run of a script runs: in the directory of the command, in the repository of `--repo`, or in a new worktree
+/// of the repository of `--repo`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Placement {
+    Here,
+    Repo,
+    Worktree,
 }
 
 /// An argument of a script.
@@ -60,7 +65,7 @@ impl Meta {
         };
 
         Usage {
-            repo: self.worktree || self.repo,
+            repo: self.placement != Placement::Here,
             text,
         }
     }

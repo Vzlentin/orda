@@ -16,6 +16,7 @@ use orda::app::{App, Flow};
 use orda::day::{Clock, Zone};
 use orda::env::{Env, Program};
 use orda::model::page::Page;
+use orda::model::preview::Script;
 use orda::model::{Model, Project, State, Status, View};
 use orda::project::Store;
 use orda::views;
@@ -388,6 +389,40 @@ pub fn fixture(path: &str) -> PathBuf {
         .join("tests/fixtures")
         .join(path)
 }
+
+/// The entries of `workflows outline --json` of the fixture `new/outline.json`, of the workflows `names`, in that order.
+pub fn scripts(names: &[&str]) -> Vec<Script> {
+    let catalog: Vec<Script> =
+        serde_json::from_str(&fs::read_to_string(fixture("new/outline.json")).unwrap()).unwrap();
+
+    names
+        .iter()
+        .map(|name| {
+            catalog
+                .iter()
+                .find(|script| script.workflow() == *name)
+                .unwrap()
+                .clone()
+        })
+        .collect()
+}
+
+/// The fixtures of `new` with the entry of a script with a bad meta, `outline-bad.json`, at the end of `outline.json`.
+pub fn bad_fixtures(sandbox: &Sandbox) -> PathBuf {
+    let fixtures = copy(sandbox, "new");
+    let outline = fixtures.join("outline.json");
+    let mut entries: Vec<Value> =
+        serde_json::from_str(&fs::read_to_string(&outline).unwrap()).unwrap();
+    entries.push(
+        serde_json::from_str(&fs::read_to_string(fixtures.join("outline-bad.json")).unwrap())
+            .unwrap(),
+    );
+    fs::write(&outline, Value::from(entries).to_string()).unwrap();
+    fixtures
+}
+
+/// The error of the entry of `outline-bad.json`.
+pub const BAD: &str = "bad: meta.outline/0/kind must be agent, run or loop";
 
 /// The headings of the screens of `docs/screens.md`.
 pub fn headings() -> Vec<String> {
