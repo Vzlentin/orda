@@ -51,7 +51,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
  11-09 07:46  campaign    done      orda       Orda: move to Vite+ and build the page on Vite       
  and 7 runs of a script from stdin                                                                  
                                                                                                     
- enter open · / filter · tab runs                                                                   
+ enter open · / filter · tab esc runs                                                               
 ```
 
 ## Campaign map (100 columns)
@@ -116,7 +116,7 @@ answer   summary: The toolchain is on
 prompt   ## memory                      
          #0 item 1 planner: the         
          toolchain moves to Vite+ before
-o open in Pi, beside Orda · esc up      
+↑↓ scroll · o open in Pi · esc up       
 ```
 
 ## Agent (100 columns)
@@ -136,7 +136,7 @@ o open in Pi, beside Orda · esc up
             sha: 9e03423                                                                            
             files: 67                                                                               
  prompt   ## memory                                                                                 
- o open in Pi, beside Orda · esc up                                                                 
+ ↑↓ scroll · o open in Pi, beside Orda · esc up                                                     
 ```
 
 ## Agent (160 columns)
@@ -159,7 +159,7 @@ o open in Pi, beside Orda · esc up
           #0 item 1 planner: the toolchain moves to Vite+ before the page.                                                                                      
                                                                                                                                                                 
           Implement the plan of this item with the smallest correct change, then commit the change and run npm run check.                                       
- o open in Pi, beside Orda · esc up                                                                                                                             
+ ↑↓ scroll · o open in Pi, beside Orda · esc up                                                                                                                 
 ```
 
 ## New (100 columns)
@@ -1054,7 +1054,7 @@ Orda  orda  main                 library
 reading…                                
                                         
                                         
-enter open · / filter · tab runs        
+enter open · / filter · tab esc runs    
 ```
 
 ## Library while it reads (100 columns)
@@ -1065,7 +1065,7 @@ enter open · / filter · tab runs
  reading…                                                                                           
                                                                                                     
                                                                                                     
- enter open · / filter · tab runs                                                                   
+ enter open · / filter · tab esc runs                                                               
 ```
 
 ## Library while it reads (160 columns)
@@ -1076,7 +1076,7 @@ enter open · / filter · tab runs
  reading…                                                                                                                                                       
                                                                                                                                                                 
                                                                                                                                                                 
- enter open · / filter · tab runs                                                                                                                               
+ enter open · / filter · tab esc runs                                                                                                                           
 ```
 
 ## Map at work (40 columns)

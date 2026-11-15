@@ -13,11 +13,12 @@ pub enum Action {
     Quit,
     /// Select the project at this index of the list of projects.
     Project(usize),
-    /// Open the library from home, or go back to home from the library.
+    /// Open the library from home, go back to home from the library, or move the focus of the new screen to the other
+    /// section.
     Tab,
     /// Open the map of the run of the cursor, or go down a level of the map.
     Open,
-    /// Close the draft line, clear the filter of the library, or go up a level of the map.
+    /// Close the draft line, clear the filter of the library or go back to home from it, or go up a level of the map.
     Back,
     /// Move the cursor of the view.
     Move(Move),

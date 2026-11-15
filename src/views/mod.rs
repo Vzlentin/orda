@@ -80,7 +80,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         View::Agent(view) => (
             agent::path(view, usize::from(width)),
             agent::status(view, short),
-            agent::KEYS.to_owned(),
+            agent::keys(short).to_owned(),
         ),
         View::Parley(view) => {
             let (path, place) = parley::top(view, usize::from(width), short);

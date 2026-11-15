@@ -331,55 +331,58 @@ impl Model {
         self.starting.is_some()
     }
 
-    /// `↑` or `↓` on the new screen: selects the row above or below in the section of the focus, and stops at the ends.
-    /// In `with`, `↓` and `↑` select the first workflow of the row of the other workflows, and `←` and `→` select
-    /// another one in that row.
+    /// `↑`, `↓`, `←` or `→` on the new screen. For `↑` and `↓`, the typed line, the work items and the rows of `with`
+    /// are one list: `↓` past the last work item selects the first row of `with`, and `↑` on the first row of `with`
+    /// selects the last work item, or the typed line when there is none. It stops at the typed line and at the last row
+    /// of `with`. A row of `with` is selected by its first workflow. In `with`, `←` and `→` select another workflow in
+    /// the row of the other workflows.
     pub(super) fn move_new(&mut self, to: Move) {
-        let rows: Vec<Option<Key>> = std::iter::once(None)
+        let items: Vec<Option<Key>> = std::iter::once(None)
             .chain(self.items().into_iter().map(|item| Some(item.key())))
             .collect();
         let View::New(view) = &mut self.view else {
             return;
         };
+        let rows = view.rows();
+        let row = rows
+            .iter()
+            .position(|row| row.contains(&view.with))
+            .unwrap_or(0);
 
-        match view.focus {
-            Section::Item => {
-                let at = rows.iter().position(|row| *row == view.item).unwrap_or(0);
-
-                if let Some(row) = step(at, to).and_then(|next| rows.get(next)) {
-                    view.item = row.clone();
+        match to {
+            Move::Up | Move::Down => {
+                let at = match view.focus {
+                    Section::Item => items
+                        .iter()
+                        .position(|item| *item == view.item)
+                        .unwrap_or(0),
+                    Section::With => items.len() + row,
+                };
+                let Some(next) = step(at, to) else {
+                    return;
+                };
+                if let Some(item) = items.get(next) {
+                    view.focus = Section::Item;
+                    view.item = item.clone();
+                } else if let Some(with) = rows.get(next - items.len()).and_then(Row::first) {
+                    view.focus = Section::With;
+                    view.with = with;
                 }
             }
-            Section::With => {
-                let rows = view.rows();
-                let row = rows
-                    .iter()
-                    .position(|row| row.contains(&view.with))
-                    .unwrap_or(0);
-                let next = match (to, &rows[row]) {
-                    (Move::Up | Move::Down, _) => step(row, to)
-                        .and_then(|next| rows.get(next))
-                        .and_then(Row::first),
-                    (Move::Left | Move::Right, Row::Others(names)) => {
-                        let at = names
-                            .iter()
-                            .position(
-                                |name| matches!(&view.with, With::Workflow(with) if with == name),
-                            )
-                            .unwrap_or(0);
-                        let next = match to {
-                            Move::Left => at.checked_sub(1),
-                            Move::Right | Move::Up | Move::Down => Some(at + 1),
-                        };
-                        next.and_then(|at| names.get(at))
-                            .cloned()
-                            .map(With::Workflow)
-                    }
-                    (Move::Left | Move::Right, Row::One { .. }) => None,
+            Move::Left | Move::Right => {
+                let (Section::With, Some(Row::Others(names))) = (view.focus, rows.get(row)) else {
+                    return;
                 };
-
-                if let Some(with) = next {
-                    view.with = with;
+                let at = names
+                    .iter()
+                    .position(|name| matches!(&view.with, With::Workflow(with) if with == name))
+                    .unwrap_or(0);
+                let next = match to {
+                    Move::Left => at.checked_sub(1),
+                    Move::Right | Move::Up | Move::Down => Some(at + 1),
+                };
+                if let Some(name) = next.and_then(|at| names.get(at)) {
+                    view.with = With::Workflow(name.clone());
                 }
             }
         }

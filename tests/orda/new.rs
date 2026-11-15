@@ -8,7 +8,7 @@ use orda::env::{Env, Program};
 use orda::model::agent::Note;
 use orda::model::contract::{Parleys, Shelved};
 use orda::model::map::Move;
-use orda::model::new::{self, Begun, Item, Khan, Start, With};
+use orda::model::new::{self, Begun, Item, Khan, Section, Start, With};
 use orda::model::parley::ParleyState;
 use orda::model::{AgentState, Model, Open, Project, Runs, View};
 use orda::parley::File;
@@ -291,8 +291,9 @@ fn the_entries_scroll_and_with_keeps_its_rows() {
     );
     assert_eq!(rows[7].trim_end(), "with");
 
-    // The arrows stop at the ends; a typed character selects the typed line again.
+    // `↓` past the last work item moves the focus to `with`; a typed character selects the typed line again.
     press(&mut app, KeyCode::Down);
+    assert!(matches!(app.model().view(), View::New(view) if view.focus == Section::With));
     assert_eq!(screen_of(&app, 40, 11), rows);
     press(&mut app, KeyCode::Char('q'));
     assert_eq!(screen_of(&app, 40, 11)[3].trim_end(), "› q▏");
@@ -671,14 +672,20 @@ fn a_start_that_fails_shows_its_error_and_stays_on_the_new_screen() {
     );
 }
 
-/// A model on the project `orda` with the new screen open, and the contract `c`.
-fn model() -> Model {
+/// A model on the project `orda` with an empty read and no parley file.
+fn bare() -> Model {
     let project = Project {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
     };
     let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
     model.read("orda", Ok(Runs::default()));
+    model
+}
+
+/// A model on the project `orda` with the new screen open, and the contract `c`.
+fn model() -> Model {
+    let mut model = bare();
     model.shelve(Parleys {
         started: Instant::now(),
         dir: PathBuf::from("/state/parley"),
@@ -695,6 +702,63 @@ fn model() -> Model {
     });
     model.open_new();
     model
+}
+
+/// The focus of the new screen of `model`, its selected `with`, and the index of its selected work item.
+fn selection(model: &Model) -> (Section, With, Option<usize>) {
+    let View::New(view) = model.view() else {
+        panic!("not on the new screen")
+    };
+
+    (view.focus, view.with.clone(), view.cursor(&model.items()))
+}
+
+#[test]
+fn down_past_the_last_work_item_moves_to_with_and_up_moves_back() {
+    let mut model = model();
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::Item, With::Parley, Some(0)));
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::With, With::Parley, Some(0)));
+
+    // `↓` on the last row of `with` does nothing.
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::With, With::Khan, Some(0)));
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::With, With::Khan, Some(0)));
+
+    model.move_cursor(Move::Up);
+    model.move_cursor(Move::Up);
+    assert_eq!(selection(&model), (Section::Item, With::Parley, Some(0)));
+
+    // `↑` on the typed line does nothing.
+    model.move_cursor(Move::Up);
+    model.move_cursor(Move::Up);
+    assert_eq!(selection(&model), (Section::Item, With::Parley, None));
+}
+
+#[test]
+fn down_into_with_selects_parley_whatever_was_selected() {
+    let mut model = model();
+    model.tab();
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::With, With::Khan, None));
+    model.tab();
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::With, With::Parley, Some(0)));
+}
+
+#[test]
+fn with_no_work_item_the_arrows_move_between_the_typed_line_and_with() {
+    let mut model = bare();
+    model.open_new();
+    assert!(model.items().is_empty());
+
+    model.move_cursor(Move::Down);
+    assert_eq!(selection(&model), (Section::With, With::Parley, None));
+    model.move_cursor(Move::Up);
+    assert_eq!(selection(&model), (Section::Item, With::Parley, None));
 }
 
 #[test]

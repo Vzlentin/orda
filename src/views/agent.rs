@@ -13,7 +13,15 @@ use super::{MUTED, TEXT, color};
 use crate::model::agent::{AgentView, Answer};
 
 /// The key line of the agent view.
-pub const KEYS: &str = "o open in Pi, beside Orda · esc up";
+const KEYS: &str = "↑↓ scroll · o open in Pi, beside Orda · esc up";
+
+/// The key line of the agent view below 60 columns.
+const SHORT_KEYS: &str = "↑↓ scroll · o open in Pi · esc up";
+
+/// The key line of the agent view, in its short form when `short`.
+pub fn keys(short: bool) -> &'static str {
+    if short { SHORT_KEYS } else { KEYS }
+}
 
 /// The columns of a label, with the spaces after it.
 const LABEL: usize = 9;

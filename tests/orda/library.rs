@@ -2,6 +2,7 @@ use std::path::Path;
 
 use orda::app::{App, Flow};
 use orda::day::Zone;
+use orda::model::View;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 
@@ -63,7 +64,7 @@ fn type_text(app: &mut App, text: &str) {
 fn expected_100() -> Vec<String> {
     let mut rows = screen("Library (100 columns)");
     rows[0] = rows[0].replacen("orda   main", "orda  main ", 1);
-    rows[14] = format!("{:100}", " enter open · / filter · tab runs");
+    rows[14] = format!("{:100}", " enter open · / filter · tab esc runs");
     rows
 }
 
@@ -127,7 +128,7 @@ fn draws_the_library_at_40_columns_with_cut_titles_and_fields_so_that_each_line_
         "11-09 07:46 campa… done   orda   Orda: …",
         "and 7 runs of a script from stdin",
         "",
-        "enter open · / filter · tab runs",
+        "enter open · / filter · tab esc runs",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -152,7 +153,7 @@ fn draws_the_library_at_40_columns_with_whole_fields_when_the_title_keeps_its_he
         "11-10 10:00 ship     shipped orda Add t…",
         "",
         "",
-        "enter open · / filter · tab runs",
+        "enter open · / filter · tab esc runs",
     ]
     .iter()
     .map(|row| format!("{row:40}"))
@@ -220,9 +221,26 @@ fn the_filter_keeps_the_lines_with_each_word_in_any_case() {
     press(&mut app, KeyCode::Backspace);
     assert_eq!(screen_of(&app, 100, 15), filtered);
 
+    // The first `esc` clears the filter and stays in the library, and the second goes back to home.
     press(&mut app, KeyCode::Esc);
     assert_eq!(screen_of(&app, 100, 15), full);
+    assert!(matches!(app.model().view(), View::Library(library) if library.filter().is_none()));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(*app.model().view(), View::Home);
     assert_eq!(press(&mut app, KeyCode::Char('q')), Flow::Quit);
+}
+
+#[test]
+fn esc_with_no_filter_line_goes_back_to_home() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox, &fixture("home"));
+    let home = screen_of(&app, 100, 8);
+
+    press(&mut app, KeyCode::Tab);
+    assert!(matches!(app.model().view(), View::Library(_)));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(*app.model().view(), View::Home);
+    assert_eq!(screen_of(&app, 100, 8), home);
 }
 
 #[test]
@@ -291,7 +309,7 @@ fn tab_opens_the_library_and_goes_back_to_home() {
     assert_eq!(&library[3][..13], " 11-10 10:00 ");
     assert_eq!(
         library[7],
-        format!("{:100}", " enter open · / filter · tab runs")
+        format!("{:100}", " enter open · / filter · tab esc runs")
     );
 
     // `tab` drops the filter: the next library has none.

@@ -791,12 +791,12 @@ impl Model {
         Some(Open::Map(id))
     }
 
-    /// Goes back: it closes the draft line first. In the library, it clears the filter and closes its line. On a map,
-    /// it goes up a level, and from the root level back to the view that opened the map. From an agent, it goes back to
-    /// the view above it, and from a parley and the new screen to home. On a map before a run, it closes the list of `+`, else
-    /// goes up a level, and from the chain back to the new screen. On the page, it closes the open list, else goes back
-    /// to home. From a thread, it goes back to the view that opened it, and from a source to the page. It does nothing on
-    /// home.
+    /// Goes back: it closes the draft line first. In the library, it clears the filter and closes its line when the
+    /// line is open, else it goes back to home. On a map, it goes up a level, and from the root level back to the view
+    /// that opened the map. From an agent, it goes back to the view above it, and from a parley and the new screen to
+    /// home. On a map before a run, it closes the list of `+`, else goes up a level, and from the chain back to the new
+    /// screen. On the page, it closes the open list, else goes back to home. From a thread, it goes back to the view
+    /// that opened it, and from a source to the page. It does nothing on home.
     pub fn back(&mut self) {
         if self.draft.take().is_some() {
             return;
@@ -809,7 +809,8 @@ impl Model {
             View::Agent(_) => self.close_agent(),
             View::Parley(_) => self.close_parley(),
             View::Store(_) => self.back_store(),
-            View::Library(library) => library.clear_filter(),
+            View::Library(library) if library.filter().is_some() => library.clear_filter(),
+            View::Library(_) => self.view = View::Home,
             View::Map(map) => {
                 if !map.state.ready_mut().is_some_and(|walk| walk.up()) {
                     self.close_map();

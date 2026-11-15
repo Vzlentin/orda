@@ -77,7 +77,7 @@ fn outside_hc_o_shows_the_command_until_the_next_key() {
     assert_eq!(app.model().note(), None);
     assert_eq!(
         screen_of(&app, 100, 15)[14],
-        format!("{:100}", " o open in Pi, beside Orda · esc up")
+        format!("{:100}", " ↑↓ scroll · o open in Pi, beside Orda · esc up")
     );
 }
 
