@@ -90,7 +90,7 @@ impl Model {
         let draft = match self.home().get(self.home_cursor())?.answers()? {
             Answers::Run(run) => {
                 let prompt = match &run.place {
-                    Place::Question(question) => question.as_str(),
+                    Place::Question(ask) => ask.line(),
                     Place::Steps(_) | Place::NotOnMain(_) | Place::Status => ANSWER,
                 };
                 Draft::new(Recipient::Run(run.id.clone()), prompt, String::new())

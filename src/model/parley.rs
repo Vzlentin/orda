@@ -2,6 +2,7 @@
 //! file, and the keys that answer it.
 
 use super::agent::{Note, Target};
+use super::ask::{Ask, Choice};
 use super::map::Move;
 use super::reply::{Draft, Recipient, Reply, Submit};
 use super::{Agent, AgentPlace, Model, Open, View};
@@ -54,21 +55,6 @@ pub enum ParleyState {
     Ended(String),
 }
 
-/// An option of a question: its key, its label, and whether it is the plan of the agent.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Choice {
-    pub key: char,
-    pub label: String,
-    pub plan: bool,
-}
-
-/// A question of a parley agent: the lines of its sketch and its question, then its options.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ask {
-    pub text: Vec<String>,
-    pub options: Vec<Choice>,
-}
-
 /// The room of the body of the parley view, where the parley agent draws: its columns and its rows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ViewSize {
@@ -86,9 +72,9 @@ impl ViewSize {
 /// The words after the label of the plan.
 pub const MY_PLAN: &str = "my plan";
 
-/// The option of `line`: a letter from `a` to `z`, one or more spaces, and a label that is not empty. A label that ends
-/// with `my plan` after two or more spaces is the plan.
-fn choice(line: &str) -> Option<Choice> {
+/// The option of `line`: a letter from `a` to `z`, one or more spaces, and a label that is not empty, and whether it is
+/// the plan: a label that ends with `my plan` after two or more spaces. The label of the option has no `my plan`.
+fn choice(line: &str) -> Option<(Choice, bool)> {
     let mut chars = line.chars();
     let key = chars.next().filter(char::is_ascii_lowercase)?;
     let rest = chars.as_str();
@@ -106,11 +92,13 @@ fn choice(line: &str) -> Option<Choice> {
         _ => (label, false),
     };
 
-    Some(Choice {
-        key,
-        label: label.to_owned(),
+    Some((
+        Choice {
+            key,
+            label: label.to_owned(),
+        },
         plan,
-    })
+    ))
 }
 
 /// `lines` with no blank line at its ends.
@@ -124,38 +112,32 @@ fn trim_blank<'a>(lines: &'a [&'a str]) -> &'a [&'a str] {
     }
 }
 
-impl Ask {
-    /// The question of the answer `text`, with no blank line at its ends. Its options are its last block of lines that
-    /// are not blank, when each line of it is an option; else it has no options.
-    pub fn parse(text: &str) -> Ask {
-        let lines: Vec<&str> = text.lines().collect();
-        let lines = trim_blank(&lines);
+/// The question of the answer `text` of a parley agent, with no blank line at its ends. Its options are its last block
+/// of lines that are not blank, when each line of it is an option; else it has no options. Its title is the other lines,
+/// and the first option that ends with `my plan` is its plan.
+pub fn ask(text: &str) -> Ask {
+    let lines: Vec<&str> = text.lines().collect();
+    let lines = trim_blank(&lines);
 
-        let start = lines
+    let start = lines
+        .iter()
+        .rposition(|line| line.trim().is_empty())
+        .map_or(0, |blank| blank + 1);
+    let options: Option<Vec<(Choice, bool)>> =
+        lines[start..].iter().map(|line| choice(line)).collect();
+
+    let (title, options) = match options {
+        Some(options) if !options.is_empty() => (trim_blank(&lines[..start]), options),
+        _ => (lines, Vec::new()),
+    };
+
+    Ask {
+        plan: options
             .iter()
-            .rposition(|line| line.trim().is_empty())
-            .map_or(0, |blank| blank + 1);
-        let options: Option<Vec<Choice>> = lines[start..].iter().map(|line| choice(line)).collect();
-
-        let (text, options) = match options {
-            Some(options) if !options.is_empty() => (trim_blank(&lines[..start]), options),
-            _ => (lines, Vec::new()),
-        };
-
-        Ask {
-            text: text.iter().map(|line| (*line).to_owned()).collect(),
-            options,
-        }
-    }
-
-    /// The key of an answer in your own words: the letter after the last option, `a` with no options, and none after
-    /// `z`.
-    pub fn own(&self) -> Option<char> {
-        match self.options.last() {
-            None => Some('a'),
-            Some(last) if last.key == 'z' => None,
-            Some(last) => char::from_u32(u32::from(last.key) + 1),
-        }
+            .find(|(_, plan)| *plan)
+            .map(|(option, _)| option.key),
+        options: options.into_iter().map(|(option, _)| option).collect(),
+        ..Ask::new(title.join("\n"))
     }
 }
 
@@ -431,9 +413,9 @@ impl Model {
         let (said, ask) = answers
             .iter()
             .rev()
-            .map(|said| (said, Ask::parse(&said.text)))
+            .map(|said| (said, ask(&said.text)))
             .find(|(_, ask)| !ask.options.is_empty())
-            .unwrap_or_else(|| (last, Ask::parse(&last.text)));
+            .unwrap_or_else(|| (last, ask(&last.text)));
 
         view.aside = (said.entry != last.entry).then(|| last.text.clone());
         view.answered = sent.as_ref().and_then(Sent::asked);

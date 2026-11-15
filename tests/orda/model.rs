@@ -4,6 +4,7 @@ use std::path::Path;
 use orda::day::Zone;
 use orda::host::VERSION;
 use orda::model::agent::{Above, Leaf, Pick};
+use orda::model::ask::Ask;
 use orda::model::map::{self, Move, Phase, Session, Source, Tree};
 use orda::model::read::Read;
 use orda::model::store::StoreKey;
@@ -130,10 +131,15 @@ fn where_a_run_is_follows_its_status() {
         model::place(&waiting, None, &[], false),
         Some(Place::Status)
     );
+    let place = model::place(&waiting, Some("question 3 of 4\nHow many?"), &[], false);
     assert_eq!(
-        model::place(&waiting, Some("question 3 of 4\nHow many?"), &[], false),
-        Some(Place::Question("question 3 of 4".to_owned()))
+        place,
+        Some(Place::Question(Ask::new("question 3 of 4\nHow many?")))
     );
+    let Some(Place::Question(ask)) = place else {
+        panic!("no question");
+    };
+    assert_eq!(ask.line(), "question 3 of 4");
     assert_eq!(
         model::place(&waiting, Some("\nHow many?"), &[], false),
         Some(Place::Status)

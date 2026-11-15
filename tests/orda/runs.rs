@@ -1,6 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
+use orda::model::ask::Ask;
 use orda::model::{Ended, HomeLine, Mark, Place, Project, Run, RunResult, Score, State, Status};
 use orda::runs;
 
@@ -81,7 +82,9 @@ fn reads_the_runs_of_home() {
                 "parley",
                 "Decide the levels and shades",
                 result(State::Waiting, None, None),
-                Place::Question("question 3 of 4".to_owned()),
+                Place::Question(Ask::new(
+                    "question 3 of 4\nHow many levels get a shade in the map?"
+                )),
             ),
             run(
                 "20261110T100004-a1b2c304",
@@ -241,7 +244,9 @@ fn the_place_of_a_run_comes_from_its_question_its_sweep_and_its_score() {
 
     assert_eq!(
         place(&runs.home, "20261110T100001-a1b2c301"),
-        Some(&Place::Question("Which shade?".to_owned()))
+        Some(&Place::Question(Ask::new(
+            "Which shade?\nThe map has 3 levels."
+        )))
     );
     assert_eq!(
         place(&runs.home, "20261110T100005-a1b2c305"),

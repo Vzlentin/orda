@@ -7,8 +7,9 @@ use orda::app::App;
 use orda::day::Zone;
 use orda::host::{VERSION, View as HostView, ViewChange};
 use orda::model::agent::{Note, Target};
+use orda::model::ask::{Answer, Ask, Choice};
 use orda::model::new::{Item, Section, With};
-use orda::model::parley::{Ask, Choice, ParleyState, Said, Sent, Took, ViewSize, ViewStage};
+use orda::model::parley::{self, ParleyState, Said, Sent, Took, ViewSize, ViewStage};
 use orda::model::reply::Recipient;
 use orda::model::todo::Classifier;
 use orda::model::{
@@ -241,7 +242,7 @@ fn the_recorded_reply_of_a_real_host_shows_its_question() {
     };
     let ask = view.ask.as_ref().unwrap();
     assert_eq!(
-        ask.text,
+        ask.title.lines().collect::<Vec<_>>(),
         [
             "README.md",
             "  # demo",
@@ -255,16 +256,15 @@ fn the_recorded_reply_of_a_real_host_shows_its_question() {
         [
             Choice {
                 key: 'a',
-                label: "formal: Welcome to the demo.".to_owned(),
-                plan: false
+                label: "formal: Welcome to the demo.".to_owned()
             },
             Choice {
                 key: 'b',
-                label: "casual: Hi there, welcome to the demo!".to_owned(),
-                plan: true
+                label: "casual: Hi there, welcome to the demo!".to_owned()
             },
         ]
     );
+    assert_eq!(ask.plan, Some('b'));
     assert_eq!(app.model().note(), None);
     // No parley file has the slug, so the top line has the slug and the state of the agent.
     let rows: Vec<String> = [
@@ -290,33 +290,31 @@ fn the_recorded_reply_of_a_real_host_shows_its_question() {
 #[test]
 fn the_question_is_the_text_then_the_options_of_its_last_block() {
     let ask =
-        Ask::parse("\n\nsketch\n\nWhich one?\n\na  first   my plan\nb   second  \nz  last\n\n");
-    assert_eq!(ask.text, ["sketch", "", "Which one?"]);
+        parley::ask("\n\nsketch\n\nWhich one?\n\na  first   my plan\nb   second  \nz  last\n\n");
+    assert_eq!(ask.title, "sketch\n\nWhich one?");
+    assert_eq!(ask.plan, Some('a'));
     assert_eq!(
         ask.options,
         [
             Choice {
                 key: 'a',
-                label: "first".to_owned(),
-                plan: true
+                label: "first".to_owned()
             },
             Choice {
                 key: 'b',
-                label: "second".to_owned(),
-                plan: false
+                label: "second".to_owned()
             },
             Choice {
                 key: 'z',
-                label: "last".to_owned(),
-                plan: false
+                label: "last".to_owned()
             },
         ]
     );
     assert_eq!(ask.own(), None);
 
     // A label with one space before `my plan` is not the plan.
-    let ask = Ask::parse("Which one?\n\na  first my plan");
-    assert!(!ask.options[0].plan);
+    let ask = parley::ask("Which one?\n\na  first my plan");
+    assert_eq!(ask.plan, None);
     assert_eq!(ask.own(), Some('b'));
 
     // A line of the last block that is not an option leaves no options.
@@ -325,10 +323,82 @@ fn the_question_is_the_text_then_the_options_of_its_last_block() {
         "a first\nB  second",
         "a\nb  second",
     ] {
-        let ask = Ask::parse(text);
+        let ask = parley::ask(text);
         assert_eq!(ask.options, [], "{text}");
         assert_eq!(ask.own(), Some('a'));
     }
+}
+
+#[test]
+fn a_parley_file_maps_its_decisions_into_asks() {
+    let sandbox = Sandbox::new();
+    let env = sandbox.env(&sandbox.home);
+    let dir = sandbox.state.join("parley");
+    fs::create_dir_all(&dir).unwrap();
+    let file = json!({
+        "status": "open",
+        "title": "Decide the levels",
+        "decisions": [
+            {
+                "n": 1, "kind": "choice", "title": "The levels\nHow many levels?", "tension": "room against depth",
+                "options": [
+                    { "key": "a", "label": "Three", "gains": ["room"], "costs": ["depth"] },
+                    { "key": "b", "label": "Five", "gains": ["depth"], "costs": ["room"] },
+                    { "key": "ab", "label": "Both" }
+                ],
+                "plan": "a", "answer": "b"
+            },
+            {
+                "title": "The shade",
+                "options": [{ "key": "a", "label": "Grey" }],
+                "plan": "ab", "answer": "own", "label": "A blue", "words": ["blue reads better"]
+            },
+            { "n": 3, "title": "The order", "options": [{ "key": "a", "label": "First" }] }
+        ]
+    });
+    fs::write(dir.join("levels.json"), file.to_string()).unwrap();
+
+    let choice = |key, label: &str| Choice {
+        key,
+        label: label.to_owned(),
+    };
+    let file = orda::parley::read(&env, "levels").unwrap();
+    assert_eq!(
+        file.asks,
+        [
+            Ask {
+                n: Some(1),
+                options: vec![choice('a', "Three"), choice('b', "Five")],
+                plan: Some('a'),
+                answer: Some(Answer::Key {
+                    key: 'b',
+                    label: None,
+                    words: Vec::new(),
+                }),
+                ..Ask::new("The levels\nHow many levels?")
+            },
+            Ask {
+                options: vec![choice('a', "Grey")],
+                answer: Some(Answer::Own {
+                    label: "A blue".to_owned(),
+                    words: vec!["blue reads better".to_owned()],
+                }),
+                ..Ask::new("The shade")
+            },
+            Ask {
+                n: Some(3),
+                options: vec![choice('a', "First")],
+                ..Ask::new("The order")
+            },
+        ]
+    );
+    assert_eq!(
+        file.terms()
+            .iter()
+            .map(|term| (term.n, term.label.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "Five"), (2, "A blue")]
+    );
 }
 
 #[test]
@@ -755,7 +825,7 @@ fn a_sent_answer_shows_on_the_key_line_and_on_its_option_until_the_next_answer()
     wait_until(
         &mut app,
         "the next question",
-        |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.text == ["Next?"])),
+        |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.title == "Next?")),
     );
     assert_eq!(marked_rows(&app), Vec::<u16>::new());
     // The new question has its own colors: its text is not muted, and it has no plan mark.
@@ -1484,7 +1554,7 @@ fn a_wrapped_line_of_an_answer_starts_at_the_column_of_its_first_line() {
     wait_until(
         &mut app,
         "the question",
-        |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.text[0] == "README.md")),
+        |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.line() == "README.md")),
     );
 
     assert_eq!(

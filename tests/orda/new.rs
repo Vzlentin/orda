@@ -709,7 +709,7 @@ fn model() -> Model {
                 status: Some("contract".to_owned()),
                 title: Some("The c".to_owned()),
                 project: Some("orda".to_owned()),
-                decisions: Vec::new(),
+                asks: Vec::new(),
             }),
         }],
     });
@@ -931,7 +931,7 @@ fn a_parley_from_typed_text_shows_the_title_of_its_file_once_it_reads() {
         status: None,
         title: Some("The levels of the map".to_owned()),
         project: Some("orda".to_owned()),
-        decisions: Vec::new(),
+        asks: Vec::new(),
     };
     model.loaded("levels", Some(file));
     assert_eq!(top(&model), "parley  The levels of the map");

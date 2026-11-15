@@ -1,6 +1,7 @@
 //! The state of the app.
 
 pub mod agent;
+pub mod ask;
 pub mod chain;
 pub mod contract;
 pub mod edit;
@@ -22,6 +23,8 @@ pub mod walk;
 use std::path::PathBuf;
 
 use serde::Deserialize;
+
+use ask::Ask;
 
 use agent::{AgentView, Note, Target, Task};
 use contract::Parleys;
@@ -375,8 +378,8 @@ pub enum Edit {
 pub enum Place {
     /// The texts of the steps that run, outermost first. It has at least one text.
     Steps(Vec<String>),
-    /// The first line of the question of a waiting run.
-    Question(String),
+    /// The ask of a waiting run, whose first line is not blank.
+    Question(Ask),
     /// A run that ended with a repository and that workflows did not sweep, with the judge score of its result, such as `judge 1.00`.
     NotOnMain(Option<String>),
     /// Its status: a running run with no step that runs and no steps from an earlier read while it runs, a waiting run
@@ -404,9 +407,9 @@ pub fn place(
         }
         State::Waiting => Some(
             question
-                .and_then(|question| question.lines().next())
-                .filter(|line| !line.trim().is_empty())
-                .map_or(Place::Status, |line| Place::Question(line.to_owned())),
+                .map(Ask::new)
+                .filter(|ask| !ask.line().trim().is_empty())
+                .map_or(Place::Status, Place::Question),
         ),
         State::EarlierVersion | State::LaterVersion => Some(Place::Status),
         State::Done | State::Failed | State::Aborted | State::Orphaned => {

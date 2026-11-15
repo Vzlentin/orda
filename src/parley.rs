@@ -8,6 +8,7 @@ use std::time::Instant;
 use serde::Deserialize;
 
 use crate::env::Env;
+use crate::model::ask::{Answer, Ask, Choice};
 use crate::model::contract::{Parleys, Shelved};
 
 /// The status of a parley that ended with its contract.
@@ -40,47 +41,118 @@ pub fn title_or<'a>(file: Option<&'a File>, other: &'a str) -> &'a str {
     file.and_then(|file| file.title.as_deref()).unwrap_or(other)
 }
 
-/// A parley file: its status, its title, its project, and its decisions.
+/// A parley file: its status, its title, its project, and its decisions as asks.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(from = "RawFile")]
 pub struct File {
-    #[serde(default)]
     pub status: Option<String>,
-    #[serde(default)]
     pub title: Option<String>,
     /// The name of the harness project of the parley, which the parley tool writes.
-    #[serde(default)]
     pub project: Option<String>,
-    #[serde(default)]
-    pub decisions: Vec<Decision>,
+    pub asks: Vec<Ask>,
 }
 
-/// A decision of a parley: its number, its title, its options, and its answer when it has one: the key of an option, or
-/// `own` with the `label` of the answer. The words of the user explain the answer.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Decision {
+/// A parley file as the parley tool writes it.
+#[derive(Deserialize)]
+struct RawFile {
     #[serde(default)]
-    pub n: Option<u64>,
+    status: Option<String>,
     #[serde(default)]
-    pub title: String,
+    title: Option<String>,
     #[serde(default)]
-    pub options: Vec<Choice>,
+    project: Option<String>,
     #[serde(default)]
-    pub answer: Option<String>,
+    decisions: Vec<Decision>,
+}
+
+/// A decision of a parley: its number, its title, its options, the key of the plan, and its answer when it has one: the
+/// key of an option, `ok`, or `own` with the `label` of the answer. The words of the user explain the answer.
+#[derive(Deserialize)]
+struct Decision {
     #[serde(default)]
-    pub label: Option<String>,
+    n: Option<u64>,
     #[serde(default)]
-    pub words: Vec<String>,
+    title: String,
+    #[serde(default)]
+    options: Vec<RawChoice>,
+    #[serde(default)]
+    plan: Option<String>,
+    #[serde(default)]
+    answer: Option<String>,
+    #[serde(default)]
+    label: Option<String>,
+    #[serde(default)]
+    words: Vec<String>,
 }
 
 /// An option of a decision: its key and its label.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Choice {
-    pub key: String,
-    pub label: String,
+#[derive(Deserialize)]
+struct RawChoice {
+    key: String,
+    label: String,
 }
 
-/// The answer of `own` words.
-const OWN: &str = "own";
+/// The answer of `ok`.
+const OK: &str = "ok";
+
+/// The key of `text` when it is one letter from `a` to `z`.
+fn key(text: &str) -> Option<char> {
+    let mut chars = text.chars();
+    let key = chars.next().filter(char::is_ascii_lowercase)?;
+
+    chars.next().is_none().then_some(key)
+}
+
+impl From<RawFile> for File {
+    fn from(raw: RawFile) -> File {
+        File {
+            status: raw.status,
+            title: raw.title,
+            project: raw.project,
+            asks: raw.decisions.into_iter().map(Ask::from).collect(),
+        }
+    }
+}
+
+impl From<Decision> for Ask {
+    /// The ask of `decision`: an option or a plan with a key that is not one letter is skipped. An answer of one letter
+    /// is a key, `ok` is ok, and any other answer is in own words, with its label, else the answer.
+    fn from(decision: Decision) -> Ask {
+        let Decision {
+            n,
+            title,
+            options,
+            plan,
+            answer,
+            label,
+            words,
+        } = decision;
+        let answer = answer.map(|answer| match (key(&answer), answer.as_str()) {
+            (Some(key), _) => Answer::Key { key, label, words },
+            (None, OK) => Answer::Ok { label, words },
+            (None, _) => Answer::Own {
+                label: label.unwrap_or(answer),
+                words,
+            },
+        });
+
+        Ask {
+            n,
+            title,
+            options: options
+                .into_iter()
+                .filter_map(|option| {
+                    Some(Choice {
+                        key: key(&option.key)?,
+                        label: option.label,
+                    })
+                })
+                .collect(),
+            plan: plan.as_deref().and_then(key),
+            answer,
+        }
+    }
+}
 
 /// A term of a contract: a decision with its answer.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,43 +170,30 @@ impl File {
         if self.status.as_deref() == Some(CONTRACT) {
             return Stage::Contract;
         }
-        let open = self
-            .decisions
-            .iter()
-            .position(|decision| decision.answer.is_none());
+        let open = self.asks.iter().position(|ask| ask.answer.is_none());
 
         match open {
             Some(at) => Stage::Question {
-                at: Some((at + 1, self.decisions.len())),
+                at: Some((at + 1, self.asks.len())),
             },
-            None if self.status.as_deref() == Some(OPEN) && !self.decisions.is_empty() => {
+            None if self.status.as_deref() == Some(OPEN) && !self.asks.is_empty() => {
                 Stage::ReadBack
             }
             None => Stage::Question { at: None },
         }
     }
 
-    /// The terms of its decisions that have an answer, in order. A decision with no `n` has its place.
+    /// The terms of its asks that have an answer, in order. An ask with no `n` has its place.
     pub fn terms(&self) -> Vec<Term> {
-        self.decisions
+        self.asks
             .iter()
             .zip(1..)
-            .filter_map(|(decision, place)| {
-                let answer = decision.answer.as_deref()?;
-                let option = decision
-                    .options
-                    .iter()
-                    .find(|option| answer != OWN && option.key == answer)
-                    .map(|option| option.label.clone());
-                let label = option
-                    .or_else(|| decision.label.clone())
-                    .unwrap_or_else(|| answer.to_owned());
-
+            .filter_map(|(ask, place)| {
                 Some(Term {
-                    n: decision.n.unwrap_or(place),
-                    title: decision.title.clone(),
-                    label,
-                    words: decision.words.clone(),
+                    label: ask.label()?,
+                    n: ask.n.unwrap_or(place),
+                    title: ask.title.clone(),
+                    words: ask.words().to_vec(),
                 })
             })
             .collect()

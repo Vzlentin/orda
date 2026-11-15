@@ -10,8 +10,9 @@ use unicode_width::UnicodeWidthStr;
 use super::home::{READ_BACK, agent_place};
 use super::marks::{self, Marked};
 use super::{BACKGROUND, MUTED, TEXT, color, cut};
+use crate::model::ask::Ask;
 use crate::model::parley::{
-    Ask, Asked, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize, ViewStage,
+    Asked, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize, ViewStage,
 };
 use crate::model::{Mark, Role};
 use crate::parley::Term;
@@ -275,8 +276,7 @@ fn question(
     let own = view.own();
     let marked = view.sent.as_ref().and_then(|sent| sent.key(own));
 
-    let mut lines: Vec<(Line, bool)> =
-        marked_lines(ask.text.iter().map(String::as_str), width).collect();
+    let mut lines: Vec<(Line, bool)> = marked_lines(ask.title.lines(), width).collect();
 
     let mut options: Vec<(Line, bool)> = ask
         .options
@@ -284,9 +284,14 @@ fn question(
         .flat_map(|option| {
             let mark = Some(option.key) == marked;
 
-            option_lines(option.key, &option.label, option.plan, width)
-                .into_iter()
-                .map(move |line| (line, mark))
+            option_lines(
+                option.key,
+                &option.label,
+                ask.plan == Some(option.key),
+                width,
+            )
+            .into_iter()
+            .map(move |line| (line, mark))
         })
         .collect();
 

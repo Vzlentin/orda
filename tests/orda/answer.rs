@@ -1,8 +1,10 @@
 use std::fs;
 
 use orda::app::App;
-use orda::model::View;
 use orda::model::agent::Note;
+use orda::model::ask::Ask;
+use orda::model::home::HomeLine;
+use orda::model::{Place, View};
 use ratatui::crossterm::event::{Event, KeyCode};
 
 use crate::support::{
@@ -84,6 +86,32 @@ fn t_on_a_waiting_run_resumes_it_with_the_answer() {
             "--background"
         ]
     );
+}
+
+#[test]
+fn a_waiting_run_keeps_its_whole_question_and_shows_its_first_line() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox);
+
+    let question = "question 3 of 4\nHow many levels get a shade in the map?";
+    let place = app.model().home().into_iter().find_map(|line| match line {
+        HomeLine::Run(run) if run.id == "20261110T100001-a1b2c301" => Some(run.place.clone()),
+        _ => None,
+    });
+    assert_eq!(place, Some(Place::Question(Ask::new(question))));
+
+    // The home row and the prompt of `t` show the first line of the ask.
+    let screen = screen_of(&app, 100, 8);
+    assert!(
+        screen.iter().any(|row| row.contains("question 3 of 4")),
+        "{screen:#?}"
+    );
+    assert!(
+        !screen.iter().any(|row| row.contains("How many levels")),
+        "{screen:#?}"
+    );
+    press(&mut app, KeyCode::Char('t'));
+    assert_eq!(app.model().draft().unwrap().prompt, "question 3 of 4");
 }
 
 #[test]

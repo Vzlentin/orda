@@ -283,7 +283,7 @@ fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
         HomeLine::Run(run) => match &run.place {
             Place::Steps(steps) if short => (steps.last().cloned().unwrap_or_default(), mark),
             Place::Steps(steps) => (steps.join(" › "), mark),
-            Place::Question(question) => (question.clone(), mark),
+            Place::Question(ask) => (ask.line().to_owned(), mark),
             Place::NotOnMain(_) if short => ("not on main".to_owned(), MUTED),
             Place::NotOnMain(judge) => (
                 format!(
