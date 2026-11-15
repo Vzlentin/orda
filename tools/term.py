@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["pyte"]
+# dependencies = ["pyte==0.8.2"]
 # ///
 """A terminal on a Unix socket, for an agent that drives a program in a terminal.
 
