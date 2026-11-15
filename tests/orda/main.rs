@@ -11,6 +11,7 @@ mod day;
 mod drive;
 mod edit;
 mod frame;
+mod git;
 mod home;
 mod host;
 mod levels;

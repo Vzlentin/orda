@@ -1,0 +1,26 @@
+#!/bin/sh
+# The `git` of the tests, first on `support::safe_path`. It unsets each `GIT_*` variable of the caller, such as the
+# `GIT_DIR` of `git rebase -x` or of a hook, except `GIT_CONFIG_NOSYSTEM`. Then it starts the next `git` on `PATH`.
+
+for name in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do
+	[ "$name" = GIT_CONFIG_NOSYSTEM ] || unset "$name"
+done
+
+real=
+old_ifs=$IFS
+IFS=:
+for dir in $PATH; do
+	[ -n "$dir" ] || dir=.
+	[ -x "$dir/git" ] && [ ! -d "$dir/git" ] || continue
+	[ "$dir/git" -ef "$0" ] && continue
+	real=$dir/git
+	break
+done
+IFS=$old_ifs
+
+if [ -z "$real" ]; then
+	echo "tests/fixtures/git/git: no other git on PATH" >&2
+	exit 127
+fi
+
+exec "$real" "$@"

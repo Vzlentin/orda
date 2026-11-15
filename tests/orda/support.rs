@@ -254,16 +254,19 @@ impl Sandbox {
     }
 }
 
-/// The `PATH` of the test process with the fake `open` and `xdg-open` of `tests/fixtures/browser` first, so that no
-/// test opens a link in the real browser.
+/// The `PATH` of the test process with the `git` of `tests/fixtures/git` and the fake `open` and `xdg-open` of
+/// `tests/fixtures/browser` first, so that no Git gets the `GIT_*` variables of the caller, and no test opens a link
+/// in the real browser.
 pub fn safe_path() -> OsString {
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let dirs = std::iter::once(fixture("browser")).chain(std::env::split_paths(&path));
+    let dirs = [fixture("git"), fixture("browser")]
+        .into_iter()
+        .chain(std::env::split_paths(&path));
 
     std::env::join_paths(dirs).unwrap()
 }
 
-/// `env` in the hc terminal `t1`, with the fake `hc` first on its `PATH`, then the fake `open` and `xdg-open`.
+/// `env` in the hc terminal `t1`, with the fake `hc` first on its `PATH`, then `safe_path`.
 pub fn in_hc(env: Env) -> Env {
     let mut path = OsString::from(fixture("bin"));
     path.push(":");
