@@ -2,9 +2,15 @@
 // along the path of `docs/drive.md`, and reports each step with the screen text as evidence. `--repo` is the Orda
 // checkout under test (default: the checkout of the start), `--harness` and `--workflows` are checkouts to drive in
 // place of the commands on `PATH`, and `--contract` is a drive contract that the tester also tries. The drive keeps its
-// state in `/tmp/drive-<run>`, runs the project `qa` there, and removes the folder only when every step passes. The
 // programs under test get a Pi agent folder with no packages (`tools/pi-agent.sh`), and the drive checks the version of
 // the host's workflows task before the tester starts (`tools/stack-check.mjs`).
+//
+// The folders come from `tools/drive-folder.sh`. The drive keeps its state in `S`, the folder `drive` of the folder of
+// the run, and runs the project `qa` there. The sockets go through `T`, `/tmp/drive-<run>`: it takes the socket of
+// `term.py`, and its link `T/state` to `S/state` is the `XDG_STATE_HOME` of the programs under test, so that the socket
+// of the harness host also keeps a short path (104 bytes at most on macOS). At the end the drive always removes `T`. A
+// pass keeps only the answers of the tester in `S`, and a fail keeps all of `S`. The result field `answers` and the
+// report name the answer files that are left.
 export const meta = {
 	description: "Drive Orda as a user does along docs/drive.md, and report each step of the path.",
 	args: {
@@ -22,11 +28,12 @@ export const meta = {
 }
 
 const PROJECT = "qa"
-const S = `/tmp/drive-${runId}`
-const ENV = `${S}/env.sh`
-const SOCK = `${S}/term.sock`
 const MODEL = { "*": { model: "claude-pool/claude-sonnet-5-5", thinking: "medium" } }
 const top = await sh(["git", "rev-parse", "--show-toplevel"])
+const FOLDER = `sh ${q(`${top}/tools/drive-folder.sh`)}`
+const [S, T] = (await sh(`${FOLDER} open ${q(runId)}`)).split("\n")
+const ENV = `${S}/env.sh`
+const SOCK = `${T}/term.sock`
 const term = `uv run -q ${q(`${top}/tools/term.py`)}`
 const titles = (await sh(`grep -E '^[0-9]+\\. ' ${q(`${top}/docs/drive.md`)}`))
 	.split("\n")
@@ -214,7 +221,7 @@ async function start(inputs) {
 			write(
 				ENV,
 				[
-					`export XDG_STATE_HOME=${q(`${S}/state`)} XDG_CONFIG_HOME=${q(config)} PATH=${q(`${S}/bin`)}:"$PATH"`,
+					`export XDG_STATE_HOME=${q(`${T}/state`)} XDG_CONFIG_HOME=${q(config)} PATH=${q(`${S}/bin`)}:"$PATH"`,
 					"unset HC_TERMINAL_ID HARNESS_PROJECT ORDA_HARNESS ORDA_WORKFLOWS",
 					"",
 				].join("\n"),
@@ -264,27 +271,26 @@ async function start(inputs) {
 }
 
 /**
- * The answer of the tester to `prompt` in the turn `turn`, kept in `$S/answer-<turn>.md`, and the name of that file.
- * A failure of the tester or of the write throws `Failed`.
+ * The answer of the tester to `prompt` in the turn `turn`, kept in `$S/answer-<turn>.md`. A failure of the tester or of
+ * the write throws `Failed`.
  */
 async function ask(tester, turn, prompt) {
-	const file = `${S}/answer-${turn}.md`
 	try {
 		const answer = await tester.ask(prompt)
-		await sh(write(file, String(answer)))
-		return { answer, file }
+		await sh(write(`${S}/answer-${turn}.md`, String(answer)))
+		return answer
 	} catch (error) {
 		throw new Failed(error)
 	}
 }
 
-/** The path in the answer `answer` of the file `file`, or a `Stop` when the answer does not follow the form. */
-function parseOrStop({ answer, file }) {
+/** The path in the answer `answer`, or a `Stop` when the answer does not follow the form. */
+function parseOrStop(answer) {
 	try {
 		return parsePath(answer)
 	} catch (error) {
 		if (!(error instanceof Form)) throw error
-		throw new Stop(`the answer of the tester does not follow the form: ${error.message}`, [`answer ${file}`])
+		throw new Stop(`the answer of the tester does not follow the form: ${error.message}`)
 	}
 }
 
@@ -298,8 +304,8 @@ async function test({ contract, commits }, repo) {
 	const facts = [
 		`- The environment file: \`${ENV}\`.`,
 		`- The project: \`${PROJECT}\`, with the repository \`${repo}\`.`,
-		`- The socket \`${SOCK}\`, where the drive already runs \`orda ${PROJECT}\` at 120x34. Its folder \`${S}\` takes the socket of another \`serve\`.`,
-		`- The state folder: \`${S}/state\` (\`$XDG_STATE_HOME\`).`,
+		`- The socket \`${SOCK}\`, where the drive already runs \`orda ${PROJECT}\` at 120x34. Its folder \`${T}\` takes the socket of another \`serve\`.`,
+		`- The state folder: \`${T}/state\` (\`$XDG_STATE_HOME\`).`,
 		`- The log of the fake \`open\`: \`${S}/open.log\`.`,
 		`- The path: \`${top}/docs/drive.md\`. The terminal tool: \`${top}/tools/term.py\`.`,
 		`- The commits under test: ${Object.entries(commits).map(([name, commit]) => `${name} ${commit}`).join(", ")}.`,
@@ -307,7 +313,6 @@ async function test({ contract, commits }, repo) {
 	].join("\n")
 	const tester = session("tester")
 	const first = await ask(tester, "path", prompts.drive({ drive: facts, steps: String(titles.length) }))
-	const answers = [first.file]
 	const path = parseOrStop(first)
 	const findings = [...path.findings]
 	const notTested = [...path.notTested]
@@ -316,12 +321,11 @@ async function test({ contract, commits }, repo) {
 		phase("contract")
 
 		try {
-			const { answer, file } = await ask(
+			const answer = await ask(
 				tester,
 				"contract",
 				`## drive contract\n\n${contract}\n\nIn the same Orda, try each thing that this contract says a user can do. Answer only with this form, with no step line:\n\n\`\`\`\n## findings\n1. <what looks wrong>: \`<screen text>\`\n## not tested\n- <what, and why>\n\`\`\`\n\nAn empty section holds \`none\`.`,
 			)
-			answers.push(file)
 			const turn = parseContract(answer)
 			findings.push(...turn.findings)
 			notTested.push(...turn.notTested)
@@ -332,7 +336,7 @@ async function test({ contract, commits }, repo) {
 		}
 	}
 
-	return { steps: path.steps, findings, notTested, answers }
+	return { steps: path.steps, findings, notTested }
 }
 
 /** The answer of the tester with the commits under test, or the failure that ended the drive before it. */
@@ -350,27 +354,33 @@ async function drive() {
 	}
 }
 
-/** Stops Orda and every process of the drive, and removes the state folder when the drive passed. */
+/**
+ * Stops Orda and every process of the drive, closes the folders of the drive (`tools/drive-folder.sh`), and returns
+ * the answer files that are left.
+ */
 async function end(passed) {
 	await ok(
 		[
 			`[ -S ${q(SOCK)} ] && ${term} send --timeout 5 ${q(SOCK)} quit > /dev/null 2>&1`,
 			STOP_SERVE,
-			`if [ -d ${q(S)} ]; then`,
-			`  targets=""`,
-			`  for p in $(lsof -t +D "$(cd ${q(S)} && pwd -P)" 2>/dev/null | sort -u); do`,
+			`targets=""`,
+			`for d in ${q(S)} ${q(T)}; do`,
+			`  [ -d "$d" ] || continue`,
+			`  for p in $(lsof -t +D "$(cd "$d" && pwd -P)" 2>/dev/null | sort -u); do`,
 			`    [ "$p" = "$$" ] && continue`,
 			`    if [ "$(ps -o pgid= -p "$p" | tr -d ' ')" = "$p" ]; then targets="$targets -$p"; else targets="$targets $p"; fi`,
 			`  done`,
-			`  if [ -n "$targets" ]; then kill -TERM -- $targets 2>/dev/null; sleep 3; kill -KILL -- $targets 2>/dev/null; fi`,
-			`fi`,
-			`if [ ${passed ? 1 : 0} = 1 ]; then case ${q(S)} in /tmp/drive-*) rm -rf ${q(S)} ;; esac; fi`,
+			`done`,
+			`if [ -n "$targets" ]; then kill -TERM -- $targets 2>/dev/null; sleep 3; kill -KILL -- $targets 2>/dev/null; fi`,
 			`true`,
 		].join("\n"),
 	)
+	const kept = await sh(`${FOLDER} close ${q(runId)} ${passed ? "passed" : "failed"} || true`)
+	return kept.split("\n").filter((line) => line !== "")
 }
 
-let result
+let verdict
+let answers
 
 try {
 	const { commits, answer, failure } = await drive()
@@ -384,26 +394,29 @@ try {
 	const findings = answer?.findings ?? []
 	const passed = steps.filter((step) => step.pass).length
 	const status = passed === steps.length ? "passed" : "failed"
-	const report = [
-		`drive ${passed} of ${steps.length} · orda ${commits.orda ?? "not built"} · project ${PROJECT}`,
-		...steps.map((step) => `${step.pass ? "✓" : "✗"} ${step.step}  ${step.title}: ${step.evidence}`),
-		...findings,
-		...(failure ? [failure.reason, ...failure.lines] : []),
-		...(answer?.answers ?? []).map((file) => `answer ${file}`),
-		...(status === "failed" ? [`state ${S}`] : []),
-	]
-	result = {
-		status,
-		steps,
-		findings,
-		notTested: answer?.notTested ?? [],
-		failure: failure?.reason,
-		state: S,
-		commits,
-		report,
-	}
+	verdict = { commits, answer, failure, steps, findings, passed, status }
 } finally {
-	await end(result?.status === "passed")
+	answers = await end(verdict?.status === "passed")
 }
 
-return result
+const { commits, answer, failure, steps, findings, passed, status } = verdict
+const report = [
+	`drive ${passed} of ${steps.length} · orda ${commits.orda ?? "not built"} · project ${PROJECT}`,
+	...steps.map((step) => `${step.pass ? "✓" : "✗"} ${step.step}  ${step.title}: ${step.evidence}`),
+	...findings,
+	...(failure ? [failure.reason, ...failure.lines] : []),
+	...answers.map((file) => `answer ${file}`),
+	...(status === "failed" ? [`state ${S}`] : []),
+]
+
+return {
+	status,
+	steps,
+	findings,
+	notTested: answer?.notTested ?? [],
+	failure: failure?.reason,
+	state: S,
+	commits,
+	report,
+	answers,
+}
