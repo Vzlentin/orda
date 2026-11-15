@@ -607,6 +607,15 @@ fn the_parley_prompt_asks_and_builds_the_page_from_the_views_files() {
     assert!(page.contains("&lt;"));
 }
 
+#[test]
+fn the_parley_prompt_keeps_the_goal_when_the_user_answers_in_his_own_words() {
+    let rules = parley_section("Rules");
+    assert!(
+        rules.contains("Never change the goal, the title or the list of decisions by yourself")
+    );
+    assert!(rules.contains("Only his yes changes it."));
+}
+
 /// The calls of the fake `harness`, each one with its arguments, once one came. It fails after `READ`.
 fn harness_calls(sandbox: &Sandbox, app: &mut App) -> Vec<Vec<String>> {
     until(
