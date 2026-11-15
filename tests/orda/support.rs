@@ -13,7 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use orda::app::{App, Flow};
-use orda::day::Zone;
+use orda::day::{Clock, Zone};
 use orda::env::{Env, Program};
 use orda::model::page::Page;
 use orda::model::{Model, Project, View};
@@ -27,6 +27,10 @@ use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::Modifier;
 use serde_json::{Value, json};
 use tempfile::TempDir;
+
+/// The time now of the tests, 2026-11-13 13:42:40 UTC: 3 days after the runs of the fixtures, and 30 minutes after
+/// the times of the store.
+pub const NOW: u64 = 1_794_577_360_000;
 
 /// The longest wait for a read: the timed read comes 5 s after the end of the read before it.
 pub const READ: Duration = Duration::from_secs(15);
@@ -139,6 +143,7 @@ impl Sandbox {
             temp: self.temp.clone(),
             editor: None,
             zone: Zone::Fixed(0),
+            clock: Clock::Fixed(NOW),
         }
     }
 
@@ -567,7 +572,7 @@ pub fn page_model() -> Model {
         name: name.to_owned(),
         dir: PathBuf::from("/tmp").join(name),
     });
-    let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0));
+    let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0), NOW);
     model.set_store(Link::Watched(page_store()));
     model
 }
@@ -778,4 +783,18 @@ pub fn bold_split(buffer: &Buffer, y: u16) -> (String, String) {
         }
     }
     (bold, plain.trim_end().to_owned())
+}
+
+/// `left`, then `place`, 2 spaces and `age` right-aligned in `age_width` columns at the end of a row of `width`
+/// columns with its margin.
+pub fn aged(width: usize, left: &str, place: &str, age: &str, age_width: usize) -> String {
+    let right = format!("{place}  {age:>age_width$} ");
+    let gap = width - left.chars().count() - right.chars().count();
+
+    format!("{left}{}{right}", " ".repeat(gap))
+}
+
+/// `row` up to the end of `title`.
+pub fn through<'a>(row: &'a str, title: &str) -> &'a str {
+    &row[..row.find(title).unwrap() + title.len()]
 }

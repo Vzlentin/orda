@@ -17,8 +17,8 @@ use ratatui::crossterm::event::KeyCode;
 use serde_json::json;
 
 use crate::support::{
-    Host as Served, Sandbox, fixture, fixtures_with, press, presses, screen, screen_of, wait_until,
-    write_parley, write_parley_as,
+    Host as Served, NOW, Sandbox, fixture, fixtures_with, press, presses, screen, screen_of,
+    wait_until, write_parley, write_parley_as,
 };
 
 /// The parley folder of the sandbox: the contract `levels-and-shades` of `orda`, the contract
@@ -194,7 +194,7 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
     };
-    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
     model.shelve(Parleys {
         started: Instant::now(),
         dir: PathBuf::from("/state/parley"),
@@ -217,11 +217,13 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
             state: AgentState::Idle,
             place: AgentPlace::State,
             todos: Vec::new(),
+            since: None,
         }],
         todos: Vec::new(),
         classifier: Classifier::Working,
         parleys: Vec::new(),
         version: VERSION,
+        live: 0,
     }));
 
     // No contract until the first read of the runs ends.
@@ -239,7 +241,7 @@ fn a_read_of_the_parley_folder_that_started_earlier_does_not_replace_a_later_one
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
     };
-    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
     let t0 = Instant::now();
     let read = |millis: u64, slug: &str| Parleys {
         started: t0 + Duration::from_millis(millis),

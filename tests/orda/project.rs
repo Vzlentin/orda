@@ -17,7 +17,7 @@ use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, READ, Sandbox, fixture, fixtures_with, press, start, store_event, wait_until,
+    Host, NOW, READ, Sandbox, fixture, fixtures_with, press, start, store_event, wait_until,
 };
 
 /// The recorded reply of `watch-project`.
@@ -446,7 +446,7 @@ fn a_project_change_drops_the_store() {
         name: name.to_owned(),
         dir: PathBuf::from("/tmp").join(name),
     });
-    let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0));
+    let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0), NOW);
 
     model.set_store(Link::Watched(recorded()));
     assert!(model.select(1, None));

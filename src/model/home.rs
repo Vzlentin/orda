@@ -1,4 +1,4 @@
-//! The lines of home, and their order.
+//! The lines of home, their order, and since when each is.
 
 use std::borrow::Cow;
 
@@ -7,6 +7,7 @@ use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::todo::{Todo, sort};
 use super::{Agent, AgentState, Mark, Model, Role, Run, Status};
+use crate::day;
 use crate::host::VERSION;
 use crate::project::MessageState;
 use crate::watch::Link;
@@ -192,6 +193,21 @@ impl HomeLine<'_> {
             HomeLine::Todo(todo) => Cow::Borrowed(&todo.text),
             HomeLine::Store(line) => line.title(),
             HomeLine::Host(line) => Cow::Owned(line.title()),
+        }
+    }
+
+    /// Since when it is, in epoch milliseconds: the start of a run from its run ID, the time of a held action, of the
+    /// message of a draft or a sent message, and the start of the work item of khan. A run that starts, a contract, a
+    /// todo, a line of the host, a parley and a khan with no start have no time.
+    pub fn since(&self) -> Option<u64> {
+        match self {
+            HomeLine::Run(run) => day::started(&run.id),
+            HomeLine::Agent(agent) => agent.since,
+            HomeLine::Store(line) => line.since(),
+            HomeLine::Starting(_)
+            | HomeLine::Contract(_)
+            | HomeLine::Todo(_)
+            | HomeLine::Host(_) => None,
         }
     }
 }

@@ -483,6 +483,7 @@ impl Model {
                     state: begun.state,
                     place: AgentPlace::State,
                     todos: Vec::new(),
+                    since: None,
                 },
                 slug,
                 title,

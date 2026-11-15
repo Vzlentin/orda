@@ -32,7 +32,7 @@ A step passes only when each *See* holds. *Fail when* names the fails that the s
    - *Fail when*: the run does not start, or the map or home needs a key to change.
 7. Read the ended ship.
    - *Do*: when the run ended, look at home and new. Open the map, then the judge agent and the implement agent, and scroll with `↑` and `↓`.
-   - *See*: home shows `✓  ship  <title>  judge … · not on main`. The contract line is gone from home and from new. The key line of an agent starts with `↑↓ scroll`. An agent view shows the whole answer, then the whole prompt, wrapped, and `↑↓` scrolls to their ends. A JSON answer shows as fields. A wrapped list item goes on at the column after its `- `.
+   - *See*: home shows `✓  ship  <title>  judge … · not on main  <age>`. The contract line is gone from home and from new. The key line of an agent starts with `↑↓ scroll`. An agent view shows the whole answer, then the whole prompt, wrapped, and `↑↓` scrolls to their ends. A JSON answer shows as fields. A wrapped list item goes on at the column after its `- `.
    - *Fail when*: a text is cut, or the scroll stops before the end.
 8. Check the small things.
    - *Do*: run `orda --help`, `orda -h` and `orda -x`, and read their output and exit codes. Press `Ctrl-C` in a view. Resize to 50 columns, open a map, and press `↓` and `↑`. Open new at 100 and at 50 columns. At 100 columns, press `↓` until the focus leaves the work items, then `↑`. When new lists no work item, this is `↓` on the typed line. Open the library with `tab`, press `/` and one letter, then `esc` twice.
@@ -42,7 +42,7 @@ A step passes only when each *See* holds. *Fail when* names the fails that the s
    - *Do*: while the ship of step 6 works, or a second small ship, find the process that listens at `$XDG_STATE_HOME/harness/<project>/host.sock`, and end it with `kill -9`.
    - *See*: within about 5 s, home shows `?  host  no host: start an agent with n` as its first line, and the line of the run stays.
    - *Do*: in a shell in `<repo>` that sources the environment file, run `workflows list --json` and take the ID of the run of the ship. In the same kind of shell, run `workflows resume <run-id> --background`, with a timeout. Then read home every few seconds, and press no key.
-   - *See*: on home, the line `no host: start an agent with n` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main`.
+   - *See*: on home, the line `no host: start an agent with n` goes away. The place of the run changes with no key. The run ends with `✓  ship  <title>  judge … · not on main  <age>`.
    - *Fail when*: the resume fails, the run does not go on, home needs a key to follow it, or the run ends with `✗` (failed, orphaned or aborted).
 
 ## Start a drive

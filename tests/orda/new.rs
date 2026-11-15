@@ -18,7 +18,7 @@ use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, copy, draw, fake_calls, fixture, press, presses, rows, screen, screen_of,
+    Host, NOW, Sandbox, copy, draw, fake_calls, fixture, press, presses, rows, screen, screen_of,
     terminal, until, wait_until, write_parley, write_views,
 };
 
@@ -651,7 +651,7 @@ fn bare() -> Model {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
     };
-    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
     model.read("orda", Ok(Runs::default()));
     model
 }

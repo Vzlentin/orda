@@ -348,12 +348,26 @@ impl Entry {
 
         Some(texts.join("\n"))
     }
+
+    /// The time of the first message of the entry, in epoch milliseconds, when it has one.
+    pub fn timestamp(&self) -> Option<u64> {
+        let messages: Vec<Stamped> = serde_json::from_value(self.model.clone()).ok()?;
+
+        messages.first()?.timestamp
+    }
 }
 
 /// A user or an assistant message of pi-ai.
 #[derive(Deserialize)]
 struct Message {
     content: Content,
+}
+
+/// The time of a message of pi-ai, in epoch milliseconds.
+#[derive(Deserialize)]
+struct Stamped {
+    #[serde(default)]
+    timestamp: Option<u64>,
 }
 
 /// The content of a message: a text, or parts such as texts, images and tool calls.

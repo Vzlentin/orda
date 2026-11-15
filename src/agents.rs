@@ -1,5 +1,5 @@
-//! The agents of home: khan and the parleys under the project agent, from the watch of the tree of the host, and the
-//! thread that watches the tree, so that the watch blocks no key and no draw.
+//! The agents of home: khan and the parleys under the project agent, from the watch of the tree of the host, the count
+//! of its live agents, and the thread that watches the tree, so that the watch blocks no key and no draw.
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -7,7 +7,7 @@ use std::sync::mpsc::Sender;
 
 use crate::env::Env;
 use crate::host::{
-    self, Connection, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View,
+    self, Connection, Entry, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View,
 };
 use crate::model::agent::Target;
 use crate::model::{Agent, AgentPlace, AgentState, Host, ParleyNode, Role, Watch};
@@ -38,10 +38,11 @@ fn state(node: &Node) -> Option<AgentState> {
     }
 }
 
-/// The line of khan of `node`, whose work item is `task` when its view gave one, else its first todo, else `khan`. It
-/// is where its `doing` todo is, else at its state. An idle khan whose todos are all `done` or `dropped`, and a
-/// ended khan, have no line. An idle khan with no todo has a line, because it waits for the user.
-pub fn khan(node: &Node, task: Option<&str>) -> Option<Agent> {
+/// The line of khan of `node`, whose work item is the title of `work` when its view gave one, else its first todo,
+/// else `khan`, and which works on it since the time of `work`. It is where its `doing` todo is, else at its state. An
+/// idle khan whose todos are all `done` or `dropped`, and a ended khan, have no line. An idle khan with no todo has a
+/// line, because it waits for the user.
+pub fn khan(node: &Node, work: Option<&Work>) -> Option<Agent> {
     let state = state(node)?;
     let done = !node.todos.is_empty()
         && node
@@ -53,7 +54,8 @@ pub fn khan(node: &Node, task: Option<&str>) -> Option<Agent> {
         return None;
     }
 
-    let title = task
+    let title = work
+        .and_then(|work| work.title.as_deref())
         .or_else(|| node.todos.first().map(|todo| todo.text.as_str()))
         .unwrap_or(KHAN)
         .to_owned();
@@ -72,6 +74,7 @@ pub fn khan(node: &Node, task: Option<&str>) -> Option<Agent> {
         state,
         place,
         todos: node.todos.iter().map(host::Todo::task).collect(),
+        since: work.and_then(|work| work.since),
     })
 }
 
@@ -96,21 +99,53 @@ pub fn parley(node: &Node, slug: &str, file: Option<&parley::File>) -> Option<Ag
         state,
         place,
         todos: node.todos.iter().map(host::Todo::task).collect(),
+        since: None,
     })
 }
 
-/// The work item of a spawn from the view of its conversation: the first line that is not blank after the line `Task:`
-/// of its first user message. Nothing when the window of the view does not start the transcript.
-pub fn task(view: &View) -> Option<String> {
+/// The work item of a spawn and the time it started, from the view of its conversation.
+#[derive(Clone, Debug, Default)]
+pub struct Work {
+    pub title: Option<String>,
+    pub since: Option<u64>,
+}
+
+impl Work {
+    /// The work of the view of a conversation: the first line that is not blank after the line `Task:` of its first
+    /// user message, and the time of that message in epoch milliseconds. Nothing when the window of the view does not
+    /// start the transcript.
+    pub fn of(view: &View) -> Work {
+        let Some(first) = first_user(view) else {
+            return Work::default();
+        };
+
+        Work {
+            title: first.text().and_then(|text| task(&text)),
+            since: first.timestamp(),
+        }
+    }
+}
+
+/// The first user message of the view of a conversation. Nothing when the window of the view does not start the
+/// transcript.
+fn first_user(view: &View) -> Option<&Entry> {
     if view.before.is_some() {
         return None;
     }
 
-    let text = view
-        .entries
+    view.entries.iter().find(|entry| entry.kind == USER)
+}
+
+/// The number of live agents of `nodes`: the agent nodes that are busy or idle. A node in an unknown state reads idle.
+pub fn live(nodes: &[Node]) -> usize {
+    nodes
         .iter()
-        .find(|entry| entry.kind == USER)?
-        .text()?;
+        .filter(|node| matches!(state(node), Some(AgentState::Busy | AgentState::Idle)))
+        .count()
+}
+
+/// The work item in the text of a user message: the first line that is not blank after the line `Task:`.
+fn task(text: &str) -> Option<String> {
     let mut lines = text.lines().skip_while(|line| *line != TASK).skip(1);
 
     lines
@@ -132,14 +167,14 @@ fn parley_slug(node: &Node) -> Option<&str> {
     node.name.strip_prefix(PARLEY)
 }
 
-/// The lines of the agents of `tree`, in tree order: khan, with the work items of `tasks` by node ID, and each parley,
-/// with its parley file.
-pub fn lines(env: &Env, tree: &Tree, tasks: &HashMap<String, Option<String>>) -> Vec<Agent> {
+/// The lines of the agents of `tree`, in tree order: khan, with the work items and their starts of `tasks` by node ID,
+/// and each parley, with its parley file.
+pub fn lines(env: &Env, tree: &Tree, tasks: &HashMap<String, Work>) -> Vec<Agent> {
     tree.nodes()
         .iter()
         .filter_map(|node| {
             if is_khan(node) {
-                return khan(node, tasks.get(&node.id).and_then(Option::as_deref));
+                return khan(node, tasks.get(&node.id));
             }
 
             let slug = parley_slug(node)?;
@@ -214,7 +249,7 @@ pub fn watch<M: From<Report<Update>> + Send + 'static>(
 fn follow<M: From<Report<Update>>>(
     env: &Env,
     project: &str,
-    tasks: &mut HashMap<String, Option<String>>,
+    tasks: &mut HashMap<String, Work>,
     mut connection: Connection,
     mut tree: Tree,
     outbox: &mut Outbox<M, Update>,
@@ -225,17 +260,16 @@ fn follow<M: From<Report<Update>>>(
     loop {
         for node in tree.nodes() {
             if is_khan(node) && state(node).is_some() && !tasks.contains_key(&node.id) {
-                let view = host::watch(env, project, &Target::Handle(node.id.clone()));
-                tasks.insert(
-                    node.id.clone(),
-                    view.ok().and_then(|watched| task(&watched.view)),
-                );
+                let view = host::watch(env, project, &Target::Handle(node.id.clone())).ok();
+                let view = view.as_ref().map(|watched| &watched.view);
+                tasks.insert(node.id.clone(), view.map(Work::of).unwrap_or_default());
             }
         }
 
         let agents = lines(env, &tree, tasks);
         let open = todos::open(&tree);
         let parleys = parleys(&tree);
+        let live = live(tree.nodes());
         let watched = |sorter: &Sorter| {
             Host::Watched(Watch {
                 agents: agents.clone(),
@@ -243,6 +277,7 @@ fn follow<M: From<Report<Update>>>(
                 classifier: sorter.classifier(),
                 parleys: parleys.clone(),
                 version,
+                live,
             })
         };
 

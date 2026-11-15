@@ -20,8 +20,8 @@ use ratatui::style::Color;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, bold_split, copy, draw, fixture, model_screen, press, presses, replace, rows,
-    safe_path, screen, screen_of, start_on, terminal, until, wait_until, write_parley_as,
+    Host, NOW, Sandbox, bold_split, copy, draw, fixture, model_screen, press, presses, replace,
+    rows, safe_path, screen, screen_of, start_on, terminal, until, wait_until, write_parley_as,
 };
 
 /// The child of the parley in the watch events, in `state`.
@@ -871,11 +871,13 @@ fn parley_tree(title: &str, place: AgentPlace) -> Tree {
             state: AgentState::Idle,
             place,
             todos: Vec::new(),
+            since: None,
         }],
         todos: Vec::new(),
         classifier: Classifier::Working,
         parleys: Vec::new(),
         version: VERSION,
+        live: 0,
     })
 }
 
@@ -886,7 +888,7 @@ fn asked_on(title: &str) -> Model {
         name: "orda".to_owned(),
         dir: "/orda".into(),
     };
-    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
     model.set_host(parley_tree(title, AgentPlace::State));
     model.open();
     model.heard(ParleyState::Idle, vec![which()]);
@@ -1504,7 +1506,7 @@ fn home_shows_a_parley_that_reads_its_terms_back() {
         name: "orda".to_owned(),
         dir: "/orda".into(),
     };
-    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0));
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
     model.read("orda", Ok(Runs::default()));
     model.set_host(Tree::Watched(Watch {
         agents: vec![Agent {
@@ -1514,11 +1516,13 @@ fn home_shows_a_parley_that_reads_its_terms_back() {
             state: AgentState::Idle,
             place: AgentPlace::ReadBack,
             todos: Vec::new(),
+            since: None,
         }],
         todos: Vec::new(),
         classifier: Classifier::Working,
         parleys: Vec::new(),
         version: VERSION,
+        live: 0,
     }));
 
     assert_eq!(

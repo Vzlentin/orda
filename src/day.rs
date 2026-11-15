@@ -1,9 +1,10 @@
 //! The day of the civil calendar in UTC of a time in epoch milliseconds, the time zone that shows a time, and the
 //! display forms: `YYYY-MM-DD` in UTC, and `13 Nov`, `13 Nov 13:12` and `11-09 07:46` in the time zone. Also the
-//! start of a run from its run ID in UTC.
+//! start of a run from its run ID in UTC, the clock that gives the time now, and the age of a time, such as `2m`.
 
 use std::fmt;
 use std::mem::MaybeUninit;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -82,6 +83,40 @@ impl Zone {
     }
 }
 
+/// The clock that gives the time now: the clock of the system, or a fixed time in epoch milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clock {
+    System,
+    Fixed(u64),
+}
+
+impl Clock {
+    /// The time now in epoch milliseconds. A system clock before 1970 gives 0.
+    pub fn now(self) -> u64 {
+        match self {
+            Clock::Fixed(at) => at,
+            Clock::System => SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| {
+                    u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+                }),
+        }
+    }
+}
+
+/// The age at the epoch milliseconds `now` of the epoch milliseconds `at`, rounded down: `<n>s` below a minute, `<n>m`
+/// below an hour, `<n>h` below a day, else `<n>d`. A time after `now` gives `0s`.
+pub fn age(at: u64, now: u64) -> String {
+    let seconds = now.saturating_sub(at) / 1000;
+
+    match seconds {
+        0..60 => format!("{seconds}s"),
+        60..3600 => format!("{}m", seconds / 60),
+        3600..86_400 => format!("{}h", seconds / 3600),
+        _ => format!("{}d", seconds / 86_400),
+    }
+}
+
 impl fmt::Display for Day {
     fn fmt(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
         write!(
@@ -131,16 +166,24 @@ pub fn month_day_time(at: u64, zone: Zone) -> String {
 
 /// When a run started, as `MM-DD HH:MM` in `zone`, from its run ID `YYYYMMDDTHHMMSS-<hex>` in UTC.
 pub fn when(id: &str, zone: Zone) -> Option<String> {
+    Some(month_day_time(started(id)?, zone))
+}
+
+/// When a run started, in epoch milliseconds, from its run ID `YYYYMMDDTHHMMSS-<hex>` in UTC. Seconds that are not
+/// two digits count as 0.
+pub fn started(id: &str) -> Option<u64> {
     let (date, rest) = id.as_bytes().split_at_checked(8)?;
-    let time = rest.strip_prefix(b"T")?.get(..4)?;
+    let time = rest.strip_prefix(b"T")?;
+    let (hours, minutes) = (time.get(..2)?, time.get(2..4)?);
     let day = Day {
         year: number(&date[..4])?,
         month: number(&date[4..6])?,
         day: number(&date[6..])?,
     };
-    let at = day.start() + (number(&time[..2])? * 60 + number(&time[2..])?) * 60_000;
+    let seconds = time.get(4..6).and_then(number).unwrap_or(0);
+    let seconds = (number(hours)? * 60 + number(minutes)?) * 60 + seconds;
 
-    Some(month_day_time(at, zone))
+    Some(day.start() + seconds * 1000)
 }
 
 /// The number of the ASCII digits `digits`, or none when one of them is not a digit.

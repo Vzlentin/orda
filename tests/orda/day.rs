@@ -1,4 +1,4 @@
-use orda::day::{Day, Zone, day, day_time, when};
+use orda::day::{Day, Zone, age, day, day_time, started, when};
 
 const UTC: Zone = Zone::Fixed(0);
 
@@ -104,4 +104,34 @@ fn when_shows_the_utc_run_id_in_the_time_zone() {
         when("20260301T020000", Zone::Fixed(-18_000)).as_deref(),
         Some("02-28 21:00")
     );
+}
+
+#[test]
+fn an_age_is_rounded_down_in_seconds_minutes_hours_or_days() {
+    let now = 1_794_577_360_000;
+    let ages = [
+        0,
+        999,
+        59_999,
+        60_000,
+        3_599_999,
+        3_600_000,
+        86_399_999,
+        86_400_000,
+        1_000_000_000,
+    ]
+    .map(|ago| age(now - ago, now));
+
+    assert_eq!(
+        ages,
+        ["0s", "0s", "59s", "1m", "59m", "1h", "23h", "1d", "11d"]
+    );
+    assert_eq!(age(now + 5_000, now), "0s");
+}
+
+#[test]
+fn a_run_started_at_the_second_of_its_run_id() {
+    assert_eq!(started("20261113T134240-83f4987b"), Some(1_794_577_360_000));
+    assert_eq!(started("20261113T1342"), Some(1_794_577_320_000));
+    assert_eq!(started("20261113T13a2"), None);
 }

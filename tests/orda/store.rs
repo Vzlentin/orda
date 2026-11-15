@@ -6,8 +6,8 @@ use ratatui::style::Color;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, draw, fixture, fixtures_from, press, presses, rows, screen, screen_of,
-    store_event, terminal, wait_until,
+    Host, Sandbox, aged, draw, fixture, fixtures_from, press, presses, rows, screen, screen_of,
+    store_event, terminal, through, wait_until,
 };
 
 /// The app on the project `orda` with the runs of the fixtures of `home`, and a host with the store of the fixtures of
@@ -59,10 +59,19 @@ fn draws_home_with_the_store_at_40_100_and_160_columns() {
         let expected = screen(heading);
         let width = expected[0].chars().count() as u16;
         let mut expected = expected;
+        let columns = usize::from(width);
         if width >= 60 {
-            // The running runs of the fixtures run other steps than the design.
-            expected[5] = with_right(&expected[5], "item 2/2: Add the view › implement");
-            expected[6] = with_right(&expected[6], "research");
+            // The host of the fixtures has one live agent. The parley and khan of the fixtures are runs, 3 days old, and
+            // the running runs run other steps than the design.
+            expected[0] = with_right(&expected[0], "3 needs you · 2 at work · 1 live agent");
+            for (row, title, place) in [
+                (4, "shades", "question 3 of 4"),
+                (5, "view", "item 2/2: Add the view › implement"),
+                (6, "harness", "research"),
+                (7, "script", "judge 1.00 · not on main"),
+            ] {
+                expected[row] = aged(columns, through(&expected[row], title), place, "3d", 3);
+            }
         } else {
             // The runs of the fixtures are runs, also the parley, with their short places.
             for (row, text) in [
@@ -105,7 +114,8 @@ fn the_held_action_and_the_draft_need_you_and_the_sent_message_is_muted() {
 
     for (y, color) in [(2, warning), (3, warning), (8, muted)] {
         assert_eq!(buffer[(1, y)].fg, color, "row {y}");
-        assert_eq!(buffer[(98, y)].fg, color, "row {y}");
+        assert_eq!(buffer[(93, y)].fg, color, "row {y}");
+        assert_eq!(buffer[(98, y)].fg, muted, "row {y}");
     }
     assert!(rows(&terminal)[0].contains("3 needs you · 2 at work"));
 }
@@ -137,7 +147,7 @@ fn a_held_action_with_no_rule_in_the_store_shows_its_reason() {
         screen_of(&app, 100, 11)[2],
         format!(
             "{:100}",
-            " ?  held      git push origin main            It breaks rule 1 no-push: Do not push without asking. "
+            " ?  held      git push origin main       It breaks rule 1 no-push: Do not push without asking.  30m "
         )
     );
 }

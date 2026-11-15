@@ -3,7 +3,7 @@ use std::os::unix::net::UnixListener;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use orda::agents;
+use orda::agents::{self, Work};
 use orda::host::{self, Connection, Error, Tree, TreeEvent};
 use orda::model::agent::Target;
 use serde_json::json;
@@ -31,7 +31,7 @@ fn a_request_sends_hello_then_the_request_and_gives_the_typed_reply() {
     assert_eq!(view.before, None);
     assert!(view.docs.contains_key("harness.todos"));
     assert_eq!(
-        agents::task(&view).as_deref(),
+        Work::of(&view).title.as_deref(),
         Some("orda: agents, a todo and a view")
     );
     assert_eq!(

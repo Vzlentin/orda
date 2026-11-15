@@ -5,15 +5,15 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Home (100 columns)
 
 ```text
- Orda   orda  main                                                          3 needs you · 2 at work 
+ Orda   orda  main                                          3 needs you · 2 at work · 3 live agents 
                                                                                                     
- ?  held      git push origin main                                                          no-push 
- ?  draft     Benoit · double loyalty                                                      not sent 
- ?  parley    Decide the levels and shades                                          question 3 of 4 
- ◉  khan      orda: agents, a todo and a view                                campaign · item 2 of 2 
- ◉  ship      Fix the flaky lock test of harness                                      research · 2m 
- ✓  ship      Add the todo verbs to a script                               judge 1.00 · not on main 
- ·  sent      Sam · own brand                                                     sent 13 Nov 13:12 
+ ?  held      git push origin main                                                     no-push  30m 
+ ?  draft     Benoit · double loyalty                                                 not sent  30m 
+ ?  parley    Decide the levels and shades                                     question 3 of 4      
+ ◉  khan      orda: agents, a todo and a view                           campaign · item 2 of 2   1h 
+ ◉  ship      Fix the flaky lock test of harness                                      research   3d 
+ ✓  ship      Add the todo verbs to a script                          judge 1.00 · not on main   3d 
+ ·  sent      Sam · own brand                                                sent 13 Nov 13:12  30m 
                                                                                                     
  y approve · x drop · n new · P page · tab library · q quit                                         
 ```
@@ -21,15 +21,15 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Home (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                      3 needs you · 2 at work 
+ Orda   orda  main                                                                                                      3 needs you · 2 at work · 3 live agents 
                                                                                                                                                                 
- ?  held      git push origin main                                                                                                                      no-push 
- ?  draft     Benoit · double loyalty                                                                                                                  not sent 
- ?  parley    Decide the levels and shades                                                                                                      question 3 of 4 
- ◉  khan      orda: agents, a todo and a view                                                                                            campaign · item 2 of 2 
- ◉  ship      Fix the flaky lock test of harness                                                                                                  research · 2m 
- ✓  ship      Add the todo verbs to a script                                                                                           judge 1.00 · not on main 
- ·  sent      Sam · own brand                                                                                                                 sent 13 Nov 13:12 
+ ?  held      git push origin main                                                                                                                 no-push  30m 
+ ?  draft     Benoit · double loyalty                                                                                                             not sent  30m 
+ ?  parley    Decide the levels and shades                                                                                                 question 3 of 4      
+ ◉  khan      orda: agents, a todo and a view                                                                                       campaign · item 2 of 2   1h 
+ ◉  ship      Fix the flaky lock test of harness                                                                                                  research   3d 
+ ✓  ship      Add the todo verbs to a script                                                                                      judge 1.00 · not on main   3d 
+ ·  sent      Sam · own brand                                                                                                            sent 13 Nov 13:12  30m 
                                                                                                                                                                 
  y approve · x drop · n new · P page · tab library · q quit                                                                                                     
 ```
@@ -1067,11 +1067,11 @@ enter open · n new · tab library
 ## Home while it reads (100 columns)
 
 ```text
- Orda   orda  main                                                          1 needs you · 1 at work 
+ Orda   orda  main                                          1 needs you · 1 at work · 3 live agents 
                                                                                                     
  reading…                                                                                           
- ?  parley    Decide the levels and shades                                          question 3 of 4 
- ◉  khan      orda: agents, a todo and a view                                campaign · item 2 of 2 
+ ?  parley    Decide the levels and shades                                      question 3 of 4     
+ ◉  khan      orda: agents, a todo and a view                            campaign · item 2 of 2  1h 
                                                                                                     
  enter open · n new · P page · t answer · o in Pi · tab library · q quit                            
 ```
@@ -1079,11 +1079,11 @@ enter open · n new · tab library
 ## Home while it reads (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                      1 needs you · 1 at work 
+ Orda   orda  main                                                                                                      1 needs you · 1 at work · 3 live agents 
                                                                                                                                                                 
  reading…                                                                                                                                                       
- ?  parley    Decide the levels and shades                                                                                                      question 3 of 4 
- ◉  khan      orda: agents, a todo and a view                                                                                            campaign · item 2 of 2 
+ ?  parley    Decide the levels and shades                                                                                                  question 3 of 4     
+ ◉  khan      orda: agents, a todo and a view                                                                                        campaign · item 2 of 2  1h 
                                                                                                                                                                 
  enter open · n new · P page · t answer · o in Pi · tab library · q quit                                                                                        
 ```
@@ -1241,7 +1241,7 @@ n new · tab library
 ## Home with another protocol (100 columns)
 
 ```text
- Orda   orda  main                                                                      1 needs you 
+ Orda   orda  main                                                       1 needs you · 1 live agent 
                                                                                                     
  ?  host      protocol: Orda 29, host 30                                                            
                                                                                                     
@@ -1252,7 +1252,7 @@ n new · tab library
 ## Home with another protocol (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                                  1 needs you 
+ Orda   orda  main                                                                                                                   1 needs you · 1 live agent 
                                                                                                                                                                 
  ?  host      protocol: Orda 29, host 30                                                                                                                        
                                                                                                                                                                 

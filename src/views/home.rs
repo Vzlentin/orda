@@ -1,6 +1,7 @@
 //! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number), each
 //! held action, each contract that no run has built, each wait, each agent, each run and each open todo of the project,
-//! with its mark, what runs it, its work item and where it is, and the counts of the top line.
+//! with its mark, what runs it, its work item, where it is and from `SHORT` columns its age, and the counts of the top
+//! line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -9,7 +10,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::{MUTED, NOTHING, SHORT, TEXT, color, cut, draw_empty, draw_rows, reading};
-use crate::day::{Zone, day_time};
+use crate::day::{self, Zone, day_time};
 use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
 
@@ -69,25 +70,36 @@ pub(super) fn store_keys(line: StoreLine, short: bool) -> String {
     }
 }
 
-/// The counts of the top line: what needs you, then what is at work. A count of 0 is left out.
+/// The counts of the top line: what needs you, then what is at work, then the live agents of the host, `1 live agent`
+/// or `<n> live agents` in the text color. A count of 0 is left out.
 pub fn counts(model: &Model) -> Vec<Span<'static>> {
-    [(Mark::NeedsYou, "needs you"), (Mark::AtWork, "at work")]
+    let lines = model.home();
+    let marks = [(Mark::NeedsYou, "needs you"), (Mark::AtWork, "at work")]
         .into_iter()
-        .filter_map(|(mark, words)| {
-            let count = model
-                .home()
-                .iter()
-                .filter(|line| line.mark() == mark)
-                .count();
+        .map(|(mark, words)| {
+            let count = lines.iter().filter(|line| line.mark() == mark).count();
+            (count, words, color(mark))
+        });
 
-            (count > 0).then(|| Span::styled(format!("{count} {words}"), color(mark)))
-        })
+    let live = model.live();
+    let agents = if live == 1 {
+        "live agent"
+    } else {
+        "live agents"
+    };
+
+    marks
+        .chain([(live, agents, TEXT)])
+        .filter(|(count, ..)| *count > 0)
+        .map(|(count, words, color)| Span::styled(format!("{count} {words}"), color))
         .collect()
 }
 
 /// Draws one line for each line of home of `model` in `area`, from the line that keeps the cursor in view. The line of
 /// the cursor has the selected background, and keeps its colors. Until the first read of the runs ends, a muted
-/// `reading…` comes first. After it, home with no line shows `NOTHING`, muted.
+/// `reading…` comes first. After it, home with no line shows `NOTHING`, muted. From `SHORT` columns, when a line has a
+/// time, the lines end with the column of the ages, muted and right-aligned, as wide as the widest age and with 2
+/// spaces before it. A line with no time has blanks there.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     let lines = model.home();
 
@@ -95,21 +107,31 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
         draw_empty(frame, area, NOTHING.to_owned());
         return;
     }
+    let age = |line: &HomeLine| {
+        (area.width >= SHORT)
+            .then(|| line.since())
+            .flatten()
+            .map(|at| day::age(at, model.now()))
+    };
+    let age_width = lines.iter().filter_map(age).map(|age| age.width()).max();
     let marked = lines.iter().map(|line| (Some(line.mark()), line.what()));
-    let columns = Columns::new(area.width, wide, marked);
+    let columns = Columns::aged(area.width, wide, marked, age_width);
     let first = model.reading().then(reading);
     let rows = first
         .into_iter()
         .chain(
             lines
-                .into_iter()
-                .map(|line| columns.line(line, model.zone())),
+                .iter()
+                .map(|line| columns.line(*line, age(line), model.zone())),
         )
         .collect();
 
     let cursor = model.home_cursor() + usize::from(model.reading());
     draw_rows(frame, area, rows, cursor, Some(cursor));
 }
+
+/// The spaces before the column of the ages of home.
+const AGE_GAP: usize = 2;
 
 /// The columns of the lines of home, of the page and its lists, and of the work items of the new screen.
 pub(super) struct Columns {
@@ -120,6 +142,8 @@ pub(super) struct Columns {
     /// The columns of the work item, the spaces and where it is.
     room: usize,
     short: bool,
+    /// The columns of the widest age of home, or none when the lines end with no column of the ages.
+    age: Option<usize>,
 }
 
 impl Columns {
@@ -143,6 +167,26 @@ impl Columns {
             field,
             room,
             short: width < SHORT,
+            age: None,
+        }
+    }
+
+    /// The columns of the lines of home: the columns of `new`, and when `age` is some, a column of the ages at the end of
+    /// each line, `age` columns wide with `AGE_GAP` spaces before it. This column comes out of the room of the work item
+    /// and where it is. The short places stay as the full width gives them.
+    fn aged<'a>(
+        width: u16,
+        wide: bool,
+        lines: impl Iterator<Item = (Option<Mark>, &'a str)>,
+        age: Option<usize>,
+    ) -> Columns {
+        let columns = Columns::new(width, wide, lines);
+        let held = age.map_or(0, |age| AGE_GAP + age);
+
+        Columns {
+            room: columns.room.saturating_sub(held),
+            age,
+            ..columns
         }
     }
 
@@ -151,14 +195,20 @@ impl Columns {
         self.gap.map_or(0, |gap| 1 + gap) + self.field
     }
 
-    /// The line of `line`.
-    pub(super) fn line(&self, line: HomeLine, zone: Zone) -> Line<'static> {
-        self.row(
+    /// The line of `line`. With a column of the ages, the line ends with `AGE_GAP` spaces and `age` right-aligned in it,
+    /// muted, or blanks when `line` has no age.
+    pub(super) fn line(&self, line: HomeLine, age: Option<String>, zone: Zone) -> Line<'static> {
+        let mut row = self.row(
             Some(line.mark()),
             line.what(),
             &line.title(),
             place(line, self.short, zone),
-        )
+        );
+        if let Some(width) = self.age {
+            let cell = format!("{}{:>width$}", " ".repeat(AGE_GAP), age.unwrap_or_default());
+            row.spans.push(Span::styled(cell, MUTED));
+        }
+        row
     }
 
     /// The line of a work item with `mark`, what runs it `what`, and `title`, with 2 spaces between the work item and

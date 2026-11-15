@@ -238,7 +238,7 @@ impl App {
         let projects = projects::read(&env)?;
         let current = projects::resolve(&projects, arg, &env)?;
         let branch = projects::branch(&projects[current], &env);
-        let model = Model::new(projects, current, branch, env.zone);
+        let model = Model::new(projects, current, branch, env.zone, env.clock.now());
         let (sender, messages) = mpsc::channel();
         let reader = Reader::start(env.clone(), model.project().clone(), sender.clone());
         let watches = Watches::start(&env, &model.project().name, &sender);
@@ -674,10 +674,11 @@ impl App {
 
     /// Takes the messages that came, after a wait of at most `timeout` for a message of the selected project, and gives
     /// whether such a message came. While the watch of the tree runs, the runs are read again after an update of a run
-    /// node or of a node under one, and not on the timer.
+    /// node or of a node under one, and not on the timer. It first sets the time now of the model.
     pub fn receive(&mut self, timeout: Duration) -> bool {
         let deadline = Instant::now() + timeout;
         let mut taken = false;
+        self.model.set_now(self.env.clock.now());
 
         loop {
             let wait = if taken {

@@ -830,7 +830,8 @@ fn r_puts_no_starting_line_when_the_last_read_already_has_its_run() {
     assert!(app.model().starts().is_empty());
     let rows = screen_of(&app, 100, 10);
     assert!(
-        rows.iter().any(|row| row.trim_end().ends_with("research")),
+        rows.iter()
+            .any(|row| row.trim_end().ends_with("research  2d")),
         "{rows:#?}"
     );
     assert!(

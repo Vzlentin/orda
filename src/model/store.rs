@@ -93,6 +93,15 @@ impl<'a> StoreLine<'a> {
             StoreLine::Draft(wait) | StoreLine::Sent(wait) => Cow::Owned(wait.title()),
         }
     }
+
+    /// Since when it is, in epoch milliseconds: the time of a held action, or of the message of a draft or a sent
+    /// message.
+    pub fn since(self) -> Option<u64> {
+        match self {
+            StoreLine::Held(held, _) => Some(held.at),
+            StoreLine::Draft(wait) | StoreLine::Sent(wait) => Some(wait.message.at),
+        }
+    }
 }
 
 /// A key that acts on a line of the store on home and on the page.

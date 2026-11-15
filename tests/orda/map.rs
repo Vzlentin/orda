@@ -13,8 +13,8 @@ use ratatui::layout::Size;
 use ratatui::style::Color;
 
 use crate::support::{
-    Host, READ, Sandbox, copy, draw, fixture, model_screen, press, presses, replace, rows, screen,
-    screen_of, terminal, until, wait_until,
+    Host, NOW, READ, Sandbox, copy, draw, fixture, model_screen, press, presses, replace, rows,
+    screen, screen_of, terminal, until, wait_until,
 };
 
 const SELECTED: Color = Color::Rgb(0x54, 0x37, 0x1d);
@@ -552,7 +552,13 @@ pub fn at_work() -> Model {
         name: "orda".to_owned(),
         dir: "/orda".into(),
     };
-    let mut model = Model::new(vec![project], 0, Some("main".to_owned()), Zone::Fixed(0));
+    let mut model = Model::new(
+        vec![project],
+        0,
+        Some("main".to_owned()),
+        Zone::Fixed(0),
+        NOW,
+    );
     model.read(
         "orda",
         Ok(Runs {

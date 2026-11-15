@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use orda::agents;
+use orda::agents::{self, Work};
 use orda::app::App;
 use orda::host::{Node, View};
 use orda::model::agent::Task;
@@ -35,7 +35,13 @@ fn khan_has_its_task_else_its_first_todo_else_khan_and_is_at_its_doing_todo() {
     let node = khan_node("busy", todos(&["done", "doing", "open"]));
 
     assert_eq!(
-        agents::khan(&node, Some("orda: agents")),
+        agents::khan(
+            &node,
+            Some(&Work {
+                title: Some("orda: agents".to_owned()),
+                since: Some(5),
+            }),
+        ),
         Some(Agent {
             id: "7f3a9c01".to_owned(),
             role: Role::Khan,
@@ -59,6 +65,7 @@ fn khan_has_its_task_else_its_first_todo_else_khan_and_is_at_its_doing_todo() {
                     text: "todo 3".to_owned(),
                 },
             ],
+            since: Some(5),
         })
     );
 
@@ -210,7 +217,9 @@ fn the_task_is_the_first_line_after_task_in_the_first_user_message() {
     let second = user(json!("Task:\nnot the first message"));
 
     assert_eq!(
-        agents::task(&view(json!([first, second]), None)).as_deref(),
+        Work::of(&view(json!([first, second]), None))
+            .title
+            .as_deref(),
         Some("Ship the item")
     );
 
@@ -220,16 +229,77 @@ fn the_task_is_the_first_line_after_task_in_the_first_user_message() {
         { "type": "text", "text": "From parts" }
     ]));
     assert_eq!(
-        agents::task(&view(json!([parts]), None)).as_deref(),
+        Work::of(&view(json!([parts]), None)).title.as_deref(),
         Some("From parts")
     );
 
-    assert_eq!(agents::task(&view(json!([first]), Some(first))), None);
+    assert_eq!(Work::of(&view(json!([first]), Some(first))).title, None);
     assert_eq!(
-        agents::task(&view(json!([user(json!("no task"))]), None)),
+        Work::of(&view(json!([user(json!("no task"))]), None)).title,
         None
     );
-    assert_eq!(agents::task(&view(json!([]), None)), None);
+    assert_eq!(Work::of(&view(json!([]), None)).title, None);
+}
+
+#[test]
+fn since_is_the_time_of_the_first_user_message_when_the_view_starts_the_transcript() {
+    let mut first = user(json!("Task:\nShip"));
+    first["model"][0]["timestamp"] = json!(1_794_571_200_000_u64);
+    let mut second = user(json!("later"));
+    second["model"][0]["timestamp"] = json!(1_794_571_260_000_u64);
+    let assistant = json!({ "id": 2, "kind": "pi.assistant", "model": [{ "role": "assistant", "content": "hi", "timestamp": 5 }] });
+
+    assert_eq!(
+        Work::of(&view(json!([assistant, first, second]), None)).since,
+        Some(1_794_571_200_000)
+    );
+    assert_eq!(
+        Work::of(&view(json!([first]), Some(first.clone()))).since,
+        None
+    );
+    assert_eq!(
+        Work::of(&view(json!([user(json!("no time"))]), None)).since,
+        None
+    );
+}
+
+#[test]
+fn the_live_agents_are_the_agent_nodes_that_are_busy_or_idle() {
+    let nodes: Vec<Node> = ["busy", "idle", "paused", "error", "ended"]
+        .iter()
+        .enumerate()
+        .map(|(index, state)| {
+            serde_json::from_value(json!({
+                "id": format!("n{index}"), "name": "helper", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": []
+            }))
+            .unwrap()
+        })
+        .chain([serde_json::from_value(json!({
+            "id": "task:wf:20261110T100001-a1b2c301#1", "name": "wf", "kind": "run", "state": "running", "todos": []
+        }))
+        .unwrap()])
+        .collect();
+
+    assert_eq!(agents::live(&nodes), 3);
+    assert_eq!(agents::live(&nodes[3..]), 0);
+}
+
+#[test]
+fn the_top_line_counts_the_live_agents_in_the_text_color() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = start(&sandbox);
+    wait_agents(&mut app, 2);
+    let mut terminal = terminal(100, 8);
+    draw(&mut terminal, &app);
+    let top = &rows(&terminal)[0];
+    let at = top[..top.find("3 live agents").unwrap()].chars().count() as u16;
+
+    assert_eq!(app.model().live(), 3);
+    assert_eq!(
+        terminal.backend().buffer()[(at, 0)].fg,
+        Color::Rgb(0xff, 0xff, 0xff)
+    );
 }
 
 /// Waits until the app watches the tree with `count` agents.
@@ -240,23 +310,15 @@ fn wait_agents(app: &mut App, count: usize) {
     });
 }
 
-/// The rows 0 and 1, and the lines of the parley and khan, of the home screen of 100 columns with the counts of the
-/// agents of the fixtures, then the key line.
-fn expected_100() -> Vec<String> {
-    let screen = screen("Home (100 columns)");
-    let top = &screen[0];
-    let left = &top[..top.find("main").unwrap() + "main".len()];
-    let right = "1 needs you · 1 at work ";
-
-    let mut rows = vec![format!(
-        "{left}{}{right}",
-        " ".repeat(100 - left.chars().count() - right.chars().count())
-    )];
-    rows.push(screen[1].clone());
-    rows.extend(screen[4..6].iter().cloned());
-    rows.extend([" ".repeat(100), " ".repeat(100), " ".repeat(100)]);
+/// The rows 0 and 1, and the lines of the parley and khan, of the home screen of `width` columns while it reads, with
+/// the counts and the ages of the fixtures, then the key line.
+fn expected(width: usize) -> Vec<String> {
+    let screen = screen(&format!("Home while it reads ({width} columns)"));
+    let mut rows = vec![screen[0].clone(), screen[1].clone()];
+    rows.extend(screen[3..5].iter().cloned());
+    rows.extend([" ".repeat(width), " ".repeat(width), " ".repeat(width)]);
     rows.push(format!(
-        "{:100}",
+        "{:width$}",
         " enter open · n new · P page · t answer · o in Pi · tab library · q quit"
     ));
     rows
@@ -269,7 +331,7 @@ fn home_shows_the_parley_and_khan_of_the_host_at_100_columns() {
     let mut app = start(&sandbox);
     wait_agents(&mut app, 2);
 
-    assert_eq!(screen_of(&app, 100, 8), expected_100());
+    assert_eq!(screen_of(&app, 100, 8), expected(100));
 }
 
 #[test]
@@ -280,7 +342,7 @@ fn home_shows_no_line_for_the_views_folder_of_a_parley() {
     let mut app = start(&sandbox);
     wait_agents(&mut app, 2);
 
-    assert_eq!(screen_of(&app, 100, 8), expected_100());
+    assert_eq!(screen_of(&app, 100, 8), expected(100));
 }
 
 #[test]
@@ -290,20 +352,7 @@ fn home_shows_the_parley_and_khan_of_the_host_at_160_columns() {
     let mut app = start(&sandbox);
     wait_agents(&mut app, 2);
 
-    let expected: Vec<String> = expected_100()
-        .iter()
-        .enumerate()
-        .map(|(index, row)| match index {
-            0 | 2 | 3 => {
-                let at = row.trim_end().rfind("  ").unwrap() + 2;
-                let (left, right) = row.split_at(at);
-                format!("{left}{}{right}", " ".repeat(60))
-            }
-            _ => format!("{row:160}"),
-        })
-        .collect();
-
-    assert_eq!(screen_of(&app, 160, 8), expected);
+    assert_eq!(screen_of(&app, 160, 8), expected(160));
 }
 
 #[test]
@@ -362,7 +411,10 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
     assert_eq!(khan.title, "orda: agents, a todo and a view");
     assert_eq!(khan.place, AgentPlace::State);
     let top = &screen_of(&app, 100, 8)[0];
-    assert!(top.ends_with("  2 needs you · 1 at work "), "{top}");
+    assert!(
+        top.ends_with("  2 needs you · 1 at work · 5 live agents "),
+        "{top}"
+    );
 
     host.push(
         "watch-tree",
@@ -507,7 +559,7 @@ fn no_host_shows_as_the_first_line_of_home_and_orda_tries_again() {
 
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
     wait_agents(&mut app, 2);
-    assert_eq!(screen_of(&app, 100, 8)[7], expected_100()[7]);
+    assert_eq!(screen_of(&app, 100, 8)[7], expected(100)[7]);
 
     host.close("watch-tree");
     wait_until(&mut app, "no host", |model| {

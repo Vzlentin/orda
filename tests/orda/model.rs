@@ -14,6 +14,8 @@ use orda::model::{
     View, Watch,
 };
 
+use crate::support::NOW;
+
 fn lines(lines: &[&str]) -> Vec<String> {
     lines.iter().map(|line| line.to_string()).collect()
 }
@@ -268,7 +270,7 @@ fn model() -> Model {
         dir: Path::new("/").join(name),
     });
 
-    Model::new(projects.to_vec(), 0, None, Zone::Fixed(0))
+    Model::new(projects.to_vec(), 0, None, Zone::Fixed(0), NOW)
 }
 
 #[test]
@@ -375,6 +377,7 @@ fn home() -> Model {
         classifier: Classifier::Working,
         parleys: Vec::new(),
         version: VERSION,
+        live: 0,
     }));
     model
 }

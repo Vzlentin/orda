@@ -134,19 +134,19 @@ fn home_shows_the_open_todos_sorted_by_the_classifier_at_100_columns() {
     let mut app = start(&sandbox);
     wait_todos(&mut app, &[(1, true), (2, true), (3, true)]);
 
-    let design = screen("Home (100 columns)");
+    let design = screen("Home while it reads (100 columns)");
     let top = &design[0];
     let left = &top[..top.find("main").unwrap() + "main".len()];
-    let right = "2 needs you · 1 at work ";
+    let right = "2 needs you · 1 at work · 3 live agents ";
     let expected = vec![
         format!(
             "{left}{}{right}",
             " ".repeat(100 - left.chars().count() - right.chars().count())
         ),
         design[1].clone(),
-        design[4].clone(),
+        design[3].clone(),
         row("?  todo      Archive librlm and pi-rlm", 100),
-        design[5].clone(),
+        design[4].clone(),
         row("○  todo      Give workflows the todo verbs", 100),
         row("", 100),
         row("", 100),

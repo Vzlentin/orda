@@ -492,6 +492,9 @@ pub struct Agent {
     pub place: AgentPlace,
     /// Its todos, in ID order.
     pub todos: Vec<Task>,
+    /// Since when it works on its work item, in epoch milliseconds: for khan, the time of the first user message of its
+    /// conversation. Nothing for a parley, and for a khan whose view does not start its transcript.
+    pub since: Option<u64>,
 }
 
 /// What a watch of the tree gives home.
@@ -506,6 +509,8 @@ pub struct Watch {
     pub parleys: Vec<ParleyNode>,
     /// The protocol number of the host, from the `hello` of the watch.
     pub version: u64,
+    /// The number of live agents of the tree: its agent nodes that are busy or idle.
+    pub live: usize,
 }
 
 /// A parley node under the project agent: its ID in the tree, and the slug of its parley.
@@ -544,11 +549,13 @@ pub struct Model {
     previews: u64,
     /// The time zone that shows the times.
     zone: Zone,
+    /// The time now in epoch milliseconds, from which home shows the age of its lines.
+    now: u64,
 }
 
 impl Model {
-    /// The model with the project at `current` selected, with `branch`, on home, that shows the times in `zone`. It has
-    /// no run until its first read, and no host until a watch of the tree.
+    /// The model with the project at `current` selected, with `branch`, on home, that shows the times in `zone` and the
+    /// ages at `now`. It has no run until its first read, and no host until a watch of the tree.
     ///
     /// # Panics
     ///
@@ -558,6 +565,7 @@ impl Model {
         current: usize,
         branch: Option<String>,
         zone: Zone,
+        now: u64,
     ) -> Model {
         assert!(current < projects.len(), "no project at {current}");
 
@@ -578,12 +586,28 @@ impl Model {
             starting: None,
             previews: 0,
             zone,
+            now,
         }
     }
 
     /// The time zone that shows the times.
     pub fn zone(&self) -> Zone {
         self.zone
+    }
+
+    /// The time now in epoch milliseconds.
+    pub fn now(&self) -> u64 {
+        self.now
+    }
+
+    /// Sets the time now to `now`, in epoch milliseconds.
+    pub fn set_now(&mut self, now: u64) {
+        self.now = now;
+    }
+
+    /// The number of live agents of the tree of the host, or 0 with no watch of the tree.
+    pub fn live(&self) -> usize {
+        self.host.watched().map_or(0, |watch| watch.live)
     }
 
     /// The projects, in the order of their digits.

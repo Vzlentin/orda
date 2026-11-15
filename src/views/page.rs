@@ -105,7 +105,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, page: &Page, wide: boo
             selected = rows.len();
         }
         rows.push(match line {
-            PageLine::Store(line) => columns.line(HomeLine::Store(line), model.zone()),
+            PageLine::Store(line) => columns.line(HomeLine::Store(line), None, model.zone()),
             PageLine::Rule(rule) => cells(ListLine::Rule(rule), model).row(&columns),
         });
     }

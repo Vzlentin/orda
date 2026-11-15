@@ -9,8 +9,8 @@ use ratatui::style::{Color, Modifier};
 use serde_json::json;
 
 use crate::support::{
-    Host, READ, Sandbox, copy, draw, fixture, fixtures_with, page_app_with, press, replace, rows,
-    screen, screen_of, terminal, wait_until, write_parley,
+    Host, READ, Sandbox, aged, copy, draw, fixture, fixtures_with, page_app_with, press, replace,
+    rows, screen, screen_of, terminal, through, wait_until, write_parley,
 };
 
 /// The app on the project `orda` of the fixtures of `home`, with its first read taken, and the cursor on the first line
@@ -45,21 +45,26 @@ fn split(row: &str) -> (&str, &str) {
     row.split_at(at)
 }
 
-/// The home screen of 100 columns without the lines of the store, with the line of no host first and the data of the
-/// fixtures: the counts and the steps of the running runs, and the keys
+/// The home screen of `width` columns, 100 or 160, without the lines of the store, with the line of no host first and
+/// the data of the fixtures: the counts, the steps of the running runs, the age of each run, and the keys
 /// `enter open · n new · P page · t answer · o in Pi · tab library · q quit`.
-fn expected_100() -> Vec<String> {
-    let screen = screen("Home (100 columns)");
+fn expected(width: usize) -> Vec<String> {
+    let screen = screen(&format!("Home ({width} columns)"));
     let mut rows = vec![
         with_right(&screen[0], "2 needs you · 2 at work"),
         screen[1].clone(),
-        no_host(100),
+        format!("{:width$}", no_host(100).trim_end()),
     ];
-    rows.extend(screen[4..8].iter().cloned());
-    rows[4] = with_right(&rows[4], "item 2/2: Add the view › implement");
-    rows[5] = with_right(&rows[5], "research");
+    for (row, title, place) in [
+        (4, "shades", "question 3 of 4"),
+        (5, "view", "item 2/2: Add the view › implement"),
+        (6, "harness", "research"),
+        (7, "script", "judge 1.00 · not on main"),
+    ] {
+        rows.push(aged(width, through(&screen[row], title), place, "3d", 2));
+    }
     rows.push(format!(
-        "{:100}",
+        "{:width$}",
         " enter open · n new · P page · t answer · o in Pi · tab library · q quit"
     ));
     rows
@@ -70,7 +75,7 @@ fn draws_home_at_100_columns() {
     let sandbox = Sandbox::new();
     let app = start(&sandbox);
 
-    assert_eq!(screen_of(&app, 100, 8), expected_100());
+    assert_eq!(screen_of(&app, 100, 8), expected(100));
 }
 
 #[test]
@@ -78,19 +83,7 @@ fn draws_home_at_160_columns_with_more_room() {
     let sandbox = Sandbox::new();
     let app = start(&sandbox);
 
-    let expected: Vec<String> = expected_100()
-        .iter()
-        .enumerate()
-        .map(|(index, row)| match index {
-            0 | 3..=6 => {
-                let (left, right) = split(row);
-                format!("{left}{}{right}", " ".repeat(60))
-            }
-            _ => format!("{row:160}"),
-        })
-        .collect();
-
-    assert_eq!(screen_of(&app, 160, 8), expected);
+    assert_eq!(screen_of(&app, 160, 8), expected(160));
 }
 
 #[test]
@@ -118,18 +111,39 @@ fn draws_home_at_40_columns_with_cut_titles_and_short_places() {
 }
 
 #[test]
-fn draws_home_at_60_columns_with_each_place_keeping_up_to_half_of_the_room() {
+fn draws_home_at_60_columns_with_the_ages_and_each_place_keeping_up_to_half_of_the_room() {
     let sandbox = Sandbox::new();
     let app = start(&sandbox);
 
     assert_eq!(
         screen_of(&app, 60, 8)[3..7],
         [
-            "? parley  Decide the levels and shades       question 3 of 4",
-            "◉ khan    orda: agents, a todo a…  item 2/2: Add the view ›…",
-            "◉ ship    Fix the flaky lock test of harness        research",
-            "✓ ship    Add the todo verbs to a…  judge 1.00 · not on main",
+            "? parley  Decide the levels and shades   question 3 of 4  3d",
+            "◉ khan    orda: agents, a todo…  item 2/2: Add the view…  3d",
+            "◉ ship    Fix the flaky lock test of harness    research  3d",
+            "✓ ship    Add the todo verbs t…  judge 1.00 · not on ma…  3d",
         ]
+    );
+}
+
+#[test]
+fn the_ages_start_at_60_columns() {
+    let sandbox = Sandbox::new();
+    let app = start(&sandbox);
+
+    assert_eq!(
+        screen_of(&app, 59, 8)[3..7],
+        [
+            "? parley  Decide the levels and shades      question 3 of 4",
+            "◉ khan    orda: agents, a todo and a view         implement",
+            "◉ ship    Fix the flaky lock test of harness       research",
+            "✓ ship    Add the todo verbs to a script        not on main",
+        ]
+    );
+    assert!(
+        screen_of(&app, 60, 8)[3..7]
+            .iter()
+            .all(|row| row.ends_with("  3d"))
     );
 }
 
@@ -154,7 +168,7 @@ fn a_title_that_fills_the_room_at_60_columns_leaves_the_place_in_full() {
 
     assert_eq!(
         screen_of(&app, 60, 8)[5],
-        "◉ ship    Fix the flaky lock test of harness, and…  research"
+        "◉ ship    Fix the flaky lock test of harness,…  research  3d"
     );
 }
 
@@ -164,11 +178,11 @@ fn a_title_that_fills_the_room_at_100_columns_leaves_the_place_in_full() {
     let title = "orda: agents, a todo and a view, and the levels and shades of the map of each run of the campaign";
     let app = start_with_title(&sandbox, "orda: agents, a todo and a view", title);
 
-    // The room is 85 columns: the place keeps its 34 columns, and the title is cut to the 49 columns of the rest,
-    // without the space before its cut.
+    // The room is 81 columns, 85 less the age and its 2 spaces: the place keeps its 34 columns, and the title is cut
+    // to the 45 columns of the rest.
     assert_eq!(
         screen_of(&app, 100, 8)[4],
-        " ◉  khan      orda: agents, a todo and a view, and the levels…   item 2/2: Add the view › implement "
+        " ◉  khan      orda: agents, a todo and a view, and the lev…  item 2/2: Add the view › implement  3d "
     );
 }
 
@@ -203,7 +217,8 @@ fn draws_the_colors_of_the_design() {
         (6, success, muted),
     ] {
         assert_eq!(buffer[(1, y)].fg, mark, "row {y}");
-        assert_eq!(buffer[(98, y)].fg, place, "row {y}");
+        assert_eq!(buffer[(94, y)].fg, place, "row {y}");
+        assert_eq!(buffer[(98, y)].fg, muted, "row {y}");
         assert_eq!(buffer[(4, y)].fg, white, "row {y}");
         assert!(buffer[(4, y)].modifier.contains(Modifier::BOLD), "row {y}");
         assert_eq!(buffer[(14, y)].fg, Color::Reset, "row {y}");
