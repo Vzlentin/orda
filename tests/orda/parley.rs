@@ -2106,3 +2106,32 @@ fn my_plan_ends_the_last_row_of_the_plan() {
         );
     }
 }
+
+#[test]
+fn a_tab_in_a_question_shows_as_four_spaces_and_its_line_wraps_at_its_column() {
+    let sandbox = Sandbox::new();
+    let question = "Keep this block?\n\tone two three four five six seven eight nine ten\n\na  keep it\nb  drop it";
+    let (_host, app) = open_with(&sandbox, &[question]);
+
+    // The tab takes 4 columns, so the line wraps at 40 columns, and goes on at the column of its text.
+    let wrapped = [
+        "  Keep this block?",
+        "      one two three four five six seven",
+        "      eight nine ten",
+        "",
+    ];
+    // The view is one column in from 100 columns.
+    let whole = [
+        "   Keep this block?",
+        "       one two three four five six seven eight nine ten",
+        "",
+        "   a  keep it",
+    ];
+    for (width, shown) in [(40, wrapped), (100, whole), (160, whole)] {
+        let rows: Vec<String> = screen_of(&app, width, 12)[2..6]
+            .iter()
+            .map(|row| row.trim_end().to_owned())
+            .collect();
+        assert_eq!(rows, shown, "{width} columns");
+    }
+}

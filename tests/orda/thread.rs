@@ -344,3 +344,46 @@ fn a_message_of_a_state_or_a_direction_that_orda_does_not_know_shows_no_state() 
     let user = rows.iter().find(|row| row.starts_with(" user ")).unwrap();
     assert_eq!(user.trim_end(), " user  13 Nov 13:20");
 }
+
+#[test]
+fn a_tab_in_a_message_shows_as_four_spaces_and_the_wrap_counts_it() {
+    let mut model = page_model();
+    // Below the line of no host, the held action and the open rules 5 and 6, on the draft of thread 9.
+    for _ in 0..4 {
+        model.move_cursor(Move::Down);
+    }
+    assert_eq!(model.open(), Some(Open::Thread(9)));
+    let mut read: Value = serde_json::from_str(
+        &fs::read_to_string(crate::support::fixture("page/thread-9.jsonl")).unwrap(),
+    )
+    .unwrap();
+    read["value"]["messages"][0]["text"] =
+        json!("Sales:\n\tone two three four five six seven eight nine ten");
+    assert!(model.read_thread(
+        "orda",
+        9,
+        Ok(serde_json::from_value(read["value"].clone()).unwrap())
+    ));
+
+    // The tab takes 4 columns, so the line wraps at 40 columns.
+    let wrapped = [
+        "  Sales:",
+        "      one two three four five six seven",
+        "  eight nine ten",
+        "",
+    ];
+    // The view is one column in from 100 columns.
+    let whole = [
+        "   Sales:",
+        "       one two three four five six seven eight nine ten",
+        "",
+        " user  13 Nov 13:20  draft",
+    ];
+    for (width, shown) in [(40, wrapped), (100, whole), (160, whole)] {
+        let rows: Vec<String> = model_screen(&model, width, 12)[3..7]
+            .iter()
+            .map(|row| row.trim_end().to_owned())
+            .collect();
+        assert_eq!(rows, shown, "{width} columns");
+    }
+}

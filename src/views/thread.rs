@@ -7,8 +7,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::wrap::wrap;
-use super::{MUTED, TEXT, cut, draw_rows, reading};
+use super::{MUTED, TEXT, cut, draw_rows, marks, reading};
 use crate::day::day_time;
 use crate::model::Model;
 use crate::model::read::Read;
@@ -74,7 +73,7 @@ fn message_rows(message: &Message, model: &Model, width: usize) -> Vec<Line<'sta
     let mut rows = vec![header(message, model, width)];
 
     rows.extend(
-        text(&message.text, width.saturating_sub(INDENT))
+        marks::wrapped(&message.text, width.saturating_sub(INDENT))
             .into_iter()
             .map(|line| Line::raw(format!("{:INDENT$}{line}", ""))),
     );
@@ -113,13 +112,6 @@ fn state(state: MessageState) -> Option<&'static str> {
         MessageState::Dropped => Some("dropped"),
         MessageState::Unknown => None,
     }
-}
-
-/// The lines of `text` in `width` columns: each of its lines wrapped.
-fn text(text: &str, width: usize) -> Vec<String> {
-    text.lines()
-        .flat_map(|line| wrap(line, width, width))
-        .collect()
 }
 
 /// Draws the source of `view` in `area`: its message as the thread view draws a message. While the read runs, it

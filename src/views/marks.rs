@@ -1,6 +1,8 @@
 //! The marks of the text of a parley and of the answer of an agent: bold between `**` pairs, and tables of rows
 //! between `|`, lined up in columns; the wrap of a marked line in styled spans; and the marked lines and the typed
-//! lines that the parley view and the agent view show.
+//! lines that the parley view and the agent view show; and the plain wrapped lines of the todos and the name of an
+//! agent and of the messages of a thread. Each tab of a text shows as four spaces, so that a view measures and wraps
+//! the text with the tabs replaced.
 
 use std::ops::Range;
 
@@ -12,6 +14,9 @@ use super::wrap::{breaks, hung, kept_at};
 
 /// The mark of bold text.
 const BOLD: &str = "**";
+
+/// The spaces that show in place of a tab.
+const TAB: &str = "    ";
 
 /// The columns between two cells of a table.
 const GAP: usize = 2;
@@ -25,8 +30,9 @@ pub(super) struct Marked {
 
 impl Marked {
     /// `line` with its bold marks: the text between a `**` and the next `**` is bold, and the two `**` do not show. A
-    /// last `**` with no pair shows as typed.
+    /// last `**` with no pair shows as typed. Each tab shows as `TAB`.
     pub(super) fn parse(line: &str) -> Self {
+        let line = &untab(line);
         let mut marks: Vec<usize> = line.match_indices(BOLD).map(|(at, _)| at).collect();
         if marks.len() % 2 == 1 {
             marks.pop();
@@ -46,7 +52,7 @@ impl Marked {
     }
 
     /// The columns of the text.
-    fn width(&self) -> usize {
+    pub(super) fn width(&self) -> usize {
         self.text.width()
     }
 
@@ -66,10 +72,10 @@ impl Marked {
         joined
     }
 
-    /// `text` with no bold.
-    pub(super) fn plain(text: String) -> Self {
+    /// `text` with no bold. Each tab shows as `TAB`.
+    pub(super) fn plain(text: &str) -> Self {
         Self {
-            text,
+            text: untab(text),
             bold: Vec::new(),
         }
     }
@@ -103,18 +109,25 @@ impl Marked {
     /// The text in lines of at most `width` columns, as `rows` wraps it after its first `kept_at` bytes, with its bold
     /// spans.
     fn kept(&self, width: usize) -> Vec<Line<'static>> {
-        self.rows(kept_at(&self.text, width), width)
+        self.hang(kept_at(&self.text, width), width)
+    }
+
+    /// The text in lines of at most `width` columns, as `hung` wraps it after `lead`, with its bold spans. The text
+    /// starts with `lead`, which has no bold marks, and `lead` counts with each tab as `TAB`.
+    pub(super) fn rows(&self, lead: &str, width: usize) -> Vec<Line<'static>> {
+        self.hang(untab(lead).len(), width)
     }
 
     /// The text in lines of at most `width` columns, as `hung` wraps it after its first `at` bytes, with its bold
     /// spans.
-    pub(super) fn rows(&self, at: usize, width: usize) -> Vec<Line<'static>> {
+    fn hang(&self, at: usize, width: usize) -> Vec<Line<'static>> {
         self.lay(at, hung(&self.text, at, width))
     }
 
     /// The text in lines as `rows` gives them, where the last line also has room for `tail` more columns at its end:
     /// when it has not, only that line wraps again, in `tail` fewer columns.
-    pub(super) fn rows_before(&self, at: usize, width: usize, tail: usize) -> Vec<Line<'static>> {
+    pub(super) fn rows_before(&self, lead: &str, width: usize, tail: usize) -> Vec<Line<'static>> {
+        let at = untab(lead).len();
         let pad = self.text[..at].width();
         let mut ranges = hung(&self.text, at, width);
 
@@ -155,6 +168,25 @@ impl Marked {
     }
 }
 
+/// `text` with each tab as `TAB`, so that the wrap and the column of the next lines count the spaces of a tab.
+fn untab(text: &str) -> String {
+    text.replace('\t', TAB)
+}
+
+/// The lines of `text` in `width` columns, as typed: each line of `text` with each tab as `TAB`, broken by `breaks`
+/// with its next lines at the start of the line.
+pub(super) fn wrapped(text: &str, width: usize) -> Vec<String> {
+    text.lines()
+        .map(untab)
+        .flat_map(|line| {
+            breaks(&line, width, width)
+                .into_iter()
+                .map(|range| line[range].to_owned())
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 /// The lines of `text` in `width` columns, with their marks (see `lines`), each wrapped as `Marked::kept` wraps it.
 pub(super) fn marked<'a>(
     text: impl IntoIterator<Item = &'a str>,
@@ -172,7 +204,7 @@ pub(super) fn typed<'a>(
     width: usize,
 ) -> Vec<Line<'static>> {
     text.into_iter()
-        .flat_map(|line| Marked::plain(line.to_owned()).kept(width))
+        .flat_map(|line| Marked::plain(line).kept(width))
         .collect()
 }
 
@@ -240,7 +272,7 @@ fn table(rows: &[&str]) -> Vec<Marked> {
         .collect();
     let rule: Vec<Marked> = widths
         .iter()
-        .map(|width| Marked::plain("─".repeat(*width)))
+        .map(|width| Marked::plain(&"─".repeat(*width)))
         .collect();
 
     [header, rule]
@@ -256,14 +288,14 @@ fn table_row(indent: &str, cells: Vec<Marked>, widths: &[usize]) -> Marked {
     let Some(last) = cells.iter().rposition(|cell| !cell.text.is_empty()) else {
         return Marked::default();
     };
-    let mut parts = vec![Marked::plain(indent.to_owned())];
+    let mut parts = vec![Marked::plain(indent)];
 
     for (column, cell) in cells.into_iter().take(last + 1).enumerate() {
         let pad = widths[column] - cell.width() + GAP;
 
         parts.push(cell);
         if column < last {
-            parts.push(Marked::plain(" ".repeat(pad)));
+            parts.push(Marked::plain(&" ".repeat(pad)));
         }
     }
     Marked::join(parts)

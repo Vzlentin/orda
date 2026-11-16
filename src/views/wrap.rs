@@ -5,14 +5,6 @@ use std::ops::Range;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-/// `line` in lines of at most `width` columns, the first one in at most `first` columns, as `breaks` breaks it.
-pub(super) fn wrap(line: &str, first: usize, width: usize) -> Vec<String> {
-    breaks(line, first, width)
-        .into_iter()
-        .map(|range| line[range].to_owned())
-        .collect()
-}
-
 /// The byte ranges of the lines of `line` in at most `width` columns, the first one in at most `first` columns: it
 /// breaks at the last space that fits, and drops the spaces there, else at the last character that fits.
 pub(super) fn breaks(line: &str, first: usize, width: usize) -> Vec<Range<usize>> {

@@ -362,6 +362,84 @@ fn a_string_answer_shows_as_its_lines_with_no_blank_row_after_it() {
 }
 
 #[test]
+fn a_tab_in_a_string_answer_shows_as_four_spaces_and_its_line_wraps_at_its_column() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "map");
+    replace(
+        &fixtures.join("show-20261109T074611-83f4987b.json"),
+        r#""result":{"summary":"The toolchain is on Vite+, and npm run check passes.","checks":["npm run check","npm test"],"commit":{"sha":"9e03423","files":67}}"#,
+        r#""result":"Config:\n{\n\t\"a\": {\n\t\t\"b\": \"one two three four\"\n\t}\n}""#,
+    );
+    let mut app = start(sandbox.fake(&repo, &fixtures));
+    implement(&mut app);
+
+    // The two tabs take 8 columns, so the line of "b" wraps at 40 columns, and goes on at the column of its text.
+    assert_eq!(
+        screen_of(&app, 40, 14)[4..12],
+        padded(
+            &[
+                "answer   Config:",
+                "         {",
+                "             \"a\": {",
+                "                 \"b\": \"one two three",
+                "                 four\"",
+                "             }",
+                "         }",
+                "prompt   ## memory",
+            ],
+            40
+        )
+    );
+    for width in [100, 160] {
+        let rows: Vec<String> = screen_of(&app, width, 14)[4..11]
+            .iter()
+            .map(|row| row.trim_end().to_owned())
+            .collect();
+        // The view is one column in from 100 columns.
+        assert_eq!(
+            rows,
+            [
+                " answer   Config:",
+                "          {",
+                "              \"a\": {",
+                "                  \"b\": \"one two three four\"",
+                "              }",
+                "          }",
+                " prompt   ## memory",
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_tab_in_a_field_key_counts_in_the_column_of_the_next_lines() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "map");
+    replace(
+        &fixtures.join("show-20261109T074611-83f4987b.json"),
+        r#""result":{"summary":"The toolchain is on Vite+, and npm run check passes.","checks":["npm run check","npm test"],"commit":{"sha":"9e03423","files":67}}"#,
+        r#""result":{"a\tb":"one two three four five six"}"#,
+    );
+    let mut app = start(sandbox.fake(&repo, &fixtures));
+    implement(&mut app);
+
+    // The tab of the key takes 4 columns, and the next line of the value starts under its first character.
+    assert_eq!(
+        screen_of(&app, 40, 14)[4..7],
+        padded(
+            &[
+                "answer   a    b: one two three four five",
+                "                 six",
+                "prompt   ## memory",
+            ],
+            40
+        )
+    );
+}
+
+#[test]
 fn a_string_answer_shows_its_bold_marks_and_the_prompt_shows_as_typed() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();

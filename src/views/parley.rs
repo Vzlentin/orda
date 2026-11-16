@@ -155,13 +155,11 @@ fn marked_lines<'a>(
 fn term_lines(term: &Term, width: usize) -> Vec<Line<'static>> {
     let key = format!("{}  ", term.n);
     let said = format!("{}{YOU_SAID}  ", " ".repeat(key.width()));
-    let text = format!("{key}{}: {}", term.title, term.label);
-
-    let rows = Marked::parse(&text).rows(key.len(), width);
+    let rows = Marked::parse(&format!("{key}{}: {}", term.title, term.label)).rows(&key, width);
     let words = term
         .words
         .iter()
-        .flat_map(|words| Marked::parse(&format!("{said}{words}")).rows(said.len(), width))
+        .flat_map(|words| Marked::parse(&format!("{said}{words}")).rows(&said, width))
         .map(|line| line.style(Style::new().fg(MUTED)));
 
     rows.into_iter().chain(words).collect()
@@ -175,7 +173,7 @@ fn goal(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
         return Vec::new();
     };
     let lead = " ".repeat(GOAL.len() + 2);
-    let mut rows = Marked::parse(&format!("{lead}{goal}")).rows(lead.len(), width);
+    let mut rows = Marked::parse(&format!("{lead}{goal}")).rows(&lead, width);
 
     if let Some(first) = rows.first_mut()
         && let Some(span) = first.spans.first_mut()
@@ -198,12 +196,12 @@ fn goal(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
 /// less them.
 fn option_lines(key: char, label: &str, plan: bool, width: usize) -> Vec<Line<'static>> {
     let lead = format!("{key}  ");
-    let text = Marked::plain(format!("{lead}{label}"));
+    let text = Marked::plain(&format!("{lead}{label}"));
 
     if !plan {
-        return text.rows(lead.len(), width);
+        return text.rows(&lead, width);
     }
-    let mut rows = text.rows_before(lead.len(), width, 2 + MY_PLAN.width());
+    let mut rows = text.rows_before(&lead, width, 2 + MY_PLAN.width());
     if let Some(last) = rows.last_mut() {
         let spaces = width.saturating_sub(last.width() + MY_PLAN.width());
         last.spans.push(Span::raw(" ".repeat(spaces)));

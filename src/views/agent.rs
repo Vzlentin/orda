@@ -9,7 +9,6 @@ use serde_json::{Map, Value};
 use unicode_width::UnicodeWidthStr;
 
 use super::marks::{self, Marked};
-use super::wrap::wrap;
 use super::{MUTED, TEXT, color};
 use crate::model::agent::{AgentView, Answer};
 
@@ -141,7 +140,7 @@ fn name(agent: &AgentView, width: usize) -> Vec<Line<'static>> {
     let used = agent.name.width() + agent.model.width();
 
     if agent.model.is_empty() || used + 2 > width {
-        return wrap(&agent.name, width, width)
+        return marks::wrapped(&agent.name, width)
             .into_iter()
             .map(|row| Line::styled(row, bold))
             .collect();
@@ -238,8 +237,8 @@ fn scalar(value: &Value) -> String {
 /// `text` in rows of `room` columns, after `first` on the first row and after as many spaces as `first` has columns on
 /// the next rows: each line of `text` wraps in the columns after `first`.
 fn hang_rows(first: &str, text: &str, room: usize) -> Vec<Line<'static>> {
-    let pad = " ".repeat(first.width());
-    let width = room.max(first.width() + 1);
+    let pad = " ".repeat(Marked::plain(first).width());
+    let width = room.max(pad.len() + 1);
     let mut lines: Vec<&str> = text.lines().collect();
     if lines.is_empty() {
         lines.push("");
@@ -250,7 +249,7 @@ fn hang_rows(first: &str, text: &str, room: usize) -> Vec<Line<'static>> {
         .enumerate()
         .flat_map(|(index, line)| {
             let lead = if index == 0 { first } else { &pad };
-            Marked::plain(format!("{lead}{line}")).rows(lead.len(), width)
+            Marked::plain(&format!("{lead}{line}")).rows(lead, width)
         })
         .collect()
 }
@@ -263,12 +262,9 @@ fn line_text(line: &Line) -> String {
         .collect()
 }
 
-/// The parts of `text` in `width` columns: each line of `text` wraps, and an empty text gives one empty part.
+/// The parts of `text` in `width` columns, as `marks::wrapped` gives them, and an empty text gives one empty part.
 fn parts(text: &str, width: usize) -> Vec<String> {
-    let parts: Vec<String> = text
-        .lines()
-        .flat_map(|line| wrap(line, width, width))
-        .collect();
+    let parts = marks::wrapped(text, width);
 
     if parts.is_empty() {
         vec![String::new()]
