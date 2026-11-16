@@ -48,7 +48,7 @@ const titles = (await sh(`grep -E '^[0-9]+\\. ' ${q(`${top}/docs/drive.md`)}`))
 // The number of each step of the path, in order.
 const STEPS = titles.map((_, index) => index + 1)
 // The steps that each step needs, from `docs/drive.md`.
-const NEEDS = { 2: [1], 3: [2], 4: [3], 5: [4], 6: [4], 7: [6] }
+const NEEDS = { 2: [1], 3: [2], 4: [3], 5: [4], 6: [4], 7: [6], 9: [8] }
 // The minutes of the turn of the pending steps for each step that it asks, at most the budget.
 const STEP_MINUTES = 8
 const STATES = { pass: "passed", fail: "failed", pending: "pending" }

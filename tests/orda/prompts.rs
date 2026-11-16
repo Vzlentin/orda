@@ -196,3 +196,38 @@ fn the_kurultai_prompt_explains_on_a_question_mark_and_asks_the_same_ask_again()
     );
     assert!(answers.contains("Save to the vault"), "{answers}");
 }
+
+#[test]
+fn the_khan_prompt_asks_the_user_with_the_parley_tool() {
+    let questions = section("khan.md", "The questions of your runs");
+
+    assert!(
+        questions.contains("ask it with the `parley` tool"),
+        "{questions}"
+    );
+    assert!(questions.contains("no `slug`"), "{questions}");
+    assert!(questions.contains("`?<id>`"), "{questions}");
+    assert!(
+        !questions.contains("end your turn with the question"),
+        "{questions}"
+    );
+
+    let plan = section("khan.md", "Your plan and the project todo");
+    assert!(plan.contains("`Save to the vault: <title>`"), "{plan}");
+}
+
+#[test]
+fn the_khan_prompt_closes_each_save_to_the_vault_todo_before_its_last_act() {
+    // The host adds a `Save to the vault` todo with the answer of an ask, and an idle khan with an open todo has a line
+    // on home that needs the user.
+    let plan = section("khan.md", "Your plan and the project todo");
+
+    assert!(
+        plan.contains("`action: \"list\"` after each answer"),
+        "{plan}"
+    );
+    assert!(
+        plan.contains("Close each one, `done` or `dropped`, before your last act"),
+        "{plan}"
+    );
+}

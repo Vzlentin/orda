@@ -1,6 +1,6 @@
-//! The answers of Orda: the watch of the kurultai of the parley view, on a thread that follows it until the view
-//! closes, and the send of an answer, the write of an answer to an ask of the store and the stop of a kurultai at its
-//! contract, which the queue sends, so that no request blocks a key or a draw.
+//! The answers of Orda: the watch of the agent of the parley view, a kurultai or the khan of an ask, on a thread that
+//! follows it until the view closes, and the send of an answer, the write of an answer to an ask of the store and the
+//! stop of a kurultai whose parley is no longer open, which the queue sends, so that no request blocks a key or a draw.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
@@ -142,8 +142,8 @@ pub fn send<M: From<Unsent>>(env: &Env, project: Project, reply: Reply, sender: 
     }
 }
 
-/// Writes `answer` of the user into the store of the host of `project`, for the kurultai `to`, and waits for its reply.
-/// It sends the error and the kurultai to `sender` when the write fails.
+/// Writes `answer` of the user into the store of the host of `project`, for the agent `to`, and waits for its reply. It
+/// sends the error and the agent to `sender` when the write fails.
 pub fn answer<M: From<Unsent>>(
     env: &Env,
     project: String,

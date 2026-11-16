@@ -11,7 +11,7 @@ use orda::model::ask::{Answer, Ask, Choice};
 use orda::model::contract::{Parley, ParleyAsk, Stage};
 use orda::model::map::Move;
 use orda::model::new::{Item, Section, With};
-use orda::model::parley::{ParleyState, Said, Sent, Took, ViewSize};
+use orda::model::parley::{ParleyState, Said, Sent, Took, ViewSize, ViewStage};
 use orda::model::reply::{Recipient, Submit};
 use orda::model::todo::Classifier;
 use orda::model::{
@@ -184,7 +184,7 @@ fn aside(text: &'static str) -> impl Fn(&Model) -> bool {
 
 /// Whether the parley view shows at `stage`.
 fn at_stage(stage: Stage) -> impl Fn(&Model) -> bool {
-    move |model| matches!(model.view(), View::Parley(view) if view.stage() == stage)
+    move |model| matches!(model.view(), View::Parley(view) if view.stage() == ViewStage::Parley(stage))
 }
 
 /// Whether the parley of the fixtures in the store is at `stage`.
@@ -1488,7 +1488,7 @@ fn read_back_with(sandbox: &Sandbox, fixtures: &Path, asks: Value) -> (Host, App
     wait_until(
         &mut app,
         "the read-back",
-        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.stage() == Stage::ReadBack),
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.stage() == ViewStage::Parley(Stage::ReadBack)),
     );
 
     (host, app)
@@ -1680,13 +1680,13 @@ fn a_correction_that_the_kurultai_writes_on_its_ask_keeps_one_term_in_its_place(
     host.push_watch("c0ffee02", &said(50, "The shades changed."));
     wait_until(&mut app, "the new read-back", |model| {
         matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle
-            && view.parley.as_ref().and_then(Parley::read_back).is_some_and(|ask| ask.n == 6))
+            && view.parley().and_then(Parley::read_back).is_some_and(|ask| ask.n == 6))
     });
 
     let View::Parley(view) = app.model().view() else {
         panic!("no parley view");
     };
-    let terms = view.parley.as_ref().unwrap().terms();
+    let terms = view.parley().unwrap().terms();
     assert_eq!(
         terms
             .iter()
@@ -2021,7 +2021,7 @@ fn a_parley_that_works_with_no_open_ask_says_so() {
     wait_until(&mut app, "a busy parley", |model| {
         parley_in(ParleyState::Busy)(model)
             && model
-                .kurultai("c0ffee02")
+                .home_agent("c0ffee02")
                 .is_some_and(|agent| agent.state == AgentState::Busy)
     });
 

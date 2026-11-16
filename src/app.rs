@@ -425,9 +425,7 @@ impl App {
             None => {}
         }
 
-        if !matches!(self.model.view(), View::Parley(_)) {
-            self.listener = None;
-        }
+        self.unlisten();
         self.keep_folder();
 
         if self.editing.is_some() {
@@ -875,6 +873,7 @@ impl App {
                 let stops = self.model.set_host(host);
                 self.stop(stops);
                 self.reread();
+                self.unlisten();
             }
             Update::Runs => self.reader.ask(Ask::Again),
         }
@@ -895,8 +894,17 @@ impl App {
         }
         let stops = self.model.set_store(store);
         self.stop(stops);
+        self.unlisten();
 
         true
+    }
+
+    /// Ends the watch of the agent of the parley view once the view closed, such as an ask view whose ask the store
+    /// shows answered.
+    fn unlisten(&mut self) {
+        if !matches!(self.model.view(), View::Parley(_)) {
+            self.listener = None;
+        }
     }
 }
 

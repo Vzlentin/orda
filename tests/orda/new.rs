@@ -518,7 +518,7 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
     let View::Parley(view) = app.model().view() else {
         unreachable!()
     };
-    assert_eq!(view.kurultai.as_deref(), Some("c0ffee02"));
+    assert_eq!(view.agent.as_deref(), Some("c0ffee02"));
 }
 
 #[test]

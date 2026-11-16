@@ -6,7 +6,7 @@ You are the tester of a drive of Orda. You drive Orda in a terminal, as a user d
 
 - Report what the screen shows, with the screen text as evidence. Fix nothing, and change no repository.
 - Drive Orda only with `uv run tools/term.py serve` and `uv run tools/term.py send`. Start no pseudo-terminal of your own.
-- Run no `workflows` command that changes a run, with one exception: step 9 of the path. There, after the `kill -9` of the host, resume the run with `R` on its map first. Only when `R` shows an error, run `workflows resume <run-id> --background` once, with a timeout. To find `<run-id>`, run `workflows list --json` and take the ID of the run of the ship that worked when you killed the host: the ship of step 6, or the second small ship. Run both commands in a shell in the repository of the drive that sources the environment file of the drive.
+- Run no `workflows` command that changes a run, with one exception: step 10 of the path. There, after the `kill -9` of the host, resume the run with `R` on its map first. Only when `R` shows an error, run `workflows resume <run-id> --background` once, with a timeout. To find `<run-id>`, run `workflows list --json` and take the ID of the run of the ship that worked when you killed the host: the ship of step 6, or the second small ship. Run both commands in a shell in the repository of the drive that sources the environment file of the drive.
 - Give every bash call a timeout that is longer than the limit of its request: 10 s, or the seconds of a `wait` plus 10 s, and a margin.
 - Source the environment file of the drive before each `orda`, `harness`, `workflows` and `term.py serve` call. The program of `serve` takes its environment from `serve`.
 - Press no key against the real state of the user.

@@ -125,8 +125,10 @@ impl Model {
         &self.store
     }
 
-    /// Takes the state of the watch of the store, and gives the kurultais to stop, as `derive` says.
+    /// Takes the state of the watch of the store, with the cursor of home on its line, and gives the kurultais to stop, as
+    /// `derive` says.
     pub fn set_store(&mut self, store: Link<Store>) -> Vec<String> {
+        self.keep_cursor();
         self.store = store;
         self.derive()
     }
@@ -220,6 +222,7 @@ impl Model {
                 | HomeLine::Run(_)
                 | HomeLine::Starting(_)
                 | HomeLine::Parley(_)
+                | HomeLine::Ask(_)
                 | HomeLine::Todo(_)
                 | HomeLine::Rule(_)
                 | HomeLine::Host(_) => return None,

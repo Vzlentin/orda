@@ -8,6 +8,7 @@ pub mod edit;
 pub mod home;
 pub mod library;
 pub mod log;
+pub mod lone;
 pub mod map;
 pub mod new;
 pub mod page;
@@ -36,10 +37,11 @@ use home::{Answers, Opens};
 pub use home::{HomeKey, HomeLine};
 use library::Library;
 use log::{LogRead, LogView};
+use lone::LoneAsk;
 use map::Move;
 use new::{NewView, Start};
 use page::StoreView;
-use parley::{ParleyState, ParleyView};
+use parley::{ParleyState, ParleyView, ViewStage};
 use preview::{Fields, Launch, Preview};
 use reply::Draft;
 use runs::{Kept, RunStart};
@@ -312,7 +314,7 @@ pub enum Open {
     Map(String),
     /// The view of this agent.
     Agent(Target),
-    /// The parley view of the kurultai with this handle, which watches it.
+    /// The parley view of the agent with this handle, a kurultai or the khan of an ask, which watches it.
     Parley(String),
     /// The new screen on the contract with this slug.
     Contract(String),
@@ -516,6 +518,9 @@ pub struct Agent {
     /// Since when it works on its work item, in epoch milliseconds: for khan, the time of the first user message of its
     /// conversation. Nothing for a kurultai, and for a khan whose view does not start its transcript.
     pub since: Option<u64>,
+    /// The ID of the conversation of khan, which asks its asks of the store: nothing for a kurultai, and for a khan
+    /// whose watch failed.
+    pub conversation: Option<String>,
 }
 
 /// What a watch of the tree gives home.
@@ -564,6 +569,8 @@ pub struct Model {
     parleys: Vec<Parley>,
     /// The agents of home, from the watch of the tree with the parleys of the store.
     agents: Vec<Agent>,
+    /// The open asks of the store with no parley that no run asks.
+    asks: Vec<LoneAsk>,
     /// The kurultais that Orda stopped at their contract.
     stopped: Vec<String>,
     /// The end of a contract of home that waits for the confirm.
@@ -614,6 +621,7 @@ impl Model {
             titled: Runs::default(),
             parleys: Vec::new(),
             agents: Vec::new(),
+            asks: Vec::new(),
             stopped: Vec::new(),
             ending: None,
             error: None,
@@ -773,16 +781,6 @@ impl Model {
         }
     }
 
-    /// The index of the cursor of home in `home()`: the line of its key, else the first line.
-    pub fn home_cursor(&self) -> usize {
-        let lines = self.home();
-
-        self.cursor
-            .as_ref()
-            .and_then(|key| lines.iter().position(|line| line.key() == *key))
-            .unwrap_or(0)
-    }
-
     /// Moves the cursor of the view: of home, the library, the new screen, the page and its lists with `↑` and `↓`, and
     /// of the map with the four arrows.
     pub fn move_cursor(&mut self, to: Move) {
@@ -813,10 +811,10 @@ impl Model {
     /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
     /// a run, it goes down into the workflow of the box of the cursor, or adds the workflow of the list of `+` to the
     /// chain and gives the change of its script. An open parley of home with no agent gives the start of a kurultai that
-    /// takes it. A contract of home opens its contract screen, with no agent, and gives
-    /// nothing. A draft and a sent message of home open the thread view, an open rule of home opens the list of the
-    /// rules on it and gives nothing, and on the page, a line opens as `open_on_page` says. It gives nothing on a todo
-    /// and a held action of home, on an agent, on a parley, on a thread and on a source.
+    /// takes it. A contract of home opens its contract screen, with no agent, and gives nothing. An ask of home opens the
+    /// ask view, and gives its khan to watch. A draft and a sent message of home open the thread view, an open rule of
+    /// home opens the list of the rules on it and gives nothing, and on the page, a line opens as `open_on_page` says.
+    /// It gives nothing on a todo and a held action of home, on an agent, on a parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &self.view {
             View::Home => match self.home().get(self.home_cursor())?.opens()? {
@@ -835,6 +833,10 @@ impl Model {
                 Opens::Parley(parley) => {
                     let parley = parley.clone();
                     return self.open_parley(parley);
+                }
+                Opens::Ask(ask) => {
+                    let ask = ask.clone();
+                    return self.show_ask(ask);
                 }
                 Opens::Wait(wait) => {
                     let (thread, title) = (wait.thread.id, wait.title());
@@ -913,7 +915,7 @@ impl Model {
             View::Map(map) => map.walk.state.error(),
             View::Log(view) => view.lines().error(),
             View::Parley(view) => match &view.state {
-                ParleyState::Ended(_) if view.stage() == Stage::Contract => None,
+                ParleyState::Ended(_) if view.stage() == ViewStage::Parley(Stage::Contract) => None,
                 ParleyState::Ended(error) => Some(error.as_str()),
                 ParleyState::Opening | ParleyState::Idle | ParleyState::Busy => None,
             },
@@ -965,8 +967,10 @@ impl Model {
         changed
     }
 
-    /// Takes the state of the watch of the tree, and gives the kurultais to stop, as `derive` says.
+    /// Takes the state of the watch of the tree, with the cursor of home on its line, and gives the kurultais to stop, as
+    /// `derive` says.
     pub fn set_host(&mut self, host: Host) -> Vec<String> {
+        self.keep_cursor();
         self.host = host;
         self.derive()
     }

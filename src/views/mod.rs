@@ -89,8 +89,8 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             agent::keys(short).to_owned(),
         ),
         View::Parley(view) => {
-            let kurultai = view.kurultai.as_deref().and_then(|id| model.kurultai(id));
-            let (path, place) = parley::top(view, kurultai, usize::from(width), short);
+            let agent = view.agent.as_deref().and_then(|id| model.home_agent(id));
+            let (path, place) = parley::top(view, agent, usize::from(width), short);
             (path, place, parley::keys(view, parley_size(area.as_size())))
         }
         View::New(view) => (new::top(), Vec::new(), new::keys(model, view, short)),

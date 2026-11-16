@@ -1,0 +1,495 @@
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use orda::app::App;
+use orda::model::lone::LoneAsk;
+use orda::model::parley::ParleyState;
+use orda::model::{Agent, AgentPlace, AgentState, HomeKey, HomeLine, Mark, Model, Role, View};
+use orda::project::Store;
+use ratatui::crossterm::event::{Event, KeyCode};
+use serde_json::{Value, json};
+
+use crate::support::{
+    Host, Sandbox, fixtures_from, press, replace, screen, screen_of, store_event, wait_until,
+};
+
+/// The handle of khan in the fixtures of `host`, whose conversation is `31`.
+const KHAN: &str = "7f3a9c01";
+
+/// The ID of the open ask of khan in the fixtures of `ask`.
+const ASK: u64 = 5;
+
+/// The fixtures of `host` with the store of `ask`: the parley of `host`, and the asks with no parley `5`, open, of the
+/// conversation `31` of khan, `6`, open, of a run, `7`, answered, and `8`, dropped. With `idle`, khan is idle in its
+/// watch, so that the ask view takes keys.
+fn fixtures(sandbox: &Sandbox, idle: bool) -> PathBuf {
+    let fixtures = fixtures_from(sandbox, "ask");
+    if idle {
+        replace(
+            &fixtures.join(format!("watch-{KHAN}.jsonl")),
+            "\"state\":\"busy\"",
+            "\"state\":\"idle\"",
+        );
+    }
+    fixtures
+}
+
+/// The app on the project `orda` with the host of `fixtures`, in a terminal of 100 columns and 30 rows, on home with its
+/// agents and the ask of khan.
+fn home_with(sandbox: &Sandbox, fixtures: &Path) -> (Host, App) {
+    let host = Host::serve(sandbox, "orda", fixtures);
+    let mut app = crate::support::start(sandbox);
+    app.update(&Event::Resize(100, 30));
+    wait_until(&mut app, "the ask of khan", |model| {
+        !model.reading()
+            && model.agents().len() == 2
+            && model
+                .asks()
+                .iter()
+                .any(|ask| ask.id == ASK && ask.khan.is_some())
+    });
+
+    (host, app)
+}
+
+/// The app of `home_with` with the cursor on the ask, after `key` opens its view, and the view takes keys.
+fn open(sandbox: &Sandbox, key: KeyCode) -> (Host, App) {
+    let (host, mut app) = home_with(sandbox, &fixtures(sandbox, true));
+    press(&mut app, KeyCode::Down);
+    assert_eq!(app.model().home_cursor(), 1);
+    press(&mut app, key);
+    wait_until(
+        &mut app,
+        "the ask view of an idle khan",
+        ask_in(ParleyState::Idle),
+    );
+
+    (host, app)
+}
+
+/// Whether the ask view shows, with its agent in `state`.
+fn ask_in(state: ParleyState) -> impl Fn(&Model) -> bool {
+    move |model| matches!(model.view(), View::Parley(view) if view.lone().is_some() && view.state == state)
+}
+
+/// The answers of the `ask answer` requests that the host got, once `count` came, after a check that each one is a
+/// write of Orda as the user.
+fn answers(host: &Host, app: &mut App, count: usize) -> Vec<Value> {
+    host.requests_of("ask", app, count)
+        .iter()
+        .flat_map(|request| {
+            assert_eq!(request["action"], "answer", "{request}");
+            assert_eq!(request["caller"], "orda", "{request}");
+            assert_eq!(request["user"], true, "{request}");
+            request["answers"].as_array().unwrap().clone()
+        })
+        .collect()
+}
+
+/// The requests of the type `kind` that the host got.
+fn requests(host: &Host, kind: &str) -> Vec<Value> {
+    host.requests()
+        .into_iter()
+        .filter(|request| request["type"] == kind)
+        .collect()
+}
+
+/// The key line of `app` at 100 columns and 30 rows, with no margin.
+fn key_line(app: &App) -> String {
+    screen_of(app, 100, 30)[29].trim().to_owned()
+}
+
+/// The ask 5 of the fixtures in `state`, with `fields`.
+fn ask_five(state: &str, fields: Value) -> Value {
+    let mut ask = json!({
+        "id": ASK,
+        "title": "Ship item 2 before the review of item 1 ends?",
+        "kind": "your call",
+        "options": [
+            { "key": "a", "label": "yes: the two items change other files" },
+            { "key": "b", "label": "no: wait for the review of item 1" },
+        ],
+        "asker": "31",
+        "state": state,
+        "at": 1_794_575_554_000_u64,
+        "by": "orda",
+    });
+    for (key, value) in fields.as_object().unwrap() {
+        ask[key] = value.clone();
+    }
+    ask
+}
+
+/// Pushes the store event with the lists of `value` on the watch of the store.
+fn push_store(host: &Host, value: Value) {
+    host.push(
+        "watch-project",
+        &json!({ "event": store_event(value) }).to_string(),
+    );
+}
+
+/// The line of khan of home with the conversation `conversation`.
+fn khan(conversation: Option<&str>) -> Agent {
+    Agent {
+        id: KHAN.to_owned(),
+        role: Role::Khan,
+        title: "orda: agents".to_owned(),
+        state: AgentState::Idle,
+        place: AgentPlace::State,
+        todos: Vec::new(),
+        since: None,
+        conversation: conversation.map(str::to_owned),
+    }
+}
+
+#[test]
+fn the_asks_with_no_parley_are_the_open_asks_that_no_run_asks_each_with_its_khan() {
+    let line: Value = serde_json::from_str(
+        &std::fs::read_to_string(crate::support::fixture("ask/watch-project.jsonl")).unwrap(),
+    )
+    .unwrap();
+    let store: Store = serde_json::from_value(line["value"].clone()).unwrap();
+
+    let asks = LoneAsk::of(&store, &[khan(Some("31"))]);
+    let shown: Vec<_> = asks
+        .iter()
+        .map(|ask| (ask.id, ask.asker.as_str(), ask.khan.as_deref()))
+        .collect();
+    // The asks of the parley, of the run, and the answered and dropped asks have no line.
+    assert_eq!(shown, [(ASK, "31", Some(KHAN))]);
+    assert_eq!(asks[0].ask.options.len(), 2);
+    assert_eq!(asks[0].ask.plan, Some('b'));
+
+    // With no khan of that conversation, no agent asks it.
+    let asks = LoneAsk::of(&store, &[khan(Some("32")), khan(None)]);
+    assert_eq!(asks[0].khan, None);
+}
+
+#[test]
+fn home_shows_the_open_ask_of_khan_after_the_parleys() {
+    let sandbox = Sandbox::new();
+    let (_host, app) = home_with(&sandbox, &fixtures(&sandbox, false));
+
+    let home = app.model().home();
+    assert!(matches!(home[1], HomeLine::Ask(ask) if ask.id == ASK));
+    assert_eq!(home[1].key(), HomeKey::Ask(ASK));
+    for width in [40, 100, 160] {
+        let heading = format!("Home with an ask ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+}
+
+#[test]
+fn an_idle_khan_that_waits_for_its_ask_has_no_line_and_the_ask_counts_once() {
+    let sandbox = Sandbox::new();
+    let fixtures = fixtures(&sandbox, true);
+    replace(
+        &fixtures.join("watch-tree.jsonl"),
+        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"busy""#,
+        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"idle""#,
+    );
+    let (_host, app) = home_with(&sandbox, &fixtures);
+
+    let home = app.model().home();
+    assert!(
+        home.iter()
+            .all(|line| !matches!(line, HomeLine::Agent(agent) if agent.id == KHAN)),
+        "{home:?}"
+    );
+    assert_eq!(home[1].key(), HomeKey::Ask(ASK));
+    for width in [40, 100, 160] {
+        let heading = format!("Home with an ask of an idle khan ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+}
+
+#[test]
+fn the_counts_of_home_count_the_lines_of_home_with_an_ended_khan_and_an_answered_ask() {
+    let sandbox = Sandbox::new();
+    let fixtures = fixtures(&sandbox, false);
+    replace(
+        &fixtures.join("watch-tree.jsonl"),
+        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"busy""#,
+        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"ended""#,
+    );
+    replace(
+        &fixtures.join("watch-project.jsonl"),
+        r#""asker":"31","state":"open""#,
+        r#""asker":"31","state":"answered","author":{"kind":"user"},"answer":"b""#,
+    );
+    let host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = crate::support::start(&sandbox);
+    wait_until(&mut app, "home with the kurultai", |model| {
+        !model.reading() && model.agents().len() == 1 && model.live() > 0
+    });
+    drop(host);
+
+    let model = app.model();
+    let home = model.home();
+    // No line of khan and no line of the ask: the one line that needs you and the one live agent are the idle kurultai.
+    assert!(
+        home.iter().all(|line| !matches!(line, HomeLine::Ask(_))
+            && !matches!(line, HomeLine::Agent(agent) if agent.id == KHAN)),
+        "{home:?}"
+    );
+    let needs = home
+        .iter()
+        .filter(|line| line.mark() == Mark::NeedsYou)
+        .count();
+    let agents = home
+        .iter()
+        .filter(|line| matches!(line, HomeLine::Agent(_)))
+        .count();
+    assert_eq!((needs, agents, model.live()), (1, 1, 1), "{home:?}");
+    let top = screen_of(&app, 100, 10)[0].clone();
+    assert!(
+        top.trim_end().ends_with("1 needs you · 1 live agent"),
+        "{top}"
+    );
+}
+
+/// A held action of the store, which comes first on home.
+fn held() -> Value {
+    json!({
+        "id": 1, "requestId": "req-1", "agent": KHAN, "tool": "bash", "command": "git push origin main",
+        "rule": 1, "reason": "It breaks rule 1 no-push: Do not push without asking.", "state": "held",
+        "at": 1_794_575_570_000_u64, "by": "orda",
+    })
+}
+
+#[test]
+fn the_cursor_of_home_stays_on_its_line_when_a_line_comes_above_it() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = home_with(&sandbox, &fixtures(&sandbox, false));
+    let at = |app: &App| app.model().home()[app.model().home_cursor()].key();
+    let parley = HomeKey::Agent("c0ffee02".to_owned());
+
+    // With no move, the cursor is on the first line, and stays on it.
+    assert_eq!(at(&app), parley);
+    push_store(&host, json!({ "held": [held()] }));
+    wait_until(&mut app, "the held action", |model| {
+        matches!(model.home()[0].key(), HomeKey::Held(1))
+    });
+    assert_eq!(app.model().home_cursor(), 1);
+    assert_eq!(at(&app), parley);
+
+    // When the line of the cursor goes, the cursor is on the first line, and stays on it.
+    press(&mut app, KeyCode::Down);
+    assert_eq!(at(&app), HomeKey::Ask(ASK));
+    let mut removed = store_event(json!({}))["removed"].clone();
+    removed["held"] = json!([1]);
+    push_store(
+        &host,
+        json!({ "asks": [ask_five("dropped", json!({}))], "removed": removed }),
+    );
+    wait_until(&mut app, "no ask and no held action", |model| {
+        model.asks().is_empty() && model.home()[0].key() == parley
+    });
+    assert_eq!(at(&app), parley);
+    push_store(&host, json!({ "held": [held()] }));
+    wait_until(&mut app, "the held action again", |model| {
+        matches!(model.home()[0].key(), HomeKey::Held(1))
+    });
+    assert_eq!(at(&app), parley);
+}
+
+#[test]
+fn enter_on_the_ask_opens_its_view_with_khan_and_watches_khan() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    for width in [40, 100, 160] {
+        let heading = format!("Ask ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+    let watches = requests(&host, "watch");
+    assert!(watches.iter().any(|watch| watch["handle"] == KHAN));
+
+    // `esc` goes back to home with the cursor on the ask.
+    press(&mut app, KeyCode::Esc);
+    app.receive(Duration::from_millis(50));
+    assert_eq!(app.model().view(), &View::Home);
+    assert_eq!(app.model().home_cursor(), 1);
+}
+
+#[test]
+fn t_on_the_ask_opens_its_view() {
+    let sandbox = Sandbox::new();
+    let (_host, app) = open(&sandbox, KeyCode::Char('t'));
+
+    assert_eq!(app.model().mode(), orda::model::Mode::Letters);
+}
+
+#[test]
+fn the_key_of_an_option_writes_the_answer_by_the_id_of_the_ask_and_home_drops_it_once_answered() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    press(&mut app, KeyCode::Char('b'));
+    assert_eq!(key_line(&app), "sent b · khan works · esc back");
+    assert_eq!(
+        answers(&host, &mut app, 1),
+        [json!({ "id": ASK, "answer": "b" })]
+    );
+    assert!(requests(&host, "input").is_empty());
+
+    // The store answers the ask: the view goes back to home, which has no line for it.
+    push_store(
+        &host,
+        json!({ "asks": [ask_five("answered", json!({ "author": { "kind": "user" }, "answer": "b" }))] }),
+    );
+    wait_until(&mut app, "home", |model| model.view() == &View::Home);
+    assert!(app.model().asks().is_empty());
+    assert!(
+        !app.model()
+            .home()
+            .iter()
+            .any(|line| matches!(line, HomeLine::Ask(_)))
+    );
+}
+
+#[test]
+fn own_words_write_an_answer_own_with_its_label_and_words() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    press(&mut app, KeyCode::Char('c'));
+    assert_eq!(
+        app.model().draft().map(|draft| draft.text.as_str()),
+        Some("")
+    );
+    for char in "only after the tests".chars() {
+        press(&mut app, KeyCode::Char(char));
+    }
+    press(&mut app, KeyCode::Enter);
+
+    assert_eq!(
+        answers(&host, &mut app, 1),
+        [json!({
+            "id": ASK,
+            "answer": "own",
+            "label": "only after the tests",
+            "words": ["only after the tests"],
+        })]
+    );
+    assert_eq!(key_line(&app), "sent your words · khan works · esc back");
+}
+
+#[test]
+fn a_question_mark_asks_khan_by_its_handle_and_a_does_nothing() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    press(&mut app, KeyCode::Char('A'));
+    app.receive(Duration::from_millis(100));
+    assert!(requests(&host, "input").is_empty());
+    assert!(app.model().draft().is_none());
+
+    press(&mut app, KeyCode::Char('?'));
+    let inputs = host.requests_of("input", &mut app, 1);
+    assert_eq!(inputs.len(), 1);
+    assert_eq!(inputs[0]["handle"], KHAN);
+    assert_eq!(inputs[0]["followUp"], true);
+    assert_eq!(inputs[0]["message"], format!("?{ASK}\nview: 96x27"));
+    assert_eq!(key_line(&app), "sent ? · khan works · esc back");
+    assert!(requests(&host, "ask").is_empty());
+}
+
+#[test]
+fn the_keys_wait_while_khan_works() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = home_with(&sandbox, &fixtures(&sandbox, false));
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the ask view of a busy khan",
+        ask_in(ParleyState::Busy),
+    );
+
+    for key in ['b', '?', 'c'] {
+        press(&mut app, KeyCode::Char(key));
+    }
+    app.receive(Duration::from_millis(100));
+    assert!(requests(&host, "ask").is_empty());
+    assert!(requests(&host, "input").is_empty());
+    assert!(app.model().draft().is_none());
+    assert_eq!(key_line(&app), "khan works · esc back");
+}
+
+#[test]
+fn an_ask_that_no_khan_of_home_asks_answers_with_no_agent_and_no_question_mark() {
+    let sandbox = Sandbox::new();
+    let fixtures = fixtures(&sandbox, false);
+    replace(
+        &fixtures.join("watch-project.jsonl"),
+        "\"asker\":\"31\",\"state\":\"open\"",
+        "\"asker\":\"99\",\"state\":\"open\"",
+    );
+    let host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = crate::support::start(&sandbox);
+    app.update(&Event::Resize(100, 30));
+    wait_until(&mut app, "the ask with no agent", |model| {
+        !model.reading()
+            && model.agents().len() == 2
+            && model.asks().iter().any(|ask| ask.khan.is_none())
+    });
+    press(&mut app, KeyCode::Down);
+    let row = &screen_of(&app, 100, 30)[3];
+    assert!(row.trim_end().ends_with("no agent  30m"), "{row}");
+
+    press(&mut app, KeyCode::Enter);
+    assert!(ask_in(ParleyState::Idle)(app.model()));
+    assert!(screen_of(&app, 100, 30)[0].trim_end().ends_with("no agent"));
+    assert_eq!(key_line(&app), "a b c answer · esc back");
+
+    press(&mut app, KeyCode::Char('?'));
+    app.receive(Duration::from_millis(100));
+    assert!(requests(&host, "input").is_empty());
+
+    press(&mut app, KeyCode::Char('a'));
+    assert_eq!(
+        answers(&host, &mut app, 1),
+        [json!({ "id": ASK, "answer": "a" })]
+    );
+}
+
+#[test]
+fn a_failed_write_of_an_ask_with_no_agent_lets_the_view_answer_again() {
+    let sandbox = Sandbox::new();
+    let fixtures = fixtures(&sandbox, false);
+    replace(
+        &fixtures.join("watch-project.jsonl"),
+        "\"asker\":\"31\",\"state\":\"open\"",
+        "\"asker\":\"99\",\"state\":\"open\"",
+    );
+    std::fs::remove_file(fixtures.join("ask-answer.jsonl")).unwrap();
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = crate::support::start(&sandbox);
+    wait_until(&mut app, "the ask with no agent", |model| {
+        model.agents().len() == 2 && !model.asks().is_empty()
+    });
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+
+    press(&mut app, KeyCode::Char('b'));
+    wait_until(&mut app, "the failed write", |model| model.note().is_some());
+    assert!(ask_in(ParleyState::Idle)(app.model()));
+    let View::Parley(view) = app.model().view() else {
+        panic!("no ask view");
+    };
+    assert_eq!(view.sent, None);
+}
+
+#[test]
+fn the_ask_view_goes_back_to_home_when_the_store_drops_its_ask() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    push_store(&host, json!({ "asks": [ask_five("dropped", json!({}))] }));
+    wait_until(&mut app, "home", |model| model.view() == &View::Home);
+    assert!(app.model().asks().is_empty());
+}

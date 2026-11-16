@@ -853,6 +853,129 @@ the parley works · esc back
  the parley works · esc back                                                                                                                                    
 ```
 
+## Home with an ask (40 columns)
+
+```text
+Orda  orda  main             2 needs you
+                                        
+? parley  Decide the levels and…  3 of 4
+? ask     Ship item 2 before the…   khan
+◉ khan    orda: agents…  campaign · ite…
+                                        
+enter open · n new · tab library        
+```
+
+## Home with an ask (100 columns)
+
+```text
+ Orda   orda  main                                          2 needs you · 1 at work · 2 live agents 
+                                                                                                    
+ ?  parley    Decide the levels and shades                                     question 3 of 4      
+ ?  ask       Ship item 2 before the review of item 1 ends?                               khan  30m 
+ ◉  khan      orda: agents, a todo and a view                           campaign · item 2 of 2   1h 
+                                                                                                    
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit                            
+```
+
+## Home with an ask (160 columns)
+
+```text
+ Orda   orda  main                                                                                                      2 needs you · 1 at work · 2 live agents 
+                                                                                                                                                                
+ ?  parley    Decide the levels and shades                                                                                                 question 3 of 4      
+ ?  ask       Ship item 2 before the review of item 1 ends?                                                                                           khan  30m 
+ ◉  khan      orda: agents, a todo and a view                                                                                       campaign · item 2 of 2   1h 
+                                                                                                                                                                
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit                                                                                        
+```
+
+## Home with an ask of an idle khan (40 columns)
+
+```text
+Orda  orda  main             2 needs you
+                                        
+? parley  Decide the levels and…  3 of 4
+? ask     Ship item 2 before the…   khan
+                                        
+enter open · n new · tab library        
+```
+
+## Home with an ask of an idle khan (100 columns)
+
+```text
+ Orda   orda  main                                                      2 needs you · 2 live agents 
+                                                                                                    
+ ?  parley    Decide the levels and shades                                     question 3 of 4      
+ ?  ask       Ship item 2 before the review of item 1 ends?                               khan  30m 
+                                                                                                    
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit                            
+```
+
+## Home with an ask of an idle khan (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                  2 needs you · 2 live agents 
+                                                                                                                                                                
+ ?  parley    Decide the levels and shades                                                                                                 question 3 of 4      
+ ?  ask       Ship item 2 before the review of item 1 ends?                                                                                           khan  30m 
+                                                                                                                                                                
+ enter open · n new · P page · t answer · o in Pi · tab library · q quit                                                                                        
+```
+
+## Ask (40 columns)
+
+```text
+ask  orda: agents, a todo and a v…  khan
+                                        
+  item 1  review   round 2 of 3         
+  item 2  ready    no run yet           
+                                        
+  Ship item 2 before the review of item 
+  1 ends?                               
+                                        
+  a  yes: the two items change other    
+     files                              
+  b  no: wait for the review of         
+     item 1                      my plan
+  c  your own words                     
+                                        
+a b c answer · ? explain · esc back     
+```
+
+## Ask (100 columns)
+
+```text
+ ask  orda: agents, a todo and a view                                                          khan 
+                                                                                                    
+   item 1  review   round 2 of 3                                                                    
+   item 2  ready    no run yet                                                                      
+                                                                                                    
+   Ship item 2 before the review of item 1 ends?                                                    
+                                                                                                    
+   a  yes: the two items change other files                                                         
+   b  no: wait for the review of item 1                                                     my plan 
+   c  your own words                                                                                
+                                                                                                    
+ a b c answer · ? explain · esc back                                                                
+```
+
+## Ask (160 columns)
+
+```text
+ ask  orda: agents, a todo and a view                                                                                                                      khan 
+                                                                                                                                                                
+   item 1  review   round 2 of 3                                                                                                                                
+   item 2  ready    no run yet                                                                                                                                  
+                                                                                                                                                                
+   Ship item 2 before the review of item 1 ends?                                                                                                                
+                                                                                                                                                                
+   a  yes: the two items change other files                                                                                                                     
+   b  no: wait for the review of item 1                                                                                                                 my plan 
+   c  your own words                                                                                                                                            
+                                                                                                                                                                
+ a b c answer · ? explain · esc back                                                                                                                            
+```
+
 ## Home (40 columns)
 
 ```text

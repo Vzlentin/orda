@@ -1,5 +1,7 @@
-//! The ask: the one question type of Orda, for an ask of a parley of the store and the input of a waiting run, with the
-//! fields that Orda shows.
+//! The ask: the one question type of Orda, for an ask of the store and the input of a waiting run, with the fields that
+//! Orda shows, and its parse from an ask of the store.
+
+use crate::project::{AskState, StoreAsk};
 
 /// A question to the user: its title, the text view that explains it, its options, the key of the plan of the agent, and
 /// its answer when it has one. The title and the view can have more than one line.
@@ -37,10 +39,62 @@ pub enum Answer {
     Own { label: String, words: Vec<String> },
 }
 
-/// The label of the answer `ok` with no label.
+/// The answer `ok`, and the label of the answer `ok` with no label.
 const OK: &str = "ok";
 
+/// The key of `text` when it is one letter from `a` to `z`.
+fn key(text: &str) -> Option<char> {
+    let mut chars = text.chars();
+    let key = chars.next().filter(char::is_ascii_lowercase)?;
+
+    chars.next().is_none().then_some(key)
+}
+
 impl Ask {
+    /// The ask of `ask` of the store, or nothing for a dropped ask and an ask in a state that Orda does not know. An
+    /// option or a plan with a key that is not one letter is skipped. An answer of one letter is a key, `ok` is ok, and
+    /// any other answer is in own words, with its label, else the answer.
+    pub fn of(ask: &StoreAsk) -> Option<Ask> {
+        let answer = match &ask.state {
+            AskState::Open => None,
+            AskState::Answered {
+                answer,
+                label,
+                words,
+                ..
+            } => {
+                let (label, words) = (label.clone(), words.clone().unwrap_or_default());
+                Some(match (key(answer), answer.as_str()) {
+                    (Some(key), _) => Answer::Key { key, label, words },
+                    (None, OK) => Answer::Ok { label, words },
+                    (None, _) => Answer::Own {
+                        label: label.unwrap_or_else(|| answer.clone()),
+                        words,
+                    },
+                })
+            }
+            AskState::Dropped | AskState::Unknown => return None,
+        };
+
+        Some(Ask {
+            title: ask.title.clone(),
+            view: ask.view.clone(),
+            options: ask
+                .options
+                .iter()
+                .flatten()
+                .filter_map(|option| {
+                    Some(Choice {
+                        key: key(&option.key)?,
+                        label: option.label.clone(),
+                    })
+                })
+                .collect(),
+            plan: ask.plan.as_deref().and_then(key),
+            answer,
+        })
+    }
+
     /// The ask of `title`, with no options, no plan and no answer.
     pub fn new(title: impl Into<String>) -> Ask {
         Ask {

@@ -241,6 +241,7 @@ impl Model {
                 | HomeLine::Starting(_)
                 | HomeLine::Contract(..)
                 | HomeLine::Parley(_)
+                | HomeLine::Ask(_)
                 | HomeLine::Store(_)
                 | HomeLine::Rule(_)
                 | HomeLine::Host(_) => None,

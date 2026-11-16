@@ -3,6 +3,7 @@
 use std::borrow::Cow;
 
 use super::contract::{ContractPlace, Parley};
+use super::lone::{ASK, LoneAsk};
 use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::todo::{Todo, sort};
@@ -15,7 +16,8 @@ use crate::watch::Link;
 const NO_HOST: &str = "no host: start an agent with n";
 
 /// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract with its place, an
-/// open parley that no kurultai asks, a todo, a held action or a wait of the store, or an open rule of the store.
+/// open parley that no kurultai asks, an open ask with no parley, a todo, a held action or a wait of the store, or an
+/// open rule of the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Rule(&'a Rule),
@@ -24,6 +26,7 @@ pub enum HomeLine<'a> {
     Starting(&'a RunStart),
     Contract(&'a Parley, ContractPlace),
     Parley(&'a Parley),
+    Ask(&'a LoneAsk),
     Todo(&'a Todo),
     Store(StoreLine<'a>),
     Host(HostLine<'a>),
@@ -76,14 +79,16 @@ impl HostLine<'_> {
 }
 
 /// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
-/// run, the map before the run of a start, the slug of a parley, the ID of a todo, of a held action, of the message
-/// of a wait, or of an open rule, or the degraded state of the host or of the Git repository of the project folder.
+/// run, the map before the run of a start, the slug of a parley, the ID of an ask, of a todo, of a held action, of the
+/// message of a wait, or of an open rule, or the degraded state of the host or of the Git repository of the project
+/// folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
     Agent(String),
     Run(String),
     Starting(u64),
     Parley(String),
+    Ask(u64),
     Todo(u64),
     Held(u64),
     Message(u64),
@@ -102,6 +107,8 @@ pub enum Opens<'a> {
     Agent(&'a Agent),
     /// A contract, which opens its contract screen, or an open parley that no kurultai asks, which a kurultai takes.
     Parley(&'a Parley),
+    /// An open ask with no parley, which opens its ask view.
+    Ask(&'a LoneAsk),
     /// A draft or a sent message, which opens its thread.
     Wait(Wait<'a>),
     /// An open rule, which opens the list of the rules on it.
@@ -115,17 +122,18 @@ pub enum Answers<'a> {
     Run(&'a Run),
     /// An idle khan.
     Khan(&'a Agent),
-    /// A kurultai, or an open parley that no kurultai asks, which `t` opens as `enter` does.
-    Parley,
+    /// A kurultai, an open parley that no kurultai asks, or an open ask with no parley, which `t` opens as `enter` does.
+    Open,
 }
 
 impl<'a> HomeLine<'a> {
-    /// What `enter` opens on it: an agent, a run, a parley, a draft or a sent message, or an open rule.
+    /// What `enter` opens on it: an agent, a run, a parley, an ask, a draft or a sent message, or an open rule.
     pub fn opens(self) -> Option<Opens<'a>> {
         match self {
             HomeLine::Agent(agent) => Some(Opens::Agent(agent)),
             HomeLine::Run(run) => Some(Opens::Run(run)),
             HomeLine::Contract(parley, _) | HomeLine::Parley(parley) => Some(Opens::Parley(parley)),
+            HomeLine::Ask(ask) => Some(Opens::Ask(ask)),
             HomeLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
                 Some(Opens::Wait(wait))
             }
@@ -137,13 +145,14 @@ impl<'a> HomeLine<'a> {
         }
     }
 
-    /// What `t` answers on it: a waiting run, an idle khan, a kurultai, or an open parley that no kurultai asks.
+    /// What `t` answers on it: a waiting run, an idle khan, a kurultai, an open parley that no kurultai asks, or an open
+    /// ask with no parley.
     pub fn answers(self) -> Option<Answers<'a>> {
         match self {
             HomeLine::Run(run) if run.status.state == State::Waiting => Some(Answers::Run(run)),
-            HomeLine::Agent(agent) if agent.role == Role::Parley => Some(Answers::Parley),
+            HomeLine::Agent(agent) if agent.role == Role::Parley => Some(Answers::Open),
             HomeLine::Agent(agent) if agent.state == AgentState::Idle => Some(Answers::Khan(agent)),
-            HomeLine::Parley(_) => Some(Answers::Parley),
+            HomeLine::Parley(_) | HomeLine::Ask(_) => Some(Answers::Open),
             HomeLine::Run(_)
             | HomeLine::Agent(_)
             | HomeLine::Starting(_)
@@ -165,6 +174,7 @@ impl HomeLine<'_> {
             HomeLine::Contract(parley, _) | HomeLine::Parley(parley) => {
                 HomeKey::Parley(parley.slug.clone())
             }
+            HomeLine::Ask(ask) => HomeKey::Ask(ask.id),
             HomeLine::Todo(todo) => HomeKey::Todo(todo.id),
             HomeLine::Store(line) => line.key(),
             HomeLine::Rule(rule) => HomeKey::Rule(rule.id),
@@ -178,7 +188,7 @@ impl HomeLine<'_> {
             HomeLine::Run(run) => run.status.mark(),
             HomeLine::Starting(_) => Mark::Open,
             HomeLine::Contract(..) => Mark::EndedWell,
-            HomeLine::Parley(_) => Mark::NeedsYou,
+            HomeLine::Parley(_) | HomeLine::Ask(_) => Mark::NeedsYou,
             HomeLine::Todo(todo) => todo.mark(),
             HomeLine::Store(line) => line.mark(),
             HomeLine::Rule(_) => Mark::NeedsYou,
@@ -186,14 +196,15 @@ impl HomeLine<'_> {
         }
     }
 
-    /// What runs it: the workflow of a run, the role of an agent, `parley` for a parley, `todo`, `held`, `draft`,
-    /// `sent`, `rule` or `host`.
+    /// What runs it: the workflow of a run, the role of an agent, `parley` for a parley, `ask`, `todo`, `held`,
+    /// `draft`, `sent`, `rule` or `host`.
     pub fn what(&self) -> &str {
         match self {
             HomeLine::Agent(agent) => agent.role.name(),
             HomeLine::Run(run) => &run.workflow,
             HomeLine::Starting(start) => &start.workflow,
             HomeLine::Contract(..) | HomeLine::Parley(_) => Role::Parley.name(),
+            HomeLine::Ask(_) => ASK,
             HomeLine::Todo(_) => "todo",
             HomeLine::Store(line) => line.what(),
             HomeLine::Rule(_) => "rule",
@@ -201,8 +212,9 @@ impl HomeLine<'_> {
         }
     }
 
-    /// Its work item: the title of a parley, the text of a todo, the command of a held action, the persons and the
-    /// topic of a wait, the name and the value of a rule, or the degraded state of the host.
+    /// Its work item: the title of a parley, the first line of the title of an ask, the text of a todo, the command of a
+    /// held action, the persons and the topic of a wait, the name and the value of a rule, or the degraded state of the
+    /// host.
     pub fn title(&self) -> Cow<'_, str> {
         match self {
             HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
@@ -211,6 +223,7 @@ impl HomeLine<'_> {
             HomeLine::Contract(parley, _) | HomeLine::Parley(parley) => {
                 Cow::Borrowed(&parley.title)
             }
+            HomeLine::Ask(ask) => Cow::Borrowed(ask.ask.line()),
             HomeLine::Todo(todo) => Cow::Borrowed(&todo.text),
             HomeLine::Store(line) => line.title(),
             HomeLine::Rule(rule) => Cow::Owned(format!("{} · {}", rule.name, rule.value)),
@@ -218,8 +231,8 @@ impl HomeLine<'_> {
         }
     }
 
-    /// Since when it is, in epoch milliseconds: the start of a run, the time of a held action, of the message of a
-    /// draft or a sent message, of the last change of a rule, and the start of the work item of khan. A run that
+    /// Since when it is, in epoch milliseconds: the start of a run, the time of a held action, of an ask, of the message
+    /// of a draft or a sent message, of the last change of a rule, and the start of the work item of khan. A run that
     /// starts, a run with no start, a parley, a todo, a line of the host, a parley and a khan with no start have no
     /// time.
     pub fn since(&self) -> Option<u64> {
@@ -228,6 +241,7 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => agent.since,
             HomeLine::Store(line) => line.since(),
             HomeLine::Rule(rule) => Some(rule.at),
+            HomeLine::Ask(ask) => Some(ask.at),
             HomeLine::Starting(_)
             | HomeLine::Contract(..)
             | HomeLine::Parley(_)
@@ -266,16 +280,33 @@ impl Model {
         true
     }
 
+    /// Whether `agent` is an idle khan that asks an open ask with no parley: it only waits for that answer, and the line
+    /// of the ask stands for it.
+    fn waits_on_its_ask(&self, agent: &Agent) -> bool {
+        agent.role == Role::Khan
+            && agent.state == AgentState::Idle
+            && self
+                .asks()
+                .iter()
+                .any(|ask| ask.khan.as_deref() == Some(agent.id.as_str()))
+    }
+
     /// The lines of home: the degraded states of the host, the held actions, the open rules, the contracts with their
-    /// places, then the drafts, the agents, the open parleys that no kurultai asks, the runs, the sent messages and the
-    /// todos, those that need you first, each in their order.
+    /// places, then the drafts, the agents but an idle khan that asks an open ask, the open parleys that no kurultai
+    /// asks, the open asks with no parley, the runs, the sent messages and the todos, those that need you first, each in
+    /// their order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
+        let agents = self
+            .agents()
+            .iter()
+            .filter(|agent| !self.waits_on_its_ask(agent));
         let mut rest: Vec<HomeLine> = self
             .waits(MessageState::Draft)
             .map(StoreLine::Draft)
             .map(HomeLine::Store)
-            .chain(self.agents().iter().map(HomeLine::Agent))
+            .chain(agents.map(HomeLine::Agent))
             .chain(self.unasked().into_iter().map(HomeLine::Parley))
+            .chain(self.asks().iter().map(HomeLine::Ask))
             .chain(self.starts.iter().map(HomeLine::Starting))
             .chain(self.runs().iter().map(HomeLine::Run))
             .chain(
@@ -298,5 +329,30 @@ impl Model {
             )
             .chain(rest)
             .collect()
+    }
+
+    /// The index of the cursor of home in `home()`: the line of its key, else the first line.
+    pub fn home_cursor(&self) -> usize {
+        let lines = self.home();
+
+        self.cursor
+            .as_ref()
+            .and_then(|key| lines.iter().position(|line| line.key() == *key))
+            .unwrap_or(0)
+    }
+
+    /// Keeps the cursor of home on the line that it is on, before a change of the lines of home: with no line of its own,
+    /// at the start or after its line went, the cursor is on the first line, and it takes that line as its own. So a new
+    /// line above it does not move it.
+    pub(super) fn keep_cursor(&mut self) {
+        let lines = self.home();
+        let kept = self
+            .cursor
+            .as_ref()
+            .is_some_and(|key| lines.iter().any(|line| line.key() == *key));
+
+        if !kept {
+            self.cursor = lines.first().map(|line| line.key());
+        }
     }
 }

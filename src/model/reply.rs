@@ -6,7 +6,7 @@
 use super::agent::Target;
 use super::parley::{ParleyState, Sent, ViewSize};
 use super::{Answers, Model, Open, Place, View};
-use crate::host::AskAnswer;
+use crate::host::{AskAnswer, AskRef};
 use crate::project::{Request, WriteKind};
 
 /// The prompt of the draft of an answer to khan.
@@ -36,8 +36,8 @@ pub struct Reply {
 pub enum To {
     /// An answer to this recipient.
     Answer(Recipient),
-    /// An answer in own words to the ask with this number of the parley of the parley view.
-    Ask(u64),
+    /// An answer in own words to this ask of the parley view.
+    Ask(AskRef),
     /// The model of `role` on the map before a run `id`.
     Role { id: u64, role: String },
     /// The edit field of the rule `id` of the kind `kind`, or of a new rule with no `id`.
@@ -100,8 +100,8 @@ impl Model {
     }
 
     /// `t` on home: on a waiting run, it opens a draft with its question as the prompt, and on an idle khan, a draft
-    /// with the prompt `khan`. On a parley, it opens the parley view, and gives the parley to watch. It does nothing on
-    /// another line, outside home, and while a draft is open.
+    /// with the prompt `khan`. On a parley and on an ask, it opens as `enter` does. It does nothing on another line,
+    /// outside home, and while a draft is open.
     pub fn answer(&mut self) -> Option<Open> {
         if self.draft.is_some() || self.view != View::Home {
             return None;
@@ -120,7 +120,7 @@ impl Model {
                 let to = To::Answer(Recipient::Agent(Target::Handle(agent.id.clone())));
                 Draft::new(to, KHAN, String::new())
             }
-            Answers::Parley => return self.open(),
+            Answers::Open => return self.open(),
         };
         self.draft = Some(draft);
 
@@ -159,7 +159,7 @@ impl Model {
                     text: draft.text,
                 })),
             },
-            To::Ask(n) => self.submit_own(n, draft.text),
+            To::Ask(ask) => self.submit_own(ask, draft.text),
             To::Role { id, role } => self.set_role(id, role, &draft.text).map(Submit::Open),
             To::Rule { id, kind } => self.submit_rule(id, kind, &draft.text).map(Submit::Request),
         }

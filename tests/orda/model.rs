@@ -384,6 +384,9 @@ fn no_host_gives_a_first_line_of_home_on_which_no_key_acts() {
     assert_eq!(line.mark(), Mark::NeedsYou);
     assert_eq!(line.what(), "host");
     assert_eq!(line.title(), "no host: start an agent with n");
+    // The cursor stays on its run below the new line.
+    assert_eq!(model.home_cursor(), 1);
+    model.move_cursor(Move::Up);
     assert_eq!(model.home_cursor(), 0);
 
     assert_eq!(model.open(), None);

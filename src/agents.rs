@@ -47,9 +47,9 @@ fn settled(todos: &[host::Todo]) -> bool {
 }
 
 /// The line of khan of `node`, whose work item is the title of `work` when its view gave one, else its first todo,
-/// else `khan`, and which works on it since the time of `work`. It is where its `doing` todo is, else at its state. An
-/// idle khan whose todos are all `done` or `dropped`, and a ended khan, have no line. An idle khan with no todo has a
-/// line, because it waits for the user.
+/// else `khan`, and which works on it since the time of `work`, in the conversation of `work`. It is where its `doing`
+/// todo is, else at its state. An idle khan whose todos are all `done` or `dropped`, and a ended khan, have no line. An
+/// idle khan with no todo has a line, because it waits for the user.
 pub fn khan(node: &Node, work: Option<&Work>) -> Option<Agent> {
     let state = state(node)?;
     let done = !node.todos.is_empty() && settled(&node.todos);
@@ -79,28 +79,30 @@ pub fn khan(node: &Node, work: Option<&Work>) -> Option<Agent> {
         place,
         todos: node.todos.iter().map(host::Todo::task).collect(),
         since: work.and_then(|work| work.since),
+        conversation: work.and_then(|work| work.conversation.clone()),
     })
 }
 
-/// The work item of a spawn and the time it started, from the view of its conversation.
+/// The work item of a spawn and the time it started, from the view of its conversation, and the ID of that
+/// conversation.
 #[derive(Clone, Debug, Default)]
 pub struct Work {
     pub title: Option<String>,
     pub since: Option<u64>,
+    pub conversation: Option<String>,
 }
 
 impl Work {
     /// The work of the view of a conversation: the first line that is not blank after the line `Task:` of its first
-    /// user message, and the time of that message in epoch milliseconds. Nothing when the window of the view does not
-    /// start the transcript.
+    /// user message, the time of that message in epoch milliseconds, and the ID of the conversation. No title and no
+    /// time when the window of the view does not start the transcript.
     pub fn of(view: &View) -> Work {
-        let Some(first) = first_user(view) else {
-            return Work::default();
-        };
+        let first = first_user(view);
 
         Work {
-            title: first.text().and_then(|text| task(&text)),
-            since: first.timestamp(),
+            title: first.and_then(Entry::text).and_then(|text| task(&text)),
+            since: first.and_then(Entry::timestamp),
+            conversation: Some(view.conversation.id.text()),
         }
     }
 }

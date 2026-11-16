@@ -117,13 +117,14 @@ impl Model {
 
     /// Takes a read of the runs of `project`: its runs, which the model keeps for that project, or an error that keeps
     /// the runs of the model. It ignores a read of another project, and gives whether it took the read. The cursor of
-    /// the library stays on its run. A read ends the first read, also when it fails, and a read that has the run of a
-    /// start ends its line. A running run with no step that runs keeps the steps of the last read while it runs. The
-    /// runs take the titles of what they serve (see `retitle`).
+    /// the library stays on its run, and the cursor of home on its line. A read ends the first read, also when it
+    /// fails, and a read that has the run of a start ends its line. A running run with no step that runs keeps the
+    /// steps of the last read while it runs. The runs take the titles of what they serve (see `retitle`).
     pub fn read(&mut self, project: &str, runs: Result<Runs, String>) -> bool {
         if project != self.project().name {
             return false;
         }
+        self.keep_cursor();
 
         match runs {
             Ok(mut runs) => {

@@ -40,6 +40,7 @@ fn a_request_sends_hello_then_the_request_and_gives_the_typed_reply() {
         Work::of(&view).title.as_deref(),
         Some("orda: agents, a todo and a view")
     );
+    assert_eq!(Work::of(&view).conversation.as_deref(), Some("31"));
     assert_eq!(
         host.requests(),
         [

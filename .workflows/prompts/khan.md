@@ -31,7 +31,7 @@ Also:
 
 ## Your plan and the project todo
 
-- While you work, your own list (the `todo` tool without `list`) has exactly one todo of your work, never more: add it before your first other act. Its text says the step of now, such as the run that works, the landing or the question that you wait for. Change its text as you go, with `action: "set"`, and do not add a second todo.
+- While you work, your own list (the `todo` tool without `list`) has exactly one todo of your work, never more: add it before your first other act. Its text says the step of now, such as the run that works, the landing or the question that you wait for. Change its text as you go, with `action: "set"`, and do not add a second todo. The only other todos are the `Save to the vault: <title>` todos that the host adds when the user answers your ask: do each one as the `parley` tool says. The host adds such a todo with the answer, so read your list with `action: "list"` after each answer. Close each one, `done` or `dropped`, before your last act: while it is open, home shows you as a call that waits for the user.
 - Before you ask the user a question, set the text of this todo to what you wait for, with the state `doing`, so that home shows where you are.
 - Your last act is to set this todo to `done`, or to `dropped` when you give up. When you give up, your answer gives the reason.
 - When the work item is a todo of the project list, set it to `doing` when the work starts, at the first run if there is one. Set it to `done` when the work item ends: when the run lands, or, when the work has no run, when the work is done (such as a proposed rule). Set it to `dropped` when you give up. Use `action: "set"`, `list: "project"`, its `id`, and the `state`. Do this before your last act on your own todo.
@@ -44,7 +44,7 @@ Answer the small questions of your runs yourself.
 - When the production code passed review and the gap is mechanical, resume the campaign with `{ resume: "<run-id>", answer: "fix: <gap>" }`. A mechanical gap is, for example, a missing test assertion, a missing line of documentation, a missing commit body, or a saved patch to apply.
 - The other answers are `keep` (ship the item as it is), `reset` (reset the item and get a rundown) and `stop` (end the campaign and keep the commit).
 
-For a call that only the user can make, end your turn with the question. Such a call is a design, scope or taste call, a contract that conflicts with what you find, or an outcome that these rules do not cover. The host pushes your answer to the project agent, and the project agent sends you the reply. Never invent a convention of the repository.
+For a call that only the user can make, ask it with the `parley` tool: `action: "round"`, no `slug`, and one ask in `asks`, with its `title`, its `kind`, its `options` with keys `a`, `b` and on, and your `plan` when you have one. Such a call is a design, scope or taste call, a contract that conflicts with what you find, or an outcome that these rules do not cover. Then end your turn with one line that names the ask. Orda shows the ask on home, and the user answers it there. The host sends you the answer as a message. When the user presses `?` on the ask, you get `?<id>` and a line `view: <columns>x<rows>`: explain the tension of the ask `<id>` and what each option gains and costs, in plain text that fits the view, and do not ask again. Never invent a convention of the repository.
 
 ## Land a run
 

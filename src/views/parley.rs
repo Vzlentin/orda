@@ -1,6 +1,6 @@
-//! The parley view: the view and the title of the open ask of a parley of the store, the aside of the kurultai, then
-//! its options, each with its key, and the key of your own words. While the parley waits, the last answer of the
-//! kurultai. On the read-back, the goal of the parley, then its terms. On the contract, its terms.
+//! The parley view: the view and the title of the open ask of a parley of the store, or of an ask with no parley, the
+//! aside of the agent, then its options, each with its key, and the key of your own words. While the parley waits, the
+//! last answer of the kurultai. On the read-back, the goal of the parley, then its terms. On the contract, its terms.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -8,13 +8,15 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::home::{READ_BACK, agent_place};
+use super::home::{READ_BACK, agent_place, ask_place};
 use super::marks::{self, Marked};
 use super::{BACKGROUND, MUTED, TEXT, color, cut};
 use crate::model::ask::Ask;
 use crate::model::contract::{Stage, Term};
+use crate::model::lone::ASK;
 use crate::model::parley::{
     Aside, Asked, MY_PLAN, OWN_WORDS, ParleyScroll, ParleyState, ParleyView, Sent, ViewSize,
+    ViewStage,
 };
 use crate::model::{Agent, Mark, Role};
 
@@ -34,35 +36,49 @@ const GOAL: &str = "goal";
 /// the label of a sent `?` or `A` until its answer.
 const WORKING: &str = "working…";
 
-/// What the key line says while the kurultai works.
+/// What the key line says while the kurultai works, and while khan works on the ask view. An ask with no agent names no
+/// agent while it writes its answer.
 const WORKS: &str = "the parley works · esc back";
+const KHAN_WORKS: &str = "khan works · esc back";
+const BACK: &str = "esc back";
 
 /// The label of an answer to a `?` or an `A` of the view, before its key.
 const ANSWER_TO: &str = "answer to";
 
-/// The top line, in `width` columns, with `kurultai` the line of home of its kurultai. Its left part is `parley` in bold,
-/// two spaces, and the work item of the view, cut so that the place fits after two spaces. Its right part is the place:
-/// of `kurultai` in the color of the mark of the agent on a question and while the parley waits, `read-back` in that
-/// color on the read-back, and `contract` in the color of a run that ended well. With no line of the kurultai, its
-/// place is empty and its color muted.
+/// The top line, in `width` columns, with `agent` the line of home of its agent. Its left part is `parley` in bold, or
+/// `ask` on an ask, two spaces, and the work item of the view, cut so that the place fits after two spaces. Its right
+/// part is the place: of `agent` in the color of the mark of the agent on a question and while the parley waits,
+/// `read-back` in that color on the read-back, `contract` in the color of a run that ended well, and on an ask `khan` in
+/// the color of the mark of khan, or `no agent` in the color of `?` when no khan of home asks it. With no line of the
+/// agent, its place is empty and its color muted.
 pub fn top(
     view: &ParleyView,
-    kurultai: Option<&Agent>,
+    agent: Option<&Agent>,
     width: usize,
     short: bool,
 ) -> (Line<'static>, Vec<Span<'static>>) {
-    let agent = kurultai.map_or(MUTED, |agent| color(agent.state.mark()));
+    let mark = agent.map_or(MUTED, |agent| color(agent.state.mark()));
     let (place, place_color) = match view.stage() {
-        Stage::Question { .. } | Stage::Waiting => (
-            kurultai
+        ViewStage::Ask(ask) => {
+            let place_color = match ask.khan {
+                Some(_) => mark,
+                None => color(Mark::NeedsYou),
+            };
+            (ask_place(ask).to_owned(), place_color)
+        }
+        ViewStage::Parley(Stage::Question { .. } | Stage::Waiting) => (
+            agent
                 .map(|agent| agent_place(agent, short))
                 .unwrap_or_default(),
-            agent,
+            mark,
         ),
-        Stage::ReadBack => (READ_BACK.to_owned(), agent),
-        Stage::Contract => (CONTRACT.to_owned(), color(Mark::EndedWell)),
+        ViewStage::Parley(Stage::ReadBack) => (READ_BACK.to_owned(), mark),
+        ViewStage::Parley(Stage::Contract) => (CONTRACT.to_owned(), color(Mark::EndedWell)),
     };
-    let word = Role::Parley.name();
+    let word = match view.stage() {
+        ViewStage::Ask(_) => ASK,
+        ViewStage::Parley(_) => Role::Parley.name(),
+    };
     let used = word.width() + 2 + 2 + place.width();
 
     let path = Line::from(vec![
@@ -78,32 +94,46 @@ pub fn top(
 }
 
 /// The key line: on the contract, what `enter` and `esc` do. Else the keys that answer while the agent waits, and what
-/// it does while it works. On a question, or while the parley waits, with lines that do not fit in `room`, the keys
-/// that scroll it.
+/// it does while it works. On a question, on an ask, or while the parley waits, with lines that do not fit in `room`,
+/// the keys that scroll it, and `? explain` and `A artifact` when the view takes them.
 pub fn keys(view: &ParleyView, room: ViewSize) -> String {
+    let works = match (view.stage(), &view.agent) {
+        (ViewStage::Parley(_), _) => WORKS,
+        (ViewStage::Ask(_), Some(_)) => KHAN_WORKS,
+        (ViewStage::Ask(_), None) => BACK,
+    };
+
     match (view.stage(), &view.state) {
-        (Stage::Contract, _) => "enter build · esc back".to_owned(),
-        (Stage::ReadBack, ParleyState::Idle) => {
+        (ViewStage::Parley(Stage::Contract), _) => "enter build · esc back".to_owned(),
+        (ViewStage::Parley(Stage::ReadBack), ParleyState::Idle) => {
             "enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back".to_owned()
         }
-        (Stage::Question { .. } | Stage::Waiting, ParleyState::Idle) => {
+        (
+            ViewStage::Parley(Stage::Question { .. } | Stage::Waiting) | ViewStage::Ask(_),
+            ParleyState::Idle,
+        ) => {
             let letters: Vec<String> = view.letters().into_iter().map(String::from).collect();
+            let asked: String = [
+                (Asked::Explain, " · ? explain"),
+                (Asked::Page, " · A artifact"),
+            ]
+            .into_iter()
+            .filter(|(asked, _)| view.takes(*asked))
+            .map(|(_, text)| text)
+            .collect();
             let scroll = if shown(view, room).1 > 0 {
                 " · ↑↓ scroll"
             } else {
                 ""
             };
 
-            format!(
-                "{} answer · ? explain · A artifact{scroll} · esc back",
-                letters.join(" ")
-            )
+            format!("{} answer{asked}{scroll} · esc back", letters.join(" "))
         }
         (_, ParleyState::Busy) => match &view.sent {
-            Some(sent) => format!("sent {} · {WORKS}", sent_text(sent)),
-            None => WORKS.to_owned(),
+            Some(sent) => format!("sent {} · {works}", sent_text(sent)),
+            None => works.to_owned(),
         },
-        (_, ParleyState::Opening | ParleyState::Ended(_)) => "esc back".to_owned(),
+        (_, ParleyState::Opening | ParleyState::Ended(_)) => BACK.to_owned(),
     }
 }
 
@@ -170,7 +200,7 @@ fn term_lines(term: &Term, width: usize) -> Vec<Line<'static>> {
 /// parley: `goal` in the muted color, two spaces, and the goal wrapped in the room after them. The next lines start at
 /// the column of the goal.
 fn goal(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
-    let Some(parley) = view.parley.as_ref() else {
+    let Some(parley) = view.parley() else {
         return Vec::new();
     };
     let lead = " ".repeat(GOAL.len() + 2);
@@ -224,17 +254,18 @@ pub(super) fn room(body: Rect) -> ViewSize {
 /// the last answer of the kurultai under the label of the key that it answers, then a blank line: while the parley
 /// waits it always shows, and else only when it answers a `?` or an `A` of the view. While the agent works on a sent
 /// `?` or `A`, the label of its answer and `working…` are the aside block, in place of the aside. While the parley waits
-/// and the agent works with no aside, only `working…`. On a question, its view and its title, a blank line, the aside
-/// block, then the lines of each option and of your own words, which show the sent draft. While the parley waits, the
-/// aside block. On the read-back and the contract, the aside block, the goal and a blank line, then the terms with a
-/// blank line between two, then the sent draft.
+/// and the agent works with no aside, only `working…`. On a question and on an ask, its view and its title, a blank
+/// line, the aside block, then the lines of each option and of your own words, which show the sent draft. While the
+/// parley waits, the aside block. On the read-back and the contract, the aside block, the goal and a blank line, then
+/// the terms with a blank line between two, then the sent draft.
 fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
     let stage = view.stage();
 
     let working_line = || (Line::styled(WORKING, Style::new().fg(MUTED)), false);
     let busy = view.state == ParleyState::Busy;
     let asked = view.sent.as_ref().and_then(Sent::asked).filter(|_| busy);
-    let shown = |aside: &&Aside| stage == Stage::Waiting || aside.answers.is_some();
+    let waiting = stage == ViewStage::Parley(Stage::Waiting);
+    let shown = |aside: &&Aside| waiting || aside.answers.is_some();
     let aside: Vec<_> = match (asked, view.aside.as_ref().filter(shown)) {
         (Some(asked), _) => vec![label(asked), working_line(), (Line::default(), false)],
         (None, Some(aside)) => aside
@@ -244,7 +275,7 @@ fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
             .chain(marked_lines(aside.text.lines(), width))
             .chain([(Line::default(), false)])
             .collect(),
-        (None, None) if busy && stage == Stage::Waiting => vec![working_line()],
+        (None, None) if busy && waiting => vec![working_line()],
         (None, None) => Vec::new(),
     };
     let draft = match &view.sent {
@@ -252,12 +283,12 @@ fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
         _ => None,
     };
     let mut lines = match stage {
-        Stage::Question { .. } => match view.ask() {
+        ViewStage::Parley(Stage::Question { .. }) | ViewStage::Ask(_) => match view.ask() {
             Some(ask) => question(view, ask, aside, draft, width),
             None => aside,
         },
-        Stage::Waiting => aside,
-        Stage::ReadBack | Stage::Contract => aside
+        ViewStage::Parley(Stage::Waiting) => aside,
+        ViewStage::Parley(Stage::ReadBack | Stage::Contract) => aside
             .into_iter()
             .chain(goal(view, width))
             .chain(terms(view, draft, width))
@@ -274,7 +305,7 @@ fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
 /// `draft`, which has the background of the cursor.
 fn terms(view: &ParleyView, draft: Option<&str>, width: usize) -> Vec<(Line<'static>, bool)> {
     let mut lines: Vec<(Line, bool)> = Vec::new();
-    let terms = view.parley.iter().flat_map(|parley| parley.terms());
+    let terms = view.parley().into_iter().flat_map(|parley| parley.terms());
 
     for (index, term) in terms.enumerate() {
         if index > 0 {

@@ -47,6 +47,7 @@ fn khan_has_its_task_else_its_first_todo_else_khan_and_is_at_its_doing_todo() {
             Some(&Work {
                 title: Some("orda: agents".to_owned()),
                 since: Some(5),
+                conversation: Some("31".to_owned()),
             }),
         ),
         Some(Agent {
@@ -73,6 +74,7 @@ fn khan_has_its_task_else_its_first_todo_else_khan_and_is_at_its_doing_todo() {
                 },
             ],
             since: Some(5),
+            conversation: Some("31".to_owned()),
         })
     );
 
@@ -427,7 +429,12 @@ fn the_task_is_the_first_line_after_task_in_the_first_user_message() {
         Some("From parts")
     );
 
-    assert_eq!(Work::of(&view(json!([first]), Some(first))).title, None);
+    // A window that does not start the transcript gives no work item, but still its conversation.
+    let late = Work::of(&view(json!([first]), Some(first)));
+    assert_eq!(
+        (late.title, late.conversation.as_deref()),
+        (None, Some("1"))
+    );
     assert_eq!(
         Work::of(&view(json!([user(json!("no task"))]), None)).title,
         None

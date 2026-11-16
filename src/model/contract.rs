@@ -1,14 +1,14 @@
 //! The parleys of the store: each open parley and each contract of the store of the project, with its numbered asks,
-//! where it is, and its terms; the place of each contract, from the runs that serve it; the lines of the kurultais of
-//! home with the title and the place of their parley; and the kurultais that Orda stops once their parley is not open.
+//! where it is, and its terms; the place of each contract, from the runs that serve it; the open parleys that no live
+//! kurultai asks, and what `enter` on a parley of home opens. The agents of home, khan and the kurultais with the title
+//! and the place of their parley, and the line of one by its node ID. The kurultais that Orda stops: at once when their
+//! parley is done or dropped, and on a contract once their todos are done or dropped. Also the build again of all that
+//! comes from the watches of the tree and of the store together.
 
-use super::ask::{Answer, Ask, Choice};
-use super::parley::ParleyView;
+use super::ask::Ask;
+use super::parley::{ParleyView, Subject};
 use super::{Agent, AgentPlace, Model, Open, ParleyNode, Place, Role, Runs, Serves, View};
-use crate::project::{AskState, ParleyStatus, Store, StoreAsk};
-
-/// The answer `ok` to a read-back.
-const OK: &str = "ok";
+use crate::project::{ParleyStatus, Store, StoreAsk};
 
 /// An open parley or a contract of the store: its slug, its title, its goal, whether it is a contract, and its asks
 /// that are open or answered, in the order of their numbers.
@@ -101,64 +101,6 @@ pub struct Term {
     pub words: Vec<String>,
 }
 
-/// The key of `text` when it is one letter from `a` to `z`.
-fn key(text: &str) -> Option<char> {
-    let mut chars = text.chars();
-    let key = chars.next().filter(char::is_ascii_lowercase)?;
-
-    chars.next().is_none().then_some(key)
-}
-
-/// The ask of `ask` of the store, number `n` of its parley, or nothing for a dropped ask and an ask in a state that Orda
-/// does not know. An option or a plan with a key that is not one letter is skipped. An answer of one letter is a key,
-/// `ok` is ok, and any other answer is in own words, with its label, else the answer.
-fn ask(ask: &StoreAsk, n: u64) -> Option<ParleyAsk> {
-    let answer = match &ask.state {
-        AskState::Open => None,
-        AskState::Answered {
-            answer,
-            label,
-            words,
-            ..
-        } => {
-            let (label, words) = (label.clone(), words.clone().unwrap_or_default());
-            Some(match (key(answer), answer.as_str()) {
-                (Some(key), _) => Answer::Key { key, label, words },
-                (None, OK) => Answer::Ok { label, words },
-                (None, _) => Answer::Own {
-                    label: label.unwrap_or_else(|| answer.clone()),
-                    words,
-                },
-            })
-        }
-        AskState::Dropped | AskState::Unknown => return None,
-    };
-
-    let question = Ask {
-        title: ask.title.clone(),
-        view: ask.view.clone(),
-        options: ask
-            .options
-            .iter()
-            .flatten()
-            .filter_map(|option| {
-                Some(Choice {
-                    key: key(&option.key)?,
-                    label: option.label.clone(),
-                })
-            })
-            .collect(),
-        plan: ask.plan.as_deref().and_then(key),
-        answer,
-    };
-
-    Some(ParleyAsk {
-        id: ask.id,
-        n,
-        ask: question,
-    })
-}
-
 impl Parley {
     /// The open parleys and the contracts of `store`, in ID order, each with its asks.
     pub fn of(store: &Store) -> Vec<Parley> {
@@ -188,7 +130,16 @@ impl Parley {
                     title: parley.title.clone(),
                     goal: parley.goal.clone(),
                     contract,
-                    asks: asks.into_iter().filter_map(|(n, of)| ask(of, n)).collect(),
+                    asks: asks
+                        .into_iter()
+                        .filter_map(|(n, of)| {
+                            Some(ParleyAsk {
+                                id: of.id,
+                                n,
+                                ask: Ask::of(of)?,
+                            })
+                        })
+                        .collect(),
                 })
             })
             .collect()
@@ -266,14 +217,6 @@ impl Model {
         self.parleys.iter().find(|parley| parley.slug == slug)
     }
 
-    /// The line of home of the kurultai with the node ID `id`: none until the tree has it, and once its parley is a
-    /// contract.
-    pub fn kurultai(&self, id: &str) -> Option<&Agent> {
-        self.agents
-            .iter()
-            .find(|agent| agent.role == Role::Parley && agent.id == id)
-    }
-
     /// The slug of the parley of the kurultai with the node ID `id`.
     pub fn kurultai_slug(&self, id: &str) -> Option<&str> {
         let watch = self.host.watched()?;
@@ -329,16 +272,23 @@ impl Model {
 
     /// `enter` on a contract of home: opens its contract screen, from the store, with no agent.
     pub(super) fn show_contract(&mut self, parley: Parley) {
-        let mut view = ParleyView::new(None, parley.slug.clone(), parley.title.clone());
-        view.parley = Some(parley);
+        let title = parley.title.clone();
+        let slug = parley.slug.clone();
+        let subject = Subject::Parley {
+            slug,
+            parley: Some(parley),
+        };
+        let view = ParleyView::new(None, subject, title);
         self.view = View::Parley(Box::new(view));
     }
 
     /// Builds again what comes from the watches of the tree and of the store together: the parleys of the store and the
-    /// parley of the parley view, the agents of home, and the titles of the runs. It gives the kurultais to stop.
+    /// parley of the parley view, the agents of home, the asks with no parley and the ask of the ask view, and the
+    /// titles of the runs. It gives the kurultais to stop.
     pub(super) fn derive(&mut self) -> Vec<String> {
         self.take_parleys();
         self.agents = self.home_agents();
+        self.take_asks();
         self.retitle();
         self.stops()
     }
@@ -346,18 +296,26 @@ impl Model {
     /// Takes the parleys of the store, and gives the parley view its parley.
     fn take_parleys(&mut self) {
         self.parleys = self.store.watched().map(Parley::of).unwrap_or_default();
-        if let View::Parley(view) = &mut self.view {
+        if let View::Parley(view) = &mut self.view
+            && let Some(slug) = view.slug()
+        {
             let parley = self
                 .parleys
                 .iter()
-                .find(|parley| parley.slug == view.slug)
+                .find(|parley| parley.slug == slug)
                 .cloned();
             view.take(parley);
         }
     }
 
-    /// The agents of home: the lines of khan of the watch of the tree, then the line of each kurultai node, none with no
-    /// watch of the tree.
+    /// The agent line of the agent with the node ID `id` in the tree, khan or kurultai, which home can hide: none until
+    /// the tree has it, and none for a kurultai once its parley is not open.
+    pub fn home_agent(&self, id: &str) -> Option<&Agent> {
+        self.agents.iter().find(|agent| agent.id == id)
+    }
+
+    /// The agent lines of the tree, which home can hide: the lines of khan of the watch of the tree, then the line of
+    /// each kurultai node, none with no watch of the tree.
     fn home_agents(&self) -> Vec<Agent> {
         let Some(watch) = self.host.watched() else {
             return Vec::new();
@@ -401,6 +359,7 @@ impl Model {
             place: parley.map_or(AgentPlace::State, Parley::place),
             todos: node.todos.clone(),
             since: None,
+            conversation: None,
         })
     }
 

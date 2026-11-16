@@ -4,6 +4,7 @@ mod agent;
 mod agents;
 mod answer;
 mod app;
+mod ask;
 mod binary;
 mod chain;
 mod contract;

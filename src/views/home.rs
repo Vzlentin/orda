@@ -1,7 +1,8 @@
 //! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number) and of
 //! the Git repository of the project folder, each held action, each open rule, each contract with its place, each
-//! wait, each agent, each open parley with no agent, each run and each open todo of the project, with its mark,
-//! what runs it, its work item, where it is and from `SHORT` columns its age, and the counts of the top line.
+//! wait, each agent, each open parley with no agent, each open ask with no parley, each run and each open todo of the
+//! project, with its mark, what runs it, its work item, where it is and from `SHORT` columns its age, and the counts of
+//! the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -12,8 +13,9 @@ use unicode_width::UnicodeWidthStr;
 use super::{MUTED, NOTHING, SHORT, TEXT, color, cut, draw_empty, draw_rows, reading};
 use crate::day::{self, Zone, day_time};
 use crate::host::ParleyEnd;
+use crate::model::lone::LoneAsk;
 use crate::model::store::StoreLine;
-use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place};
+use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place, Role};
 
 /// The keys of home on a held action, a draft and a sent message, then the end of their key line and its short form
 /// below `SHORT` columns. From `SHORT` columns, `enter open` follows the keys of a wait.
@@ -286,12 +288,21 @@ impl Columns {
 /// The place of a run that `R` starts, until a read has it.
 const STARTING: &str = "starting…";
 
-/// The place of an open parley that no kurultai asks.
-const NO_AGENT: &str = "no agent";
+/// The place of an open parley that no kurultai asks, and of an ask that no khan of home asks.
+pub(super) const NO_AGENT: &str = "no agent";
+
+/// Where an ask with no parley is: `khan` when a khan of home asks it, else `no agent`.
+pub(super) fn ask_place(ask: &LoneAsk) -> &'static str {
+    match ask.khan {
+        Some(_) => Role::Khan.name(),
+        None => NO_AGENT,
+    }
+}
 
 /// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, for a
 /// run that starts and for a contract, else the color of the mark of the line. A contract is at `contract · ` and its
-/// place, the place alone in its short form, and an open parley that no kurultai asks at `no agent`. A todo, an open
+/// place, the place alone in its short form, an open parley that no kurultai asks at `no agent`, and an ask with no
+/// parley at `khan` or `no agent`. A todo, an open
 /// rule and a line of the host are nowhere. A held action is at the name of the rule that it breaks, else at its
 /// reason, a draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its short
 /// form.
@@ -324,6 +335,7 @@ fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
         }
         HomeLine::Starting(_) => (STARTING.to_owned(), MUTED),
         HomeLine::Parley(_) => (NO_AGENT.to_owned(), mark),
+        HomeLine::Ask(ask) => (ask_place(ask).to_owned(), mark),
         HomeLine::Contract(_, at) if short => (at.as_str().to_owned(), MUTED),
         HomeLine::Contract(_, at) => (format!("contract · {}", at.as_str()), MUTED),
         HomeLine::Todo(_) | HomeLine::Rule(_) | HomeLine::Host(_) => return None,

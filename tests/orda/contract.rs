@@ -379,7 +379,7 @@ fn enter_opens_the_contract_screen_from_the_store() {
     let View::Parley(view) = app.model().view() else {
         panic!("no contract screen");
     };
-    assert_eq!(view.kurultai, None);
+    assert_eq!(view.agent, None);
     for width in [40, 100, 160] {
         let heading = format!("Parley contract ({width} columns)");
         let rows = screen(&heading);
@@ -545,7 +545,7 @@ fn enter_on_an_open_parley_with_no_agent_takes_it_and_spawns_a_kurultai_that_ser
     wait_until(
         &mut app,
         "the parley view",
-        |model| matches!(model.view(), View::Parley(view) if view.slug == "fix-the-map"),
+        |model| matches!(model.view(), View::Parley(view) if view.slug() == Some("fix-the-map")),
     );
     let requests: Vec<Value> = host
         .requests()
