@@ -921,6 +921,34 @@ fn an_answer_of_the_user_from_outside_orda_moves_the_view_to_the_next_ask() {
 }
 
 #[test]
+fn answers_of_the_page_of_a_move_the_view_to_the_next_ask_then_the_read_back() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    // `A` gives the page; its cards write the answers to the store as the user, with the caller `page`.
+    press(&mut app, KeyCode::Char('A'));
+    host.requests_of("input", &mut app, 1);
+    host.push_watch("c0ffee02", &said(49, LINK));
+    wait_until(&mut app, "the link", aside(LINK));
+
+    let lines = fs::read_to_string(fixture("parley/page-answers.jsonl")).unwrap();
+    let stages = [
+        Stage::Question { n: 4, m: 4 },
+        Stage::Waiting,
+        Stage::ReadBack,
+    ];
+    for (line, stage) in lines.lines().zip(stages) {
+        host.push("watch-project", line);
+        wait_until(&mut app, &format!("{stage:?}"), at_stage(stage));
+    }
+
+    // Orda writes no answer and sends nothing more to the kurultai.
+    app.receive(Duration::from_millis(200));
+    assert_eq!(asks(&host), Vec::<Value>::new());
+    assert_eq!(messages(&inputs(&host)), ["A\nview: 96x27"]);
+}
+
+#[test]
 fn the_answer_to_a_on_a_question_does_not_show_under_the_next_question() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox, KeyCode::Enter);

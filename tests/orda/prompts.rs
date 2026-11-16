@@ -100,9 +100,30 @@ fn the_kurultai_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
 }
 
 #[test]
+fn the_kurultai_prompt_has_the_page_write_the_answers_of_the_user() {
+    let page = section("kurultai.md", "The page");
+
+    let write = page.find("harness page").unwrap();
+    let read = page.find("readAsks()").unwrap();
+    let send = page.find("sendAnswers(").unwrap();
+    let answer = page.find("Answer with `The page: <link>`").unwrap();
+    assert!(read < send && send < write && write < answer, "{page}");
+    assert!(page.contains("no answer line goes through you"), "{page}");
+
+    let rules = section("kurultai.md", "Rules");
+    assert!(
+        rules.contains(
+            "Orda, or the page of `A`, writes the answers of the user into the store, as the user."
+        ),
+        "{rules}"
+    );
+}
+
+#[test]
 fn the_kurultai_prompt_stops_the_server_that_it_started_at_the_contract() {
     let contract = section("kurultai.md", "The contract");
 
+    assert!(contract.contains("When you started `harness inspect`"));
     assert!(contract.contains("kill <pid>"));
     assert!(contract.contains("Never stop a server that you did not start."));
     assert!(contract.contains("set `design_sense`"));
