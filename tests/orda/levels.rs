@@ -590,3 +590,56 @@ fn a_chain_that_ended_before_its_last_workflow_has_the_workflows_that_it_did_not
     // A run with no plan line has none.
     assert!(read("map", "20261116T133947-9f34716b").unstarted.is_empty());
 }
+
+const RESUMED: &str = "20261116T175218-927f0fc2";
+
+#[test]
+fn a_resumed_ship_has_one_try_for_each_step_with_the_times_of_workflows() {
+    // The host of this ship was killed while implement worked, and the run went on with `workflows resume`: the
+    // step `implement` went on, as its `continues` phase line says, and the start of its unfinished `run` call moved.
+    let tree = read("map", RESUMED);
+    let level = &tree.level;
+
+    assert_eq!(
+        labels(&level.row),
+        ["research", "plan", "implement", "review", "judge"]
+    );
+    assert!(level.row.iter().all(|stage| stage.tries.len() == 1));
+    assert_eq!(facts(level, "implement"), ["39s", "+29 \u{2212}1"]);
+}
+
+#[test]
+fn the_time_of_a_box_at_work_keeps_the_first_start_of_its_agents_after_a_resume() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "map");
+    let show = fixtures.join(format!("show-{RESUMED}.json"));
+    // The same ship while implement works: the resume moved the start of the call `run implement` to 17:53:19, and
+    // the agent line of the implementer keeps its start, 17:52:56.
+    replace(
+        &show,
+        r#""state":"done","result":{"status":"shipped","code":0,"score":1}"#,
+        r#""state":"running""#,
+    );
+    replace(
+        &show,
+        r#""✓ implement  39s","  +29 -1 in 3 files""#,
+        r#""◉ implement""#,
+    );
+    replace(
+        &show,
+        r###""mark":"✓","text":"## memory","phase":null,"asks":1,"conversation":277"###,
+        r###""mark":"◉","text":"## memory","phase":null,"asks":1,"conversation":277"###,
+    );
+    replace(&show, r#","endedAt":"2026-11-16T17:53:24.812Z""#, "");
+    let env = sandbox.fake(&sandbox.home, &fixtures);
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: sandbox.dir("orda"),
+    };
+    // 17:53:10, before the kill, and 17:53:22, after the resume.
+    let before = runs::tree(&env, &project, RESUMED, Time(1_794_851_590)).unwrap();
+    let after = runs::tree(&env, &project, RESUMED, Time(1_794_851_602)).unwrap();
+
+    assert_eq!(facts(&before.level, "implement"), ["14s"]);
+    assert_eq!(facts(&after.level, "implement"), ["26s"]);
+}

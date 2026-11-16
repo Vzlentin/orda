@@ -24,8 +24,16 @@ const CORRECT: char = 't';
 /// The answer of `enter` on the read-back, which confirms the terms.
 const OK: &str = "ok";
 
-/// The scroll of a view that shows its last rows, whatever their number.
-const BOTTOM: usize = usize::MAX;
+/// The rows of the parley view that show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scroll {
+    /// From this row, which stops when the last row shows.
+    Row(usize),
+    /// The last rows, whatever their number.
+    Last,
+    /// The last rows, but from the label of the last answer to a `?` or an `A` at most, so that the label is in view.
+    FromLabel,
+}
 
 /// An answer of an agent: the ID of its entry, and its text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -279,8 +287,8 @@ pub struct ParleyView {
     pending: bool,
     /// Its parley file, at its last read.
     pub file: Option<File>,
-    /// The first row of the view that shows. A value past the last row shows the last rows.
-    pub scroll: usize,
+    /// The rows of the view that show.
+    pub scroll: Scroll,
 }
 
 impl ParleyView {
@@ -301,7 +309,7 @@ impl ParleyView {
             sent: None,
             pending: false,
             file,
-            scroll: 0,
+            scroll: Scroll::Row(0),
         }
     }
 
@@ -414,8 +422,9 @@ impl Model {
     /// answer only while the agent waits. The question is the last answer with options, else the last answer. A last
     /// answer after the question, such as the link of `A`, is the aside of the view, with the key of a `?` or an `A` that
     /// it answers. A question of a new entry keeps that key only when it is the new last answer, and a question of the
-    /// same entry keeps the key that it had. On a question, a new answer scrolls the
-    /// view to its last rows. A new answer gives the parley file to read again, and an answer to `A` gives its link.
+    /// same entry keeps the key that it had. On a question, a new answer scrolls the view to its last rows, and a new
+    /// answer to a `?` or an `A` to its last rows from its label at most. A new answer gives the parley file to read
+    /// again, and an answer to `A` gives its link.
     /// After a send, an idle state with no new last answer comes before the turn of the send, so the view stays busy
     /// and takes nothing.
     pub fn heard(&mut self, state: ParleyState, answers: Vec<Said>) -> Option<Took> {
@@ -459,7 +468,11 @@ impl Model {
             answers,
         });
         if matches!(view.stage(), ViewStage::Question | ViewStage::Behind) {
-            view.scroll = BOTTOM;
+            view.scroll = if asked.is_some() {
+                Scroll::FromLabel
+            } else {
+                Scroll::Last
+            };
         }
 
         Some(Took {
@@ -485,8 +498,8 @@ impl Model {
         let stage = view.stage();
         if before != Some(stage) {
             view.scroll = match stage {
-                ViewStage::Question | ViewStage::Behind => BOTTOM,
-                ViewStage::ReadBack | ViewStage::Contract => 0,
+                ViewStage::Question | ViewStage::Behind => Scroll::Last,
+                ViewStage::ReadBack | ViewStage::Contract => Scroll::Row(0),
             };
         }
         let contract = stage == ViewStage::Contract;
@@ -515,9 +528,9 @@ impl Model {
         }
     }
 
-    /// `↑` or `↓` in the parley view: scrolls the question or the terms by a row, from the top to `overflow`, the rows
-    /// that do not fit. While the view is behind its agent, it does nothing.
-    pub fn scroll_parley(&mut self, to: Move, overflow: usize) {
+    /// `↑` or `↓` in the parley view: scrolls the question or the terms by a row from `first`, the first row that shows,
+    /// from the top to `overflow`, the rows that do not fit. While the view is behind its agent, it does nothing.
+    pub fn scroll_parley(&mut self, to: Move, first: usize, overflow: usize) {
         let View::Parley(view) = &mut self.view else {
             return;
         };
@@ -525,7 +538,7 @@ impl Model {
             return;
         }
 
-        view.scroll = to.scroll(view.scroll, overflow);
+        view.scroll = Scroll::Row(to.scroll(first, overflow));
     }
 
     /// The answer of the key `key` in the parley view, while its agent waits: on a question, see `question_answer`; on
@@ -550,7 +563,7 @@ impl Model {
         match answer {
             Answer::Send(text, sent) => {
                 if matches!(sent, Sent::Asked(_)) && view.stage() == ViewStage::Question {
-                    view.scroll = BOTTOM;
+                    view.scroll = Scroll::Last;
                 }
                 view.send(sent, &text, size)
             }

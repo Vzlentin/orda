@@ -507,6 +507,23 @@ sent ? · the parley works · esc back
  sent ? · the parley works · esc back                                                                                                                           
 ```
 
+## Parley with a long answer to ? (50 columns)
+
+```text
+parley  Decide the levels and shades          idle
+                                                  
+  answer to ?                                     
+  The request has two parts: a --version flag and 
+  a small README.                                 
+                                                  
+  - Yes keeps the map as it is today, with one    
+    shade for each level of the runs.             
+  - No drops the map, and the levels show as a    
+    plain list.                                   
+                                                  
+a b c answer · ? explain · A artifact · ↑↓ scroll 
+```
+
 ## Parley with the answer to A (40 columns)
 
 ```text

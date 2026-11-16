@@ -406,8 +406,9 @@ impl App {
             Some(Action::Back) => self.model.back(),
             Some(Action::Move(to)) => match self.model.view() {
                 View::Parley(view) => {
-                    let overflow = views::parley::overflow(view, views::parley_size(self.size));
-                    self.model.scroll_parley(to, overflow);
+                    let room = views::parley_size(self.size);
+                    let (first, overflow) = views::parley::shown(view, room);
+                    self.model.scroll_parley(to, first, overflow);
                 }
                 View::Agent(view) => {
                     let overflow = views::agent::overflow(view, self.size);

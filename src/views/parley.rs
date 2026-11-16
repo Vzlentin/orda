@@ -13,7 +13,7 @@ use super::marks::{self, Marked};
 use super::{BACKGROUND, MUTED, TEXT, color, cut};
 use crate::model::ask::Ask;
 use crate::model::parley::{
-    Aside, Asked, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize, ViewStage,
+    Aside, Asked, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Scroll, Sent, ViewSize, ViewStage,
 };
 use crate::model::{Mark, Role};
 use crate::parley::Term;
@@ -87,7 +87,7 @@ pub fn keys(view: &ParleyView, room: ViewSize) -> String {
         }
         (ViewStage::Question, ParleyState::Idle) => {
             let letters: Vec<String> = view.letters().into_iter().map(String::from).collect();
-            let scroll = if overflow(view, room) > 0 {
+            let scroll = if shown(view, room).1 > 0 {
                 " · ↑↓ scroll"
             } else {
                 ""
@@ -357,20 +357,39 @@ fn question(
     lines
 }
 
-/// The rows of the lines of `view` that do not fit in `room`.
-pub fn overflow(view: &ParleyView, room: ViewSize) -> usize {
-    lines(view, usize::from(room.columns))
-        .len()
-        .saturating_sub(usize::from(room.rows))
+/// The rows of the lines of `view` in `room`: the first row that shows, and the rows that do not fit.
+pub fn shown(view: &ParleyView, room: ViewSize) -> (usize, usize) {
+    first_row(
+        view.scroll,
+        &lines(view, usize::from(room.columns)),
+        usize::from(room.rows),
+    )
+}
+
+/// The rows of `lines` in `rows` rows at the scroll `scroll`: the first row that shows, which stops when the last line
+/// shows, and the rows that do not fit. From the label, it is the row of the last label of an answer at most.
+fn first_row(scroll: Scroll, lines: &[(Line<'static>, bool)], rows: usize) -> (usize, usize) {
+    let over = lines.len().saturating_sub(rows);
+    let first = match scroll {
+        Scroll::Row(row) => row.min(over),
+        Scroll::Last => over,
+        Scroll::FromLabel => {
+            let labels = [Asked::Explain, Asked::Page].map(|asked| label(asked).0);
+            lines
+                .iter()
+                .rposition(|(line, _)| labels.contains(line))
+                .map_or(over, |row| row.min(over))
+        }
+    };
+
+    (first, over)
 }
 
 /// Draws the lines of `view` in `area`, after two columns. The marked lines have the background of the cursor across
-/// the view. The lines start at the scroll of the view, which stops when the last line shows. While the agent is busy,
-/// all the lines are muted.
+/// the view. The lines start at the first row that shows. While the agent is busy, all the lines are muted.
 pub fn draw(frame: &mut Frame, area: Rect, view: &ParleyView) {
     let lines = lines(view, usize::from(room(area).columns));
-    let over = lines.len().saturating_sub(usize::from(area.height));
-    let first = view.scroll.min(over);
+    let (first, _) = first_row(view.scroll, &lines, usize::from(area.height));
 
     for ((line, mark), y) in lines.into_iter().skip(first).zip(area.top()..area.bottom()) {
         frame.render_widget(

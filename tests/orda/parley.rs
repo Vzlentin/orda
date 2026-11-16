@@ -8,6 +8,7 @@ use orda::day::Zone;
 use orda::host::{VERSION, View as HostView, ViewChange};
 use orda::model::agent::{Note, Target};
 use orda::model::ask::{Answer, Ask, Choice};
+use orda::model::map::Move;
 use orda::model::new::{Item, Section, With};
 use orda::model::parley::{self, ParleyState, Said, Sent, Took, ViewSize, ViewStage};
 use orda::model::reply::Recipient;
@@ -17,6 +18,7 @@ use orda::model::{
 };
 use orda::workflows::Id;
 use ratatui::crossterm::event::{Event, KeyCode};
+use ratatui::layout::Size;
 use ratatui::style::Color;
 use serde_json::{Value, json};
 
@@ -2134,4 +2136,38 @@ fn a_tab_in_a_question_shows_as_four_spaces_and_its_line_wraps_at_its_column() {
             .collect();
         assert_eq!(rows, shown, "{width} columns");
     }
+}
+
+#[test]
+fn a_long_answer_to_explain_opens_at_its_label() {
+    let mut model = asked_on("Decide the levels and shades");
+    assert!(model.parley_key('?', ROOM).is_some());
+    model.heard(ParleyState::Busy, vec![which()]);
+    let explanation = Said {
+        entry: Id::Number(2),
+        text: "The request has two parts: a --version flag and a small README.\n\n\
+            - Yes keeps the map as it is today, with one shade for each level of the runs.\n\
+            - No drops the map, and the levels show as a plain list.\n\n\
+            Both keep the keys of the map."
+            .to_owned(),
+    };
+    model.heard(ParleyState::Idle, vec![which(), explanation]);
+
+    let heading = "Parley with a long answer to ? (50 columns)";
+    assert_eq!(model_screen(&model, 50, 12), screen(heading), "{heading}");
+
+    // `↓` scrolls from the row that shows, by one row.
+    let View::Parley(view) = model.view() else {
+        panic!("no parley view");
+    };
+    let room = orda::views::parley_size(Size::new(50, 12));
+    let (first, overflow) = orda::views::parley::shown(view, room);
+    assert!(first < overflow, "{first} {overflow}");
+    model.scroll_parley(Move::Down, first, overflow);
+    let rows = model_screen(&model, 50, 12);
+    assert_eq!(rows[2], screen(heading)[3], "{rows:#?}");
+    assert!(
+        !rows.iter().any(|row| row.contains("answer to ?")),
+        "{rows:#?}"
+    );
 }
