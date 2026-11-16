@@ -1,7 +1,6 @@
 //! The store of the project that the host keeps: its persons, rules, threads, held actions, parleys and asks, and the
 //! degraded states of the host, from the `watch-project` of the host, and the thread that watches it, so that the watch
-//! blocks no key and no draw. Also the requests that change the store or read a thread, and the search of the source of
-//! a rule, each on a thread of its own.
+//! blocks no key and no draw. Also the requests that change the store or read a thread, each on a thread of its own.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
@@ -512,13 +511,76 @@ fn follow<M: From<Report<Link<Store>>>>(
     }
 }
 
+/// A kind that Orda writes on a rule: how an agent acts, or a fact of the project.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WriteKind {
+    Conduct,
+    Domain,
+}
+
+impl WriteKind {
+    /// The kind as the host writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            WriteKind::Conduct => "conduct",
+            WriteKind::Domain => "domain",
+        }
+    }
+
+    /// The other kind.
+    pub fn other(self) -> WriteKind {
+        match self {
+            WriteKind::Conduct => WriteKind::Domain,
+            WriteKind::Domain => WriteKind::Conduct,
+        }
+    }
+}
+
+impl From<RuleKind> for WriteKind {
+    /// The kind to write for a rule of `kind`: a kind that Orda does not know is `conduct`.
+    fn from(kind: RuleKind) -> WriteKind {
+        match kind {
+            RuleKind::Domain => WriteKind::Domain,
+            RuleKind::Conduct | RuleKind::Unknown => WriteKind::Conduct,
+        }
+    }
+}
+
+/// A change of a rule that only the user makes, as the `action` of a `rule` request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+pub enum RuleChange {
+    /// Make the open rule `id` decided.
+    Decide { id: u64 },
+    /// Make the rule `id` retired.
+    Retire { id: u64 },
+    /// Set the name, the kind and the value of the rule `id`.
+    Edit {
+        id: u64,
+        name: String,
+        kind: WriteKind,
+        value: String,
+    },
+    /// Add a decided rule.
+    Create {
+        name: String,
+        kind: WriteKind,
+        value: String,
+    },
+    /// Remove the rule `id`.
+    Delete { id: u64 },
+}
+
 /// A change of the store of the host.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     /// Approve or drop the held action with this ID.
     Held(u64, Decision),
     /// Mark the message out with this ID.
     Mark(u64, MessageMark),
+    /// Change a rule.
+    Rule(RuleChange),
 }
 
 /// Sends `request` to the host of `project` on a thread of its own. An error goes back as a failed note, and a success
@@ -533,6 +595,7 @@ pub fn send<M: From<Noted> + Send + 'static>(
         let error = match request {
             Request::Held(id, decision) => host::held(&env, &project, id, decision).err(),
             Request::Mark(id, mark) => host::mark(&env, &project, id, mark).err(),
+            Request::Rule(change) => host::rule(&env, &project, &change).err(),
         };
 
         if let Some(error) = error {
@@ -570,53 +633,4 @@ pub fn read<M: From<ReadThread> + Send + 'static>(
             read,
         }));
     });
-}
-
-/// The end of the search of the source of the rule `rule` of the project `project`: the message, none when no thread
-/// has it, or the error of a read.
-#[derive(Debug)]
-pub struct Search {
-    pub project: String,
-    pub rule: u64,
-    pub found: Result<Option<Message>, String>,
-}
-
-/// Searches the message `message`, the source of the rule `rule`, in the threads `threads` of `project`, on a thread of
-/// its own: it reads them one at a time, in their order, and stops at the first one that has the message, or at the
-/// first read that fails. It sends the end as a `Search`.
-pub fn find<M: From<Search> + Send + 'static>(
-    env: Env,
-    project: String,
-    rule: u64,
-    message: u64,
-    threads: Vec<u64>,
-    sender: Sender<M>,
-) {
-    thread::spawn(move || {
-        let found = search(&env, &project, message, &threads);
-        // The send fails only when the app ended, and then no one waits for the result.
-        let _ = sender.send(M::from(Search {
-            project,
-            rule,
-            found,
-        }));
-    });
-}
-
-/// The message `message`, from the first of `threads` of `project` whose read has it.
-fn search(
-    env: &Env,
-    project: &str,
-    message: u64,
-    threads: &[u64],
-) -> Result<Option<Message>, String> {
-    for id in threads {
-        let read = host::read_thread(env, project, *id).map_err(|error| error.to_string())?;
-
-        if let Some(found) = read.messages.into_iter().find(|item| item.id == message) {
-            return Ok(Some(found));
-        }
-    }
-
-    Ok(None)
 }

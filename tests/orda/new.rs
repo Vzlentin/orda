@@ -326,6 +326,42 @@ fn the_key_line_of_the_new_screen_says_what_enter_does_with_the_selection() {
     assert_eq!(keys(&app, 40), "tab · enter empty map · esc back");
 }
 
+/// The selected row of `with` on the new screen of `app`.
+fn with_of(app: &App) -> With {
+    match app.model().view() {
+        View::New(view) => view.with.clone(),
+        view => panic!("not on the new screen: {view:?}"),
+    }
+}
+
+#[test]
+fn the_same_keys_select_the_same_row_of_with_at_any_width_and_the_map_before_a_run_keeps_it() {
+    let keys = |app: &App, width: u16| screen_of(app, width, 18)[17].trim().to_owned();
+    for width in [100, 50] {
+        let sandbox = Sandbox::new();
+        let (_host, mut app) = open_on(&sandbox, Some(&fixture("new")));
+        app.update(&Event::Resize(width, 18));
+        typed_at_100(&mut app);
+        assert_eq!(with_of(&app), With::Parley);
+        assert!(keys(&app, width).ends_with("tab · enter start · esc back"));
+
+        presses(
+            &mut app,
+            &[KeyCode::Tab, KeyCode::Down, KeyCode::Down, KeyCode::Down],
+        );
+        assert_eq!(with_of(&app), With::Workflow("ship".to_owned()));
+
+        // The map before a run goes back to new with its row still selected; only `n` from home selects `parley`.
+        press(&mut app, KeyCode::Enter);
+        assert!(matches!(app.model().view(), View::Preview(_)));
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(with_of(&app), With::Workflow("ship".to_owned()));
+        presses(&mut app, &[KeyCode::Esc, KeyCode::Char('n')]);
+        assert_eq!(with_of(&app), With::Parley);
+        assert_eq!(keys(&app, 50), "tab · enter start · esc back");
+    }
+}
+
 #[test]
 fn the_entries_scroll_and_with_keeps_its_rows() {
     let sandbox = Sandbox::new();

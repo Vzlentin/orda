@@ -71,7 +71,14 @@ fn q_quits_and_ctrl_c_quits_from_every_mode() {
         assert_eq!(app.update(&key('c', KeyModifiers::CONTROL)), Flow::Quit);
     }
 
-    for mode in [Mode::Commands, Mode::Line, Mode::Draft, Mode::Letters] {
+    for mode in [
+        Mode::Commands,
+        Mode::Line,
+        Mode::Draft,
+        Mode::Letters,
+        Mode::Rules,
+        Mode::Confirm,
+    ] {
         let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
         let ctrl_q = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::CONTROL);
 
@@ -100,7 +107,14 @@ fn a_key_with_alt_and_no_ctrl_splits_into_esc_and_the_key() {
 
     let alt_left = KeyEvent::new(KeyCode::Left, KeyModifiers::ALT);
     assert_eq!(keys::split(&alt_left), vec![alt_left]);
-    for mode in [Mode::Draft, Mode::Line, Mode::Letters, Mode::Commands] {
+    for mode in [
+        Mode::Draft,
+        Mode::Line,
+        Mode::Letters,
+        Mode::Commands,
+        Mode::Rules,
+        Mode::Confirm,
+    ] {
         assert_eq!(keys::action(&alt_left, mode), None);
     }
 }

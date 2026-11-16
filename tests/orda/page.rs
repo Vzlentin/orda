@@ -90,7 +90,7 @@ fn the_lists_have_their_order() {
     let model = page_model();
     let ids = |kind| -> Vec<u64> { model.list(kind).iter().map(|line| line.id()).collect() };
 
-    assert_eq!(ids(ListKind::Rules), [1, 2, 7, 3, 5, 6]);
+    assert_eq!(ids(ListKind::Rules), [5, 6, 1, 2, 3, 7]);
     assert_eq!(ids(ListKind::Threads), [9, 8, 10, 11]);
 }
 
@@ -138,14 +138,14 @@ fn the_cursor_of_a_list_moves_scrolls_and_keeps_its_object() {
     for _ in 0..4 {
         model.move_cursor(Move::Down);
     }
-    // 2 rows of the view: the line of the cursor, rule 5, is on the last one.
+    // 2 rows of the view: the line of the cursor, rule 3, is on the last one.
     let screen = model_screen(&model, 100, 5);
     assert!(
-        screen[2].starts_with(" ✓  domain    send-window · "),
+        screen[2].starts_with(" ✓  conduct   read-the-mr · "),
         "{screen:?}"
     );
     assert!(
-        screen[3].starts_with(" ○  conduct   go-for-shared · "),
+        screen[3].starts_with(" ✓  domain    send-window · "),
         "{screen:?}"
     );
 
@@ -178,7 +178,7 @@ fn the_cursor_of_the_page_has_the_selected_background_and_skips_the_blank_row() 
     assert_eq!(buffer[(50, 5)].bg, Color::Reset);
     assert_eq!(
         screen_of(&app, 100, 13)[12].trim_end(),
-        " enter source · r rules · c threads · esc home"
+        " r rules · c threads · esc home"
     );
 }
 
@@ -242,7 +242,7 @@ fn the_key_line_of_the_page_gives_the_keys_of_its_line() {
     press(&mut app, KeyCode::Down);
     assert_eq!(key_line(&app, 40), "u mark draft · esc home");
     press(&mut app, KeyCode::Down);
-    assert_eq!(key_line(&app, 40), "enter source · esc home");
+    assert_eq!(key_line(&app, 40), "r rules · c threads");
 }
 
 #[test]
@@ -339,14 +339,14 @@ fn a_rule_of_a_kind_or_a_status_that_orda_does_not_know_shows_as_other_and_open(
     let words: Vec<&str> = rows[6].split_whitespace().take(3).collect();
     assert_eq!(words, ["○", "other", "draft-rule"], "{}", rows[6]);
 
-    // A decided rule of an unknown kind comes after the decided domain rules, and a rule of an unknown status with the
-    // open rules.
+    // A rule of an unknown status comes with the open rules, and a decided rule of an unknown kind with the decided
+    // rules, each in ID order.
     let ids: Vec<u64> = model
         .list(ListKind::Rules)
         .iter()
         .map(|line| line.id())
         .collect();
-    assert_eq!(ids, [1, 2, 7, 3, 9, 5, 6, 8]);
+    assert_eq!(ids, [5, 6, 8, 1, 2, 3, 7, 9]);
 }
 
 #[test]

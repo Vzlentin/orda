@@ -10,7 +10,8 @@ use orda::model::agent::Note;
 use orda::model::{Model, Project};
 use orda::project::{
     self, AnswerAuthor, AskKind, AskState, Author, Decision, DegradedKind, Direction, Event,
-    HeldState, MessageMark, MessageState, ParleyStatus, Request, RuleKind, RuleStatus, Store,
+    HeldState, MessageMark, MessageState, ParleyStatus, Request, RuleChange, RuleKind, RuleStatus,
+    Store,
 };
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -419,6 +420,11 @@ fn each_request_gives_its_error_reply() {
         "{\"ok\":false,\"error\":\"Unknown thread: 999\"}\n",
     )
     .unwrap();
+    fs::write(
+        fixtures.join("rule.jsonl"),
+        "{\"ok\":false,\"error\":\"Unknown rule: 42\"}\n",
+    )
+    .unwrap();
     let _host = Host::serve(&sandbox, "orda", &fixtures);
     let env = sandbox.env(&sandbox.home);
 
@@ -442,9 +448,13 @@ fn each_request_gives_its_error_reply() {
             Request::Mark(16, MessageMark::Sent),
             "Message 16 is a message in: only a message out has a mark",
         ),
+        (
+            Request::Rule(RuleChange::Delete { id: 42 }),
+            "Unknown rule: 42",
+        ),
     ] {
         let (sender, messages) = mpsc::channel::<Message>();
-        project::send(env.clone(), "orda".to_owned(), request, sender);
+        project::send(env.clone(), "orda".to_owned(), request.clone(), sender);
 
         match messages.recv_timeout(READ) {
             Ok(Message::Note(noted)) => {

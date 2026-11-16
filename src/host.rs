@@ -808,6 +808,20 @@ pub fn mark(
     }))
 }
 
+/// Makes `change` to a rule, from a `rule` request that closes after its reply, and gives the rule, for a delete the
+/// rule as it was.
+pub fn rule(
+    env: &Env,
+    project: &str,
+    change: &project::RuleChange,
+) -> Result<project::Rule, Error> {
+    let mut request = json!(change);
+    request["type"] = json!("rule");
+    request["caller"] = json!(CALLER);
+
+    Connection::open(env, project)?.request(&request)
+}
+
 /// The thread `id` and its messages, from a `thread read` that closes after its reply.
 pub fn read_thread(env: &Env, project: &str, id: u64) -> Result<ThreadMessages, Error> {
     Connection::open(env, project)?

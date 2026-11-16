@@ -4,6 +4,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::model::map::Move;
 use crate::model::page::ListKind;
+use crate::model::rules::RuleKey;
 use crate::model::store::StoreKey;
 use crate::model::{Edit, Mode};
 
@@ -56,6 +57,8 @@ pub enum Action {
     Page,
     /// Open this list on the page.
     List(ListKind),
+    /// Act on the list of the rules, or on the delete of a rule that waits.
+    Rule(RuleKey),
 }
 
 /// The keys that a terminal key stands for. A character, `enter`, `tab` or `backspace` with `Alt` and no `Ctrl` is
@@ -80,15 +83,17 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
     vec![esc, plain]
 }
 
-/// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, a character types and
-/// `backspace` erases. In the other modes, `tab`, `enter`, `esc` and the arrows always give their action. On the filter
-/// line and the work item line, a character types and `backspace` erases. In the parley view, `enter` submits, `1` to
-/// `9` select a project, and another character answers. Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an
-/// agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow of the map before a run, `+` and `-`
-/// add a workflow to its chain and remove its last one, `m` sets the model of a role, `p` and `e` open a prompt and a
-/// script in the editor, `s` saves the changes, `y`, `x` and `u` act on a held action or a wait, `P` opens the page,
-/// and `r` and `c` open the lists of the rules and the threads. `Ctrl-C` quits in each mode. Another key with Ctrl or
-/// Alt has no action.
+/// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, `tab` sets the other
+/// kind of the edit field of a rule, a character types and `backspace` erases. While a delete of a rule waits, `y`
+/// deletes and every other key with no Ctrl and no Alt cancels. On the list of the rules, `y`, `x`, `t`, `c` and `d`
+/// decide, retire, edit, create and delete a rule, and the other keys are commands. In the other modes, `tab`, `enter`,
+/// `esc` and the arrows always give their action. On the filter line and the work item line, a character types and
+/// `backspace` erases. In the parley view, `enter` submits, `1` to `9` select a project, and another character answers.
+/// Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an agent in Pi, `t` answers, `n`
+/// opens the new screen, `R` runs the workflow of the map before a run, `+` and `-` add a workflow to its chain and
+/// remove its last one, `m` sets the model of a role, `p` and `e` open a prompt and a script in the editor, `s` saves
+/// the changes, `y`, `x` and `u` act on a held action or a wait, `P` opens the page, and `r` and `c` open the lists of
+/// the rules and the threads. `Ctrl-C` quits in each mode. Another key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press {
         return None;
@@ -105,15 +110,35 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         return None;
     }
 
+    if mode == Mode::Confirm {
+        let yes = key.code == KeyCode::Char('y');
+        return Some(Action::Rule(if yes {
+            RuleKey::Confirm
+        } else {
+            RuleKey::Cancel
+        }));
+    }
+
     if mode == Mode::Draft {
         return match key.code {
             KeyCode::Enter => Some(Action::Submit),
             KeyCode::Esc => Some(Action::Back),
+            KeyCode::Tab => Some(Action::Tab),
             KeyCode::Char(char) => Some(Action::Edit(Edit::Type(char))),
             KeyCode::Backspace => Some(Action::Edit(Edit::Erase)),
             _ => None,
         };
     }
+
+    let mode = match (key.code, mode) {
+        (KeyCode::Char('y'), Mode::Rules) => return Some(Action::Rule(RuleKey::Decide)),
+        (KeyCode::Char('x'), Mode::Rules) => return Some(Action::Rule(RuleKey::Retire)),
+        (KeyCode::Char('t'), Mode::Rules) => return Some(Action::Rule(RuleKey::Edit)),
+        (KeyCode::Char('c'), Mode::Rules) => return Some(Action::Rule(RuleKey::New)),
+        (KeyCode::Char('d'), Mode::Rules) => return Some(Action::Rule(RuleKey::Delete)),
+        (_, Mode::Rules) => Mode::Commands,
+        (_, mode) => mode,
+    };
 
     let digit = |digit: char| {
         digit

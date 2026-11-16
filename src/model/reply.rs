@@ -4,6 +4,7 @@
 use super::agent::Target;
 use super::parley::{ParleyState, Sent, ViewSize};
 use super::{Answers, Model, Open, Place, View};
+use crate::project::{Request, WriteKind};
 
 /// The prompt of the draft of an answer to khan.
 const KHAN: &str = "khan";
@@ -34,6 +35,8 @@ pub enum To {
     Answer(Recipient),
     /// The model of `role` on the map before a run `id`.
     Role { id: u64, role: String },
+    /// The edit field of the rule `id` of the kind `kind`, or of a new rule with no `id`.
+    Rule { id: Option<u64>, kind: WriteKind },
 }
 
 /// The draft line: what it is for, the prompt before it, and its text.
@@ -64,13 +67,24 @@ impl Draft {
             text,
         }
     }
+
+    /// The edit field of the rule `id`, or of a new rule with no `id`, of the kind `kind`, with the kind as its prompt.
+    pub(super) fn rule(id: Option<u64>, kind: WriteKind, text: String) -> Draft {
+        Draft {
+            to: To::Rule { id, kind },
+            prompt: kind.as_str().to_owned(),
+            text,
+        }
+    }
 }
 
-/// What `enter` on the draft line gives: an answer to send, or what to open, such as the write of the model of a role.
+/// What `enter` on the draft line gives: an answer to send, what to open, such as the write of the model of a role, or
+/// a change of the store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Submit {
     Reply(Reply),
     Open(Open),
+    Request(Request),
 }
 
 impl Model {
@@ -108,7 +122,8 @@ impl Model {
 
     /// `enter` on the draft line: it closes the draft, and gives the answer to send. A draft whose text is blank sends
     /// nothing, and in the parley view a draft sends only while the agent waits. The draft of a model closes, and gives
-    /// the write of the model of its role (see `set_role`). A draft in the parley view marks the answer as sent in your
+    /// the write of the model of its role (see `set_role`), and the edit field of a rule gives its change (see
+    /// `submit_rule`). A draft in the parley view marks the answer as sent in your
     /// own words, makes the agent busy, and ends with the line of `size`, the room of the view. With no draft, it is
     /// `enter` in the parley view (see `parley_enter`).
     pub fn submit(&mut self, size: ViewSize) -> Option<Submit> {
@@ -136,6 +151,7 @@ impl Model {
                 })),
             },
             To::Role { id, role } => self.set_role(id, role, &draft.text).map(Submit::Open),
+            To::Rule { id, kind } => self.submit_rule(id, kind, &draft.text).map(Submit::Request),
         }
     }
 }

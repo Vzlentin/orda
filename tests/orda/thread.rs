@@ -1,4 +1,5 @@
 use std::fs;
+use std::time::Duration;
 
 use orda::app::App;
 use orda::model::map::Move;
@@ -94,43 +95,53 @@ fn enter_on_a_thread_of_the_list_opens_it_and_esc_goes_back_to_the_list() {
 }
 
 #[test]
-fn enter_on_a_rule_searches_the_threads_newest_first_and_shows_its_source() {
+fn enter_on_a_rule_reads_only_the_thread_of_the_rule_and_shows_its_source() {
     let sandbox = Sandbox::new();
     let (host, mut app) = page_app(&sandbox);
 
-    presses(
-        &mut app,
-        &[
-            KeyCode::Char('P'),
-            KeyCode::Down,
-            KeyCode::Down,
-            KeyCode::Down,
-            KeyCode::Enter,
-        ],
-    );
-    wait_until(&mut app, "source", read_ended);
-
-    assert_eq!(reads(&host, &mut app, 2), [9, 8]);
-    check_screens(&app, "Source");
-
-    press(&mut app, KeyCode::Esc);
-    assert!(shown_page(app.model()).is_some_and(|page| page.list().is_none()));
-}
-
-#[test]
-fn a_source_that_no_thread_has_says_so_after_the_threads_with_a_last_message() {
-    let sandbox = Sandbox::new();
-    let (host, mut app) = page_app(&sandbox);
-
+    // Rule 7, the last of the list of the rules, has its source, message 16, in thread 8. Thread 9 has the newest
+    // message.
     presses(&mut app, &[KeyCode::Char('P'), KeyCode::Char('r')]);
     presses(&mut app, &[KeyCode::Down; 5]);
     press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "source", read_ended);
 
-    assert_eq!(reads(&host, &mut app, 3), [9, 8, 10]);
+    assert_eq!(reads(&host, &mut app, 1), [8]);
+    app.receive(Duration::from_millis(100));
+    assert_eq!(reads(&host, &mut app, 1), [8]);
+    check_screens(&app, "Source");
+
+    press(&mut app, KeyCode::Esc);
+    assert!(
+        shown_page(app.model())
+            .and_then(|page| page.list())
+            .map(|list| list.kind)
+            == Some(ListKind::Rules)
+    );
+}
+
+#[test]
+fn a_rule_with_a_source_and_no_thread_says_so_with_no_read() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = page_app(&sandbox);
+
+    // Rule 6, the second rule of the list, has the source 99 and no thread.
+    presses(
+        &mut app,
+        &[KeyCode::Char('P'), KeyCode::Char('r'), KeyCode::Down],
+    );
+    press(&mut app, KeyCode::Enter);
+    assert!(read_ended(app.model()));
     assert_eq!(
         screen_of(&app, 40, 6)[2],
         format!("{:40}", "message 99 is in no thread")
+    );
+
+    app.receive(Duration::from_millis(100));
+    assert!(
+        host.requests()
+            .iter()
+            .all(|request| request["type"] != "thread")
     );
 }
 
@@ -138,11 +149,13 @@ fn a_source_that_no_thread_has_says_so_after_the_threads_with_a_last_message() {
 fn a_read_that_fails_shows_its_error_on_the_key_line() {
     let sandbox = Sandbox::new();
     let fixtures = fixtures_from(&sandbox, "page");
-    fs::write(
-        fixtures.join("thread-9.jsonl"),
-        "{\"ok\":false,\"error\":\"Unknown thread: 9\"}\n",
-    )
-    .unwrap();
+    for id in [8, 9] {
+        fs::write(
+            fixtures.join(format!("thread-{id}.jsonl")),
+            format!("{{\"ok\":false,\"error\":\"Unknown thread: {id}\"}}\n"),
+        )
+        .unwrap();
+    }
     let (_host, mut app) = page_app_with(&sandbox, fixtures);
 
     presses(&mut app, &[KeyCode::Down; 3]);
@@ -152,20 +165,15 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
     assert_eq!(screen[2].trim(), "");
     assert_eq!(screen[8].trim(), "Unknown thread: 9");
 
-    // The search of a source ends at a read that fails.
+    // The read of the thread of rule 7, the last of the list of the rules, fails.
     presses(
         &mut app,
-        &[
-            KeyCode::Esc,
-            KeyCode::Char('P'),
-            KeyCode::Down,
-            KeyCode::Down,
-            KeyCode::Down,
-            KeyCode::Enter,
-        ],
+        &[KeyCode::Esc, KeyCode::Char('P'), KeyCode::Char('r')],
     );
-    wait_until(&mut app, "failed search", read_ended);
-    assert_eq!(screen_of(&app, 100, 9)[8].trim(), "Unknown thread: 9");
+    presses(&mut app, &[KeyCode::Down; 5]);
+    press(&mut app, KeyCode::Enter);
+    wait_until(&mut app, "failed source", read_ended);
+    assert_eq!(screen_of(&app, 100, 9)[8].trim(), "Unknown thread: 8");
 }
 
 #[test]
@@ -194,23 +202,35 @@ fn the_model_takes_a_read_only_for_the_thread_that_shows_and_reads() {
 }
 
 #[test]
-fn the_model_takes_a_search_only_for_the_source_that_shows_and_searches() {
+fn the_model_takes_a_read_for_a_source_only_from_its_thread_and_keeps_its_message() {
     let mut model = page_model();
     model.open_page();
     model.open_list(ListKind::Rules);
+    // Rules 5 and 6 are open, then rule 1, whose source is message 16 of thread 8.
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Down);
 
-    assert_eq!(
-        model.open(),
-        Some(Open::Source {
-            rule: 1,
-            message: 16,
-            threads: vec![9, 8, 10],
-        })
-    );
-    assert!(!model.found("other", 1, Ok(None)));
-    assert!(!model.found("orda", 2, Ok(None)));
-    assert!(model.found("orda", 1, Ok(None)));
-    assert!(!model.found("orda", 1, Err("late".to_owned())));
+    assert_eq!(model.open(), Some(Open::Thread(8)));
+    let read = |thread: &str| -> Value {
+        serde_json::from_str(
+            &fs::read_to_string(crate::support::fixture(&format!("page/{thread}.jsonl"))).unwrap(),
+        )
+        .unwrap()
+    };
+    let parsed = |thread: &str| serde_json::from_value(read(thread)["value"].clone()).unwrap();
+
+    assert!(!model.read_thread("other", 8, Ok(parsed("thread-8"))));
+    assert!(!model.read_thread("orda", 9, Ok(parsed("thread-9"))));
+    assert!(model.read_thread("orda", 8, Ok(parsed("thread-8"))));
+    assert!(!model.read_thread("orda", 8, Err("late".to_owned())));
+    let View::Store(view) = model.view() else {
+        panic!("no view of the store");
+    };
+    let StoreView::Source(source) = view.as_ref() else {
+        panic!("no source");
+    };
+    let message = source.read.ready().cloned().flatten().expect("a message");
+    assert_eq!((message.id, message.thread), (16, 8));
 
     model.back();
     assert!(
@@ -219,6 +239,19 @@ fn the_model_takes_a_search_only_for_the_source_that_shows_and_searches() {
             .map(|list| list.kind)
             == Some(ListKind::Rules)
     );
+}
+
+#[test]
+fn enter_does_nothing_on_a_rule_of_the_page() {
+    let mut model = page_model();
+    model.open_page();
+    // The fourth line of the page is rule 7, which has a source.
+    for _ in 0..3 {
+        model.move_cursor(Move::Down);
+    }
+
+    assert_eq!(model.open(), None);
+    assert!(shown_page(&model).is_some_and(|page| page.list().is_none()));
 }
 
 #[test]
@@ -241,16 +274,21 @@ fn enter_does_nothing_on_a_held_action_and_on_a_rule_with_no_source() {
         " r rules · c threads · esc home"
     );
 
-    // In the list of the rules, the key line follows the cursor: rule 2 has a source, and rule 7 has none.
+    // In the list of the rules, the key line follows the cursor: rule 3 has a source, and rule 7, the last, has none.
     model.open_list(ListKind::Rules);
-    model.move_cursor(Move::Down);
+    for _ in 0..4 {
+        model.move_cursor(Move::Down);
+    }
     assert_eq!(
         model_screen(&model, 100, 13)[12].trim_end(),
-        " enter source · esc page"
+        " x retire · t edit · d delete · enter source · c new · esc back"
     );
     model.move_cursor(Move::Down);
     assert_eq!(model.open(), None);
-    assert_eq!(model_screen(&model, 100, 13)[12].trim_end(), " esc page");
+    assert_eq!(
+        model_screen(&model, 100, 13)[12].trim_end(),
+        " x retire · t edit · d delete · c new · esc back"
+    );
     assert!(shown_page(&model).is_some());
 }
 
@@ -266,10 +304,14 @@ fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
 
     let mut model = page_model();
     model.open_page();
-    model.move_cursor(Move::Down);
-    model.move_cursor(Move::Down);
-    model.move_cursor(Move::Down);
-    assert!(matches!(model.open(), Some(Open::Source { rule: 7, .. })));
+    model.open_list(ListKind::Rules);
+    for _ in 0..5 {
+        model.move_cursor(Move::Down);
+    }
+    assert_eq!(model.open(), Some(Open::Thread(8)));
+    assert!(
+        matches!(model.view(), View::Store(view) if matches!(view.as_ref(), StoreView::Source(_)))
+    );
     assert!(model.select(1, None));
     assert_eq!(*model.view(), View::Home);
     assert_eq!(*model.store(), Link::Absent);

@@ -27,7 +27,7 @@ use crate::model::{Host, Model, Open, Project, View};
 use crate::parley::{self, Loaded};
 use crate::pi::{self, Looked};
 use crate::preview::{self, Folder, Outlined, Previewed, Ran};
-use crate::project::{self, ReadThread, Search, Store};
+use crate::project::{self, ReadThread, Request, Store};
 use crate::projects::{self, Error};
 use crate::runs::{self, Ask, Opened, Read, Reader};
 use crate::start::{self, Started};
@@ -55,8 +55,6 @@ pub enum Message {
     Store(Report<Link<Store>>),
     /// The read of a thread of the store.
     Thread(ReadThread),
-    /// The end of the search of the source of a rule.
-    Found(Search),
     /// A read of the map of a run.
     Map(Opened),
     /// What the host says of the agent of the agent view.
@@ -173,12 +171,6 @@ impl From<ReadThread> for Message {
     }
 }
 
-impl From<Search> for Message {
-    fn from(search: Search) -> Message {
-        Message::Found(search)
-    }
-}
-
 impl From<Report<Update>> for Message {
     fn from(report: Report<Update>) -> Message {
         Message::Agents(report)
@@ -284,8 +276,10 @@ impl App {
     /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
     /// `Flow::Edit`. `y`, `x` and `u` on a held action or a wait of home or of the page send its request to the store on
     /// a thread. `P` opens the page, and its keys its lists. `enter` on a wait or a thread reads the thread on a thread,
-    /// and on a rule searches its source on a thread. A terminal key acts as the keys of `keys::split`, in order, until
-    /// one gives a flow other than `Flow::Continue`.
+    /// and on a rule with a thread reads that thread for its source. On the list of the rules, `y` and `x` decide and
+    /// retire a rule, `d` then `y` deletes it, and `enter` on the edit field of `t` or `c` edits or creates it, each
+    /// request to the store on a thread. A terminal key acts as the keys of `keys::split`, in order, until one gives a
+    /// flow other than `Flow::Continue`.
     pub fn update(&mut self, event: &Event) -> Flow {
         let key = match event {
             Event::Key(key) => key,
@@ -387,10 +381,12 @@ impl App {
                 self.read(open);
             }
             Some(Action::Store(key)) => {
-                if let Some(request) = self.model.store_key(key) {
-                    let project = self.model.project().name.clone();
-                    project::send(self.env.clone(), project, request, self.sender.clone());
-                }
+                let request = self.model.store_key(key);
+                self.change(request);
+            }
+            Some(Action::Rule(key)) => {
+                let request = self.model.rule_key(key);
+                self.change(request);
             }
             Some(Action::Page) => self.model.open_page(),
             Some(Action::List(kind)) => self.model.open_list(kind),
@@ -529,8 +525,8 @@ impl App {
     }
 
     /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a parley, the read of
-    /// a thread, the search of the source of a rule, the resume of a run, which asks the reader to read the runs again
-    /// when it succeeds, or the start of an agent, which first starts the host when none runs. The new screen on a
+    /// a thread, also for the source of a rule, the resume of a run, which asks the reader to read the runs again when
+    /// it succeeds, or the start of an agent, which first starts the host when none runs. The new screen on a
     /// contract reads the parley files and the workflows on threads. The script of a chain goes into the folder of its
     /// map at once.
     fn read(&mut self, open: Option<Open>) {
@@ -542,20 +538,6 @@ impl App {
             }
             Some(Open::Thread(id)) => {
                 project::read(self.env.clone(), project.name, id, self.sender.clone());
-            }
-            Some(Open::Source {
-                rule,
-                message,
-                threads,
-            }) => {
-                project::find(
-                    self.env.clone(),
-                    project.name,
-                    rule,
-                    message,
-                    threads,
-                    self.sender.clone(),
-                );
             }
             Some(Open::Agent(target)) => {
                 pi::look(self.env.clone(), project.name, target, self.sender.clone());
@@ -649,7 +631,16 @@ impl App {
         match submit {
             Some(Submit::Reply(reply)) => self.send(Some(reply)),
             Some(Submit::Open(open)) => self.read(Some(open)),
+            Some(Submit::Request(request)) => self.change(Some(request)),
             None => {}
+        }
+    }
+
+    /// Sends `request`, when there is one, to the store of the selected project on a thread.
+    fn change(&self, request: Option<Request>) {
+        if let Some(request) = request {
+            let project = self.model.project().name.clone();
+            project::send(self.env.clone(), project, request, self.sender.clone());
         }
     }
 
@@ -712,9 +703,6 @@ impl App {
                 Message::Thread(read) => {
                     self.model
                         .read_thread(&read.project, read.thread, read.read)
-                }
-                Message::Found(search) => {
-                    self.model.found(&search.project, search.rule, search.found)
                 }
                 Message::Map(opened) => {
                     let took = self.model.opened(&opened.project, &opened.id, opened.tree);

@@ -915,14 +915,14 @@ r rules · c threads
 ```text
 Orda  orda  main                   rules
                                         
-✓ conduct  no-push · Do…   user · 12 Nov
-✓ conduct  read-the-mr ·…  user · 12 Nov
-✓ conduct  no-squash · D…  user · 13 Nov
-✓ domain   send-window…   Benoit · 12 N…
 ○ conduct  go-for-shared…  user · 13 Nov
 ○ domain   own-brand · Ow…  Sam · 13 Nov
+✓ conduct  no-push · Do…   user · 12 Nov
+✓ conduct  read-the-mr ·…  user · 12 Nov
+✓ domain   send-window…   Benoit · 12 N…
+✓ conduct  no-squash · D…  user · 13 Nov
                                         
-enter source · esc page                 
+y validate · x retire · t edit · d delet
 ```
 
 ## Rules (100 columns)
@@ -930,14 +930,14 @@ enter source · esc page
 ```text
  Orda   orda  main                                                                            rules 
                                                                                                     
- ✓  conduct   no-push · Do not push without asking.                                   user · 12 Nov 
- ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.     user · 12 Nov 
- ✓  conduct   no-squash · Do not squash a merge without asking.                       user · 13 Nov 
- ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                 Benoit · 12 Nov 
  ○  conduct   go-for-shared · Get the go of the user before a write that another pe…  user · 13 Nov 
  ○  domain    own-brand · Own brand is C+P.                                            Sam · 13 Nov 
+ ✓  conduct   no-push · Do not push without asking.                                   user · 12 Nov 
+ ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.     user · 12 Nov 
+ ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                 Benoit · 12 Nov 
+ ✓  conduct   no-squash · Do not squash a merge without asking.                       user · 13 Nov 
                                                                                                     
- enter source · esc page                                                                            
+ y validate · x retire · t edit · d delete · enter source · c new · esc back                        
 ```
 
 ## Rules (160 columns)
@@ -945,14 +945,59 @@ enter source · esc page
 ```text
  Orda   orda  main                                                                                                                                        rules 
                                                                                                                                                                 
- ✓  conduct   no-push · Do not push without asking.                                                                                               user · 12 Nov 
- ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.                                                                 user · 12 Nov 
- ✓  conduct   no-squash · Do not squash a merge without asking.                                                                                   user · 13 Nov 
- ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                                                                             Benoit · 12 Nov 
  ○  conduct   go-for-shared · Get the go of the user before a write that another person sees.                                                     user · 13 Nov 
  ○  domain    own-brand · Own brand is C+P.                                                                                                        Sam · 13 Nov 
+ ✓  conduct   no-push · Do not push without asking.                                                                                               user · 12 Nov 
+ ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.                                                                 user · 12 Nov 
+ ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                                                                             Benoit · 12 Nov 
+ ✓  conduct   no-squash · Do not squash a merge without asking.                                                                                   user · 13 Nov 
                                                                                                                                                                 
- enter source · esc page                                                                                                                                        
+ y validate · x retire · t edit · d delete · enter source · c new · esc back                                                                                    
+```
+
+## Rules edit (40 columns)
+
+```text
+Orda  orda  main                   rules
+                                        
+○ conduct  go-for-shared…  user · 13 Nov
+○ domain   own-brand · Ow…  Sam · 13 Nov
+✓ conduct  no-push · Do…   user · 12 Nov
+✓ conduct  read-the-mr ·…  user · 12 Nov
+✓ domain   send-window…   Benoit · 12 N…
+✓ conduct  no-squash · D…  user · 13 Nov
+                                        
+conduct  …rite that another person sees.
+```
+
+## Rules edit (100 columns)
+
+```text
+ Orda   orda  main                                                                            rules 
+                                                                                                    
+ ○  conduct   go-for-shared · Get the go of the user before a write that another pe…  user · 13 Nov 
+ ○  domain    own-brand · Own brand is C+P.                                            Sam · 13 Nov 
+ ✓  conduct   no-push · Do not push without asking.                                   user · 12 Nov 
+ ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.     user · 12 Nov 
+ ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                 Benoit · 12 Nov 
+ ✓  conduct   no-squash · Do not squash a merge without asking.                       user · 13 Nov 
+                                                                                                    
+ conduct  go-for-shared: Get the go of the user before a write that another person sees.            
+```
+
+## Rules edit (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                        rules 
+                                                                                                                                                                
+ ○  conduct   go-for-shared · Get the go of the user before a write that another person sees.                                                     user · 13 Nov 
+ ○  domain    own-brand · Own brand is C+P.                                                                                                        Sam · 13 Nov 
+ ✓  conduct   no-push · Do not push without asking.                                                                                               user · 12 Nov 
+ ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.                                                                 user · 12 Nov 
+ ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                                                                             Benoit · 12 Nov 
+ ✓  conduct   no-squash · Do not squash a merge without asking.                                                                                   user · 13 Nov 
+                                                                                                                                                                
+ conduct  go-for-shared: Get the go of the user before a write that another person sees.                                                                        
 ```
 
 ## Threads (40 columns)

@@ -8,7 +8,7 @@ use super::map::Move;
 use super::store::StoreLine;
 use super::thread::{SourceView, ThreadAbove, ThreadView};
 use super::{HomeKey, Model, Open, View, step};
-use crate::project::{ProjectThread, Rule, RuleStatus, grouped};
+use crate::project::{ProjectThread, Rule, RuleStatus};
 
 /// The most rules that the page shows.
 const RULES: usize = 5;
@@ -28,18 +28,25 @@ pub enum ListAbove {
     Home,
 }
 
-/// An open list of the page, with the ID of the object of its cursor, until it moves, and the view above it.
+/// An open list of the page, with the ID of the object of its cursor, until it moves, the view above it, and on the
+/// list of the rules the ID and the name of the rule whose delete waits for `y`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct List {
     pub kind: ListKind,
     cursor: Option<u64>,
     above: ListAbove,
+    pub(super) confirm: Option<(u64, String)>,
 }
 
 impl List {
     /// The view that `esc` goes back to.
     pub fn above(&self) -> ListAbove {
         self.above
+    }
+
+    /// The name of the rule whose delete waits for `y`.
+    pub fn confirm(&self) -> Option<&str> {
+        self.confirm.as_ref().map(|(_, name)| name.as_str())
     }
 }
 
@@ -62,6 +69,10 @@ impl Page {
     pub fn list(&self) -> Option<&List> {
         self.list.as_ref()
     }
+
+    pub(super) fn list_mut(&mut self) -> Option<&mut List> {
+        self.list.as_mut()
+    }
 }
 
 /// A view of the store: the page, a thread, or the source of a rule.
@@ -81,7 +92,15 @@ impl StoreView {
         }
     }
 
-    /// The error of the read of a thread or of the search of a source.
+    /// The page, while it is the view, to change.
+    pub(super) fn page_mut(&mut self) -> Option<&mut Page> {
+        match self {
+            StoreView::Page(page) => Some(page),
+            StoreView::Thread(_) | StoreView::Source(_) => None,
+        }
+    }
+
+    /// The error of the read of a thread or of the source of a rule.
     pub fn error(&self) -> Option<&str> {
         match self {
             StoreView::Page(_) => None,
@@ -142,6 +161,7 @@ impl Model {
                 kind,
                 cursor: None,
                 above: ListAbove::Page,
+                confirm: None,
             });
         }
     }
@@ -154,6 +174,7 @@ impl Model {
                 kind: ListKind::Rules,
                 cursor: Some(id),
                 above: ListAbove::Home,
+                confirm: None,
             }),
         })));
     }
@@ -199,18 +220,23 @@ impl Model {
         self.page().get(self.page_cursor(page)).copied()
     }
 
-    /// The lines of the list `kind`: the rules in their groups, each in ID order, and the threads with the newest last
-    /// message first, then those with no message in ID order.
+    /// The lines of the list `kind`: the rules that are not retired, the open rules first, each part in ID order, and
+    /// the threads with the newest last message first, then those with no message in ID order.
     pub fn list(&self, kind: ListKind) -> Vec<ListLine<'_>> {
         let Some(store) = self.store.watched() else {
             return Vec::new();
         };
 
         match kind {
-            ListKind::Rules => grouped(&store.rules)
-                .into_iter()
-                .map(|(_, rule)| ListLine::Rule(rule))
-                .collect(),
+            ListKind::Rules => {
+                let mut rules: Vec<&Rule> = store
+                    .rules
+                    .iter()
+                    .filter(|rule| rule.status != RuleStatus::Retired)
+                    .collect();
+                rules.sort_by_key(|rule| (rule.status != RuleStatus::Open, rule.id));
+                rules.into_iter().map(ListLine::Rule).collect()
+            }
             ListKind::Threads => self.threads().into_iter().map(ListLine::Thread).collect(),
         }
     }
@@ -264,9 +290,9 @@ impl Model {
         self.view = View::Store(Box::new(StoreView::Page(page)));
     }
 
-    /// `enter` on the page: a draft, a sent message or a thread of the list opens the thread view, and a rule with a
-    /// source opens the view of its source. It gives what to read for it, and nothing on a held action and on a rule
-    /// with no source.
+    /// `enter` on the page: a draft, a sent message or a thread of the list opens the thread view, and a rule of the
+    /// list of the rules with a source opens the view of its source. It gives what to read for it, and nothing on a held
+    /// action, on a rule of the page and on a rule with no source.
     pub(super) fn open_on_page(&mut self) -> Option<Open> {
         let page = self.store_view().and_then(StoreView::page)?;
         let above = page.clone();
@@ -277,11 +303,10 @@ impl Model {
                 ListLine::Thread(thread) => (thread.thread.id, self.thread_title(&thread.thread)),
             },
             None => match self.page_line(page)? {
-                PageLine::Rule(rule) => return self.open_source(above, &rule.clone()),
+                PageLine::Rule(_) | PageLine::Store(StoreLine::Held(..)) => return None,
                 PageLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
                     (wait.thread.id, wait.title())
                 }
-                PageLine::Store(StoreLine::Held(..)) => return None,
             },
         };
 

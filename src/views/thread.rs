@@ -122,9 +122,9 @@ fn text(text: &str, width: usize) -> Vec<String> {
         .collect()
 }
 
-/// Draws the source of `view` in `area`: its message as the thread view draws a message. While the search runs, it
-/// draws a muted `reading…`, when no thread has the message, a muted `message <id> is in no thread`, and after a failed
-/// search, nothing.
+/// Draws the source of `view` in `area`: its message as the thread view draws a message. While the read runs, it
+/// draws a muted `reading…`, when the rule has no thread or its thread does not have the message, a muted
+/// `message <id> is in no thread`, and after a failed read, nothing.
 pub fn draw_source(frame: &mut Frame, area: Rect, model: &Model, view: &SourceView) {
     let rows = match &view.read {
         Read::Reading => vec![reading()],

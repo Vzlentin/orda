@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use super::home::{Columns, store_keys};
 use super::{MUTED, NOTHING, TEXT, draw_empty, draw_rows};
 use crate::day::day;
-use crate::model::page::{List, ListAbove, ListKind, ListLine, Page, PageLine};
+use crate::model::page::{List, ListKind, ListLine, Page, PageLine};
 use crate::model::store::{author_name, thread_title};
 use crate::model::{HomeLine, Mark, Model};
 use crate::project::{Rule, RuleKind, RuleStatus};
@@ -39,29 +39,49 @@ pub fn right(page: &Page) -> Vec<Span<'static>> {
 }
 
 /// The key line of `page`, in its short form when `short`: the keys of the line of the cursor and those of the lists,
-/// or of the open list, with `esc home` in a list that home opened. A rule with no source has no key of its own.
+/// or of the open list. A rule of the page has no key of its own.
 pub fn keys(model: &Model, page: &Page, short: bool) -> String {
     if let Some(list) = page.list() {
-        let back = match list.above() {
-            ListAbove::Page => "esc page",
-            ListAbove::Home => "esc home",
-        };
-        return match (list.kind, model.list_line(list)) {
-            (ListKind::Threads, _) => format!("enter open · {back}"),
-            (ListKind::Rules, Some(ListLine::Rule(Rule { source: None, .. }))) => back.to_owned(),
-            (ListKind::Rules, _) => format!("enter source · {back}"),
+        return match (list.kind, list.confirm()) {
+            (ListKind::Threads, _) => "enter open · esc page".to_owned(),
+            (ListKind::Rules, Some(name)) => format!("delete {name}? y/n"),
+            (ListKind::Rules, None) => rules_keys(model.list_line(list), short),
         };
     }
 
     let line = match model.page().get(model.page_cursor(page)) {
         Some(PageLine::Store(line)) => store_keys(*line, short),
-        Some(PageLine::Rule(Rule { source: None, .. })) | None => {
-            return LISTS[usize::from(short)].to_owned();
-        }
-        Some(PageLine::Rule(_)) => "enter source".to_owned(),
+        Some(PageLine::Rule(_)) | None => return LISTS[usize::from(short)].to_owned(),
     };
 
     format!("{line}{}", ENDS[usize::from(short)])
+}
+
+/// The key line of the list of the rules with the cursor on `line`, in its short form when `short`: `y validate` on an
+/// open rule, the keys of a rule, `enter source` on a rule with a source, `c new`, and `esc back`. The short form has
+/// no `enter source` and no `c new`.
+fn rules_keys(line: Option<ListLine>, short: bool) -> String {
+    let rule = match line {
+        Some(ListLine::Rule(rule)) => Some(rule),
+        Some(ListLine::Thread(_)) | None => None,
+    };
+    let mut keys = Vec::new();
+
+    if let Some(rule) = rule {
+        if rule.status == RuleStatus::Open {
+            keys.push("y validate");
+        }
+        keys.extend(["x retire", "t edit", "d delete"]);
+    }
+    if !short {
+        if rule.is_some_and(|rule| rule.source.is_some()) {
+            keys.push("enter source");
+        }
+        keys.push("c new");
+    }
+    keys.push("esc back");
+
+    keys.join(" · ")
 }
 
 /// Draws `page` of `model` in `area`: its open list, else its lines from the one that keeps the cursor in view, with a

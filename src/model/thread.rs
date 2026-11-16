@@ -1,5 +1,5 @@
-//! The thread view, with the messages of a thread that a read gives, and the view of the source of a rule, with the
-//! message that a search of the threads gives.
+//! The thread view, with the messages of a thread that a read gives, and the view of the source of a rule, with its
+//! message from the read of the thread of the rule.
 
 use super::page::{Page, StoreView};
 use super::read::Read;
@@ -23,14 +23,15 @@ pub struct ThreadView {
     pub read: Read<ThreadMessages>,
 }
 
-/// The view of the source `source` of the rule `rule` named `name`, with the page that it goes back to, and the search
-/// of its message: the message, or none when no thread has it.
+/// The view of the source `source` of the rule named `name`, with the page that it goes back to, the thread of
+/// the source when the rule has one, and the read of its message: the message, or none when the rule has no thread or
+/// its thread does not have it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceView {
     pub page: Page,
-    pub rule: u64,
     pub name: String,
     pub source: u64,
+    pub thread: Option<u64>,
     pub read: Read<Option<Message>>,
 }
 
@@ -52,30 +53,23 @@ impl Model {
         Open::Thread(thread)
     }
 
-    /// Opens the view of the source of `rule` above `page`, and gives its search: the threads of the store that have a
-    /// last message, the newest first. It opens nothing for a rule with no source.
+    /// Opens the view of the source of `rule` above `page`, and gives the read of the thread of the rule. A rule with a
+    /// source and no thread opens the view with no message and gives nothing, and a rule with no source opens nothing.
     pub(super) fn open_source(&mut self, page: Page, rule: &Rule) -> Option<Open> {
         let source = rule.source?;
-        let threads = self
-            .threads()
-            .into_iter()
-            .filter(|thread| thread.thread.last.is_some())
-            .map(|thread| thread.thread.id)
-            .collect();
-        let open = Open::Source {
-            rule: rule.id,
-            message: source,
-            threads,
+        let read = match rule.thread {
+            Some(_) => Read::Reading,
+            None => Read::Ready(Box::new(None)),
         };
 
         self.view = View::Store(Box::new(StoreView::Source(SourceView {
             page,
-            rule: rule.id,
             name: rule.name.clone(),
             source,
-            read: Read::Reading,
+            thread: rule.thread,
+            read,
         })));
-        Some(open)
+        rule.thread.map(Open::Thread)
     }
 
     /// The view of the store that shows, while `project` is the selected project.
@@ -91,40 +85,33 @@ impl Model {
     }
 
     /// Takes the read of the thread `thread` of `project`: its messages, or its error. It takes it only while the
-    /// thread view of that thread shows and reads, and gives whether it took it.
+    /// thread view of that thread, or the view of a source in that thread, shows and reads, and gives whether it took
+    /// it. The view of a source keeps only its message.
     pub fn read_thread(
         &mut self,
         project: &str,
         thread: u64,
         read: Result<ThreadMessages, String>,
     ) -> bool {
-        let Some(StoreView::Thread(view)) = self.shown_store(project) else {
-            return false;
-        };
-        if view.thread != thread || view.read != Read::Reading {
-            return false;
+        match self.shown_store(project) {
+            Some(StoreView::Thread(view))
+                if view.thread == thread && view.read == Read::Reading =>
+            {
+                view.read = Read::from(read);
+            }
+            Some(StoreView::Source(view))
+                if view.thread == Some(thread) && view.read == Read::Reading =>
+            {
+                let source = view.source;
+                view.read = Read::from(read.map(|read| {
+                    read.messages
+                        .into_iter()
+                        .find(|message| message.id == source)
+                }));
+            }
+            _ => return false,
         }
 
-        view.read = Read::from(read);
-        true
-    }
-
-    /// Takes the end of the search of the source of the rule `rule` of `project`. It takes it only while the view of
-    /// the source of that rule shows and searches, and gives whether it took it.
-    pub fn found(
-        &mut self,
-        project: &str,
-        rule: u64,
-        found: Result<Option<Message>, String>,
-    ) -> bool {
-        let Some(StoreView::Source(view)) = self.shown_store(project) else {
-            return false;
-        };
-        if view.rule != rule || view.read != Read::Reading {
-            return false;
-        }
-
-        view.read = Read::from(found);
         true
     }
 }

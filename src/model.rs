@@ -14,6 +14,7 @@ pub mod parley;
 pub mod preview;
 pub mod read;
 pub mod reply;
+pub mod rules;
 pub mod runs;
 pub mod store;
 pub mod thread;
@@ -325,12 +326,6 @@ pub enum Open {
     Save { id: u64, changes: Changes },
     /// The read of the thread with this ID.
     Thread(u64),
-    /// The search of the message `message`, the source of the rule `rule`, in the threads `threads`, in their order.
-    Source {
-        rule: u64,
-        message: u64,
-        threads: Vec<u64>,
-    },
 }
 
 /// What the keys do.
@@ -345,6 +340,11 @@ pub enum Mode {
     /// The parley view with no draft: a character answers the parley, and `enter` confirms the read-back or opens the
     /// new screen on the contract.
     Letters,
+    /// The list of the rules with no draft: `y`, `x`, `t`, `c` and `d` decide, retire, edit, create and delete a rule,
+    /// and the other keys are commands.
+    Rules,
+    /// A delete of a rule waits: `y` deletes it, and another key does not.
+    Confirm,
 }
 
 /// The index after `index` for `↓`, the index before it for `↑`, if there is one. `←` and `→` give none.
@@ -649,10 +649,15 @@ impl Model {
         library(self.ended())
     }
 
-    /// What the keys do: the draft line first, then the filter line and the new screen, then the parley view.
+    /// What the keys do: the draft line first, then the filter line and the new screen, then the parley view, then the
+    /// list of the rules and the delete that waits on it.
     pub fn mode(&self) -> Mode {
         match &self.view {
             _ if self.draft.is_some() => Mode::Draft,
+            View::Store(_) if let Some(list) = self.rules_list() => match list.confirm() {
+                Some(_) => Mode::Confirm,
+                None => Mode::Rules,
+            },
             View::Library(library) if library.filter().is_some() => Mode::Line,
             View::New(_) => Mode::Line,
             View::Parley(_) => Mode::Letters,
@@ -666,9 +671,14 @@ impl Model {
     }
 
     /// Opens the library on its first line with no filter, or goes back to home from the library. On the new screen, it
-    /// moves the focus to the other section. It does nothing on a map, on an agent, on a parley and on the views of the
-    /// store.
+    /// moves the focus to the other section. On the draft line, it sets the other kind of the edit field of a rule, and
+    /// does nothing on another draft. It does nothing on a map, on an agent, on a parley and on the views of the store.
     pub fn tab(&mut self) {
+        if self.draft.is_some() {
+            self.switch_kind();
+            return;
+        }
+
         match &mut self.view {
             View::Home => self.view = View::Library(Library::default()),
             View::Library(_) => self.view = View::Home,
