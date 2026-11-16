@@ -21,6 +21,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::model::agent::Note;
+use crate::model::confirm::Confirming;
 use crate::model::page::StoreView;
 use crate::model::parley::ViewSize;
 use crate::model::reply::Draft;
@@ -76,7 +77,16 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         ),
         View::Map(map) => {
             let (path, outcome) = map::top(map, usize::from(width), short);
-            (path, outcome, map::keys(map, short))
+            (
+                path,
+                outcome,
+                map::keys(
+                    map,
+                    short,
+                    model.stoppable().is_some(),
+                    model.resume().is_some(),
+                ),
+            )
         }
         View::Log(view) => (
             path("log", &view.path(), usize::from(width)),
@@ -86,7 +96,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         View::Agent(view) => (
             agent::path(view, usize::from(width)),
             agent::status(view, short),
-            agent::keys(short).to_owned(),
+            agent::keys(short, model.stoppable().is_some()).to_owned(),
         ),
         View::Parley(view) => {
             let agent = view.agent.as_deref().and_then(|id| model.home_agent(id));
@@ -116,6 +126,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             ),
         },
     };
+    let keys = model.confirming().map_or(keys, Confirming::question);
     let right = right_part(top.width(), parts, usize::from(width));
 
     frame.render_widget(top, Rect::new(x, area.y, width, 1));

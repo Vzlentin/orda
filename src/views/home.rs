@@ -12,7 +12,6 @@ use unicode_width::UnicodeWidthStr;
 
 use super::{MUTED, NOTHING, SHORT, TEXT, color, cut, draw_empty, draw_rows, reading};
 use crate::day::{self, Zone, day_time};
-use crate::host::ParleyEnd;
 use crate::model::lone::LoneAsk;
 use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place, Role};
@@ -29,18 +28,11 @@ const STORE_END: [&str; 2] = [" · n new · P page · tab library · q quit", " 
 /// The keys of home on a contract, before `enter open` and the end of the key line of the store lines.
 const CONTRACT_KEYS: &str = "d done · x drop";
 
-/// The key line of home for the line of the cursor of `model`, in its short form when `short`, or the confirm of the
-/// end of a contract while it waits. Outside the store lines, the contracts and the open rules, it keeps the order
+/// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store lines,
+/// the contracts and the open rules, it keeps the order
 /// `enter open · n new · P page · t answer · o in Pi · tab library · q quit` with only the keys that act on the line,
 /// and its short form is `[enter open · ]n new · tab library`.
 pub fn keys(model: &Model, short: bool) -> String {
-    if let Some(ending) = model.ending() {
-        let verb = match ending.end {
-            ParleyEnd::Done => "end",
-            ParleyEnd::Dropped => "drop",
-        };
-        return format!("{verb} {}? y/n", ending.title);
-    }
     let line = model.home().get(model.home_cursor()).copied();
 
     let start = match line {

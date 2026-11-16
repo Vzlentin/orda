@@ -18,14 +18,15 @@ use crate::model::read::Read;
 use crate::model::walk::{Cursor, Map, Walk};
 
 /// The key line of `map`: the moves, or below 60 columns when `short` none, as the boxes are a list, then `enter down`,
-/// `l log` when the box of the cursor has a log, `esc up`, and `R resume` when `R` resumes the run.
-pub fn keys(map: &Map, short: bool) -> String {
+/// `l log` when the box of the cursor has a log, `x stop` when `stop`, `esc up`, and `R resume` when `resume`.
+pub fn keys(map: &Map, short: bool, stop: bool, resume: bool) -> String {
     let keys: Vec<&str> = [
         (!short).then_some("←→ ↑↓ move"),
         Some("enter down"),
         map.step().is_some().then_some("l log"),
+        stop.then_some("x stop"),
         Some("esc up"),
-        map.resumable().then_some("R resume"),
+        resume.then_some("R resume"),
     ]
     .into_iter()
     .flatten()

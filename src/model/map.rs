@@ -155,10 +155,8 @@ pub struct Tree {
     pub outcome: Outcome,
     /// Whether the run ended, so that its map is not read again.
     pub ended: bool,
-    /// Whether `R` resumes the run: its state is not `earlier-version` or `later-version`, which `workflows resume`
-    /// refuses, not `waiting`, as a waiting run takes its answer with `t`, and not `done`, as `workflows resume` only
-    /// prints the result of a done run.
-    pub resumable: bool,
+    /// When `R` resumes the run, from its state.
+    pub resume: Resume,
     /// The status word of the run: the status of its result, else its state.
     pub word: String,
     /// The lines of the report of a run that ended with a result whose exit code is not 0, else none.
@@ -167,6 +165,19 @@ pub struct Tree {
     pub unstarted: Vec<String>,
     /// The error of a run that failed.
     pub error: Option<String>,
+}
+
+/// When `R` resumes a run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Resume {
+    /// Never: `workflows resume` refuses a run of another version, a waiting run takes its answer with `t`, and
+    /// `workflows resume` only prints the result of a done run.
+    Never,
+    /// Only while the watch of the tree does not run: a running run goes on by itself while its host runs, and
+    /// `workflows resume` starts the host of a run whose host ended.
+    NoHost,
+    /// Always: `workflows resume` starts a failed, aborted or orphaned run again.
+    Always,
 }
 
 /// One level of a run: the boxes of its main row, the rows of its higher rounds, and the workflow that ran it.
@@ -704,10 +715,13 @@ pub fn tree(source: &Source) -> Tree {
             head,
         },
         ended,
-        resumable: !matches!(
-            source.status.state,
-            State::EarlierVersion | State::LaterVersion | State::Waiting | State::Done
-        ),
+        resume: match source.status.state {
+            State::EarlierVersion | State::LaterVersion | State::Waiting | State::Done => {
+                Resume::Never
+            }
+            State::Running => Resume::NoHost,
+            State::Failed | State::Aborted | State::Orphaned => Resume::Always,
+        },
         word: source.status.as_str().to_owned(),
         report: if source.status.exited_non_zero() {
             source.report.clone()

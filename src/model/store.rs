@@ -1,9 +1,10 @@
 //! The store of the project in the model: the state of its watch, and the lines of home and of the page for the held
-//! actions, the waits and the open rules, with the keys that act on them and on a contract of home, and the confirm
-//! of the end of a contract and of the delete of a rule.
+//! actions, the waits and the open rules, with the keys that act on them, on a contract of home and on a live agent,
+//! the end of a contract that waits for the confirm, and the answer to the confirm.
 
 use std::borrow::Cow;
 
+use super::confirm::Confirming;
 use super::page::PageLine;
 use super::{HomeKey, HomeLine, Mark, Model, View};
 use crate::host::ParleyEnd;
@@ -192,14 +193,15 @@ impl Model {
         self.store.watched().map_or(&[], |store| &store.persons)
     }
 
-    /// The end of a contract that waits for `y`, while it waits.
-    pub fn ending(&self) -> Option<&Ending> {
-        self.ending.as_ref()
+    /// The end of a contract or the stop of an agent that waits for `y`, while it waits.
+    pub fn confirming(&self) -> Option<&Confirming> {
+        self.confirming.as_ref()
     }
 
     /// The request of `key` on the line of the cursor of home or of the page: `y` approves a held action and marks a
     /// draft sent, `x` drops either, and `u` marks a sent message as a draft. On a contract of home, `d` and `x` make
-    /// its end as done or as dropped wait for the confirm, and give no request. It gives nothing on another line, while
+    /// its end as done or as dropped wait for the confirm, and give no request. On the agent view and the map, `x` makes
+    /// the stop of the live agent wait for the confirm, and gives no request. It gives nothing on another line, while
     /// a list of the page is open, and in another view.
     pub fn store_key(&mut self, key: StoreKey) -> Option<Request> {
         let line = match &self.view {
@@ -211,11 +213,11 @@ impl Model {
                         StoreKey::Drop => ParleyEnd::Dropped,
                         StoreKey::Yes | StoreKey::Undo => return None,
                     };
-                    self.ending = Some(Ending {
+                    self.confirming = Some(Confirming::End(Ending {
                         slug: parley.slug.clone(),
                         title: parley.title.clone(),
                         end,
-                    });
+                    }));
                     return None;
                 }
                 HomeLine::Agent(_)
@@ -231,13 +233,15 @@ impl Model {
                 PageLine::Store(line) => line,
                 PageLine::Rule(_) => return None,
             },
-            View::Agent(_)
-            | View::Library(_)
-            | View::Map(_)
-            | View::Log(_)
-            | View::Parley(_)
-            | View::New(_)
-            | View::Preview(_) => return None,
+            View::Agent(_) | View::Map(_) => {
+                if key == StoreKey::Drop {
+                    self.confirming = self.stoppable().map(Confirming::Stop);
+                }
+                return None;
+            }
+            View::Library(_) | View::Log(_) | View::Parley(_) | View::New(_) | View::Preview(_) => {
+                return None;
+            }
         };
 
         match (line, key) {
@@ -263,16 +267,14 @@ impl Model {
         }
     }
 
-    /// The answer to the confirm: on home, the end of the contract that waits, as `Request::End` when `yes`, else the
-    /// delete of a rule that waits, as `confirm_delete` gives it. The end or the delete no longer waits.
+    /// The answer to the confirm: on home, the agent view or the map, the end of the contract or the stop of the agent
+    /// that waits, as its request when `yes`; else the delete of a rule that waits, as `confirm_delete` gives it. The
+    /// end, the stop or the delete no longer waits.
     pub fn confirm(&mut self, yes: bool) -> Option<Request> {
-        if matches!(self.view, View::Home)
-            && let Some(ending) = self.ending.take()
+        if matches!(self.view, View::Home | View::Agent(_) | View::Map(_))
+            && let Some(confirming) = self.confirming.take()
         {
-            return yes.then_some(Request::End {
-                slug: ending.slug,
-                status: ending.end,
-            });
+            return yes.then(|| confirming.request());
         }
 
         self.confirm_delete(yes)

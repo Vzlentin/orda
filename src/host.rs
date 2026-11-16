@@ -526,10 +526,14 @@ pub fn spawn(
     Connection::open(env, project)?.request(&line)
 }
 
-/// Stops the child `handle` of `caller`, and the children that it spawned, from a `stop` that closes after its reply.
-pub fn stop(env: &Env, project: &str, caller: &Caller, handle: &str) -> Result<(), Error> {
+/// Stops `target` as `caller`, from a `stop` that closes after its reply. A child stops with the children that it
+/// spawned. The caller `cli` stops any child, and aborts the turn of a conversation that is no child.
+pub fn stop(env: &Env, project: &str, caller: &str, target: &Target) -> Result<(), Error> {
+    let mut line = to("stop", target);
+    line["caller"] = json!(caller);
+
     Connection::open(env, project)?
-        .request::<IgnoredAny>(&json!({ "type": "stop", "caller": caller.id, "handle": handle }))
+        .request::<IgnoredAny>(&line)
         .map(|_| ())
 }
 
@@ -786,6 +790,9 @@ pub fn watch_tree(env: &Env, project: &str) -> Result<(Connection, Tree), Error>
 
 /// The caller of the writes of Orda to the store.
 pub const CALLER: &str = "orda";
+
+/// The caller of the stops of agents that the user asks for: the host lets it stop any agent.
+pub const CLI: &str = "cli";
 
 /// Opens a connection to the host of `project`, and sends `watch-project`. It gives the connection, whose events are
 /// `project::Event`s, and the store of the reply.

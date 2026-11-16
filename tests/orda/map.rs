@@ -4,11 +4,13 @@ use std::time::Duration;
 
 use orda::app::App;
 use orda::day::Zone;
+use orda::host::VERSION;
 use orda::model::agent::Note;
-use orda::model::map::{self, Move, Phase, Source, Took};
+use orda::model::map::{self, Move, Phase, Session, Source, Took};
 use orda::model::read::Read;
+use orda::model::todo::Classifier;
 use orda::model::walk::Cursor;
-use orda::model::{Model, Place, Project, Run, Runs, State, View};
+use orda::model::{Model, Place, Project, Run, Runs, State, View, Watch};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Size;
 use ratatui::style::Color;
@@ -567,6 +569,11 @@ fn the_map_of_a_running_run_is_read_again_at_each_read_of_the_runs_until_the_run
 
 /// The model on the map of a ship that works at `implement`, which started 12 minutes and 34 seconds before the read.
 pub fn at_work() -> Model {
+    at_work_with(Vec::new())
+}
+
+/// The model of `at_work`, with `sessions` under `implement`.
+pub fn at_work_with(sessions: Vec<Session>) -> Model {
     let project = Project {
         name: "orda".to_owned(),
         dir: "/orda".into(),
@@ -611,7 +618,7 @@ pub fn at_work() -> Model {
         phases: vec![Phase {
             text: "implement".to_owned(),
             child: None,
-            sessions: Vec::new(),
+            sessions,
             elapsed: Some(Took(754)),
         }],
         report: Vec::new(),
@@ -636,6 +643,32 @@ fn a_box_at_work_shows_the_time_since_its_start_as_its_first_fact() {
             screen,
             "{heading}"
         );
+    }
+}
+
+#[test]
+fn the_map_of_a_running_run_offers_r_only_while_no_host_runs() {
+    // With no host, `workflows resume` starts the host, and the run goes on.
+    let mut model = at_work();
+    assert!(model.resume().is_some());
+
+    model.set_host(orda::model::Host::Watched(Watch {
+        agents: Vec::new(),
+        todos: Vec::new(),
+        classifier: Classifier::Working,
+        parleys: Vec::new(),
+        version: VERSION,
+        live: 0,
+    }));
+
+    assert_eq!(model.resume(), None);
+    for (width, keys) in [
+        (40, "enter down · esc up"),
+        (100, " ←→ ↑↓ move · enter down · esc up"),
+        (160, " ←→ ↑↓ move · enter down · esc up"),
+    ] {
+        let screen = model_screen(&model, width, 12);
+        assert_eq!(screen[11], format!("{keys:0$}", usize::from(width)));
     }
 }
 

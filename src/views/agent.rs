@@ -12,15 +12,14 @@ use super::marks::{self, Marked};
 use super::{MUTED, TEXT, color};
 use crate::model::agent::{AgentView, Answer};
 
-/// The key line of the agent view.
-const KEYS: &str = "↑↓ scroll · o open in Pi, beside Orda · esc up";
-
-/// The key line of the agent view below 60 columns.
-const SHORT_KEYS: &str = "↑↓ scroll · o open in Pi · esc up";
-
-/// The key line of the agent view, in its short form when `short`.
-pub fn keys(short: bool) -> &'static str {
-    if short { SHORT_KEYS } else { KEYS }
+/// The key line of the agent view, in its short form below 60 columns when `short`, with `x stop` when `stop`.
+pub fn keys(short: bool, stop: bool) -> &'static str {
+    match (short, stop) {
+        (false, false) => "↑↓ scroll · o open in Pi, beside Orda · esc up",
+        (false, true) => "↑↓ scroll · o open in Pi, beside Orda · x stop · esc up",
+        (true, false) => "↑↓ scroll · o open in Pi · esc up",
+        (true, true) => "↑↓ scroll · o in Pi · x stop · esc up",
+    }
 }
 
 /// The columns of a label, with the spaces after it.

@@ -3,7 +3,7 @@
 
 use super::agent::{Above, AgentView, Leaf};
 use super::library::Library;
-use super::map::{Below, Level, Move, Outcome, Stage, Tree, Try};
+use super::map::{Below, Level, Move, Outcome, Resume, Stage, Tree, Try};
 use super::read::Reread;
 use super::{Model, Open, View};
 
@@ -311,12 +311,17 @@ impl Map {
         }
     }
 
-    /// Whether `R` resumes its run: the map read its run, and the state of the run lets `R` resume it.
-    pub fn resumable(&self) -> bool {
+    /// Whether `R` resumes its run: the map read its run, and the state of the run lets `R` resume it, `hosted` when the
+    /// watch of the tree runs.
+    fn resumable(&self, hosted: bool) -> bool {
         self.walk
             .state
             .ready()
-            .is_some_and(|walk| walk.tree.resumable)
+            .is_some_and(|walk| match walk.tree.resume {
+                Resume::Never => false,
+                Resume::NoHost => !hosted,
+                Resume::Always => true,
+            })
     }
 
     /// The name of the log of the step of the box of the cursor, when the map read its run and the box has one.
@@ -359,7 +364,9 @@ impl Model {
     /// On a map of a run that `R` resumes, the resume of that run, at any level of the map.
     pub fn resume(&self) -> Option<Open> {
         match &self.view {
-            View::Map(map) if map.resumable() => Some(Open::Resume(map.id.clone())),
+            View::Map(map) if map.resumable(self.host.watched().is_some()) => {
+                Some(Open::Resume(map.id.clone()))
+            }
             _ => None,
         }
     }

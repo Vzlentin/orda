@@ -1,7 +1,7 @@
 //! The store of the project that the host keeps: its persons, rules, threads, held actions, parleys and asks, and the
 //! degraded states of the host, from the `watch-project` of the host, and the thread that watches it, so that the watch
-//! blocks no key and no draw. Also the requests that change the store, which the queue sends, and the read of a thread,
-//! on a thread of its own.
+//! blocks no key and no draw. Also the requests that change the store or stop an agent, which the queue sends, the
+//! replies of a write of asks, and the read of a thread, on a thread of its own.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::env::Env;
 use crate::host::{self, Connection, Error, ParleyEnd};
-use crate::model::agent::{Note, Noted};
+use crate::model::agent::{Note, Noted, Target};
 use crate::watch::{Link, Outbox, Report, Watcher};
 
 /// Who said or wrote something: a person, or the user.
@@ -588,7 +588,7 @@ pub enum RuleChange {
     Delete { id: u64 },
 }
 
-/// A change of the store of the host.
+/// A change of the store of the host, or a stop of an agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     /// Approve or drop the held action with this ID.
@@ -599,6 +599,8 @@ pub enum Request {
     Rule(RuleChange),
     /// End the contract `slug` as `status`.
     End { slug: String, status: ParleyEnd },
+    /// Stop the agent `target` as `cli`.
+    Stop(Target),
 }
 
 /// Sends `request` to the host of `project`, and waits for its reply. An error goes to `sender` as a failed note, and a
@@ -609,6 +611,7 @@ pub fn send<M: From<Noted>>(env: &Env, project: String, request: Request, sender
         Request::Mark(id, mark) => host::mark(env, &project, id, mark).err(),
         Request::Rule(change) => host::rule(env, &project, &change).err(),
         Request::End { slug, status } => host::end_parley(env, &project, &slug, status).err(),
+        Request::Stop(target) => host::stop(env, &project, host::CLI, &target).err(),
     };
 
     if let Some(error) = error {

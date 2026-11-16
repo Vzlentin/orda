@@ -31,6 +31,7 @@ mod prompts;
 mod rules;
 mod runs;
 mod sources;
+mod stop;
 mod store;
 mod support;
 mod term;

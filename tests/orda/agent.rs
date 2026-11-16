@@ -212,7 +212,7 @@ fn enter_on_khan_opens_its_agent_with_the_todos_of_the_tree_and_its_last_answer(
                 " answer   I start the campaign.",
                 " prompt   orda: agents, a todo and a view",
                 "",
-                " ↑↓ scroll · o open in Pi, beside Orda · esc up",
+                " ↑↓ scroll · o open in Pi, beside Orda · x stop · esc up",
             ],
             100
         )

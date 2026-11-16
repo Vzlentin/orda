@@ -162,6 +162,51 @@ prompt   ## memory
  ↑↓ scroll · o open in Pi, beside Orda · esc up                                                                                                                 
 ```
 
+## Agent with a stop to confirm (40 columns)
+
+```text
+khan                                    
+                                        
+khan    anthropic/claude-opus-4-5 · high
+                                        
+todos    ✓ 1 campaign · item 1 of 2     
+         ◉ 2 campaign · item 2 of 2     
+answer   I start the campaign.          
+prompt   orda: agents, a todo and a view
+                                        
+stop khan? y/n                          
+```
+
+## Agent with a stop to confirm (100 columns)
+
+```text
+ khan                                                                                        ◉ busy 
+                                                                                                    
+ khan                                                              anthropic/claude-opus-4-5 · high 
+                                                                                                    
+ todos    ✓ 1 campaign · item 1 of 2                                                                
+          ◉ 2 campaign · item 2 of 2                                                                
+ answer   I start the campaign.                                                                     
+ prompt   orda: agents, a todo and a view                                                           
+                                                                                                    
+ stop khan? y/n                                                                                     
+```
+
+## Agent with a stop to confirm (160 columns)
+
+```text
+ khan                                                                                                                                                    ◉ busy 
+                                                                                                                                                                
+ khan                                                                                                                          anthropic/claude-opus-4-5 · high 
+                                                                                                                                                                
+ todos    ✓ 1 campaign · item 1 of 2                                                                                                                            
+          ◉ 2 campaign · item 2 of 2                                                                                                                            
+ answer   I start the campaign.                                                                                                                                 
+ prompt   orda: agents, a todo and a view                                                                                                                       
+                                                                                                                                                                
+ stop khan? y/n                                                                                                                                                 
+```
+
 ## New (100 columns)
 
 ```text
@@ -1638,6 +1683,46 @@ enter down · esc up · R resume
                                                      ┗━━━━━━━━━━━━━━━━━━━━━━┛                                                                                   
                                                                                                                                                                 
  ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+```
+
+## Map with a stop to confirm (40 columns)
+
+```text
+ship  Follow a running run o…  ◉ running
+                                        
+✓ research                        5m 24s
+✓ plan                           10m 43s
+◉ implement                      12m 34s
+                                        
+stop implementer? y/n                   
+```
+
+## Map with a stop to confirm (100 columns)
+
+```text
+ ship  Follow a running run on home and on the map                                        ◉ running 
+                                                                                                    
+   ╭────────────╮   ╭────────────╮   ┏━━━━━━━━━━━━━┓                                                
+   │ ✓ research │───│ ✓ plan     │───┃ ◉ implement ┃                                                
+   │   5m 24s   │   │   10m 43s  │   ┃   12m 34s   ┃                                                
+   ╰────────────╯   ╰────────────╯   ┃   +120 −14  ┃                                                
+                                     ┗━━━━━━━━━━━━━┛                                                
+                                                                                                    
+ stop implementer? y/n                                                                              
+```
+
+## Map with a stop to confirm (160 columns)
+
+```text
+ ship  Follow a running run on home and on the map                                                                                                    ◉ running 
+                                                                                                                                                                
+   ╭────────────────────╮   ╭────────────────────╮   ┏━━━━━━━━━━━━━━━━━━━━━━┓                                                                                   
+   │ ✓ research         │───│ ✓ plan             │───┃ ◉ implement          ┃                                                                                   
+   │   5m 24s           │   │   10m 43s          │   ┃   12m 34s            ┃                                                                                   
+   ╰────────────────────╯   ╰────────────────────╯   ┃   +120 −14           ┃                                                                                   
+                                                     ┗━━━━━━━━━━━━━━━━━━━━━━┛                                                                                   
+                                                                                                                                                                
+ stop implementer? y/n                                                                                                                                          
 ```
 
 ## Map of a failed run (40 columns)

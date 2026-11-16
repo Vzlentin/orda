@@ -164,8 +164,14 @@ pub fn answer<M: From<Unsent>>(
 /// Stops the kurultai `handle` on the host of `project` as the project agent, which spawned it, and waits for its reply.
 /// It sends the error to `sender` when the stop fails.
 pub fn stop<M: From<Noted>>(env: &Env, project: String, handle: &str, sender: &Sender<M>) {
-    let stopped = host::project_agent(env, &project)
-        .and_then(|caller| host::stop(env, &project, &caller, handle));
+    let stopped = host::project_agent(env, &project).and_then(|caller| {
+        host::stop(
+            env,
+            &project,
+            &caller.id,
+            &Target::Handle(handle.to_string()),
+        )
+    });
 
     if let Err(error) = stopped {
         // The send fails only when the app ended, and then no one waits for the failure.

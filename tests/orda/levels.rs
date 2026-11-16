@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::fs;
 
 use orda::model::agent::{Answer, Leaf};
-use orda::model::map::{self, Below, Child, Level, Phase, Session, Source, Stage, Took, Tree};
+use orda::model::map::{
+    self, Below, Child, Level, Phase, Resume, Session, Source, Stage, Took, Tree,
+};
 use orda::model::{Mark, Project, RunResult, Score, State, Status};
 use orda::runs;
 use orda::workflows::Time;
@@ -617,7 +619,7 @@ fn a_resumed_ship_has_one_try_for_each_step_with_the_times_of_workflows() {
 #[test]
 fn r_does_not_resume_a_ship_that_ended_done_after_a_resume() {
     // `workflows resume` of a done run only prints its result, so its map offers no `R resume`.
-    assert!(!read("map", RESUMED).resumable);
+    assert_eq!(read("map", RESUMED).resume, Resume::Never);
 
     let sandbox = Sandbox::new();
     let fixtures = copy(&sandbox, "map");
@@ -631,10 +633,11 @@ fn r_does_not_resume_a_ship_that_ended_done_after_a_resume() {
         name: "orda".to_owned(),
         dir: sandbox.dir("orda"),
     };
-    assert!(
+    assert_eq!(
         runs::tree(&env, &project, RESUMED, Time::now())
             .unwrap()
-            .resumable
+            .resume,
+        Resume::NoHost
     );
 }
 
