@@ -1,9 +1,0 @@
-{
-  "slug": "the-map-of-a-run",
-  "status": "contract",
-  "project": "orda",
-  "title": "orda: the map of a run",
-  "decisions": [
-    { "n": 1, "title": "The boxes", "answer": "a" }
-  ]
-}

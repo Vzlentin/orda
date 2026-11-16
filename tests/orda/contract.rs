@@ -1,53 +1,47 @@
 use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use orda::app::App;
 use orda::day::Zone;
+use orda::env::{Env, Program};
 use orda::host::VERSION;
 use orda::model::agent::Note;
-use orda::model::contract::{Parleys, Shelved};
 use orda::model::new::{Item, Section};
 use orda::model::todo::{Classifier, Todo};
-use orda::model::{
-    Agent, AgentPlace, AgentState, HomeLine, Host, Model, Place, Project, Role, Run, Runs, Serves,
-    State, View, Watch,
-};
-use orda::parley::{self, File};
+use orda::model::{HomeLine, Host, Model, Place, Project, Run, Runs, Serves, State, View, Watch};
+use orda::project::{ParleyStatus, Store};
 use orda::runs;
+use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
-use serde_json::json;
+use serde_json::{Value, json};
 
-use crate::preview::{open_new, pick, start as start_preview, start_args};
+use crate::preview::{pick, start_args, start_with as start_preview};
 use crate::support::{
-    Host as Served, NOW, Sandbox, fixture, fixtures_with, press, presses, screen, screen_of,
-    status, wait_until, write_parley, write_parley_as,
+    Host as Served, NOW, Sandbox, fixture, fixtures_from, press, presses, screen, screen_of,
+    status, store_event, wait_until,
 };
 
-/// The parley folder of the sandbox: the contract `levels-and-shades` of `orda`, the contract
-/// `orda-agents-a-todo-and-a-view` of `orda`, whose slug the running run of the fixtures of `contract` serves, a
-/// contract of `harness`, and a contract with no project.
-fn write_contracts(sandbox: &Sandbox) {
-    write_parley_as(sandbox, "levels-and-shades-contract", "levels-and-shades");
-    write_parley(sandbox, "orda-agents-a-todo-and-a-view");
-    write_parley(sandbox, "harness-contract");
-    write_parley(sandbox, "no-project-contract");
-}
-
-/// The app on the project `orda`, with the parley files of `write_contracts`, the runs of the fixtures of `contract`,
-/// and no host, once its first read came.
-fn start(sandbox: &Sandbox) -> App {
+/// The app on the project `orda`, with a host whose store has the parleys of the fixtures of `contract`: the contracts
+/// `levels-and-shades`, `orda-agents-a-todo-and-a-view`, whose slug the running khan of the runs of `contract` serves,
+/// and `the-map-of-a-run`, whose slug its done ship serves, and the open parley `fix-the-map` with no kurultai. Its
+/// runs are those of the fixtures of `workflows`. It waits until the store and the runs came.
+fn start_with(sandbox: &Sandbox, workflows: &str) -> (Served, App) {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
-    write_contracts(sandbox);
-    let mut app = App::start(sandbox.fake(&repo, &fixture("contract")), None).unwrap();
-    wait_until(&mut app, "the contract and the runs", |model| {
-        !model.contracts().is_empty() && !model.reading()
+    let host = Served::serve(sandbox, "orda", &fixtures_from(sandbox, "contract"));
+    let mut app = App::start(sandbox.fake(&repo, &fixture(workflows)), None).unwrap();
+    wait_until(&mut app, "the store, the tree and the runs", |model| {
+        !model.parleys().is_empty() && matches!(model.host(), Host::Watched(_)) && !model.reading()
     });
 
-    app
+    (host, app)
+}
+
+/// The app of `start_with` with the runs of the fixtures of `contract`.
+fn start(sandbox: &Sandbox) -> (Served, App) {
+    start_with(sandbox, "contract")
 }
 
 /// The slugs of the contracts of `model`.
@@ -59,15 +53,28 @@ fn slugs(model: &Model) -> Vec<&str> {
         .collect()
 }
 
-#[test]
-fn home_shows_each_contract_of_the_project_and_the_run_that_serves_its_slug() {
-    let sandbox = Sandbox::new();
-    let app = start(&sandbox);
+/// The store of the fixtures of `contract`.
+fn contract_store() -> Store {
+    let line: Value =
+        serde_json::from_str(&fs::read_to_string(fixture("contract/watch-project.jsonl")).unwrap())
+            .unwrap();
+    serde_json::from_value(line["value"].clone()).unwrap()
+}
 
-    assert_eq!(
-        slugs(app.model()),
-        ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
+/// Sends the event of the store with the lists of `value`, and the other lists empty.
+fn push(host: &Served, value: Value) {
+    host.push(
+        "watch-project",
+        &json!({ "event": store_event(value) }).to_string(),
     );
+}
+
+#[test]
+fn home_shows_each_contract_that_no_run_serves_and_an_open_parley_with_no_agent() {
+    let sandbox = Sandbox::new();
+    let (_host, app) = start(&sandbox);
+
+    assert_eq!(slugs(app.model()), ["levels-and-shades"]);
     for width in [40, 100, 160] {
         let heading = format!("Home with a contract ({width} columns)");
         let rows = screen(&heading);
@@ -81,7 +88,7 @@ fn home_shows_the_contracts_while_the_first_read_of_the_runs_runs() {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
-    write_contracts(&sandbox);
+    let _host = Served::serve(&sandbox, "orda", &fixtures_from(&sandbox, "contract"));
     let wait = sandbox.home.join("workflows.wait");
     fs::write(&wait, "").unwrap();
     let mut app = App::start(sandbox.fake(&repo, &fixture("contract")), None).unwrap();
@@ -92,52 +99,58 @@ fn home_shows_the_contracts_while_the_first_read_of_the_runs_runs() {
     assert!(app.model().reading());
     assert_eq!(
         slugs(app.model()),
-        ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
+        [
+            "levels-and-shades",
+            "orda-agents-a-todo-and-a-view",
+            "the-map-of-a-run"
+        ]
     );
 
-    // The read of the runs keeps each contract, also the one whose slug a run serves.
+    // The read of the runs takes off each contract whose slug a run serves.
     fs::remove_file(&wait).unwrap();
     wait_until(&mut app, "the runs", |model| !model.reading());
-    assert_eq!(
-        slugs(app.model()),
-        ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
-    );
+    assert_eq!(slugs(app.model()), ["levels-and-shades"]);
 }
 
 #[test]
-fn the_close_of_the_contract_screen_reads_the_parley_folder() {
+fn a_contract_that_ends_leaves_home() {
     let sandbox = Sandbox::new();
-    // A host with no agent stops the timer of the runs, so that only the close reads the parley folder.
-    let tree = json!({
-        "ok": true,
-        "value": {
-            "nodes": [
-                { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [] }
-            ]
-        }
-    });
-    let fixtures = fixtures_with(&sandbox, "watch-tree", &format!("{tree}\n"));
-    let _host = Served::serve(&sandbox, "orda", &fixtures);
-    let mut app = start(&sandbox);
-    wait_until(&mut app, "the watch of the tree", |model| {
-        matches!(model.host(), Host::Watched(_))
-    });
-    press(&mut app, KeyCode::Enter);
-    assert!(matches!(app.model().view(), View::Parley(_)));
-    app.receive(Duration::from_millis(300));
+    let (host, mut app) = start(&sandbox);
 
-    fs::remove_file(sandbox.state.join("parley/levels-and-shades.json")).unwrap();
-    press(&mut app, KeyCode::Esc);
-    assert_eq!(*app.model().view(), View::Home);
-    wait_until(&mut app, "one contract less", |model| {
-        slugs(model) == ["orda-agents-a-todo-and-a-view"]
+    push(
+        &host,
+        json!({ "parleys": [{
+            "id": 1, "slug": "levels-and-shades", "title": "Decide the levels and shades",
+            "goal": "One shade a level", "status": "done", "design_sense": "none", "at": 2, "by": "orda"
+        }] }),
+    );
+    wait_until(&mut app, "no contract", |model| {
+        model.contracts().is_empty()
     });
+}
+
+#[test]
+fn with_no_store_home_shows_no_parley_and_no_contract() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.dir("orda");
+    sandbox.repo(&repo, "main");
+    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    let mut app = App::start(sandbox.fake(&repo, &fixture("contract")), None).unwrap();
+    wait_until(&mut app, "the runs", |model| !model.reading());
+
+    assert!(app.model().parleys().is_empty());
+    assert!(
+        !app.model()
+            .home()
+            .iter()
+            .any(|line| matches!(line, HomeLine::Parley(_))),
+    );
 }
 
 #[test]
 fn the_new_screen_lists_the_same_contracts() {
     let sandbox = Sandbox::new();
-    let mut app = start(&sandbox);
+    let (_host, mut app) = start(&sandbox);
     press(&mut app, KeyCode::Char('n'));
     wait_until(&mut app, "the work items", |model| {
         !model.items().is_empty()
@@ -152,22 +165,19 @@ fn the_new_screen_lists_the_same_contracts() {
             Item::Todo(todo) => todo.text.as_str(),
         })
         .collect();
-    assert_eq!(
-        items,
-        ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
-    );
+    assert_eq!(items, ["levels-and-shades"]);
 }
 
 #[test]
-fn enter_opens_the_contract_screen_with_no_host() {
+fn enter_opens_the_contract_screen_from_the_store() {
     let sandbox = Sandbox::new();
-    let mut app = start(&sandbox);
-    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    let (_host, mut app) = start(&sandbox);
+    press(&mut app, KeyCode::Enter);
 
     let View::Parley(view) = app.model().view() else {
         panic!("no contract screen");
     };
-    assert_eq!(view.agent, None);
+    assert_eq!(view.kurultai, None);
     for width in [40, 100, 160] {
         let heading = format!("Parley contract ({width} columns)");
         let rows = screen(&heading);
@@ -196,10 +206,9 @@ fn enter_opens_the_contract_screen_with_no_host() {
 }
 
 #[test]
-fn a_run_that_serves_a_parley_keeps_its_title_and_its_contract() {
+fn a_run_that_serves_a_parley_has_the_title_of_the_parley_and_builds_its_contract() {
     let sandbox = Sandbox::new();
     let repo = sandbox.dir("orda");
-    write_contracts(&sandbox);
     let env = sandbox.fake(&repo, &fixture("contract"));
     let project = Project {
         name: "orda".to_owned(),
@@ -210,18 +219,32 @@ fn a_run_that_serves_a_parley_keeps_its_title_and_its_contract() {
     let runs = runs::read(&env, &project).unwrap();
     let serves = |slug: &str| Some(Serves::Parley(slug.to_owned()));
     assert_eq!(runs.home[0].serves, serves("orda-agents-a-todo-and-a-view"));
-    assert_eq!(runs.ended[0].serves, serves("fix-the-map"));
-    model.shelve(parley::shelf(&env));
-    model.read("orda", Ok(runs));
+    assert_eq!(runs.ended[0].serves, serves("the-map-of-a-run"));
+    model.set_store(Link::Watched(contract_store()));
+    model.read("orda", Ok(runs.clone()));
 
-    // Each run keeps the title of workflows, and no parley file gives it one.
-    let fix = sandbox.state.join("parley/fix-the-map.json");
+    assert_eq!(model.runs()[0].title, "orda: agents, a todo and a view");
+    assert_eq!(model.ended()[0].title, "orda: the map of a run");
+    assert_eq!(slugs(&model), ["levels-and-shades"]);
+
+    // With no parley of its slug in the store, a run keeps the title of workflows.
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    model.read("orda", Ok(runs));
     assert_eq!(model.runs()[0].title, "Build the agents of orda");
-    assert_eq!(model.ended()[0].title, fix.display().to_string());
+
+    // A store that comes after the read gives the titles, also of a parley that is done or dropped.
+    let mut store = contract_store();
+    for parley in &mut store.parleys {
+        parley.status = ParleyStatus::Done;
+        parley.title.push_str(" (done)");
+    }
+    model.set_store(Link::Watched(store));
     assert_eq!(
-        slugs(&model),
-        ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
+        model.runs()[0].title,
+        "orda: agents, a todo and a view (done)"
     );
+    assert_eq!(model.ended()[0].title, "orda: the map of a run (done)");
+    assert!(model.parleys().is_empty());
 }
 
 #[test]
@@ -231,6 +254,25 @@ fn a_run_that_serves_a_todo_has_the_text_of_the_open_todo_else_its_title() {
         dir: PathBuf::from("/orda"),
     };
     let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    let run = |id: &str, todo: u64| Run {
+        id: id.to_owned(),
+        workflow: "ship".to_owned(),
+        title: "the title of workflows".to_owned(),
+        status: status(State::Running),
+        place: Place::Status,
+        started: None,
+        serves: Some(Serves::Todo(todo)),
+    };
+
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: vec![run("2", 7), run("1", 8)],
+            ended: Vec::new(),
+        }),
+    );
+
+    // The tree comes after the read of the runs.
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
         todos: vec![Todo {
@@ -243,24 +285,6 @@ fn a_run_that_serves_a_todo_has_the_text_of_the_open_todo_else_its_title() {
         version: VERSION,
         live: 0,
     }));
-    let run = |id: &str, todo: u64| Run {
-        id: id.to_owned(),
-        workflow: "ship".to_owned(),
-        title: "the title of workflows".to_owned(),
-        status: status(State::Running),
-        place: Place::Status,
-        started: None,
-        serves: Some(Serves::Todo(todo)),
-        item: None,
-    };
-
-    model.read(
-        "orda",
-        Ok(Runs {
-            home: vec![run("2", 7), run("1", 8)],
-            ended: Vec::new(),
-        }),
-    );
 
     let titles: Vec<&str> = model.runs().iter().map(|run| run.title.as_str()).collect();
     assert_eq!(titles, ["Rename the todo states", "the title of workflows"]);
@@ -273,33 +297,9 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
         dir: PathBuf::from("/orda"),
     };
     let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
-    model.shelve(Parleys {
-        started: Instant::now(),
-        dir: PathBuf::from("/state/parley"),
-        items: PathBuf::from("/state/orda/items"),
-        files: vec![Shelved {
-            slug: "c".to_owned(),
-            path: PathBuf::from("/state/parley/c.json"),
-            real: None,
-            file: Some(File {
-                status: Some("contract".to_owned()),
-                title: Some("The c".to_owned()),
-                goal: None,
-                project: Some("orda".to_owned()),
-                asks: Vec::new(),
-            }),
-        }],
-    });
+    model.set_store(Link::Watched(contract_store()));
     model.set_host(Host::Watched(Watch {
-        agents: vec![Agent {
-            id: "p".to_owned(),
-            role: Role::Parley,
-            title: "A question".to_owned(),
-            state: AgentState::Idle,
-            place: AgentPlace::State,
-            todos: Vec::new(),
-            since: None,
-        }],
+        agents: Vec::new(),
         todos: Vec::new(),
         classifier: Classifier::Working,
         parleys: Vec::new(),
@@ -307,90 +307,96 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
         live: 0,
     }));
 
-    // The contract shows while the first read of the runs runs, and after it.
+    // The contracts show while the first read of the runs runs, and after it, before the open parley with no agent.
     assert!(model.reading());
     let home = model.home();
-    assert!(matches!(home[0], HomeLine::Contract(contract) if contract.slug == "c"));
-    assert!(matches!(home[1], HomeLine::Agent(_)));
+    assert!(
+        matches!(home[0], HomeLine::Parley(parley) if parley.slug == "levels-and-shades" && parley.contract)
+    );
+    assert!(
+        matches!(home[3], HomeLine::Parley(parley) if parley.slug == "fix-the-map" && !parley.contract)
+    );
     model.read("orda", Ok(Runs::default()));
 
     let home = model.home();
-    assert!(matches!(home[0], HomeLine::Contract(contract) if contract.slug == "c"));
-    assert!(matches!(home[1], HomeLine::Agent(_)));
+    assert!(matches!(home[0], HomeLine::Parley(parley) if parley.slug == "levels-and-shades"));
+    assert!(matches!(home[3], HomeLine::Parley(parley) if parley.slug == "fix-the-map"));
 }
 
 #[test]
-fn a_read_of_the_parley_folder_that_started_earlier_does_not_replace_a_later_one() {
-    let project = Project {
-        name: "orda".to_owned(),
-        dir: PathBuf::from("/orda"),
-    };
-    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
-    let t0 = Instant::now();
-    let read = |millis: u64, slug: &str| Parleys {
-        started: t0 + Duration::from_millis(millis),
-        dir: PathBuf::from("/state/parley"),
-        items: PathBuf::from("/state/orda/items"),
-        files: vec![Shelved {
-            slug: slug.to_owned(),
-            path: PathBuf::from(format!("/state/parley/{slug}.json")),
-            real: None,
-            file: None,
-        }],
-    };
+fn enter_on_an_open_parley_with_no_agent_takes_it_and_spawns_a_kurultai_that_serves_it() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = start(&sandbox);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
 
-    model.shelve(read(2, "later"));
-    model.shelve(read(1, "earlier"));
-    assert_eq!(model.parleys().files[0].slug, "later");
-    model.shelve(read(3, "last"));
-    assert_eq!(model.parleys().files[0].slug, "last");
+    wait_until(
+        &mut app,
+        "the parley view",
+        |model| matches!(model.view(), View::Parley(view) if view.slug == "fix-the-map"),
+    );
+    let requests: Vec<Value> = host
+        .requests()
+        .into_iter()
+        .filter(|request| matches!(request["type"].as_str(), Some("parley" | "spawn")))
+        .collect();
+    assert_eq!(requests[0]["action"], "take");
+    assert_eq!(requests[0]["caller"], "orda");
+    assert_eq!(requests[0]["slug"], "fix-the-map");
+    assert_eq!(requests[1]["type"], "spawn");
+    assert_eq!(requests[1]["name"], "kurultai: fix-the-map");
+    assert_eq!(requests[1]["serves"], json!({ "parley": "fix-the-map" }));
+    // The task has the slug and the room of the view, and no question.
+    let prompt = requests[1]["prompt"].as_str().unwrap();
+    assert_eq!(
+        prompt.rsplit("</file>\nTask:\n").next(),
+        Some("slug: fix-the-map\nview: 0x0")
+    );
+    assert_eq!(requests.len(), 2);
 }
 
-/// The slugs of the contracts that the runs of the fixtures of `built` build, each with its link in
-/// `<state>/orda/items/`.
+/// The slugs of the contracts that the runs of the fixtures of `built` serve.
 const BUILT: [&str; 3] = [
     "levels-and-shades",
     "orda-agents-a-todo-and-a-view",
     "the-map-of-a-run",
 ];
 
-/// The app on the project `orda`, with the parley files of `write_contracts` and `the-map-of-a-run`, the runs of the
-/// fixtures of `built`, the links that their starts made, and the item file of the run that builds no contract, once
-/// its first read came.
-fn start_built(sandbox: &Sandbox) -> App {
-    let repo = sandbox.dir("orda");
-    sandbox.repo(&repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo }).to_string());
-    write_contracts(sandbox);
-    write_parley(sandbox, "the-map-of-a-run");
-    let items = sandbox.state.join("orda/items");
-    fs::create_dir_all(&items).unwrap();
-    for slug in BUILT {
-        symlink(
-            sandbox.state.join(format!("parley/{slug}.json")),
-            items.join(format!("{slug}.md")),
-        )
-        .unwrap();
-    }
-    fs::write(
-        sandbox.dir("items").join("add-a-name-option.md"),
-        "Add a name option\n",
-    )
-    .unwrap();
-    let mut app = App::start(sandbox.fake(&repo, &fixture("built")), None).unwrap();
-    wait_until(&mut app, "the parley files and the runs", |model| {
-        !model.parleys().files.is_empty() && !model.reading()
+/// The app of `start_with` with the runs of the fixtures of `built`, which serve the three contracts, and with no open
+/// parley in the store, once the store had the event.
+fn start_built(sandbox: &Sandbox) -> (Served, App) {
+    let (host, mut app) = start_with(sandbox, "built");
+    push(
+        &host,
+        json!({ "removed": {
+            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [4], "asks": []
+        } }),
+    );
+    wait_until(&mut app, "no open parley", |model| {
+        model.parleys().iter().all(|parley| parley.contract)
     });
 
-    app
+    (host, app)
 }
 
 #[test]
-fn a_run_whose_item_links_a_contract_has_its_title_and_the_contract_leaves_home_and_new() {
+fn a_run_that_serves_a_contract_has_its_title_and_the_contract_leaves_home_and_new() {
     let sandbox = Sandbox::new();
-    let mut app = start_built(&sandbox);
+    let (_host, mut app) = start_built(&sandbox);
 
     assert!(app.model().contracts().is_empty());
+    let served: Vec<_> = app
+        .model()
+        .runs()
+        .iter()
+        .filter_map(|run| run.serves.clone())
+        .collect();
+    assert_eq!(
+        served,
+        [
+            Serves::Parley(BUILT[0].to_owned()),
+            Serves::Parley(BUILT[1].to_owned())
+        ]
+    );
     let titles: Vec<&str> = app
         .model()
         .runs()
@@ -426,7 +432,7 @@ fn a_run_whose_item_links_a_contract_has_its_title_and_the_contract_leaves_home_
 #[test]
 fn the_library_has_the_title_of_the_contract_also_for_a_swept_run() {
     let sandbox = Sandbox::new();
-    let mut app = start_built(&sandbox);
+    let (_host, mut app) = start_built(&sandbox);
     press(&mut app, KeyCode::Tab);
 
     let titles: Vec<&str> = app
@@ -449,11 +455,8 @@ fn the_library_has_the_title_of_the_contract_also_for_a_swept_run() {
 #[test]
 fn the_map_of_a_run_from_a_contract_has_the_title_of_the_contract() {
     let sandbox = Sandbox::new();
-    let mut app = start_built(&sandbox);
-    presses(
-        &mut app,
-        &[KeyCode::Down, KeyCode::Down, KeyCode::Down, KeyCode::Enter],
-    );
+    let (_host, mut app) = start_built(&sandbox);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Enter]);
     wait_until(
         &mut app,
         "the map",
@@ -467,95 +470,66 @@ fn the_map_of_a_run_from_a_contract_has_the_title_of_the_contract() {
     }
 }
 
-#[test]
-fn the_read_of_the_runs_gives_the_canonical_path_of_an_item_and_nothing_for_a_link_that_does_not_resolve()
- {
-    let sandbox = Sandbox::new();
-    let repo = sandbox.dir("orda");
-    write_contracts(&sandbox);
-    write_parley(&sandbox, "the-map-of-a-run");
-    let items = sandbox.state.join("orda/items");
-    fs::create_dir_all(&items).unwrap();
-    symlink(
-        sandbox.state.join("parley/levels-and-shades.json"),
-        items.join("levels-and-shades.md"),
-    )
-    .unwrap();
-    // The link of this contract points to a file that is gone.
-    symlink(
-        sandbox.state.join("parley/gone.json"),
-        items.join("orda-agents-a-todo-and-a-view.md"),
-    )
-    .unwrap();
-    let env = sandbox.fake(&repo, &fixture("built"));
-    let project = Project {
-        name: "orda".to_owned(),
-        dir: repo,
-    };
-
-    let runs = runs::read(&env, &project).unwrap();
-    let item = |id: &str| {
-        runs.home
-            .iter()
-            .find(|run| run.id == id)
-            .map(|run| run.item.clone())
-            .unwrap()
-    };
-    assert_eq!(
-        item("20261113T130003-b0b0b003"),
-        Some(sandbox.state.join("parley/levels-and-shades.json"))
-    );
-    assert_eq!(item("20261113T130002-b0b0b002"), None);
-    // No item file, and no link.
-    assert_eq!(item("20261113T130004-b0b0b004"), None);
-    assert_eq!(runs.ended[1].item, None);
-
-    // A run with no item links no contract, so its contract stays.
-    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
-    model.shelve(parley::shelf(&env));
-    model.read("orda", Ok(runs));
-    assert_eq!(
-        slugs(&model),
-        ["orda-agents-a-todo-and-a-view", "the-map-of-a-run"]
-    );
+/// The environment of `env` with the fake `harness` of the fixtures.
+fn fake_harness(env: Env) -> Env {
+    Env {
+        harness: Program {
+            name: "sh".to_owned(),
+            args: vec![fixture("bin/harness").display().to_string()],
+        },
+        ..env
+    }
 }
 
 #[test]
-fn r_on_a_contract_replaces_an_old_link_and_a_link_that_fails_starts_no_run() {
+fn r_on_a_contract_serves_its_slug_with_the_text_of_parley_show_and_a_show_that_fails_starts_no_run()
+ {
     let sandbox = Sandbox::new();
-    let items = sandbox.state.join("orda/items");
-    fs::create_dir_all(&items).unwrap();
-    let link = items.join("orda-agents-a-todo-and-a-view.md");
-    fs::write(&link, "an old file").unwrap();
-    let mut app = start_preview(&sandbox, &fixture("new"));
+    fs::write(
+        sandbox.home.join("harness.out"),
+        "# orda: agents, a todo and a view\n\nThe goal.\n",
+    )
+    .unwrap();
+    let mut app = start_preview(&sandbox, &fixture("new"), fake_harness);
     press(&mut app, KeyCode::Down);
     pick(&mut app, 4);
     press(&mut app, KeyCode::Char('R'));
 
-    assert!(start_args(&sandbox, &mut app).contains(&link.display().to_string()));
+    let repo = sandbox.home.join("orda").display().to_string();
     assert_eq!(
-        fs::canonicalize(&link).unwrap(),
-        sandbox
-            .state
-            .join("parley/orda-agents-a-todo-and-a-view.json")
+        start_args(&sandbox, &mut app),
+        [
+            "thermoloop",
+            "--background",
+            "--json",
+            "--serves",
+            "orda-agents-a-todo-and-a-view",
+            "--repo",
+            &repo,
+            "--item",
+            "# orda: agents, a todo and a view",
+            "",
+            "The goal.",
+        ]
+    );
+    assert!(
+        fs::read_to_string(sandbox.home.join("harness.log"))
+            .unwrap()
+            .contains("--project\norda\nparley\nshow\norda-agents-a-todo-and-a-view\n"),
     );
 
-    // A file in place of the folder of the links fails the start, with no call of workflows.
+    // A show that fails ends the start with its error, with no call of workflows.
     fs::remove_file(sandbox.home.join("start.args")).unwrap();
-    fs::remove_dir_all(&items).unwrap();
-    fs::write(&items, "").unwrap();
-    open_new(&mut app);
+    fs::write(sandbox.home.join("harness.fail"), "Unknown parley\n").unwrap();
+    crate::preview::open_new(&mut app);
     press(&mut app, KeyCode::Down);
     pick(&mut app, 4);
     press(&mut app, KeyCode::Char('R'));
     wait_until(&mut app, "the error", |model| model.note().is_some());
-    assert!(
-        matches!(app.model().note(), Some(Note::Failed(error)) if error.starts_with(&format!("{}: ", link.display()))),
-        "{:?}",
-        app.model().note()
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed("Unknown parley".to_owned()))
     );
     assert!(matches!(app.model().view(), View::Preview(_)));
-    // Only the first start stays, until a read of the runs has its run.
-    assert_eq!(app.model().starts().len(), 1);
     assert!(!sandbox.home.join("start.args").exists());
 }

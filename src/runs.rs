@@ -1,13 +1,11 @@
-//! The runs of home and the library: one read of `workflows list`, and the thread that reads the parley files and then
-//! the runs, so that a read blocks no key and no draw. Orda runs no Git command for a run: the list tells which runs
-//! ended swept. Also the read of the map of a run from one `workflows show`, and of a log of a run from one
-//! `workflows log`, each on a thread of its own, and the resume of
-//! a run from its map with `workflows resume`, which the queue sends: a resume that succeeds asks the reader to read the
-//! runs again.
+//! The runs of home and the library: one read of `workflows list`, and the thread that reads the runs, so that a read
+//! blocks no key and no draw. Orda runs no Git command for a run: the list tells which runs ended swept. Also the read
+//! of the map of a run from one `workflows show`, and of a log of a run from one `workflows log`, each on a thread of
+//! its own, and the resume of a run from its map with `workflows resume`, which the queue sends: a resume that succeeds
+//! asks the reader to read the runs again.
 
 use std::collections::HashMap;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -16,11 +14,9 @@ use crate::day;
 use crate::env::Env;
 use crate::host::Todo;
 use crate::model::agent::{Leaf, Note, Noted};
-use crate::model::contract::Parleys;
 use crate::model::log::LogRead;
 use crate::model::map::{self, Child, Phase, Session, Source, Took, Tree};
 use crate::model::{self, Ended, Mark, Project, Run, Runs};
-use crate::parley;
 use crate::workflows::{
     self, Call, Conversations, Entry, Kind, Listed, ListedRun, SUMMARIZER, Time,
 };
@@ -43,10 +39,6 @@ pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
 
     for run in listed {
         let started = run.started_at.and_then(Time::epoch_millis);
-        let item = run
-            .item
-            .as_deref()
-            .and_then(|item| fs::canonicalize(item).ok());
 
         if run.status.ended() {
             runs.ended.push(Ended {
@@ -61,11 +53,10 @@ pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
                     .and_then(Path::file_name)
                     .map(|name| name.to_string_lossy().into_owned()),
                 serves: run.serves.clone(),
-                item: item.clone(),
             });
         }
 
-        runs.home.extend(line(run, started, item));
+        runs.home.extend(line(run, started));
     }
 
     runs.home.sort_by(|a, b| {
@@ -82,9 +73,8 @@ fn needs_you(run: &Run) -> bool {
     run.status.mark() == Mark::NeedsYou
 }
 
-/// The line of home of `run` with its start `started` and the canonical path `item` of its work item, or nothing when
-/// it is not on home.
-fn line(run: ListedRun, started: Option<u64>, item: Option<PathBuf>) -> Option<Run> {
+/// The line of home of `run` with its start `started`, or nothing when it is not on home.
+fn line(run: ListedRun, started: Option<u64>) -> Option<Run> {
     let unswept = run.repository.is_some() && run.swept.is_none();
     let place = model::place(&run.status, run.question.as_deref(), &run.steps, unswept)?;
 
@@ -96,7 +86,6 @@ fn line(run: ListedRun, started: Option<u64>, item: Option<PathBuf>) -> Option<R
         place,
         started,
         serves: run.serves,
-        item,
     })
 }
 
@@ -118,9 +107,8 @@ pub enum Ask {
     Timed(bool),
 }
 
-/// The thread that reads the parley files and then the runs: at its start, at a request, and `PERIOD` after the end of
-/// each read while its timer is on. It sends the parley files before it reads the runs, so that the contracts show
-/// before the runs. It ends when the last clone of its `Reader` drops.
+/// The thread that reads the runs: at its start, at a request, and `PERIOD` after the end of each read while its timer is
+/// on. It ends when the last clone of its `Reader` drops.
 #[derive(Clone, Debug)]
 pub struct Reader {
     asks: Sender<Ask>,
@@ -128,7 +116,7 @@ pub struct Reader {
 
 impl Reader {
     /// Starts the thread with a read of `project`, with the timer on. It sends its reads to `reads`.
-    pub fn start<M: From<Parleys> + From<Read> + Send + 'static>(
+    pub fn start<M: From<Read> + Send + 'static>(
         env: Env,
         project: Project,
         reads: Sender<M>,
@@ -146,19 +134,10 @@ impl Reader {
     }
 }
 
-fn serve<M: From<Parleys> + From<Read>>(
-    env: &Env,
-    mut project: Project,
-    asks: &Receiver<Ask>,
-    reads: &Sender<M>,
-) {
+fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, reads: &Sender<M>) {
     let mut timed = true;
 
     loop {
-        if reads.send(M::from(parley::shelf(env))).is_err() {
-            return;
-        }
-
         let runs = read(env, &project).map_err(|error| error.to_string());
         let read = Read {
             project: project.name.clone(),

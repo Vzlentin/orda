@@ -1,28 +1,30 @@
-//! The parley view: the last question of a parley agent, with its sketch and its options, or the terms of its parley
-//! file, the rows of the view that show, and the keys that answer it.
+//! The parley view: the open ask of a parley of the store, with its view and its options, its read-back, or its terms,
+//! the last answer of its kurultai, the rows of the view that show, and the keys that answer it: an answer goes into
+//! the store, and `?` and `A` go to the kurultai.
 
 use super::agent::{Note, Target};
-use super::ask::{Ask, Choice};
+use super::ask::Ask;
+use super::contract::{Parley, ParleyAsk, Stage};
 use super::map::Move;
-use super::reply::{Draft, Recipient, Reply, Submit};
-use super::{Agent, AgentPlace, Model, Open, View};
-use crate::parley::{self, File, Stage};
+use super::reply::{Draft, Recipient, Reply, Submit, To};
+use super::{Model, Open, View};
+use crate::host::{AnswerPick, AskAnswer, AskRef};
 use crate::workflows::Id;
 
 /// The prompt of the draft of an answer in your own words, and the label of its key.
 pub const OWN_WORDS: &str = "your own words";
 
-/// The key that asks the parley agent for the page of its open questions.
+/// The label of an answer in own words whose text gives no label.
+const OWN_LABEL: &str = "own words";
+
+/// The key that asks the kurultai for the page of its open asks.
 const ARTIFACT: char = 'A';
 
-/// The key that asks the parley agent to explain its question.
+/// The key that asks the kurultai to explain its question.
 const EXPLAIN: char = '?';
 
 /// The key that opens the draft of a correction on the read-back.
 const CORRECT: char = 't';
-
-/// The answer of `enter` on the read-back, which confirms the terms.
-const OK: &str = "ok";
 
 /// An answer of an agent: the ID of its entry, and its text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,21 +33,7 @@ pub struct Said {
     pub text: String,
 }
 
-/// Where a parley view is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ViewStage {
-    /// The parley file is on a question: the view shows the last question.
-    Question,
-    /// The parley file is on a question, and the line of its agent is at the read-back. The file reads again, and the
-    /// view shows neither the old question nor its keys.
-    Behind,
-    /// The parley file is at the read-back: the view reads the terms back.
-    ReadBack,
-    /// The parley file is a contract.
-    Contract,
-}
-
-/// The state of the watch of a parley agent.
+/// The state of the watch of a kurultai.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ParleyState {
     /// The reply of the watch has not come.
@@ -58,7 +46,7 @@ pub enum ParleyState {
     Ended(String),
 }
 
-/// The room of the body of the parley view, where the parley agent draws: its columns and its rows.
+/// The room of the body of the parley view, where the kurultai draws: its columns and its rows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ViewSize {
     pub columns: u16,
@@ -66,7 +54,7 @@ pub struct ViewSize {
 }
 
 impl ViewSize {
-    /// The line that tells the parley agent the room of the view: `view: <columns>x<rows>`.
+    /// The line that tells the kurultai the room of the view: `view: <columns>x<rows>`.
     pub fn line(self) -> String {
         format!("view: {}x{}", self.columns, self.rows)
     }
@@ -75,76 +63,25 @@ impl ViewSize {
 /// The words after the label of the plan.
 pub const MY_PLAN: &str = "my plan";
 
-/// The option of `line`: a letter from `a` to `z`, one or more spaces, and a label that is not empty, and whether it is
-/// the plan: a label that ends with `my plan` after two or more spaces. The label of the option has no `my plan`.
-fn choice(line: &str) -> Option<(Choice, bool)> {
-    let mut chars = line.chars();
-    let key = chars.next().filter(char::is_ascii_lowercase)?;
-    let rest = chars.as_str();
-    let label = rest.trim_start_matches(' ');
+/// The label of an answer in own words `text`, as plain text: its first line that is not blank, with no backtick and
+/// no `**`, trimmed, else `own words`.
+pub fn own_label(text: &str) -> String {
+    let line = text
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default()
+        .replace('`', "")
+        .replace("**", "");
+    let label = line.trim();
 
-    if label.len() == rest.len() || label.trim().is_empty() {
-        return None;
-    }
-
-    let label = label.trim_end();
-    let (label, plan) = match label.strip_suffix(MY_PLAN) {
-        Some(before) if before.ends_with("  ") && !before.trim().is_empty() => {
-            (before.trim_end(), true)
-        }
-        _ => (label, false),
-    };
-
-    Some((
-        Choice {
-            key,
-            label: label.to_owned(),
-        },
-        plan,
-    ))
-}
-
-/// `lines` with no blank line at its ends.
-fn trim_blank<'a>(lines: &'a [&'a str]) -> &'a [&'a str] {
-    let first = lines.iter().position(|line| !line.trim().is_empty());
-    let last = lines.iter().rposition(|line| !line.trim().is_empty());
-
-    match (first, last) {
-        (Some(first), Some(last)) => &lines[first..=last],
-        _ => &[],
+    if label.is_empty() {
+        OWN_LABEL.to_owned()
+    } else {
+        label.to_owned()
     }
 }
 
-/// The question of the answer `text` of a parley agent, with no blank line at its ends. Its options are its last block
-/// of lines that are not blank, when each line of it is an option; else it has no options. Its title is the other lines,
-/// and the first option that ends with `my plan` is its plan.
-pub fn ask(text: &str) -> Ask {
-    let lines: Vec<&str> = text.lines().collect();
-    let lines = trim_blank(&lines);
-
-    let start = lines
-        .iter()
-        .rposition(|line| line.trim().is_empty())
-        .map_or(0, |blank| blank + 1);
-    let options: Option<Vec<(Choice, bool)>> =
-        lines[start..].iter().map(|line| choice(line)).collect();
-
-    let (title, options) = match options {
-        Some(options) if !options.is_empty() => (trim_blank(&lines[..start]), options),
-        _ => (lines, Vec::new()),
-    };
-
-    Ask {
-        plan: options
-            .iter()
-            .find(|(_, plan)| *plan)
-            .map(|(option, _)| option.key),
-        options: options.into_iter().map(|(option, _)| option).collect(),
-        ..Ask::new(title.join("\n"))
-    }
-}
-
-/// The answer that the parley view sent to its agent, until the next answer of the agent.
+/// The answer that the parley view sent, until the next answer of the kurultai.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sent {
     /// The key of an option.
@@ -177,12 +114,12 @@ impl Sent {
     }
 }
 
-/// A key of the parley view that asks the agent for an answer that is not an answer to its question.
+/// A key of the parley view that asks the kurultai for an answer that is not an answer to its ask.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asked {
-    /// `?`, which asks the agent to explain its question.
+    /// `?`, which asks the kurultai to explain its question.
     Explain,
-    /// `A`, which asks the agent for the page of its open questions.
+    /// `A`, which asks the kurultai for the page of its open asks.
     Page,
 }
 
@@ -196,31 +133,20 @@ impl Asked {
     }
 }
 
-/// What the parley view took from its watch: whether a new answer came, so that its parley file reads again, and the
-/// link of an answer to `A`, to open.
+/// What the parley view took from its watch: the link of an answer to `A`, to open.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Took {
-    pub load: bool,
     pub link: Option<String>,
-}
-
-/// What the parley view did with a read of a parley file.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Kept {
-    /// The file is not of the parley view.
-    No,
-    /// The view keeps the file.
-    Yes,
-    /// The view keeps the file, which came to the contract: the parley of this handle stops.
-    Stop(String),
 }
 
 /// What a key does in the parley view while its agent waits.
 enum Answer {
-    /// Sends this text, and keeps this answer as sent.
+    /// Sends this text to the kurultai, and keeps this answer as sent.
     Send(String, Sent),
-    /// Opens a draft with this text.
-    Draft(String),
+    /// Writes this answer of the ask `n` into the store, and keeps this answer as sent.
+    Store(u64, AnswerPick, Sent),
+    /// Opens a draft for this ask or this kurultai, with this text.
+    Draft(To, String),
     /// Nothing.
     Nothing,
 }
@@ -236,17 +162,8 @@ fn link(text: &str) -> Option<String> {
     })
 }
 
-/// The question of a parley view: the entry of its answer, its ask, and the key of the view, a `?` or an `A`, that
-/// it answers, when that answer is the question.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Question {
-    pub entry: Id,
-    pub ask: Ask,
-    pub answers: Option<Asked>,
-}
-
-/// The aside of a parley view: the text of the last answer, when it is not the question, such as the link of `A`, and
-/// the key of the view, a `?` or an `A`, that it answers.
+/// The aside of a parley view: the text of the last answer of the kurultai, and the key of the view, a `?` or an `A`,
+/// that it answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Aside {
     pub text: String,
@@ -256,26 +173,24 @@ pub struct Aside {
 /// The parley view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParleyView {
-    /// Its line of home, or none for a contract that home opened from its file.
-    pub agent: Option<Agent>,
+    /// The handle of its kurultai, or none for a contract that home opened.
+    pub kurultai: Option<String>,
     /// The work item that it opened with: the slug, the typed text or the todo of the start.
     pub work: String,
-    /// The slug of its parley file.
+    /// The slug of its parley.
     pub slug: String,
     pub state: ParleyState,
-    /// Its last question, once an answer came.
-    pub question: Option<Question>,
-    /// The last answer, when it is not the question.
+    /// The last answer of the kurultai.
     pub aside: Option<Aside>,
     /// The entry of the last answer that the view took.
     shown: Option<Id>,
-    /// The answer that the view sent since the last answer of the agent, until a send fails.
+    /// The answer that the view sent since the last answer of the kurultai, until a send fails.
     pub sent: Option<Sent>,
     /// Whether the last send waits for its turn: from the send until a busy line, a new answer, the failure of the send
     /// or the end of the watch.
     pending: bool,
-    /// Its parley file, at its last read.
-    pub file: Option<File>,
+    /// Its parley in the store, once the store has it.
+    pub parley: Option<Parley>,
     /// The rows of the view that show.
     pub scroll: ParleyScroll,
 }
@@ -292,56 +207,42 @@ pub enum ParleyScroll {
 }
 
 impl ParleyView {
-    pub(super) fn new(
-        agent: Option<Agent>,
-        slug: String,
-        work: String,
-        file: Option<File>,
-    ) -> ParleyView {
+    pub(super) fn new(kurultai: Option<String>, slug: String, work: String) -> ParleyView {
         ParleyView {
-            agent,
+            kurultai,
             work,
             slug,
             state: ParleyState::Opening,
-            question: None,
             aside: None,
             shown: None,
             sent: None,
             pending: false,
-            file,
+            parley: None,
             scroll: ParleyScroll::Row(0),
         }
     }
 
-    /// The work item of its top line: the title of its parley file, else the work item that it opened with.
+    /// The work item of its top line: the title of its parley, else the work item that it opened with.
     pub fn title(&self) -> &str {
-        parley::title_or(self.file.as_ref(), &self.work)
+        self.parley
+            .as_ref()
+            .map_or(&self.work, |parley| &parley.title)
     }
 
-    /// Where the view is: the stage of its parley file, except that it is behind its agent when the file is on a
-    /// question and the line of its agent is at the read-back.
-    pub fn stage(&self) -> ViewStage {
-        match Stage::of(self.file.as_ref()) {
-            Stage::Question { .. }
-                if self
-                    .agent
-                    .as_ref()
-                    .is_some_and(|agent| agent.place == AgentPlace::ReadBack) =>
-            {
-                ViewStage::Behind
-            }
-            Stage::Question { .. } => ViewStage::Question,
-            Stage::ReadBack => ViewStage::ReadBack,
-            Stage::Contract => ViewStage::Contract,
-        }
+    /// Where its parley is: it waits while the store does not have it.
+    pub fn stage(&self) -> Stage {
+        self.parley.as_ref().map_or(Stage::Waiting, Parley::stage)
     }
 
-    /// The ask of its last question, once an answer came.
+    /// The open ask with options of its parley.
     pub fn ask(&self) -> Option<&Ask> {
-        self.question.as_ref().map(|question| &question.ask)
+        self.parley
+            .as_ref()
+            .and_then(Parley::question)
+            .map(|question| &question.ask)
     }
 
-    /// The key of an answer in your own words: `a` before the first question, else the key that its question gives.
+    /// The key of an answer in your own words: `a` with no question, else the key that its question gives.
     pub fn own(&self) -> Option<char> {
         self.ask().map_or(Some('a'), Ask::own)
     }
@@ -353,41 +254,104 @@ impl ParleyView {
         options.map(|option| option.key).chain(self.own()).collect()
     }
 
-    /// The target of its answers, when it has an agent.
+    /// The target of the inputs and of the answers, when it has a kurultai.
     fn target(&self) -> Option<Recipient> {
-        let agent = self.agent.as_ref()?;
+        let handle = self.kurultai.clone()?;
 
-        Some(Recipient::Agent(Target::Handle(agent.id.clone())))
+        Some(Recipient::Agent(Target::Handle(handle)))
     }
 
-    /// Keeps `sent` as the answer that it sent, makes its agent busy until its turn ends, and gives the answer `text`
-    /// to its agent, which ends with the line of `size`, the room of the view. A view with no agent sends nothing.
-    pub(super) fn send(&mut self, sent: Sent, text: &str, size: ViewSize) -> Option<Reply> {
-        let to = self.target()?;
+    /// Takes `parley`, its parley in the store. A new stage or a new question scrolls a question to its last rows, and
+    /// the terms to their top, and drops a sent answer to the ask before and the aside, so that no line of the new ask
+    /// shows them. The aside belongs to the ask that it answers: the answer to an `A` on one question does not show
+    /// under the next one.
+    pub(super) fn take(&mut self, parley: Option<Parley>) {
+        let at = |view: &ParleyView| {
+            let question = view.parley.as_ref().and_then(Parley::question);
+            (view.stage(), question.map(|question| question.n))
+        };
+        let before = at(self);
+        self.parley = parley;
+        let (stage, n) = at(self);
+
+        if before != (stage, n) {
+            self.aside = None;
+            self.scroll = match stage {
+                Stage::Question { .. } | Stage::Waiting => ParleyScroll::Last,
+                Stage::ReadBack | Stage::Contract => ParleyScroll::Row(0),
+            };
+            if self
+                .sent
+                .as_ref()
+                .is_some_and(|sent| sent.asked().is_none())
+            {
+                self.sent = None;
+            }
+        }
+    }
+
+    /// Keeps `sent` as the answer that it sent, and makes its agent busy until its turn ends.
+    fn mark(&mut self, sent: Sent) {
         self.sent = Some(sent);
         self.state = ParleyState::Busy;
         self.pending = true;
+    }
+
+    /// Keeps `sent`, and gives the input `text` to its kurultai, which ends with the line of `size`, the room of the
+    /// view. A view with no kurultai sends nothing.
+    pub(super) fn send(&mut self, sent: Sent, text: &str, size: ViewSize) -> Option<Reply> {
+        let to = self.target()?;
+        self.mark(sent);
 
         Some(Reply {
             to,
             text: format!("{text}\n{}", size.line()),
         })
     }
+
+    /// Keeps `sent`, and gives the write of `pick` with `words` as the answer of the user to the ask `n` of its parley.
+    /// A view with no kurultai writes nothing.
+    pub(super) fn answer(
+        &mut self,
+        sent: Sent,
+        n: u64,
+        pick: AnswerPick,
+        words: Vec<String>,
+    ) -> Option<Submit> {
+        let to = self.target()?;
+        self.mark(sent);
+
+        Some(Submit::Answer {
+            to,
+            answer: AskAnswer {
+                ask: AskRef::Numbered {
+                    slug: self.slug.clone(),
+                    n,
+                },
+                pick,
+                words,
+            },
+        })
+    }
 }
 
 impl Model {
-    /// Shows the parley view of `agent`, of the parley `slug`, with `title` on its top line, and gives the agent to
-    /// watch and the parley file to read.
-    pub(super) fn show_parley(&mut self, agent: Agent, slug: String, title: String) -> Open {
-        let handle = agent.id.clone();
-        self.view = View::Parley(Box::new(ParleyView::new(
-            Some(agent),
-            slug.clone(),
-            title,
-            None,
-        )));
+    /// `enter` or `t` on the kurultai `handle` of home: shows the parley view of its parley, with `title` on its top
+    /// line, and gives the kurultai to watch.
+    pub(super) fn show_kurultai(&mut self, handle: String, title: String) -> Open {
+        let slug = self.kurultai_slug(&handle).unwrap_or_default().to_owned();
+        self.show_parley(handle, slug, title)
+    }
 
-        Open::Parley { handle, slug }
+    /// Shows the parley view of the kurultai `handle`, of the parley `slug`, with `title` on its top line, and gives the
+    /// kurultai to watch.
+    pub(super) fn show_parley(&mut self, handle: String, slug: String, title: String) -> Open {
+        let mut view = ParleyView::new(Some(handle.clone()), slug, title);
+        let parley = self.parley(&view.slug).cloned();
+        view.take(parley);
+        self.view = View::Parley(Box::new(view));
+
+        Open::Parley(handle)
     }
 
     /// Goes back from the parley view to home.
@@ -417,17 +381,14 @@ impl Model {
         true
     }
 
-    /// Takes the state of the watch of the parley of the parley view, and its answers in entry order, and gives what it
-    /// took, or nothing when the view is not open. It takes the answers of the reply of the watch, and then a new last
-    /// answer only while the agent waits. The question is the last answer with options, else the last answer. A last
-    /// answer after the question, such as the link of `A`, is the aside of the view, with the key of a `?` or an `A` that
-    /// it answers. A question of a new entry keeps that key only when it is the new last answer, and a question of the
-    /// same entry keeps the key that it had. On a question, a new answer scrolls the view to its last rows, and a new
-    /// answer to a `?` or an `A` to its last rows from its label at most. A new answer gives the parley file to read
-    /// again, and an answer to `A` gives its link.
-    /// After a send, an idle state with no new last answer comes before the turn of the send, so the view stays busy
-    /// and takes nothing.
-    pub fn heard(&mut self, state: ParleyState, answers: Vec<Said>) -> Option<Took> {
+    /// Takes the state of the watch of the kurultai of the parley view, and its answers in entry order, and gives what
+    /// it took, or nothing when the view is not open. It takes the last answer of the reply of the watch, and then a new
+    /// last answer only while the agent waits. That answer is the aside of the view, with the key of a `?` or an `A`
+    /// that it answers. On a question and while the parley waits, a new answer scrolls the view to its last rows, and a
+    /// new answer to a `?` or an `A` to its last rows from its label at most. An answer to `A` gives its link. After a
+    /// send, an idle state with no new last answer comes before the turn of the send, so the view stays busy and takes
+    /// nothing.
+    pub fn heard(&mut self, state: ParleyState, answers: &[Said]) -> Option<Took> {
         let View::Parley(view) = &mut self.view else {
             return None;
         };
@@ -445,29 +406,12 @@ impl Model {
         };
         view.shown = Some(last.entry.clone());
         let sent = view.sent.take();
-
-        let (said, ask) = answers
-            .iter()
-            .rev()
-            .map(|said| (said, ask(&said.text)))
-            .find(|(_, ask)| !ask.options.is_empty())
-            .unwrap_or_else(|| (last, ask(&last.text)));
-
         let asked = sent.as_ref().and_then(Sent::asked);
-        let answers = match &view.question {
-            Some(question) if question.entry == said.entry => question.answers,
-            _ => asked.filter(|_| said.entry == last.entry),
-        };
-        view.aside = (said.entry != last.entry).then(|| Aside {
+        view.aside = Some(Aside {
             text: last.text.clone(),
             answers: asked,
         });
-        view.question = Some(Question {
-            entry: said.entry.clone(),
-            ask,
-            answers,
-        });
-        if matches!(view.stage(), ViewStage::Question | ViewStage::Behind) {
+        if matches!(view.stage(), Stage::Question { .. } | Stage::Waiting) {
             view.scroll = if asked.is_some() {
                 ParleyScroll::FromLabel
             } else {
@@ -476,76 +420,43 @@ impl Model {
         }
 
         Some(Took {
-            load: true,
-            link: matches!(sent, Some(Sent::Asked(Asked::Page)))
+            link: (asked == Some(Asked::Page))
                 .then(|| link(&last.text))
                 .flatten(),
         })
     }
 
-    /// Takes the parley file `file` of `slug` for the parley view of that slug, and gives what it did with it: it stops
-    /// the parley when the file goes from another stage to the contract. A new stage scrolls a question to its last
-    /// rows, and the terms to their top.
-    pub fn loaded(&mut self, slug: &str, file: Option<File>) -> Kept {
-        let View::Parley(view) = &mut self.view else {
-            return Kept::No;
-        };
-        if view.slug != slug {
-            return Kept::No;
-        }
-        let before = view.file.is_some().then(|| view.stage());
-        view.file = file;
-        let stage = view.stage();
-        if before != Some(stage) {
-            view.scroll = match stage {
-                ViewStage::Question | ViewStage::Behind => ParleyScroll::Last,
-                ViewStage::ReadBack | ViewStage::Contract => ParleyScroll::Row(0),
-            };
-        }
-        let contract = stage == ViewStage::Contract;
-
-        match &view.agent {
-            Some(agent) if contract && before.is_some_and(|stage| stage != ViewStage::Contract) => {
-                Kept::Stop(agent.id.clone())
-            }
-            _ => Kept::Yes,
-        }
-    }
-
-    /// `enter` in the parley view: `ok` on the read-back while the agent waits, which makes the agent busy and ends
-    /// with the line of `size`, and the new screen on the contract. It gives nothing on a question.
-    pub(super) fn parley_enter(&mut self, size: ViewSize) -> Option<Submit> {
+    /// `enter` in the parley view: `ok` to the read-back while the agent waits, which makes the agent busy, and the new
+    /// screen on the contract. It gives nothing on a question and while the parley waits.
+    pub(super) fn parley_enter(&mut self) -> Option<Submit> {
         let View::Parley(view) = &mut self.view else {
             return None;
         };
 
         match view.stage() {
-            ViewStage::ReadBack if view.state == ParleyState::Idle => {
-                view.send(Sent::Ok, OK, size).map(Submit::Reply)
+            Stage::ReadBack if view.state == ParleyState::Idle => {
+                let n = view.parley.as_ref()?.read_back()?.n;
+                view.answer(Sent::Ok, n, AnswerPick::Ok { label: None }, Vec::new())
             }
-            ViewStage::Contract => Some(Submit::Open(Open::Contract(view.slug.clone()))),
-            ViewStage::Question | ViewStage::Behind | ViewStage::ReadBack => None,
+            Stage::Contract => Some(Submit::Open(Open::Contract(view.slug.clone()))),
+            Stage::Question { .. } | Stage::Waiting | Stage::ReadBack => None,
         }
     }
 
-    /// `↑` or `↓` in the parley view: scrolls the question or the terms by a row from `first`, the first row that shows,
-    /// from the top to `overflow`, the rows that do not fit. While the view is behind its agent, it does nothing.
+    /// `↑` or `↓` in the parley view: scrolls the view by a row from `first`, the first row that shows, from the top to
+    /// `overflow`, the rows that do not fit.
     pub fn scroll_parley(&mut self, to: Move, first: usize, overflow: usize) {
-        let View::Parley(view) = &mut self.view else {
-            return;
-        };
-        if view.stage() == ViewStage::Behind {
-            return;
+        if let View::Parley(view) = &mut self.view {
+            view.scroll = ParleyScroll::Row(to.scroll(first, overflow));
         }
-
-        view.scroll = ParleyScroll::Row(to.scroll(first, overflow));
     }
 
-    /// The answer of the key `key` in the parley view, while its agent waits: on a question, see `question_answer`; on
-    /// the read-back, see `read_back_answer`; on the contract, no key sends. The view keeps the answer that it sent. A
-    /// send makes the agent busy at once. Each send ends with the line of `size`, the room of the view. A send of `?`
-    /// or `A` on a question scrolls the view to its last rows. While the view is behind its agent, no key answers.
-    pub fn parley_key(&mut self, key: char, size: ViewSize) -> Option<Reply> {
+    /// What the key `key` does in the parley view, while its agent waits: on a question, see `question_answer`; on the
+    /// read-back, see `read_back_answer`; while the parley waits, see `waiting_answer`; on the contract, no key sends.
+    /// A view with no kurultai takes no key. The view keeps the answer that it sent. A send makes the agent busy at once.
+    /// Each input to the kurultai ends with the line of `size`, the room of the view, and a send of `?` or `A` on a
+    /// question scrolls the view to its last rows.
+    pub fn parley_key(&mut self, key: char, size: ViewSize) -> Option<Submit> {
         let View::Parley(view) = &mut self.view else {
             return None;
         };
@@ -553,42 +464,54 @@ impl Model {
         if view.state != ParleyState::Idle {
             return None;
         }
+        let kurultai = view.target()?;
 
         let answer = match view.stage() {
-            ViewStage::Contract | ViewStage::Behind => Answer::Nothing,
-            ViewStage::Question => question_answer(view, key),
-            ViewStage::ReadBack => read_back_answer(key),
+            Stage::Contract => Answer::Nothing,
+            Stage::Question { n, .. } => question_answer(view, n, key),
+            Stage::ReadBack => read_back_answer(view, key),
+            Stage::Waiting => waiting_answer(kurultai, key),
         };
 
         match answer {
             Answer::Send(text, sent) => {
-                if matches!(sent, Sent::Asked(_)) && view.stage() == ViewStage::Question {
+                if matches!(view.stage(), Stage::Question { .. }) {
                     view.scroll = ParleyScroll::Last;
                 }
-                view.send(sent, &text, size)
+                view.send(sent, &text, size).map(Submit::Reply)
             }
-            Answer::Draft(text) => {
-                self.draft = Some(Draft::new(view.target()?, OWN_WORDS, text));
+            Answer::Store(n, pick, sent) => view.answer(sent, n, pick, Vec::new()),
+            Answer::Draft(to, text) => {
+                self.draft = Some(Draft::new(to, OWN_WORDS, text));
                 None
             }
             Answer::Nothing => None,
         }
     }
+
+    /// `enter` on the draft of an answer in own words to the ask `n` of the parley view: marks it as sent, makes the
+    /// agent busy, and gives the write of `text` with its label.
+    pub(super) fn submit_own(&mut self, n: u64, text: String) -> Option<Submit> {
+        let View::Parley(view) = &mut self.view else {
+            return None;
+        };
+        let label = own_label(&text);
+
+        view.answer(
+            Sent::Own(text.clone()),
+            n,
+            AnswerPick::Own { label },
+            vec![text],
+        )
+    }
 }
 
-/// What `key` does on the question of `view`: the key of an option, `?<n>` for `?` on the question `n`, and `A` send.
-/// The key of your own words opens an empty draft, another letter opens a draft with that letter, and another character
+/// What `key` does on the question `n` of `view`: the key of an option writes it, `?` sends `?<n>`, and `A` sends. The
+/// key of your own words opens an empty draft, another letter opens a draft with that letter, and another character
 /// does nothing.
-fn question_answer(view: &ParleyView, key: char) -> Answer {
+fn question_answer(view: &ParleyView, n: u64, key: char) -> Answer {
     match key {
-        EXPLAIN => match view.agent.as_ref().map(|agent| &agent.place) {
-            Some(AgentPlace::Question { n, .. }) => {
-                Answer::Send(format!("?{n}"), Sent::Asked(Asked::Explain))
-            }
-            Some(AgentPlace::Doing(_) | AgentPlace::ReadBack | AgentPlace::State) | None => {
-                Answer::Send("?".to_owned(), Sent::Asked(Asked::Explain))
-            }
-        },
+        EXPLAIN => Answer::Send(format!("?{n}"), Sent::Asked(Asked::Explain)),
         ARTIFACT => Answer::Send(ARTIFACT.to_string(), Sent::Asked(Asked::Page)),
         key if view
             .ask()
@@ -596,7 +519,7 @@ fn question_answer(view: &ParleyView, key: char) -> Answer {
             .flat_map(|ask| &ask.options)
             .any(|option| option.key == key) =>
         {
-            Answer::Send(key.to_string(), Sent::Option(key))
+            Answer::Store(n, AnswerPick::Key { key, label: None }, Sent::Option(key))
         }
         key if !key.is_ascii_alphabetic() => Answer::Nothing,
         key => {
@@ -605,18 +528,33 @@ fn question_answer(view: &ParleyView, key: char) -> Answer {
             } else {
                 key.to_string()
             };
-            Answer::Draft(text)
+            Answer::Draft(To::Ask(n), text)
         }
     }
 }
 
-/// What `key` does on the read-back: `?` and `A` send, the key of a correction opens an empty draft, and another
-/// character does nothing.
-fn read_back_answer(key: char) -> Answer {
+/// What `key` does on the read-back of `view`: `?` and `A` send, the key of a correction opens an empty draft of an
+/// answer to the read-back, and another character does nothing.
+fn read_back_answer(view: &ParleyView, key: char) -> Answer {
     match key {
         EXPLAIN => Answer::Send(EXPLAIN.to_string(), Sent::Asked(Asked::Explain)),
         ARTIFACT => Answer::Send(ARTIFACT.to_string(), Sent::Asked(Asked::Page)),
-        CORRECT => Answer::Draft(String::new()),
+        CORRECT => match view.parley.as_ref().and_then(Parley::read_back) {
+            Some(ParleyAsk { n, .. }) => Answer::Draft(To::Ask(*n), String::new()),
+            None => Answer::Nothing,
+        },
+        _ => Answer::Nothing,
+    }
+}
+
+/// What `key` does while the parley waits: `?` and `A` send, `a` opens an empty draft to `kurultai`, another letter
+/// opens a draft with that letter, and another character does nothing.
+fn waiting_answer(kurultai: Recipient, key: char) -> Answer {
+    match key {
+        EXPLAIN => Answer::Send(EXPLAIN.to_string(), Sent::Asked(Asked::Explain)),
+        ARTIFACT => Answer::Send(ARTIFACT.to_string(), Sent::Asked(Asked::Page)),
+        'a' => Answer::Draft(To::Answer(kurultai), String::new()),
+        key if key.is_ascii_alphabetic() => Answer::Draft(To::Answer(kurultai), key.to_string()),
         _ => Answer::Nothing,
     }
 }

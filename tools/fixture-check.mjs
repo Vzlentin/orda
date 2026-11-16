@@ -103,18 +103,18 @@ try {
 		{ files: ["host/parley-take.jsonl"], schema: P.ParleyAsks, unwrap: "reply" },
 		{ files: ["host/parley-end.jsonl"], schema: P.Parley, unwrap: "reply" },
 		{
-			files: ["host", "page", "project", "store"].map((dir) => `${dir}/watch-project.jsonl`),
+			files: ["contract", "host", "page", "preview", "project", "store"].map((dir) => `${dir}/watch-project.jsonl`),
 			schema: P.ProjectState,
 			unwrap: "reply",
 		},
-		{ files: ["host", "page", "store"].map((dir) => `${dir}/watch-tree.jsonl`), schema: P.TreeReply, unwrap: "reply" },
-		{ files: ["project/events.jsonl"], schema: P.ProjectEvent, unwrap: "event" },
+		{ files: ["contract", "host", "page", "preview", "store"].map((dir) => `${dir}/watch-tree.jsonl`), schema: P.TreeReply, unwrap: "reply" },
+		{ files: ["project/events.jsonl", "parley/corrected.jsonl"], schema: P.ProjectEvent, unwrap: "event" },
 		{
 			files: ["hello", "spawn", "input", "stop"].map((name) => `host/${name}.jsonl`),
 			skip: "harness has no schema for these replies, only TypeScript types",
 		},
 		{
-			files: ["769", "7f3a9c01", "agent", "c0ffee02", "d3448c"].map((handle) => `host/watch-${handle}.jsonl`),
+			files: ["769", "7f3a9c01", "agent", "c0ffee02"].map((handle) => `host/watch-${handle}.jsonl`),
 			skip: "harness has no schema for ConversationView and ChildInfo, only TypeScript types",
 		},
 		{
@@ -133,21 +133,6 @@ try {
 				"workflows.sh",
 			],
 			skip: "a fake command or a test script, not stack output",
-		},
-		{
-			files: [
-				"harness-contract.json",
-				"levels-and-shades-contract.json",
-				"levels-and-shades-goal.json",
-				"levels-and-shades-read-back.json",
-				"levels-and-shades.json",
-				"levels-and-shades.views/3.html",
-				"levels-and-shades.views/3.txt",
-				"no-project-contract.json",
-				"orda-agents-a-todo-and-a-view.json",
-				"the-map-of-a-run.json",
-			].map((name) => `parley/${name}`),
-			skip: "parley files, not stack output",
 		},
 		{
 			files: ["campaign", "fix", "implement", "judge", "optimize", "rpi", "ship", "thermoloop"].map(

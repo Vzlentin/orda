@@ -190,7 +190,6 @@ fn run(id: &str) -> Run {
         place: Place::Steps(vec!["research".to_owned()]),
         started: None,
         serves: None,
-        item: None,
     }
 }
 
@@ -203,7 +202,6 @@ fn ended(id: &str) -> Ended {
         status: done(Some("shipped"), 0, None),
         folder: None,
         serves: None,
-        item: None,
     }
 }
 

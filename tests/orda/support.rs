@@ -563,37 +563,7 @@ pub fn wait_until(app: &mut App, what: &str, done: impl Fn(&Model) -> bool) {
     );
 }
 
-/// Copies the parley file `tests/fixtures/parley/<slug>.json` into the parley folder of the sandbox.
-pub fn write_parley(sandbox: &Sandbox, slug: &str) {
-    write_parley_as(sandbox, slug, slug);
-}
-
-/// Copies the parley file `tests/fixtures/parley/<name>.json` into the parley folder of the sandbox, as the file of
-/// `slug`.
-pub fn write_parley_as(sandbox: &Sandbox, name: &str, slug: &str) {
-    let dir = sandbox.state.join("parley");
-    fs::create_dir_all(&dir).unwrap();
-    fs::copy(
-        fixture(&format!("parley/{name}.json")),
-        dir.join(format!("{slug}.json")),
-    )
-    .unwrap();
-}
-
-/// Copies the views of the fixtures, `tests/fixtures/parley/levels-and-shades.views/`, into the folder `parley/<slug>.views/` of the sandbox.
-pub fn write_views(sandbox: &Sandbox, slug: &str) {
-    let dir = sandbox.state.join(format!("parley/{slug}.views"));
-    fs::create_dir_all(&dir).unwrap();
-    for name in ["3.txt", "3.html"] {
-        fs::copy(
-            fixture(&format!("parley/levels-and-shades.views/{name}")),
-            dir.join(name),
-        )
-        .unwrap();
-    }
-}
-
-/// The app on the project `orda`, a repository on `main` whose runs are `[]`, with the parley file of the fixtures.
+/// The app on the project `orda`, a repository on `main` whose runs are `[]`.
 pub fn start(sandbox: &Sandbox) -> App {
     start_on(sandbox, None)
 }
@@ -604,7 +574,6 @@ pub fn start_on(sandbox: &Sandbox, path: Option<OsString>) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
-    write_parley(sandbox, "levels-and-shades");
     let env = sandbox.env(&repo);
     let env = Env {
         path: path.or_else(|| env.path.clone()),

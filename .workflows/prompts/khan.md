@@ -8,10 +8,10 @@ This prompt is the user's permission to start and resume runs, and to land and p
 
 Your task gives the work item, and the target branch when it is not `main`. The work item is one of these:
 
-- A contract: the path of a parley file, `${XDG_STATE_HOME:-$HOME/.local/state}/parley/<slug>.json`, with `status: "contract"`. Read it before you start.
+- A contract: `contract <slug>: <title>`, a parley of the project store with the status `contract`. Read it with `harness parley show <slug>` before you start.
 - A todo of the project list: its ID and its text. The `todo` tool reads that list with `list: "project"`.
 
-Write no goal file and no item file. Give the contract path, or the todo text, to the workflow as its `args.item` or its `args.goal`. When the target branch is not `main`, add `args.base: "<target>"`, so that the run starts from the target and the fast-forward merge works.
+Write no goal file and no item file. Give the text of `harness parley show <slug>`, or the todo text, to the workflow as its `args.item` or its `args.goal`. Give each run what it builds with `serves`: the slug of the contract, or the ID of the todo. When the target branch is not `main`, add `args.base: "<target>"`, so that the run starts from the target and the fast-forward merge works.
 
 ## Delegate
 

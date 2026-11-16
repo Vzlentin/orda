@@ -121,9 +121,10 @@ impl Model {
         &self.store
     }
 
-    /// Takes the state of the watch of the store.
-    pub fn set_store(&mut self, store: Link<Store>) {
+    /// Takes the state of the watch of the store, and gives the kurultais to stop, as `derive` says.
+    pub fn set_store(&mut self, store: Link<Store>) -> Vec<String> {
         self.store = store;
+        self.derive()
     }
 
     /// The lines of the held actions in the state `held`, in ID order.
@@ -195,7 +196,7 @@ impl Model {
                 HomeLine::Agent(_)
                 | HomeLine::Run(_)
                 | HomeLine::Starting(_)
-                | HomeLine::Contract(_)
+                | HomeLine::Parley(_)
                 | HomeLine::Todo(_)
                 | HomeLine::Rule(_)
                 | HomeLine::Host(_) => return None,

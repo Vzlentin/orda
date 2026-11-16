@@ -1,3 +1,0 @@
-view: 96x27
-map rows    run ── step ── agent
-accent      ███    ░░░     ░░░

@@ -1,6 +1,6 @@
-//! The answers of Orda: the watch of the parley of the parley view, on a thread that follows it until the view closes,
-//! and the send of an answer and the stop of a parley at its contract, which the queue sends, so that no request blocks
-//! a key or a draw.
+//! The answers of Orda: the watch of the kurultai of the parley view, on a thread that follows it until the view
+//! closes, and the send of an answer, the write of an answer to an ask of the store and the stop of a kurultai at its
+//! contract, which the queue sends, so that no request blocks a key or a draw.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
@@ -8,15 +8,15 @@ use std::thread;
 
 use crate::env::Env;
 use crate::follow::{self, Handle, Post};
-use crate::host::{self, Changed, ChildState, Watched};
+use crate::host::{self, AskAnswer, Changed, ChildState, Watched};
 use crate::model::Project;
 use crate::model::agent::{Note, Noted, Target};
 use crate::model::parley::{ParleyState, Said};
 use crate::model::reply::{Recipient, Reply};
 use crate::workflows;
 
-/// The error of a parley whose child ended.
-const STOPPED: &str = "The parley stopped";
+/// The error of a kurultai whose child ended.
+const STOPPED: &str = "The kurultai stopped";
 
 /// What the watch of a parley says: the state of its agent, and its answers in entry order.
 #[derive(Debug)]
@@ -46,7 +46,7 @@ impl Listener {
     }
 }
 
-/// The state of the parley of a child in `state`. A state that Orda does not know reads as idle.
+/// The state of the kurultai of a child in `state`. A state that Orda does not know reads as idle.
 fn state(state: ChildState) -> ParleyState {
     match state {
         ChildState::Busy => ParleyState::Busy,
@@ -142,7 +142,26 @@ pub fn send<M: From<Unsent>>(env: &Env, project: Project, reply: Reply, sender: 
     }
 }
 
-/// Stops the parley `handle` on the host of `project` as the project agent, which spawned it, and waits for its reply.
+/// Writes `answer` of the user into the store of the host of `project`, for the kurultai `to`, and waits for its reply.
+/// It sends the error and the kurultai to `sender` when the write fails.
+pub fn answer<M: From<Unsent>>(
+    env: &Env,
+    project: String,
+    to: Recipient,
+    answer: AskAnswer,
+    sender: &Sender<M>,
+) {
+    if let Err(error) = host::answer_asks(env, &project, &[answer]) {
+        // The send fails only when the app ended, and then no one waits for the failure.
+        let _ = sender.send(M::from(Unsent {
+            project,
+            to,
+            error: error.to_string(),
+        }));
+    }
+}
+
+/// Stops the kurultai `handle` on the host of `project` as the project agent, which spawned it, and waits for its reply.
 /// It sends the error to `sender` when the stop fails.
 pub fn stop<M: From<Noted>>(env: &Env, project: String, handle: &str, sender: &Sender<M>) {
     let stopped = host::project_agent(env, &project)

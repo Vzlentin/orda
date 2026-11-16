@@ -1,6 +1,6 @@
 //! The I/O of the map before a run, on threads of their own so that no command blocks a key or a draw: the workflows
-//! of the new screen, the temporary folder of a map and its read, and the start of `R` in that folder, after the link
-//! of the work item of a contract.
+//! of the new screen, the temporary folder of a map and its read, and the start of `R` in that folder, after the read of
+//! the text of a contract.
 
 use std::fs;
 use std::io;
@@ -10,10 +10,10 @@ use std::sync::mpsc::Sender;
 use std::thread::{self, JoinHandle};
 
 use crate::env::{self, Env};
+use crate::host;
 use crate::model::Project;
 use crate::model::chain::CHAIN;
-use crate::model::contract::ItemLink;
-use crate::model::preview::{self, Launch, Plan, Roles, Script, Table};
+use crate::model::preview::{self, Launch, LaunchItem, Plan, Roles, Script, Table};
 use crate::projects::MAIN;
 use crate::workflows;
 
@@ -221,9 +221,10 @@ pub fn write_chain(folder: &Folder, script: Option<&str>) -> Result<(), String> 
     }
 }
 
-/// Starts the command of `launch` on a thread: makes its link, then runs `workflows <args>` in `folder`, and sends its
-/// end to `sender`. A link that fails ends the start with its error line. The thread holds the folder until the command
-/// returns.
+/// Starts the command of `launch` on a thread: reads the text of its contract with `harness parley show`, with no blank
+/// at its end, then runs
+/// `workflows <args>` in `folder` with the work item last, and sends its end to `sender`. A read that fails ends the
+/// start with its error line. The thread holds the folder until the command returns.
 pub fn run<M: From<Ran> + Send + 'static>(
     env: Env,
     project: Project,
@@ -232,12 +233,15 @@ pub fn run<M: From<Ran> + Send + 'static>(
     sender: Sender<M>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
-        let started = launch
-            .link
-            .as_ref()
-            .map_or(Ok(()), make_link)
-            .and_then(|()| {
-                workflows::start(&env, &project, &folder.path, &launch.args)
+        let item = match &launch.item {
+            LaunchItem::Text(text) => Ok(text.clone()),
+            LaunchItem::Contract(slug) => {
+                host::parley_show(&env, &project.name, slug).map(|text| text.trim_end().to_owned())
+            }
+        };
+        let started = item
+            .and_then(|item| {
+                workflows::start(&env, &project, &folder.path, &launch.with(&item))
                     .map_err(|error| error.to_string())
             })
             .and_then(|outcome| outcome.started());
@@ -248,16 +252,5 @@ pub fn run<M: From<Ran> + Send + 'static>(
             id: launch.id,
             started,
         }));
-    })
-}
-
-/// Makes the symbolic link of `link`, with its folder, in place of a file or a link at its path.
-fn make_link(link: &ItemLink) -> Result<(), String> {
-    write_file(&link.path, |path| {
-        match fs::remove_file(path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
-        std::os::unix::fs::symlink(&link.target, path)
     })
 }

@@ -52,7 +52,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
 #[test]
 fn every_screen_has_the_width_of_its_heading() {
     let headings = headings();
-    assert_eq!(headings.len(), 132);
+    assert_eq!(headings.len(), 128);
 
     for heading in headings {
         screen(&heading);
@@ -101,6 +101,7 @@ fn home_with_no_line_says_that_nothing_needs_you() {
         "watch-tree",
         "{\"ok\":true,\"value\":{\"nodes\":[]}}\n",
     );
+    std::fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"degraded\":[]}}\n").unwrap();
     let _host = Host::serve(&sandbox, "orda", &fixtures);
     let mut app = start(&sandbox);
     wait_until(&mut app, "the watches", |model| {

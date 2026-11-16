@@ -275,11 +275,11 @@ new
                                         
 work item                               
 › …ide the levels and shades of the map▏
-  ✓ parley  orda: agents, a t…  contract
                                         
 with                                    
 ▸ parley    the questions first         
   khan      it picks the workflows, and…
+                                        
                                         
                                         
                                         
@@ -294,11 +294,11 @@ with
                                                                                                     
  work item                                                                                          
  › Decide the levels and shades of the map▏                                                         
-   ✓  parley    orda: agents, a todo and a view                                            contract 
                                                                                                     
  with                                                                                               
  ▸ parley       the questions first                                                                 
    khan         it picks the workflows, and it lands                                                
+                                                                                                    
                                                                                                     
                                                                                                     
                                                                                                     
@@ -379,69 +379,6 @@ with
  a b c answer · ? explain · A artifact · esc back                                                   
 ```
 
-## Parley with an answer (40 columns)
-
-```text
-parley  Decide the levels and s…  3 of 4
-                                        
-  campaign ── ship ── rpi ── implement  
-  ── agent                              
-  level 4     3       2      1          
-  0                                     
-                                        
-  How many levels get a shade in the    
-  map?                                  
-                                        
-  The page:                             
-  http://100.64.0.1:8484/parley/levels-a
-  nd-shades                             
-                                        
-  a  5 levels, one shade each, as the   
-     workflows nest today        my plan
-  b  3 levels: your chain, a workflow,  
-     an agent                           
-  c  your own words                     
-a b c answer · ? explain · A artifact · 
-```
-
-## Parley with an answer (100 columns)
-
-```text
- parley  Decide the levels and shades                                               question 3 of 4 
-                                                                                                    
-   campaign ── ship ── rpi ── implement ── agent                                                    
-   level 4     3       2      1            0                                                        
-                                                                                                    
-   How many levels get a shade in the map?                                                          
-                                                                                                    
-   The page: http://100.64.0.1:8484/parley/levels-and-shades                                        
-                                                                                                    
-   a  5 levels, one shade each, as the workflows nest today                                 my plan 
-   b  3 levels: your chain, a workflow, an agent                                                    
-   c  your own words                                                                                
-                                                                                                    
- a b c answer · ? explain · A artifact · esc back                                                   
-```
-
-## Parley with an answer (160 columns)
-
-```text
- parley  Decide the levels and shades                                                                                                           question 3 of 4 
-                                                                                                                                                                
-   campaign ── ship ── rpi ── implement ── agent                                                                                                                
-   level 4     3       2      1            0                                                                                                                    
-                                                                                                                                                                
-   How many levels get a shade in the map?                                                                                                                      
-                                                                                                                                                                
-   The page: http://100.64.0.1:8484/parley/levels-and-shades                                                                                                    
-                                                                                                                                                                
-   a  5 levels, one shade each, as the workflows nest today                                                                                             my plan 
-   b  3 levels: your chain, a workflow, an agent                                                                                                                
-   c  your own words                                                                                                                                            
-                                                                                                                                                                
- a b c answer · ? explain · A artifact · esc back                                                                                                               
-```
-
 ## Parley after ? (40 columns)
 
 ```text
@@ -510,7 +447,7 @@ sent ? · the parley works · esc back
 ## Parley with a long answer to ? (50 columns)
 
 ```text
-parley  Decide the levels and shades          idle
+parley  Decide the levels and shades        3 of 4
                                                   
   answer to ?                                     
   The request has two parts: a --version flag and 
@@ -591,76 +528,6 @@ a b c answer · ? explain · A artifact ·
  a b c answer · ? explain · A artifact · esc back                                                                                                               
 ```
 
-## Parley with the answer to A after ? (40 columns)
-
-```text
-parley  Decide the levels and s…  3 of 4
-                                        
-  answer to ?                           
-  Five shades keep each level apart;    
-  three merge rpi and implement.        
-                                        
-  answer to A                           
-  The page:                             
-  http://100.64.0.1:8484/parley/levels-a
-  nd-shades                             
-                                        
-  a  5 levels, one shade each, as the   
-     workflows nest today        my plan
-  b  3 levels: your chain, a workflow,  
-     an agent                           
-  c  your own words                     
-                                        
-a b c answer · ? explain · A artifact · 
-```
-
-## Parley with the answer to A after ? (100 columns)
-
-```text
- parley  Decide the levels and shades                                               question 3 of 4 
-                                                                                                    
-   answer to ?                                                                                      
-   Five shades keep each level apart; three merge rpi and implement.                                
-                                                                                                    
-   answer to A                                                                                      
-   The page: http://100.64.0.1:8484/parley/levels-and-shades                                        
-                                                                                                    
-   a  5 levels, one shade each, as the workflows nest today                                 my plan 
-   b  3 levels: your chain, a workflow, an agent                                                    
-   c  your own words                                                                                
-                                                                                                    
- a b c answer · ? explain · A artifact · esc back                                                   
-```
-
-## Parley with the answer to A after ? (160 columns)
-
-```text
- parley  Decide the levels and shades                                                                                                           question 3 of 4 
-                                                                                                                                                                
-   answer to ?                                                                                                                                                  
-   Five shades keep each level apart; three merge rpi and implement.                                                                                            
-                                                                                                                                                                
-   answer to A                                                                                                                                                  
-   The page: http://100.64.0.1:8484/parley/levels-and-shades                                                                                                    
-                                                                                                                                                                
-   a  5 levels, one shade each, as the workflows nest today                                                                                             my plan 
-   b  3 levels: your chain, a workflow, an agent                                                                                                                
-   c  your own words                                                                                                                                            
-                                                                                                                                                                
- a b c answer · ? explain · A artifact · esc back                                                                                                               
-```
-
-## Parley before the read-back (100 columns)
-
-```text
- parley  Decide the levels and shades                                                     read-back 
-                                                                                                    
-   working…                                                                                         
-                                                                                                    
-                                                                                                    
- the parley works · esc back                                                                        
-```
-
 ## Parley with marks (40 columns)
 
 ```text
@@ -673,6 +540,7 @@ parley  Decide the levels and s…  3 of 4
                                         
   Which one do you keep?                
                                         
+  answer to ?                           
   Option a: five levels in one file.    
   - Gains: each level of the map gets   
     its own shade.                      
@@ -696,6 +564,7 @@ a b c answer · ? explain · A artifact ·
                                                                                                     
    Which one do you keep?                                                                           
                                                                                                     
+   answer to ?                                                                                      
    Option a: five levels in one file.                                                               
    - Gains: each level of the map gets its own shade.                                               
                                                                                                     
@@ -718,6 +587,7 @@ a b c answer · ? explain · A artifact ·
                                                                                                                                                                 
    Which one do you keep?                                                                                                                                       
                                                                                                                                                                 
+   answer to ?                                                                                                                                                  
    Option a: five levels in one file.                                                                                                                           
    - Gains: each level of the map gets its own shade.                                                                                                           
                                                                                                                                                                 
@@ -726,61 +596,6 @@ a b c answer · ? explain · A artifact ·
    c  your own words                                                                                                                                            
                                                                                                                                                                 
  a b c answer · ? explain · A artifact · esc back                                                                                                               
-```
-
-## Parley read-back (40 columns)
-
-```text
-parley  Decide the levels an…  read-back
-                                        
-  1  The levels: 5 levels, one shade    
-     each, as the workflows nest today  
-                                        
-  2  The shades: the theme colors, one  
-     for each level                     
-                                        
-  3  The accent: the accent of the theme
-                                        
-  4  The muted color: the muted color of
-     the theme, a step darker on the    
-     selected line                      
-     you said  darker on the selected   
-               line, so the cursor reads
-enter ok · t correct · ? explain · A art
-```
-
-## Parley read-back (100 columns)
-
-```text
- parley  Decide the levels and shades                                                     read-back 
-                                                                                                    
-   1  The levels: 5 levels, one shade each, as the workflows nest today                             
-                                                                                                    
-   2  The shades: the theme colors, one for each level                                              
-                                                                                                    
-   3  The accent: the accent of the theme                                                           
-                                                                                                    
-   4  The muted color: the muted color of the theme, a step darker on the selected line             
-      you said  darker on the selected line, so the cursor reads                                    
-                                                                                                    
- enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back                               
-```
-
-## Parley read-back (160 columns)
-
-```text
- parley  Decide the levels and shades                                                                                                                 read-back 
-                                                                                                                                                                
-   1  The levels: 5 levels, one shade each, as the workflows nest today                                                                                         
-                                                                                                                                                                
-   2  The shades: the theme colors, one for each level                                                                                                          
-                                                                                                                                                                
-   3  The accent: the accent of the theme                                                                                                                       
-                                                                                                                                                                
-   4  The muted color: the muted color of the theme, a step darker on the selected line                                                                         
-      you said  darker on the selected line, so the cursor reads                                                                                                
-                                                                                                                                                                
- enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                           
 ```
 
 ## Parley read-back with a goal (40 columns)
@@ -842,10 +657,81 @@ enter ok · t correct · ? explain · A art
  enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                           
 ```
 
+## Parley read-back after a correction (40 columns)
+
+```text
+parley  Decide the levels an…  read-back
+                                        
+  goal  Each level of the map shows in  
+        its own shade, so the eye finds 
+        the level of a box at once      
+                                        
+  1  The levels: 5 levels, one shade    
+     each, as the workflows nest today  
+                                        
+  2  The shades: one hue, lighter at    
+     each level                         
+     you said  2: one hue, lighter at   
+               each level               
+                                        
+  3  The accent: the accent of the theme
+                                        
+  4  The muted color: the muted color of
+     the theme, a step darker on the    
+     selected line                      
+     you said  darker on the selected   
+               line, so the cursor reads
+enter ok · t correct · ? explain · A art
+```
+
+## Parley read-back after a correction (100 columns)
+
+```text
+ parley  Decide the levels and shades                                                     read-back 
+                                                                                                    
+   goal  Each level of the map shows in its own shade, so the eye finds the level of a box at once  
+                                                                                                    
+   1  The levels: 5 levels, one shade each, as the workflows nest today                             
+                                                                                                    
+   2  The shades: one hue, lighter at each level                                                    
+      you said  2: one hue, lighter at each level                                                   
+                                                                                                    
+   3  The accent: the accent of the theme                                                           
+                                                                                                    
+   4  The muted color: the muted color of the theme, a step darker on the selected line             
+      you said  darker on the selected line, so the cursor reads                                    
+                                                                                                    
+ enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back                               
+```
+
+## Parley read-back after a correction (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                                 read-back 
+                                                                                                                                                                
+   goal  Each level of the map shows in its own shade, so the eye finds the level of a box at once                                                              
+                                                                                                                                                                
+   1  The levels: 5 levels, one shade each, as the workflows nest today                                                                                         
+                                                                                                                                                                
+   2  The shades: one hue, lighter at each level                                                                                                                
+      you said  2: one hue, lighter at each level                                                                                                               
+                                                                                                                                                                
+   3  The accent: the accent of the theme                                                                                                                       
+                                                                                                                                                                
+   4  The muted color: the muted color of the theme, a step darker on the selected line                                                                         
+      you said  darker on the selected line, so the cursor reads                                                                                                
+                                                                                                                                                                
+ enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                           
+```
+
 ## Parley contract (40 columns)
 
 ```text
 parley  Decide the levels and…  contract
+                                        
+  goal  Each level of the map shows in  
+        its own shade, so the eye finds 
+        the level of a box at once      
                                         
   1  The levels: 5 levels, one shade    
      each, as the workflows nest today  
@@ -868,6 +754,8 @@ enter build · esc back
 ```text
  parley  Decide the levels and shades                                                      contract 
                                                                                                     
+   goal  Each level of the map shows in its own shade, so the eye finds the level of a box at once  
+                                                                                                    
    1  The levels: 5 levels, one shade each, as the workflows nest today                             
                                                                                                     
    2  The shades: the theme colors, one for each level                                              
@@ -885,6 +773,8 @@ enter build · esc back
 ```text
  parley  Decide the levels and shades                                                                                                                  contract 
                                                                                                                                                                 
+   goal  Each level of the map shows in its own shade, so the eye finds the level of a box at once                                                              
+                                                                                                                                                                
    1  The levels: 5 levels, one shade each, as the workflows nest today                                                                                         
                                                                                                                                                                 
    2  The shades: the theme colors, one for each level                                                                                                          
@@ -897,10 +787,43 @@ enter build · esc back
  enter build · esc back                                                                                                                                         
 ```
 
+## Parley with no open ask (40 columns)
+
+```text
+parley  Decide the levels and sha…  idle
+                                        
+  The four asks have their answers. I   
+  write the read-back now.              
+                                        
+a answer · ? explain · A artifact · esc 
+```
+
+## Parley with no open ask (100 columns)
+
+```text
+ parley  Decide the levels and shades                                                          idle 
+                                                                                                    
+   The four asks have their answers. I write the read-back now.                                     
+                                                                                                    
+                                                                                                    
+ a answer · ? explain · A artifact · esc back                                                       
+```
+
+## Parley with no open ask (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                                      idle 
+                                                                                                                                                                
+   The four asks have their answers. I write the read-back now.                                                                                                 
+                                                                                                                                                                
+                                                                                                                                                                
+ a answer · ? explain · A artifact · esc back                                                                                                                   
+```
+
 ## Parley at work (40 columns)
 
 ```text
-parley  Decide the levels and s…  3 of 4
+parley  Decide the levels and sha…  busy
                                         
   working…                              
                                         
@@ -911,7 +834,7 @@ the parley works · esc back
 ## Parley at work (100 columns)
 
 ```text
- parley  Decide the levels and shades                                               question 3 of 4 
+ parley  Decide the levels and shades                                                          busy 
                                                                                                     
    working…                                                                                         
                                                                                                     
@@ -922,7 +845,7 @@ the parley works · esc back
 ## Parley at work (160 columns)
 
 ```text
- parley  Decide the levels and shades                                                                                                           question 3 of 4 
+ parley  Decide the levels and shades                                                                                                                      busy 
                                                                                                                                                                 
    working…                                                                                                                                                     
                                                                                                                                                                 
@@ -1617,9 +1540,8 @@ enter down · l log · esc up
 ## Home with a run that starts (40 columns)
 
 ```text
-Orda  orda  main             1 needs you
+Orda  orda  main                        
                                         
-? host    no host: start an agent with n
 ○ ship    Decide the levels…   starting…
                                         
 n new · tab library                     
@@ -1628,9 +1550,8 @@ n new · tab library
 ## Home with a run that starts (100 columns)
 
 ```text
- Orda   orda  main                                                                      1 needs you 
+ Orda   orda  main                                                                                  
                                                                                                     
- ?  host      no host: start an agent with n                                                        
  ○  ship      Decide the levels and shades of the map                                     starting… 
                                                                                                     
  n new · P page · tab library · q quit                                                              
@@ -1639,9 +1560,8 @@ n new · tab library
 ## Home with a run that starts (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                                  1 needs you 
+ Orda   orda  main                                                                                                                                              
                                                                                                                                                                 
- ?  host      no host: start an agent with n                                                                                                                    
  ○  ship      Decide the levels and shades of the map                                                                                                 starting… 
                                                                                                                                                                 
  n new · P page · tab library · q quit                                                                                                                          
@@ -1787,12 +1707,11 @@ n new · tab library
 ```text
 Orda  orda  main             1 needs you
                                         
-? host    no host: start an agent with n
 ✓ parley  Decide the levels…   not built
-✓ parley  orda: agents, a to…  not built
-◉ khan    Build the agents o…  implement
+? parley  Fix the map           no agent
+◉ khan    orda: agents, a to…  implement
                                         
-n new · tab library                     
+enter open · n new · tab library        
 ```
 
 ## Home with a contract (100 columns)
@@ -1800,12 +1719,11 @@ n new · tab library
 ```text
  Orda   orda  main                                                          1 needs you · 1 at work 
                                                                                                     
- ?  host      no host: start an agent with n                                                        
  ✓  parley    Decide the levels and shades                                 contract · not built     
- ✓  parley    orda: agents, a todo and a view                              contract · not built     
- ◉  khan      Build the agents of orda                                                implement  1d 
+ ?  parley    Fix the map                                                              no agent     
+ ◉  khan      orda: agents, a todo and a view                                         implement  1d 
                                                                                                     
- n new · P page · tab library · q quit                                                              
+ enter open · n new · P page · tab library · q quit                                                 
 ```
 
 ## Home with a contract (160 columns)
@@ -1813,51 +1731,47 @@ n new · tab library
 ```text
  Orda   orda  main                                                                                                                      1 needs you · 1 at work 
                                                                                                                                                                 
- ?  host      no host: start an agent with n                                                                                                                    
  ✓  parley    Decide the levels and shades                                                                                             contract · not built     
- ✓  parley    orda: agents, a todo and a view                                                                                          contract · not built     
- ◉  khan      Build the agents of orda                                                                                                            implement  1d 
+ ?  parley    Fix the map                                                                                                                          no agent     
+ ◉  khan      orda: agents, a todo and a view                                                                                                     implement  1d 
                                                                                                                                                                 
- n new · P page · tab library · q quit                                                                                                                          
+ enter open · n new · P page · tab library · q quit                                                                                                             
 ```
 
 ## Home with a built contract (40 columns)
 
 ```text
-Orda  orda  main             1 needs you
+Orda  orda  main               2 at work
                                         
-? host    no host: start an agent with n
 ◉ ship    Add a name option to he…  plan
 ◉ ship    Decide the levels…   implement
 ✓ ship    orda: agents, a…   not on main
                                         
-n new · tab library                     
+enter open · n new · tab library        
 ```
 
 ## Home with a built contract (100 columns)
 
 ```text
- Orda   orda  main                                                          1 needs you · 2 at work 
+ Orda   orda  main                                                                        2 at work 
                                                                                                     
- ?  host      no host: start an agent with n                                                        
  ◉  ship      Add a name option to hello.py                                               plan  42m 
  ◉  ship      Decide the levels and shades                                           implement  42m 
  ✓  ship      orda: agents, a todo and a view                         judge 1.00 · not on main  42m 
                                                                                                     
- n new · P page · tab library · q quit                                                              
+ enter open · n new · P page · o in Pi · tab library · q quit                                       
 ```
 
 ## Home with a built contract (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                      1 needs you · 2 at work 
+ Orda   orda  main                                                                                                                                    2 at work 
                                                                                                                                                                 
- ?  host      no host: start an agent with n                                                                                                                    
  ◉  ship      Add a name option to hello.py                                                                                                           plan  42m 
  ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
  ✓  ship      orda: agents, a todo and a view                                                                                     judge 1.00 · not on main  42m 
                                                                                                                                                                 
- n new · P page · tab library · q quit                                                                                                                          
+ enter open · n new · P page · o in Pi · tab library · q quit                                                                                                   
 ```
 
 ## Library with a built contract (40 columns)

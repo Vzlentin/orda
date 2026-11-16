@@ -268,18 +268,6 @@ fn a_todo_has_the_mark_of_harness_for_its_state() {
 }
 
 #[test]
-fn a_todo_has_the_ask_whose_answer_added_it_when_it_names_one() {
-    let todo: host::Todo = serde_json::from_value(
-        json!({ "id": 2, "text": "Save to the vault: Which shade?", "state": "open", "ask": 12 }),
-    )
-    .unwrap();
-    let plain: host::Todo =
-        serde_json::from_value(json!({ "id": 1, "text": "t", "state": "open" })).unwrap();
-
-    assert_eq!((todo.ask, plain.ask), (Some(12), None));
-}
-
-#[test]
 fn a_node_of_a_kind_that_orda_does_not_know_parses_in_the_reply_and_in_an_event_and_is_no_agent() {
     let sandbox = Sandbox::new();
     let tool = |id: &str| json!({ "id": id, "parent": "agent", "name": id, "kind": "tool", "state": "calling", "todos": [] });

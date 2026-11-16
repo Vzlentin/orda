@@ -603,46 +603,35 @@ fn the_drive_asks_again_in_the_same_orda_only_for_the_pending_steps_whose_needs_
 }
 
 #[test]
-fn an_ended_orda_starts_again_with_the_time_of_the_turn_and_the_steps_of_the_parley_stay_pending() {
+fn an_ended_orda_starts_again_with_the_time_of_the_turn_and_asks_the_steps_of_the_parley_again() {
     let sandbox = Sandbox::new();
     let mut words = ["pending"; 10];
     words[0] = "pass";
-    let second = answer(&[(8, "pass"), (9, "pass"), (10, "pass")]);
+    let again: Vec<(u32, &str)> = (2..=10).map(|step| (step, "pass")).collect();
     let run = drive_run(
         &sandbox,
-        json!({ "answers": [path(words), second], "running": [false] }),
+        json!({ "answers": [path(words), answer(&again)], "running": [false] }),
     );
 
     let serves = calls_with(&run, "nohup");
     assert_eq!(serves.len(), 2);
     assert!(serves[0].contains("--deadline 1800 "), "{}", serves[0]);
-    assert!(serves[1].contains("--deadline 1440 "), "{}", serves[1]);
+    assert!(serves[1].contains("--deadline 1800 "), "{}", serves[1]);
     assert!(calls_with(&run, "' deadline ").is_empty());
     let asked = prompts(&run);
+    // The parley of step 1 is in the store, so the steps that need it are asked again.
     assert!(
-        asked[1].contains("the steps 8, 9, 10 of the path pending"),
+        asked[1].contains("the steps 2, 3, 4, 5, 6, 7, 8, 9, 10 of the path pending"),
         "{}",
         asked[1]
     );
     assert!(asked[1].contains("started `orda qa` again"), "{}", asked[1]);
     assert!(
-        asked[1].contains("The time of this turn: 24 min."),
+        asked[1].contains("The time of this turn: 30 min."),
         "{}",
         asked[1]
     );
-    for step in 2..=5 {
-        assert!(
-            evidence(&run, step)
-                .ends_with("not asked again: Orda had ended, and the parley of step 1 is gone"),
-            "{}",
-            evidence(&run, step)
-        );
-    }
-    assert!(evidence(&run, 6).ends_with("not asked again: step 4 is pending"));
-    assert_eq!(
-        header(&run),
-        "drive 4 passed · 0 failed · 6 pending · orda abc1234 · project qa"
-    );
+    assert_eq!(states(&run), ["passed"; 10]);
 }
 
 #[test]

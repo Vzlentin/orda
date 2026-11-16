@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use ask::Ask;
 
 use agent::{AgentView, Note, Target, Task};
-use contract::Parleys;
+use contract::{Parley, Stage};
 use edit::{Changes, Part};
 use home::{Answers, Opens};
 pub use home::{HomeKey, HomeLine};
@@ -39,7 +39,7 @@ use log::{LogRead, LogView};
 use map::Move;
 use new::{NewView, Start};
 use page::StoreView;
-use parley::{ParleyState, ParleyView, ViewStage};
+use parley::{ParleyState, ParleyView};
 use preview::{Fields, Launch, Preview};
 use reply::Draft;
 use runs::{Kept, RunStart};
@@ -239,8 +239,6 @@ pub struct Run {
     pub started: Option<u64>,
     /// What it builds, when its start named it.
     pub serves: Option<Serves>,
-    /// The canonical path of the `.md` file of its work item, none when it has none or the path does not resolve.
-    pub item: Option<PathBuf>,
 }
 
 /// A line of the library: a run that ended.
@@ -259,8 +257,6 @@ pub struct Ended {
     pub folder: Option<String>,
     /// What it builds, when its start named it.
     pub serves: Option<Serves>,
-    /// The canonical path of the `.md` file of its work item, none when it has none or the path does not resolve.
-    pub item: Option<PathBuf>,
 }
 
 impl Ended {
@@ -316,8 +312,8 @@ pub enum Open {
     Map(String),
     /// The view of this agent.
     Agent(Target),
-    /// The parley view of the parley with this handle, and the read of the parley file of its slug.
-    Parley { handle: String, slug: String },
+    /// The parley view of the kurultai with this handle, which watches it.
+    Parley(String),
     /// The new screen on the contract with this slug.
     Contract(String),
     /// The spawn of an agent on a work item of the new screen.
@@ -452,6 +448,15 @@ impl Role {
             Role::Parley => "parley",
         }
     }
+
+    /// The name of the agent of the role: its row in the tables of the models of the roles, and its error when it
+    /// stops at its start.
+    pub fn agent(self) -> &'static str {
+        match self {
+            Role::Khan => "khan",
+            Role::Parley => "kurultai",
+        }
+    }
 }
 
 /// The state of an agent of home. A closed agent is not on home.
@@ -487,15 +492,16 @@ impl AgentState {
 pub enum AgentPlace {
     /// The text of the `doing` todo of khan.
     Doing(String),
-    /// The first decision of a parley with no answer: the `n`th of `m`.
-    Question { n: usize, m: usize },
-    /// A parley whose decisions all have an answer, before its contract: it reads the terms back.
+    /// The first open ask with options of a parley: the number `n`, of the highest number `m` of its asks with
+    /// options.
+    Question { n: u64, m: u64 },
+    /// A parley whose read-back, its ask with no options, is open: it reads the terms back.
     ReadBack,
     /// Its state.
     State,
 }
 
-/// A line of home for an agent under the project agent: khan or a parley.
+/// A line of home for an agent under the project agent: khan or a kurultai.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Agent {
     /// The ID of its node in the tree.
@@ -508,7 +514,7 @@ pub struct Agent {
     /// Its todos, in ID order.
     pub todos: Vec<Task>,
     /// Since when it works on its work item, in epoch milliseconds: for khan, the time of the first user message of its
-    /// conversation. Nothing for a parley, and for a khan whose view does not start its transcript.
+    /// conversation. Nothing for a kurultai, and for a khan whose view does not start its transcript.
     pub since: Option<u64>,
 }
 
@@ -520,7 +526,7 @@ pub struct Watch {
     /// The open todos of the list of the project, in ID order.
     pub todos: Vec<Todo>,
     pub classifier: Classifier,
-    /// The parley nodes under the project agent, in any state.
+    /// The kurultai nodes under the project agent, in any state.
     pub parleys: Vec<ParleyNode>,
     /// The protocol number of the host, from the `hello` of the watch.
     pub version: u64,
@@ -528,11 +534,15 @@ pub struct Watch {
     pub live: usize,
 }
 
-/// A parley node under the project agent: its ID in the tree, and the slug of its parley.
+/// A kurultai node under the project agent: its ID in the tree, the slug of its parley, its state as an agent of home,
+/// none once it ended, whether each of its todos is done or dropped, and its todos.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParleyNode {
     pub id: String,
     pub slug: String,
+    pub state: Option<AgentState>,
+    pub settled: bool,
+    pub todos: Vec<Task>,
 }
 
 /// The watch of the tree of the host, with the agents and the todos of home while it runs.
@@ -548,8 +558,14 @@ pub struct Model {
     kept: Kept,
     /// The runs that `R` started, the newest first, until a read has them.
     starts: Vec<RunStart>,
-    /// The parley files of the last read of the parley folder.
-    parleys: Parleys,
+    /// The kept runs of the selected project, with the titles of what they serve.
+    titled: Runs,
+    /// The open parleys and the contracts of the store.
+    parleys: Vec<Parley>,
+    /// The agents of home, from the watch of the tree with the parleys of the store.
+    agents: Vec<Agent>,
+    /// The kurultais that Orda stopped at their contract.
+    stopped: Vec<String>,
     error: Option<String>,
     host: Host,
     /// The watch of the store of the host.
@@ -593,7 +609,10 @@ impl Model {
             branch,
             kept: Kept::default(),
             starts: Vec::new(),
-            parleys: Parleys::default(),
+            titled: Runs::default(),
+            parleys: Vec::new(),
+            agents: Vec::new(),
+            stopped: Vec::new(),
             error: None,
             host: Link::default(),
             store: Link::default(),
@@ -646,7 +665,7 @@ impl Model {
 
     /// The agents of home, in tree order.
     pub fn agents(&self) -> &[Agent] {
-        self.host.watched().map_or(&[], |watch| &watch.agents)
+        &self.agents
     }
 
     /// The open todos of the list of the project, in ID order.
@@ -789,7 +808,8 @@ impl Model {
     /// gives what to read for it. On a map, it goes down to the level under the selected try, or opens the agent under
     /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
     /// a run, it goes down into the workflow of the box of the cursor, or adds the workflow of the list of `+` to the
-    /// chain and gives the change of its script. A contract of home opens its contract screen, with no agent, and gives
+    /// chain and gives the change of its script. An open parley of home with no agent gives the start of a kurultai that
+    /// takes it. A contract of home opens its contract screen, with no agent, and gives
     /// nothing. A draft and a sent message of home open the thread view, an open rule of home opens the list of the
     /// rules on it and gives nothing, and on the page, a line opens as `open_on_page` says. It gives nothing on a todo
     /// and a held action of home, on an agent, on a parley, on a thread and on a source.
@@ -805,25 +825,12 @@ impl Model {
                 Opens::Agent(agent) => {
                     return Some(match agent.role {
                         Role::Khan => self.show_agent(AgentView::khan(agent)),
-                        Role::Parley => {
-                            let agent = agent.clone();
-                            let slug = self
-                                .host
-                                .watched()
-                                .and_then(|watch| {
-                                    watch.parleys.iter().find(|node| node.id == agent.id)
-                                })
-                                .map(|node| node.slug.clone())
-                                .unwrap_or_default();
-                            let title = agent.title.clone();
-                            self.show_parley(agent, slug, title)
-                        }
+                        Role::Parley => self.show_kurultai(agent.id.clone(), agent.title.clone()),
                     });
                 }
-                Opens::Contract(shelved) => {
-                    let shelved = shelved.clone();
-                    self.show_contract(shelved);
-                    return None;
+                Opens::Parley(parley) => {
+                    let parley = parley.clone();
+                    return self.open_parley(parley);
                 }
                 Opens::Wait(wait) => {
                     let (thread, title) = (wait.thread.id, wait.title());
@@ -902,7 +909,7 @@ impl Model {
             View::Map(map) => map.walk.state.error(),
             View::Log(view) => view.lines().error(),
             View::Parley(view) => match &view.state {
-                ParleyState::Ended(_) if view.stage() == ViewStage::Contract => None,
+                ParleyState::Ended(_) if view.stage() == Stage::Contract => None,
                 ParleyState::Ended(error) => Some(error.as_str()),
                 ParleyState::Opening | ParleyState::Idle | ParleyState::Busy => None,
             },
@@ -938,6 +945,7 @@ impl Model {
             self.error = None;
             self.host = Link::default();
             self.store = Link::default();
+            self.derive();
             self.vault_git = None;
             self.draft = None;
             self.close_parley();
@@ -953,18 +961,9 @@ impl Model {
         changed
     }
 
-    /// Takes the state of the watch of the tree, and gives whether the parley view reads its parley file again. The
-    /// parley view takes the new line of its agent, when it has one, and reads its file again when it is then behind
-    /// its agent.
-    pub fn set_host(&mut self, host: Host) -> bool {
+    /// Takes the state of the watch of the tree, and gives the kurultais to stop, as `derive` says.
+    pub fn set_host(&mut self, host: Host) -> Vec<String> {
         self.host = host;
-
-        if let (View::Parley(view), Host::Watched(watch)) = (&mut self.view, &self.host)
-            && let Some(line) = &mut view.agent
-            && let Some(agent) = watch.agents.iter().find(|agent| agent.id == line.id)
-        {
-            *line = agent.clone();
-        }
-        matches!(&self.view, View::Parley(view) if view.stage() == ViewStage::Behind)
+        self.derive()
     }
 }

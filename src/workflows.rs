@@ -40,9 +40,6 @@ pub struct ListedRun {
     /// What the run builds, when its start named it.
     #[serde(default)]
     pub serves: Option<Serves>,
-    /// The `.md` file of the work item, when the positional text argument of its start named one.
-    #[serde(default)]
-    pub item: Option<PathBuf>,
     /// How `workflows sweep` ended the worktree of the run, once it did.
     #[serde(default)]
     pub swept: Option<Swept>,

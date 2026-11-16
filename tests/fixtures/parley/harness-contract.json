@@ -1,7 +1,0 @@
-{
-  "slug": "harness-contract",
-  "status": "contract",
-  "project": "harness",
-  "title": "harness: the release of the stack",
-  "decisions": [{ "n": 1, "title": "The order", "answer": "a" }]
-}

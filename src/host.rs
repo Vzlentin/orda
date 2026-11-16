@@ -570,15 +570,12 @@ impl TodoState {
     }
 }
 
-/// A line of intent with a state. `ask` is the ID of the ask whose answer added it, for the todo `Save to the vault`
-/// that the host adds.
+/// A line of intent with a state.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Todo {
     pub id: u64,
     pub text: String,
     pub state: TodoState,
-    #[serde(default)]
-    pub ask: Option<u64>,
 }
 
 impl Todo {
@@ -788,7 +785,7 @@ pub fn watch_tree(env: &Env, project: &str) -> Result<(Connection, Tree), Error>
 }
 
 /// The caller of the writes of Orda to the store.
-const CALLER: &str = "orda";
+pub const CALLER: &str = "orda";
 
 /// Opens a connection to the host of `project`, and sends `watch-project`. It gives the connection, whose events are
 /// `project::Event`s, and the store of the reply.

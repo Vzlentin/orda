@@ -1,6 +1,0 @@
-{
-  "slug": "no-project-contract",
-  "status": "contract",
-  "title": "A contract of no project",
-  "decisions": [{ "n": 1, "title": "The place", "answer": "a" }]
-}

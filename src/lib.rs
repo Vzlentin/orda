@@ -12,7 +12,6 @@ pub mod host;
 pub mod keys;
 pub mod link;
 pub mod model;
-pub mod parley;
 pub mod pi;
 pub mod preview;
 pub mod project;

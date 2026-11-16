@@ -18,13 +18,10 @@ use crate::env::{Env, Program};
 use crate::keys::{self, Action};
 use crate::link;
 use crate::model::agent::{Note, Noted};
-use crate::model::contract::Parleys;
 use crate::model::edit::Part;
-use crate::model::parley::Kept;
 use crate::model::read::Read as State;
 use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, Project, View};
-use crate::parley::{self, Loaded};
 use crate::pi::{self, Looked};
 use crate::preview::{self, Folder, Outlined, Previewed, Ran};
 use crate::project::{self, ReadThread, Request, Store};
@@ -64,14 +61,10 @@ pub enum Message {
     Look(Looked),
     /// A note for the key line, such as the error of an `o` or of an editor.
     Note(Noted),
-    /// What the watch of the parley of the parley view says.
+    /// What the watch of the kurultai of the parley view says.
     Heard(Heard),
     /// The failure of the send of an answer.
     Unsent(Unsent),
-    /// The read of the parley file of the parley view.
-    Loaded(Loaded),
-    /// A read of the parley folder.
-    Shelved(Parleys),
     /// The end of a start from the new screen.
     Started(Started),
     /// The workflows of the new screen.
@@ -140,18 +133,6 @@ impl From<Heard> for Message {
     }
 }
 
-impl From<Parleys> for Message {
-    fn from(parleys: Parleys) -> Message {
-        Message::Shelved(parleys)
-    }
-}
-
-impl From<Loaded> for Message {
-    fn from(loaded: Loaded) -> Message {
-        Message::Loaded(loaded)
-    }
-}
-
 impl From<Unsent> for Message {
     fn from(unsent: Unsent) -> Message {
         Message::Unsent(unsent)
@@ -212,7 +193,7 @@ impl Watches {
 }
 
 /// The model, the environment that its reads use, the thread that reads the runs, the threads that watch the tree and
-/// the store of the selected project, the thread that watches the parley of the parley view, and the temporary folder of the map
+/// the store of the selected project, the thread that watches the kurultai of the parley view, and the temporary folder of the map
 /// before a run that shows, with the threads that use such folders.
 #[derive(Debug)]
 pub struct App {
@@ -290,9 +271,9 @@ impl App {
     /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
     /// the project asks for a read of its runs, watches its tree and its store, and makes its folder. `enter` on a run reads its map on a thread,
     /// `l` on a map and `enter` on a call line of a log read a log on a thread,
-    /// `enter` on an agent looks at it on a thread, and `enter` or `t` on a parley watches it on a thread until its
-    /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent on the thread of the queue. `n` reads the parley files
-    /// for the new screen, and its workflows, each on a thread. `enter` there starts its agent, or reads the map before a run
+    /// `enter` on an agent looks at it on a thread, and `enter` or `t` on a kurultai watches it on a thread until its
+    /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent, or written into the store, on the
+    /// thread of the queue. `n` reads the workflows of the new screen on a thread. `enter` there starts its agent, or reads the map before a run
     /// of its workflow, on a thread. `R` on that map starts the run on a thread, `enter` in its list of `+` and `-`
     /// write the script of its chain, `enter` on the draft line of `m` writes the table of the models of its roles, and
     /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
@@ -323,7 +304,6 @@ impl App {
     /// Updates the model by one key.
     fn key(&mut self, key: &KeyEvent) -> Flow {
         self.model.clear_note();
-        let was_parley = matches!(self.model.view(), View::Parley(_));
         let action = keys::action(key, self.model.mode());
 
         if matches!(self.model.view(), View::Map(map) if map.walk.state == State::Reading) {
@@ -361,7 +341,6 @@ impl App {
             Some(Action::New) => {
                 if *self.model.view() == View::Home {
                     self.model.open_new();
-                    parley::shelve(self.env.clone(), self.sender.clone());
                     let project = self.model.project().clone();
                     preview::list(self.env.clone(), project, self.sender.clone());
                 }
@@ -375,8 +354,8 @@ impl App {
                 self.submit(submit);
             }
             Some(Action::Parley(key)) => {
-                let reply = self.model.parley_key(key, views::parley_size(self.size));
-                self.send(reply);
+                let submit = self.model.parley_key(key, views::parley_size(self.size));
+                self.submit(submit);
             }
             Some(Action::Pi) => {
                 if let Some(pick) = self.model.pi() {
@@ -444,10 +423,6 @@ impl App {
 
         if !matches!(self.model.view(), View::Parley(_)) {
             self.listener = None;
-
-            if was_parley {
-                parley::shelve(self.env.clone(), self.sender.clone());
-            }
         }
         self.keep_folder();
 
@@ -555,10 +530,10 @@ impl App {
         }
     }
 
-    /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a parley, the read of
+    /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a kurultai, the read of
     /// a thread, also for the source of a rule, the resume of a run, which asks the reader to read the runs again when
     /// it succeeds, or the start of an agent, which first starts the host when none runs. The new screen on a
-    /// contract reads the parley files and the workflows on threads. The script of a chain goes into the folder of its
+    /// contract reads the workflows on a thread. The script of a chain goes into the folder of its
     /// map at once.
     fn read(&mut self, open: Option<Open>) {
         let project = self.model.project().clone();
@@ -576,8 +551,7 @@ impl App {
             Some(Open::Agent(target)) => {
                 pi::look(self.env.clone(), project.name, target, self.sender.clone());
             }
-            Some(Open::Parley { handle, slug }) => {
-                parley::load(self.env.clone(), slug, self.sender.clone());
+            Some(Open::Parley(handle)) => {
                 self.listener = Some(answer::listen(
                     self.env.clone(),
                     project.name,
@@ -656,10 +630,16 @@ impl App {
         self.threads.push(thread);
     }
 
-    /// Takes what `enter` gives on the draft line or in the parley view: an answer to send, or what to open.
+    /// Takes what `enter` or a key gives on the draft line or in the parley view: an answer to send, an answer to
+    /// write into the store on the thread of the queue, or what to open.
     fn submit(&mut self, submit: Option<Submit>) {
         match submit {
             Some(Submit::Reply(reply)) => self.send(Some(reply)),
+            Some(Submit::Answer { to, answer }) => {
+                let project = self.model.project().name.clone();
+                self.queue
+                    .run(move |env, sender| answer::answer(env, project, to, answer, sender));
+            }
             Some(Submit::Open(open)) => self.read(Some(open)),
             Some(Submit::Request(request)) => self.change(Some(request)),
             None => {}
@@ -726,8 +706,7 @@ impl App {
     }
 
     /// Takes the messages that came, after a wait of at most `timeout` for a message of the selected project, and gives
-    /// whether such a message came. A read of the parley folder is of no project: it is taken, and it does not count, so
-    /// that the read of the runs that comes after it ends the wait. While the watch of the tree runs, the runs are read
+    /// whether such a message came. While the watch of the tree runs, the runs are read
     /// again after an update of a run node or of a node under one, and not on the timer. It first sets the time now of
     /// the model.
     pub fn receive(&mut self, timeout: Duration) -> bool {
@@ -772,11 +751,6 @@ impl App {
                 Message::Note(noted) => self.model.noted(&noted.project, noted.note),
                 Message::Git(tracked) => self.model.vault_git(&tracked.project, tracked.error),
                 Message::Heard(heard) => self.heard(heard),
-                Message::Loaded(loaded) => self.loaded(loaded),
-                Message::Shelved(parleys) => {
-                    self.model.shelve(parleys);
-                    false
-                }
                 Message::Unsent(unsent) => {
                     self.model.unsent(&unsent.project, &unsent.to, unsent.error)
                 }
@@ -803,8 +777,8 @@ impl App {
         }
     }
 
-    /// Takes what the watch of the parley of the parley view says, when it is of the watch that runs, and gives whether
-    /// it took it. A new answer reads the parley file again on a thread, and the link of an answer to `A` opens.
+    /// Takes what the watch of the kurultai of the parley view says, when it is of the watch that runs, and gives
+    /// whether it took it. The link of an answer to `A` opens.
     fn heard(&mut self, heard: Heard) -> bool {
         if !self
             .listener
@@ -813,38 +787,22 @@ impl App {
         {
             return false;
         }
-        let Some(took) = self.model.heard(heard.state, heard.answers) else {
+        let Some(took) = self.model.heard(heard.state, &heard.answers) else {
             return false;
         };
 
-        if took.load {
-            self.read_parley();
-        }
         if let Some(url) = took.link {
             link::open(&self.env, url);
         }
         true
     }
 
-    /// Reads the parley file of the parley view again on a thread. Does nothing on another view.
-    fn read_parley(&self) {
-        if let View::Parley(view) = self.model.view() {
-            parley::load(self.env.clone(), view.slug.clone(), self.sender.clone());
-        }
-    }
-
-    /// Takes the read of the parley file of the parley view, and gives whether it took it. A file that comes to the
-    /// contract stops its parley on the thread of the queue.
-    fn loaded(&mut self, loaded: Loaded) -> bool {
-        match self.model.loaded(&loaded.slug, loaded.file) {
-            Kept::No => false,
-            Kept::Yes => true,
-            Kept::Stop(handle) => {
-                let project = self.model.project().name.clone();
-                self.queue
-                    .run(move |env, sender| answer::stop(env, project, &handle, sender));
-                true
-            }
+    /// Stops each kurultai of `handles` on the thread of the queue.
+    fn stop(&self, handles: Vec<String>) {
+        for handle in handles {
+            let project = self.model.project().name.clone();
+            self.queue
+                .run(move |env, sender| answer::stop(env, project, &handle, sender));
         }
     }
 
@@ -868,7 +826,7 @@ impl App {
     /// Takes the end of a start, and gives whether it is of the selected project. A start that succeeded while no watch
     /// of the tree or of the store runs starts that watch again at once, so that its agent shows without the wait before
     /// the next try.
-    /// A parley that started is watched for its view.
+    /// A kurultai that started is watched for its view.
     fn started(&mut self, started: Started) -> bool {
         let ok = started.begun.is_ok();
         let open = self.model.started(&started.project, started.begun);
@@ -897,7 +855,7 @@ impl App {
 
     /// Takes `report` when it is of the watcher of the selected project, and gives whether it took it. The runs are read
     /// on the timer only while no watch runs. Each report of the agents reads the agent of the agent view and the page of
-    /// the log view again.
+    /// the log view again. A kurultai whose parley is at its contract stops, as `derive` says.
     fn take(&mut self, report: Report<Update>) -> bool {
         let Some(update) = self.watches.tree.take(report) else {
             return false;
@@ -910,20 +868,19 @@ impl App {
                 if watched != matches!(self.model.host(), Host::Watched(_)) {
                     self.reader.ask(Ask::Timed(!watched));
                 }
-                if self.model.set_host(host) {
-                    self.read_parley();
-                }
+                let stops = self.model.set_host(host);
+                self.stop(stops);
                 self.reread();
             }
             Update::Runs => self.reader.ask(Ask::Again),
-            Update::Parleys => parley::shelve(self.env.clone(), self.sender.clone()),
         }
 
         true
     }
 
     /// Takes `report` when it is of the watcher of the store of the selected project, and gives whether it took it. Each
-    /// watched store writes `rules.md`, and the writer changes only a file whose text differs.
+    /// watched store writes `rules.md`, and the writer changes only a file whose text differs. A kurultai whose parley
+    /// came to its contract stops, as `derive` says.
     fn take_store(&mut self, report: Report<Link<Store>>) -> bool {
         let Some(store) = self.watches.store.take(report) else {
             return false;
@@ -932,7 +889,8 @@ impl App {
         if let Link::Watched(new) = &store {
             self.writer.write(&self.model.project().name, new);
         }
-        self.model.set_store(store);
+        let stops = self.model.set_store(store);
+        self.stop(stops);
 
         true
     }

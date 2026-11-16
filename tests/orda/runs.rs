@@ -28,7 +28,6 @@ fn run(id: &str, workflow: &str, title: &str, status: Status, place: Place) -> R
         place,
         started: Some(TEN + second * 1000),
         serves: None,
-        item: None,
     }
 }
 
@@ -130,7 +129,6 @@ fn reads_the_runs_that_ended_the_newest_first() {
             ),
             folder: folder.map(String::from),
             serves: None,
-            item: None,
         };
 
     assert_eq!(

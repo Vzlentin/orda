@@ -1,17 +1,24 @@
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 use orda::agents::{self, Work};
 use orda::app::App;
-use orda::host::{Node, View};
+use orda::day::Zone;
+use orda::host::{Node, Tree, TreeEvent, VERSION, View};
 use orda::model::agent::Task;
-use orda::model::{Agent, AgentPlace, AgentState, Host as HostState, Mark, Model, Place, Role};
-use orda::parley::File;
+use orda::model::todo::Classifier;
+use orda::model::{
+    Agent, AgentPlace, AgentState, Host as HostState, Mark, Model, ParleyNode, Place, Project,
+    Role, Watch,
+};
+use orda::project::Store;
+use orda::watch::Link;
 use ratatui::style::Color;
 use serde_json::json;
 
 use crate::support::{
-    Host, READ, Sandbox, copy, draw, fixture, replace, rows, screen, screen_of, start, terminal,
-    until, wait_until, write_parley, write_parley_as, write_views,
+    Host, NOW, READ, Sandbox, copy, draw, fixture, replace, rows, screen, screen_of, start,
+    store_event, terminal, until, wait_until,
 };
 
 /// The khan of the fixture tree, with `state` and `todos`.
@@ -113,85 +120,272 @@ fn a_state_that_orda_does_not_know_reads_as_idle_or_open() {
     );
 }
 
-fn parley_node(state: &str) -> Node {
+fn kurultai_node(state: &str) -> Node {
     serde_json::from_value(json!({
-        "id": "c0ffee02", "parent": "agent", "name": "parley: levels-and-shades", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": []
+        "id": "c0ffee02", "parent": "agent", "name": "kurultai: levels-and-shades", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": []
     }))
     .unwrap()
 }
 
-fn parley_file(status: &str, answers: &[Option<&str>]) -> File {
-    serde_json::from_value(json!({
-        "slug": "levels-and-shades",
-        "status": status,
-        "title": "Decide the levels and shades",
-        "decisions": answers.iter().map(|answer| match answer {
-            Some(answer) => json!({ "n": 1, "answer": answer }),
-            None => json!({ "n": 1 }),
-        }).collect::<Vec<_>>(),
-    }))
-    .unwrap()
+/// The kurultai nodes of a tree with `node`.
+fn parley_nodes(node: Node) -> Vec<ParleyNode> {
+    let mut tree = Tree::default();
+    tree.apply(TreeEvent::Nodes { nodes: vec![node] });
+    agents::parleys(&tree)
 }
 
 #[test]
-fn a_parley_has_the_title_of_its_file_and_its_first_question_with_no_answer_or_the_read_back() {
-    let file = parley_file("open", &[Some("a"), None, Some("b"), None]);
-    let line = agents::parley(&parley_node("idle"), "levels-and-shades", Some(&file)).unwrap();
+fn a_kurultai_node_has_the_slug_of_its_parley_its_state_and_its_todos() {
+    let mut node = kurultai_node("error");
+    node.todos = serde_json::from_value(json!([
+        { "id": 1, "text": "Save to the vault: ask 1", "state": "done" },
+        { "id": 2, "text": "Save to the vault: ask 2", "state": "doing" },
+        { "id": 3, "text": "its own plan", "state": "open" }
+    ]))
+    .unwrap();
+    let mut tree = Tree::default();
+    tree.apply(TreeEvent::Nodes {
+        nodes: vec![node, khan_node("idle", json!([]))],
+    });
 
-    assert_eq!(line.role, Role::Parley);
+    assert_eq!(
+        agents::lines(&tree, &HashMap::new())
+            .iter()
+            .map(|line| line.role)
+            .collect::<Vec<_>>(),
+        [Role::Khan]
+    );
+    let nodes = agents::parleys(&tree);
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(
+        (nodes[0].slug.as_str(), nodes[0].state),
+        ("levels-and-shades", Some(AgentState::Error))
+    );
+    assert_eq!(
+        nodes[0]
+            .todos
+            .iter()
+            .map(|task| task.mark)
+            .collect::<Vec<_>>(),
+        [Mark::EndedWell, Mark::AtWork, Mark::Open]
+    );
+    assert!(!nodes[0].settled);
+    assert_eq!(parley_nodes(kurultai_node("ended"))[0].state, None);
+
+    let mut node = kurultai_node("idle");
+    node.todos = serde_json::from_value(json!([
+        { "id": 1, "text": "Save to the vault: ask 1", "state": "done" },
+        { "id": 2, "text": "Save to the vault: ask 2", "state": "dropped" }
+    ]))
+    .unwrap();
+    assert!(parley_nodes(node)[0].settled);
+}
+
+/// A model on the project `orda` with the kurultai `c0ffee02` of the parley `levels-and-shades` idle on its tree, and
+/// `todos` on its list.
+fn kurultai_model(todos: serde_json::Value) -> Model {
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: "/tmp/orda".into(),
+    };
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    let stops = model.set_host(kurultai_tree(todos));
+    assert!(stops.is_empty());
+    model
+}
+
+/// The watch of a tree with the kurultai `c0ffee02` of the parley `levels-and-shades` idle, with `todos` on its list.
+fn kurultai_tree(todos: serde_json::Value) -> HostState {
+    let mut node = kurultai_node("idle");
+    node.todos = serde_json::from_value(todos).unwrap();
+
+    HostState::Watched(Watch {
+        agents: Vec::new(),
+        todos: Vec::new(),
+        classifier: Classifier::Working,
+        parleys: parley_nodes(node),
+        version: VERSION,
+        live: 1,
+    })
+}
+
+/// The store of the parley `levels-and-shades` with the status `status`, and asks with options whose states are
+/// `states`, then a read-back with no options when `read_back` is given in its state.
+fn parley_store(status: &str, states: &[&str], read_back: Option<&str>) -> Store {
+    let answered = |state: &str| match state {
+        "answered" => json!({ "state": "answered", "author": { "kind": "user" }, "answer": "a" }),
+        state => json!({ "state": state }),
+    };
+    let mut asks: Vec<serde_json::Value> = states
+        .iter()
+        .zip(1..)
+        .map(|(state, n)| {
+            let mut ask = json!({
+                "id": n, "title": format!("ask {n}"), "options": [{ "key": "a", "label": "yes" }],
+                "parley": { "id": 1, "n": n }, "asker": "c0ffee02", "at": 1, "by": "orda"
+            });
+            ask.as_object_mut()
+                .unwrap()
+                .extend(answered(state).as_object().unwrap().clone());
+            ask
+        })
+        .collect();
+    if let Some(state) = read_back {
+        let n = asks.len() + 1;
+        let mut ask = json!({
+            "id": n, "title": "the terms", "parley": { "id": 1, "n": n }, "asker": "c0ffee02", "at": 1, "by": "orda"
+        });
+        ask.as_object_mut()
+            .unwrap()
+            .extend(answered(state).as_object().unwrap().clone());
+        asks.push(ask);
+    }
+    let event = store_event(json!({
+        "parleys": [{
+            "id": 1, "slug": "levels-and-shades", "title": "Decide the levels and shades", "goal": "One shade a level",
+            "status": status, "at": 1, "by": "orda"
+        }],
+        "asks": asks,
+    }));
+    serde_json::from_value(event).unwrap()
+}
+
+#[test]
+fn a_kurultai_has_the_title_of_its_parley_and_its_first_open_ask_with_options_or_the_read_back() {
+    let mut model = kurultai_model(json!([]));
+    assert_eq!(model.agents()[0].title, "levels-and-shades");
+
+    model.set_store(Link::Watched(parley_store(
+        "open",
+        &["answered", "open", "dropped", "open"],
+        None,
+    )));
+    let line = &model.agents()[0];
     assert_eq!(line.title, "Decide the levels and shades");
-    assert_eq!(line.state, AgentState::Idle);
     assert_eq!(line.place, AgentPlace::Question { n: 2, m: 4 });
 
-    // An open file whose decisions all have an answer reads the terms back.
-    let answered = parley_file("open", &[Some("a"), Some("own")]);
-    let line = agents::parley(&parley_node("busy"), "levels-and-shades", Some(&answered)).unwrap();
-    assert_eq!(line.place, AgentPlace::ReadBack);
-    assert_eq!(line.state, AgentState::Busy);
+    model.set_store(Link::Watched(parley_store(
+        "open",
+        &["answered", "answered"],
+        Some("open"),
+    )));
+    assert_eq!(model.agents()[0].place, AgentPlace::ReadBack);
 
-    let line = agents::parley(&parley_node("error"), "levels-and-shades", None).unwrap();
-    assert_eq!(
-        (line.title.as_str(), line.state, line.place),
-        ("levels-and-shades", AgentState::Error, AgentPlace::State)
-    );
+    model.set_store(Link::Watched(parley_store("open", &["answered"], None)));
+    assert_eq!(model.agents()[0].place, AgentPlace::State);
 }
 
 #[test]
-fn a_parley_with_its_contract_and_an_ended_parley_are_not_on_home() {
-    let contract = parley_file("contract", &[Some("a")]);
+fn a_kurultai_has_its_slug_and_its_state_until_the_store_has_its_parley() {
+    let mut model = kurultai_model(json!([]));
+    let line = &model.agents()[0];
 
+    assert_eq!(line.role, Role::Parley);
     assert_eq!(
-        agents::parley(&parley_node("idle"), "levels-and-shades", Some(&contract)),
-        None
+        (line.title.as_str(), line.state, &line.place),
+        ("levels-and-shades", AgentState::Idle, &AgentPlace::State)
     );
-    assert_eq!(
-        agents::parley(&parley_node("ended"), "levels-and-shades", None),
-        None
-    );
+
+    let mut ended = kurultai_tree(json!([]));
+    if let HostState::Watched(watch) = &mut ended {
+        watch.parleys = parley_nodes(kurultai_node("ended"));
+    }
+    model.set_host(ended);
+    assert!(model.agents().is_empty());
+}
+
+/// The todos of the kurultai: the todo that saves the answer of the ask 1 of `parley_store`, in `state`. The host adds
+/// no todo for the read-back.
+fn saves(state: &str) -> serde_json::Value {
+    json!([{ "id": 1, "text": "Save to the vault: ask 1", "state": state }])
 }
 
 #[test]
-fn a_parley_file_that_does_not_parse_or_has_an_invalid_slug_counts_as_missing() {
-    let sandbox = Sandbox::new();
-    let env = sandbox.env(&sandbox.home);
-    write_parley(&sandbox, "levels-and-shades");
-    assert!(orda::parley::read(&env, "levels-and-shades").is_some());
+fn a_contract_takes_the_kurultai_off_home_and_stops_it_once_when_its_todos_are_done() {
+    let mut model = kurultai_model(saves("done"));
+    let contract = parley_store("contract", &["answered"], Some("answered"));
 
-    std::fs::write(
-        sandbox.state.join("parley/levels-and-shades.json"),
-        "{\"decisions\": 1}",
-    )
-    .unwrap();
-    assert_eq!(orda::parley::read(&env, "levels-and-shades"), None);
+    assert_eq!(
+        model.set_store(Link::Watched(contract.clone())),
+        ["c0ffee02"]
+    );
+    assert!(model.agents().is_empty());
+    assert!(model.set_store(Link::Watched(contract)).is_empty());
+    assert!(model.set_host(kurultai_tree(saves("done"))).is_empty());
+}
 
-    for slug in [
-        "../levels-and-shades",
-        "Levels",
-        "levels--shades",
-        "-levels",
-        "",
-    ] {
-        assert_eq!(orda::parley::path(&env, slug), None, "{slug}");
+#[test]
+fn a_contract_with_an_open_save_todo_stops_the_kurultai_only_once_the_todo_is_done_or_dropped() {
+    let mut model = kurultai_model(saves("open"));
+    let contract = parley_store("contract", &["answered"], Some("answered"));
+
+    assert!(model.set_store(Link::Watched(contract)).is_empty());
+    assert!(model.agents().is_empty());
+    assert!(model.set_host(kurultai_tree(saves("doing"))).is_empty());
+    assert_eq!(
+        model.set_host(kurultai_tree(saves("dropped"))),
+        ["c0ffee02"]
+    );
+    assert!(model.set_host(kurultai_tree(saves("done"))).is_empty());
+}
+
+#[test]
+fn an_open_todo_of_the_kurultai_that_is_not_a_save_holds_its_stop_at_the_contract() {
+    let todos = |state: &str| {
+        json!([
+            { "id": 1, "text": "Save to the vault: ask 1", "state": "done" },
+            { "id": 2, "text": "Stop harness inspect 4242", "state": state }
+        ])
+    };
+    let mut model = kurultai_model(todos("open"));
+    let contract = parley_store("contract", &["answered"], Some("answered"));
+
+    assert!(model.set_store(Link::Watched(contract)).is_empty());
+    assert!(model.set_host(kurultai_tree(todos("doing"))).is_empty());
+    assert_eq!(model.set_host(kurultai_tree(todos("done"))), ["c0ffee02"]);
+}
+
+#[test]
+fn a_done_or_dropped_parley_stops_its_kurultai_once_whatever_its_todos_and_gives_it_no_line() {
+    for status in ["done", "dropped"] {
+        let mut model = kurultai_model(saves("open"));
+        model.set_store(Link::Watched(parley_store("open", &["answered"], None)));
+        assert_eq!(model.agents().len(), 1, "{status}");
+
+        let ended = parley_store(status, &["answered"], Some("answered"));
+        assert_eq!(
+            model.set_store(Link::Watched(ended.clone())),
+            ["c0ffee02"],
+            "{status}"
+        );
+        assert!(model.agents().is_empty(), "{status}");
+        assert!(model.set_store(Link::Watched(ended)).is_empty(), "{status}");
+        assert!(
+            model.set_host(kurultai_tree(saves("open"))).is_empty(),
+            "{status}"
+        );
+        assert!(model.agents().is_empty(), "{status}");
+    }
+}
+
+#[test]
+fn a_kurultai_line_never_shows_the_slug_once_the_store_has_its_parley() {
+    for status in ["open", "contract", "done", "dropped", "paused"] {
+        let mut model = kurultai_model(saves("open"));
+        model.set_store(Link::Watched(parley_store(status, &["answered"], None)));
+
+        assert!(
+            model
+                .agents()
+                .iter()
+                .all(|line| line.title == "Decide the levels and shades"),
+            "{status}"
+        );
+        assert_eq!(
+            model.agents().len(),
+            usize::from(status == "open"),
+            "{status}"
+        );
     }
 }
 
@@ -296,7 +490,7 @@ fn the_idle_stage_conversations_of_a_run_are_not_live_agents() {
         { "id": "task:wf:20261110T100001-a1b2c301#1", "parent": "agent", "name": "wf", "kind": "run", "state": "running", "todos": [] },
         { "id": "conversation:41", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/plan", "kind": "agent", "state": "idle", "todos": [] },
         { "id": "conversation:42", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/implement", "kind": "agent", "state": "busy", "todos": [] },
-        { "id": "c0ffee02", "parent": "agent", "name": "parley: header", "kind": "agent", "serves": { "kind": "spawner" }, "state": "idle", "todos": [] }
+        { "id": "c0ffee02", "parent": "agent", "name": "kurultai: header", "kind": "agent", "serves": { "kind": "spawner" }, "state": "idle", "todos": [] }
     ]))
     .unwrap();
 
@@ -321,12 +515,18 @@ fn the_top_line_counts_the_live_agents_in_the_text_color() {
     );
 }
 
-/// Waits until the app watches the tree with `count` agents.
+/// Waits until the app watches the tree with `count` agents, and the store.
 fn wait_agents(app: &mut App, count: usize) {
-    wait_until(app, "watch of the tree and read of the runs", |model| {
-        !model.reading()
-            && matches!(model.host(), HostState::Watched(watch) if watch.agents.len() == count)
-    });
+    wait_until(
+        app,
+        "watch of the tree and the store, and read of the runs",
+        |model| {
+            !model.reading()
+                && matches!(model.store(), Link::Watched(_))
+                && matches!(model.host(), HostState::Watched(_))
+                && model.agents().len() == count
+        },
+    );
 }
 
 /// The rows 0 and 1, and the lines of the parley and khan, of the home screen of `width` columns while it reads, with
@@ -347,17 +547,6 @@ fn expected(width: usize) -> Vec<String> {
 fn home_shows_the_parley_and_khan_of_the_host_at_100_columns() {
     let sandbox = Sandbox::new();
     let _host = Host::serve(&sandbox, "orda", &fixture("host"));
-    let mut app = start(&sandbox);
-    wait_agents(&mut app, 2);
-
-    assert_eq!(screen_of(&app, 100, 8), expected(100));
-}
-
-#[test]
-fn home_shows_no_line_for_the_views_folder_of_a_parley() {
-    let sandbox = Sandbox::new();
-    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
-    write_views(&sandbox, "levels-and-shades");
     let mut app = start(&sandbox);
     wait_agents(&mut app, 2);
 
@@ -405,7 +594,7 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
 
     host.push(
         "watch-tree", &json!({ "event": { "nodes": [
-            { "id": "0dd5e1f3", "parent": "agent", "name": "parley: no-file", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] },
+            { "id": "0dd5e1f3", "parent": "agent", "name": "kurultai: no-file", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] },
             { "id": "0dd5e1f4", "parent": "agent", "name": "helper", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] }
         ] } })
         .to_string(),
@@ -681,19 +870,24 @@ fn an_error_of_the_host_shows_as_a_line_of_home() {
 }
 
 #[test]
-fn an_event_of_a_parley_node_reads_the_parley_folder_and_not_the_runs() {
+fn an_event_of_the_store_that_makes_a_contract_shows_it_and_does_not_read_the_runs() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
-    wait_until(&mut app, "runs and agents", |model| {
-        !model.reading() && model.agents().len() == 2
-    });
+    wait_agents(&mut app, 2);
     assert!(app.model().contracts().is_empty());
 
     let before = lists(&sandbox);
-    write_parley_as(&sandbox, "levels-and-shades-contract", "levels-and-shades");
     host.push("watch-tree", r#"{"event":{"removed":["c0ffee02"]}}"#);
+    host.push(
+        "watch-project",
+        &json!({ "event": store_event(json!({ "parleys": [{
+            "id": 1, "slug": "levels-and-shades", "title": "Decide the levels and shades",
+            "goal": "One shade a level", "status": "contract", "design_sense": "none", "at": 2, "by": "orda"
+        }] })) })
+        .to_string(),
+    );
     wait_until(&mut app, "the contract", |model| {
         !model.contracts().is_empty()
     });

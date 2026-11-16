@@ -77,7 +77,6 @@ fn parses_the_recorded_list() {
             question: None,
             started_at: Some(Time(1_794_384_594)),
             serves: None,
-            item: None,
             swept: None,
             repository: Some(PathBuf::from("/home/vzl/Dev/orda")),
             steps: Vec::new(),
@@ -115,22 +114,6 @@ fn parses_an_unstarted_run_and_what_a_run_serves() {
     // A done run with no result ended well, with the text `done`.
     assert_eq!(run(&listed[1]).status.mark(), Mark::EndedWell);
     assert_eq!(run(&listed[1]).status.as_str(), "done");
-}
-
-#[test]
-fn parses_the_item_file_of_a_run() {
-    let sandbox = Sandbox::new();
-    let env = script(
-        &sandbox,
-        r#"printf '%s' '[{"runId":"r-1","workflow":"ship","title":"t","state":"running","item":"/state/orda/items/c.md","repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"running","repository":null,"steps":[]}]'"#,
-    );
-    let listed = workflows::list(&env, &project("main", &sandbox.home)).unwrap();
-
-    assert_eq!(
-        run(&listed[0]).item,
-        Some(PathBuf::from("/state/orda/items/c.md"))
-    );
-    assert_eq!(run(&listed[1]).item, None);
 }
 
 #[test]

@@ -1,12 +1,12 @@
-//! The ask: the one question type of Orda, for a decision of a parley file, the question of a parley agent, and the input
-//! of a waiting run, with the fields that Orda shows.
+//! The ask: the one question type of Orda, for an ask of a parley of the store and the input of a waiting run, with the
+//! fields that Orda shows.
 
-/// A question to the user: the number of its decision in its parley, its title, its options, the key of the plan of the
-/// agent, and its answer when it has one. The title can have more than one line.
+/// A question to the user: its title, the text view that explains it, its options, the key of the plan of the agent, and
+/// its answer when it has one. The title and the view can have more than one line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ask {
-    pub n: Option<u64>,
     pub title: String,
+    pub view: Option<String>,
     pub options: Vec<Choice>,
     pub plan: Option<char>,
     pub answer: Option<Answer>,
@@ -44,8 +44,8 @@ impl Ask {
     /// The ask of `title`, with no options, no plan and no answer.
     pub fn new(title: impl Into<String>) -> Ask {
         Ask {
-            n: None,
             title: title.into(),
+            view: None,
             options: Vec::new(),
             plan: None,
             answer: None,

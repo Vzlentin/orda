@@ -10,7 +10,7 @@ use serde_json::json;
 
 use crate::support::{
     Host, READ, Sandbox, aged, copy, draw, fixture, fixtures_with, page_app_with, press, replace,
-    rows, screen, screen_of, terminal, through, wait_until, write_parley,
+    rows, screen, screen_of, terminal, through, wait_until,
 };
 
 /// The app on the project `orda` of the fixtures of `home`, with its first read taken, and the cursor on the first line
@@ -274,10 +274,11 @@ fn a_return_to_a_project_shows_its_last_runs_while_it_reads_them_again() {
 pub fn reading(sandbox: &Sandbox) -> (Host, App) {
     let repo = sandbox.home_project();
     fs::write(sandbox.home.join("workflows.wait"), "").unwrap();
-    write_parley(sandbox, "levels-and-shades");
     let host = Host::serve(sandbox, "orda", &fixture("host"));
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
-    wait_until(&mut app, "the agents", |model| model.agents().len() == 2);
+    wait_until(&mut app, "the agents and the store", |model| {
+        model.agents().len() == 2 && !model.parleys().is_empty()
+    });
 
     (host, app)
 }
@@ -502,6 +503,8 @@ fn home_with_another_protocol_matches_the_screens() {
         fixtures.join("watch-tree.jsonl"),
     )
     .unwrap();
+    // A store with no parley.
+    fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"degraded\":[]}}\n").unwrap();
     let (_host, mut app) = page_app_with(&sandbox, fixtures);
     wait_until(&mut app, "first read", |model| !model.reading());
 

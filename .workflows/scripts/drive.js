@@ -47,9 +47,8 @@ const titles = (await sh(`grep -E '^[0-9]+\\. ' ${q(`${top}/docs/drive.md`)}`))
 	.map((line) => line.replace(/^\d+\.\s+/, "").replace(/\.$/, ""))
 // The number of each step of the path, in order.
 const STEPS = titles.map((_, index) => index + 1)
-// The steps that each step needs, from `docs/drive.md`, and the steps that also need the live parley of step 1.
+// The steps that each step needs, from `docs/drive.md`.
 const NEEDS = { 2: [1], 3: [2], 4: [3], 5: [4], 6: [4], 7: [6] }
-const PARLEY = [2, 3, 4, 5]
 // The minutes of the turn of the pending steps for each step that it asks, at most the budget.
 const STEP_MINUTES = 8
 const STATES = { pass: "passed", fail: "failed", pending: "pending" }
@@ -367,18 +366,15 @@ async function running() {
 
 /**
  * The pending steps of `steps` to ask again, in order, and the reason why each other pending step is not asked again.
- * A step is asked again only when each step that it needs passed or is also asked again. When Orda has ended (`live` is false) and step 1 is
- * not asked again, the steps that need the live parley of step 1 are not asked again.
+ * A step is asked again only when each step that it needs passed or is also asked again.
  */
-function select(steps, { live }) {
+function select(steps) {
 	const asked = []
 	const held = new Map()
 	for (const { step, state } of steps) {
 		if (state !== "pending") continue
 		const blocker = (NEEDS[step] ?? []).find((need) => steps[need - 1].state !== "passed" && !asked.includes(need))
-		if (!live && PARLEY.includes(step) && !asked.includes(1)) {
-			held.set(step, "Orda had ended, and the parley of step 1 is gone")
-		} else if (blocker !== undefined) held.set(step, `step ${blocker} is ${steps[blocker - 1].state}`)
+		if (blocker !== undefined) held.set(step, `step ${blocker} is ${steps[blocker - 1].state}`)
 		else asked.push(step)
 	}
 	return { asked, held }
@@ -395,7 +391,7 @@ function hold(steps, held) {
 function pendingPrompt(asked, live, seconds) {
 	const orda = live
 		? `Orda still runs at \`${SOCK}\`.`
-		: `Orda had ended, so the drive started \`orda ${PROJECT}\` again at \`${SOCK}\`, at 120x34, on home. The parley of your first turn is gone, and home and new can show what your first turn left.`
+		: `Orda had ended, so the drive started \`orda ${PROJECT}\` again at \`${SOCK}\`, at 120x34, on home. The parley of your first turn is still in the store of the project, so home and new show what your first turn left: its kurultai, a parley with no agent, or its contract.`
 	return [
 		"## pending steps",
 		"",
@@ -426,7 +422,7 @@ async function again(tester, steps, { repo }) {
 	phase("pending")
 
 	const live = await running()
-	const { asked, held } = select(steps, { live })
+	const { asked, held } = select(steps)
 	const kept = hold(steps, held)
 	if (asked.length === 0) return { steps: kept, findings: [], notTested: [] }
 

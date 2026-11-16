@@ -1,7 +1,6 @@
 //! The map before a run: the entries of `workflows outline`, the outline of a workflow as levels of boxes, the models of
 //! the roles of its steps, and the command that `R` runs.
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -9,13 +8,12 @@ use serde::Deserialize;
 
 use super::agent::Note;
 use super::chain::{self, CHAIN, Link, Meta};
-use super::contract::ItemLink;
 use super::edit::Changes;
 use super::map::Move;
 use super::new::NewView;
 use super::read::Read;
 use super::runs::RunStart;
-use super::{Model, Open, View};
+use super::{Model, Open, Serves, View};
 
 /// An entry of `workflows outline --json`: a script with a checked meta, or a script whose meta is bad, with the error
 /// that a run of it gives.
@@ -643,8 +641,8 @@ pub enum Work {
     Typed(String),
     /// A todo of the host, which the run serves by its ID.
     Todo { id: u64, text: String },
-    /// A contract of a parley file, which the run gets as the path of the `.md` link to its file and does not serve.
-    Contract { link: ItemLink, title: String },
+    /// A contract of the store, which the run serves by its slug, and gets as the text of `harness parley show`.
+    Contract { slug: String, title: String },
 }
 
 impl Work {
@@ -656,27 +654,21 @@ impl Work {
         }
     }
 
-    /// The work item, as the run gets it: the typed text, the text of a todo, or the path of the link of a contract.
-    fn text(&self) -> Cow<'_, str> {
+    /// The work item, as the run gets it: the typed text or the text of a todo, and nothing for a contract, whose text
+    /// the start reads.
+    fn text(&self) -> Option<&str> {
         match self {
-            Work::Typed(text) | Work::Todo { text, .. } => Cow::Borrowed(text),
-            Work::Contract { link, .. } => link.path.to_string_lossy(),
+            Work::Typed(text) | Work::Todo { text, .. } => Some(text),
+            Work::Contract { .. } => None,
         }
     }
 
-    /// The link that the start of the run makes: the link of a contract, else nothing.
-    fn link(&self) -> Option<ItemLink> {
+    /// What the run serves: the todo by its ID, the contract by its slug, and nothing for a typed text.
+    fn serves(&self) -> Option<Serves> {
         match self {
-            Work::Contract { link, .. } => Some(link.clone()),
-            Work::Typed(_) | Work::Todo { .. } => None,
-        }
-    }
-
-    /// The ID of the todo that the run serves, or nothing for a typed text and a contract.
-    fn serves(&self) -> Option<u64> {
-        match self {
-            Work::Todo { id, .. } => Some(*id),
-            Work::Typed(_) | Work::Contract { .. } => None,
+            Work::Todo { id, .. } => Some(Serves::Todo(*id)),
+            Work::Contract { slug, .. } => Some(Serves::Parley(slug.clone())),
+            Work::Typed(_) => None,
         }
     }
 }
@@ -684,12 +676,33 @@ impl Work {
 /// The hint of `R` and `e` on an empty chain.
 const EMPTY: &str = "add a workflow with +";
 
-/// The command of `R`: the arguments of `workflows`, for the map `id`, and the link to make before it.
+/// The command of `R`: the arguments of `workflows`, for the map `id`, and the work item that comes last.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
     pub id: u64,
     pub args: Vec<String>,
-    pub link: Option<ItemLink>,
+    pub item: LaunchItem,
+    /// How the workflow takes the work item.
+    pub text: Text,
+}
+
+/// The work item of `R`: a text, or the contract with this slug, whose text the start reads with `harness parley show`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LaunchItem {
+    Text(String),
+    Contract(String),
+}
+
+impl Launch {
+    /// The arguments of `workflows`, with the work item `item` last as the workflow takes it.
+    pub fn with(&self, item: &str) -> Vec<String> {
+        let mut args = self.args.clone();
+        match &self.text {
+            Text::Positional => args.push(item.to_owned()),
+            Text::Option(name) => args.extend([format!("--{name}"), item.to_owned()]),
+        }
+        args
+    }
 }
 
 impl Model {
@@ -847,8 +860,8 @@ impl Model {
     }
 
     /// `R` on a map before a run: the command that runs its workflow, or the script of its chain of two or more
-    /// workflows, on the work item, in the background, with `--serves <ID>` for a todo. A contract goes as the path of its
-    /// file, with no `--serves`. For an empty chain, in `main`, and for a workflow with no text argument, the key line says why it does not
+    /// workflows, on the work item, in the background, with `--serves <ID>` for a todo and `--serves <slug>` for a
+    /// contract, which goes as the text of `harness parley show`. For an empty chain, in `main`, and for a workflow with no text argument, the key line says why it does not
     /// run. It gives nothing while a start of `R` runs, while the list of `+` is open, before the read, and for a work
     /// item with no letter or digit.
     pub fn run(&mut self) -> Option<Open> {
@@ -885,27 +898,29 @@ impl Model {
             self.note = Some(Note::Hint(format!("{workflow} takes no work item")));
             return None;
         };
-        let work = preview.work.text();
-        let item = work.trim();
+        let item = match (&preview.work, preview.work.text()) {
+            (_, Some(text)) => LaunchItem::Text(text.trim().to_owned()),
+            (Work::Contract { slug, .. }, None) => LaunchItem::Contract(slug.clone()),
+            (Work::Typed(_) | Work::Todo { .. }, None) => return None,
+        };
 
-        if !item.chars().any(char::is_alphanumeric) {
+        if matches!(&item, LaunchItem::Text(text) if !text.chars().any(char::is_alphanumeric)) {
             return None;
         }
         let mut args: Vec<String> = [workflow, "--background", "--json"]
             .map(String::from)
             .to_vec();
 
-        if let Some(serves) = preview.work.serves() {
-            args.extend(["--serves".to_owned(), serves.to_string()]);
+        match preview.work.serves() {
+            Some(Serves::Todo(id)) => args.extend(["--serves".to_owned(), id.to_string()]),
+            Some(Serves::Parley(slug)) => args.extend(["--serves".to_owned(), slug]),
+            None => {}
         }
 
         if usage.repo {
             args.extend(["--repo".to_owned(), dir.display().to_string()]);
         }
-        match text {
-            Text::Positional => args.push(item.to_owned()),
-            Text::Option(name) => args.extend([format!("--{name}"), item.to_owned()]),
-        }
+        let text = text.clone();
         preview.running = true;
         let id = preview.id;
         // The newest start comes first.
@@ -919,9 +934,12 @@ impl Model {
             },
         );
 
-        let link = preview.work.link();
-
-        Some(Open::Run(Launch { id, args, link }))
+        Some(Open::Run(Launch {
+            id,
+            args,
+            item,
+            text,
+        }))
     }
 
     /// Takes the end of the start of `R` of the map `id` of `project`, and gives whether it is of the selected project.

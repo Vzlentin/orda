@@ -1,4 +1,4 @@
-//! The tests of the prompts of `.workflows/prompts/`: the parley prompt `parley.md` and the khan prompt `khan.md`.
+//! The tests of the prompts of `.workflows/prompts/`: the kurultai prompt `kurultai.md` and the khan prompt `khan.md`.
 
 use std::fs;
 
@@ -52,66 +52,137 @@ fn the_khan_prompt_closes_the_project_todo_also_when_the_work_has_no_run() {
 }
 
 #[test]
-fn the_parley_prompt_writes_the_views_of_the_page_before_its_build() {
-    let page = section("parley.md", "The page");
+fn the_khan_prompt_reads_a_contract_from_the_store_and_serves_it() {
+    let item = section("khan.md", "The work item");
 
-    let write = page.find("page.html").unwrap();
-    let build = page.find("build.mjs <slug>").unwrap();
-    assert!(page.contains("<decision n=\"N\">"));
-    assert!(write < build);
+    assert!(item.contains("harness parley show <slug>"), "{item}");
+    assert!(item.contains("`serves`"), "{item}");
+    assert!(!item.contains("parley/<slug>"), "{item}");
 }
 
 #[test]
-fn the_parley_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
-    let page = section("parley.md", "The page");
+fn the_kurultai_prompt_takes_an_existing_parley_before_anything_else() {
+    let text = fs::read_to_string(format!(
+        "{}/.workflows/prompts/kurultai.md",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    let intro = &text[..text.find("\n## ").unwrap()];
+
+    assert!(
+        intro.contains(
+            "With no `question:` line, the parley exists: take it with the `take` action"
+        ),
+        "{intro}"
+    );
+}
+
+#[test]
+fn the_kurultai_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
+    let page = section("kurultai.md", "The page");
 
     let serve = page.find("harness inspect").unwrap();
     let load = page.find("GET").unwrap();
     let answer = page.find("Answer with `The page: <link>`").unwrap();
     assert!(page.contains("no server listens"));
+    assert!(page.contains("& echo $!"));
     assert!(serve < load && load < answer);
 }
 
 #[test]
-fn the_parley_prompt_stops_the_server_that_it_started_before_the_contract() {
-    assert!(section("parley.md", "The page").contains("& echo $!"));
-    let contract = section("parley.md", "The contract");
+fn the_kurultai_prompt_stops_the_server_that_it_started_at_the_contract() {
+    let contract = section("kurultai.md", "The contract");
 
-    let kill = contract.find("kill <pid>").unwrap();
-    let status = contract.find("status: \"contract\"").unwrap();
-    assert!(kill < status);
+    assert!(contract.contains("kill <pid>"));
     assert!(contract.contains("Never stop a server that you did not start."));
+    assert!(contract.contains("set `design_sense`"));
 }
 
 #[test]
-fn the_parley_prompt_asks_and_builds_the_page_from_the_views_files() {
-    assert!(section("parley.md", "The views").contains("parley/<slug>.views/"));
-    assert!(section("parley.md", "Ask").contains("<n>.txt"));
-    let page = section("parley.md", "The page");
-    assert!(page.contains("<pre>"));
-    assert!(page.contains("&lt;"));
-}
+fn the_kurultai_prompt_keeps_the_goal_and_the_title_and_never_writes_an_answer_of_the_user() {
+    let rules = section("kurultai.md", "Rules");
 
-#[test]
-fn the_parley_prompt_keeps_the_goal_when_the_user_answers_in_his_own_words() {
-    let rules = section("parley.md", "Rules");
-    assert!(
-        rules.contains("Never change the goal, the title or the list of decisions by yourself")
-    );
     assert!(rules.contains(
-        "When his text at a question or at the read-back changes the goal, it is not an answer or a correction: add a goal decision to the file"
+        "Never write an answer of the user yourself, except his correction at the read-back"
     ));
-    assert!(rules.contains("Only his answer to that decision changes `goal`."));
+    assert!(rules.contains(
+        "Only his answer to that ask, or his correction of an answer that the goal names, changes the goal."
+    ));
     assert!(rules.contains("An `ok` at the read-back never changes the goal."));
 }
 
 #[test]
-fn the_parley_prompt_changes_the_term_on_a_correction_at_the_read_back() {
-    let rules = section("parley.md", "Rules");
-    assert!(rules.contains(
-        "Text that the user types at the read-back is his correction: with it, he opens a decision again."
-    ));
-    assert!(rules.contains("Change the term of that decision to say what he wrote"));
-    assert!(rules.contains("Keep its `title`: only the answer changes."));
-    assert!(!rules.contains("its `title`, and `answer`"));
+fn the_kurultai_prompt_writes_a_correction_on_the_ask_of_its_decision_and_asks_no_new_round() {
+    let rules = section("kurultai.md", "Rules");
+
+    assert!(
+        rules.contains("Never ask that decision again in a new round"),
+        "{rules}"
+    );
+    assert!(!rules.contains("with the same title"), "{rules}");
+    assert!(
+        rules.contains("Write his new answer on the ask of that decision, with the `answer` action and the slug"),
+        "{rules}"
+    );
+    assert!(
+        rules.contains("always `words` with his exact words"),
+        "{rules}"
+    );
+    assert!(
+        rules.contains("so that the goal agrees with the terms"),
+        "{rules}"
+    );
+}
+
+#[test]
+fn the_kurultai_prompt_writes_the_new_goal_after_the_answer_to_the_goal_ask() {
+    let rules = section("kurultai.md", "Rules");
+
+    assert!(
+        rules.contains("When his answer to the goal ask is `b`, or his own words that change the goal, write the new goal with the `goal` field of your next `round`"),
+        "{rules}"
+    );
+    assert!(
+        rules.contains("so that the read-back and the contract show the new goal"),
+        "{rules}"
+    );
+}
+
+#[test]
+fn the_kurultai_prompt_holds_its_stop_with_a_todo_while_its_server_runs() {
+    let rules = section("kurultai.md", "Rules");
+    assert!(!rules.contains("needs no todo of its own"), "{rules}");
+
+    let page = section("kurultai.md", "The page");
+    let start = page.find("nohup harness inspect").unwrap();
+    let todo = page
+        .find("add the todo `Stop harness inspect <pid>`")
+        .unwrap();
+    assert!(start < todo, "{page}");
+
+    let contract = section("kurultai.md", "The contract");
+    let kill = contract.find("kill <pid>").unwrap();
+    let done = contract
+        .find("set the todo `Stop harness inspect <pid>` to `done`")
+        .unwrap();
+    let saves = contract
+        .find("Finish each `Save to the vault` todo")
+        .unwrap();
+    assert!(kill < done && done < saves, "{contract}");
+    assert!(
+        contract.contains("each of your todos is `done` or `dropped`"),
+        "{contract}"
+    );
+}
+
+#[test]
+fn the_kurultai_prompt_explains_on_a_question_mark_and_asks_the_same_ask_again() {
+    let answers = section("kurultai.md", "The answers");
+
+    assert!(answers.contains("`?<n>` or `?`: explain"), "{answers}");
+    assert!(
+        answers.contains("Orda shows it beside the same ask"),
+        "{answers}"
+    );
+    assert!(answers.contains("Save to the vault"), "{answers}");
 }

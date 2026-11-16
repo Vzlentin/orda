@@ -1,9 +1,12 @@
-//! The answers that Orda sends: to an agent with `input`, or to a waiting run with `workflows resume`, and the draft
-//! line where you type one, or the model of a role of a map before a run.
+//! The answers that Orda sends: to an agent with `input`, to a waiting run with `workflows resume`, or to an ask of the
+//! store. The draft line where you type one, the model of a role of a map before a run, or the edit field of a rule,
+//! and what `enter` on it gives: a reply, a write into the store, an open, a change of the store, or a note of the
+//! vault.
 
 use super::agent::Target;
 use super::parley::{ParleyState, Sent, ViewSize};
 use super::{Answers, Model, Open, Place, View};
+use crate::host::AskAnswer;
 use crate::project::{Request, WriteKind};
 
 /// The prompt of the draft of an answer to khan.
@@ -33,6 +36,8 @@ pub struct Reply {
 pub enum To {
     /// An answer to this recipient.
     Answer(Recipient),
+    /// An answer in own words to the ask with this number of the parley of the parley view.
+    Ask(u64),
     /// The model of `role` on the map before a run `id`.
     Role { id: u64, role: String },
     /// The edit field of the rule `id` of the kind `kind`, or of a new rule with no `id`.
@@ -48,9 +53,9 @@ pub struct Draft {
 }
 
 impl Draft {
-    pub(super) fn new(to: Recipient, prompt: &str, text: String) -> Draft {
+    pub(super) fn new(to: To, prompt: &str, text: String) -> Draft {
         Draft {
-            to: To::Answer(to),
+            to,
             prompt: prompt.to_owned(),
             text,
         }
@@ -78,11 +83,12 @@ impl Draft {
     }
 }
 
-/// What `enter` on the draft line gives: an answer to send, what to open, such as the write of the model of a role, or
-/// a change of the store.
+/// What `enter` on the draft line gives: an answer to send, the answer of the user to an ask of the store for the
+/// kurultai `to`, what to open, such as the write of the model of a role, or a change of the store.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Submit {
     Reply(Reply),
+    Answer { to: Recipient, answer: AskAnswer },
     Open(Open),
     Request(Request),
 }
@@ -107,10 +113,11 @@ impl Model {
                     Place::Question(ask) => ask.line(),
                     Place::Steps(_) | Place::NotOnMain(_) | Place::Status => ANSWER,
                 };
-                Draft::new(Recipient::Run(run.id.clone()), prompt, String::new())
+                let to = To::Answer(Recipient::Run(run.id.clone()));
+                Draft::new(to, prompt, String::new())
             }
             Answers::Khan(agent) => {
-                let to = Recipient::Agent(Target::Handle(agent.id.clone()));
+                let to = To::Answer(Recipient::Agent(Target::Handle(agent.id.clone())));
                 Draft::new(to, KHAN, String::new())
             }
             Answers::Parley => return self.open(),
@@ -123,19 +130,21 @@ impl Model {
     /// `enter` on the draft line: it closes the draft, and gives the answer to send. A draft whose text is blank sends
     /// nothing, and in the parley view a draft sends only while the agent waits. The draft of a model closes, and gives
     /// the write of the model of its role (see `set_role`), and the edit field of a rule gives its change (see
-    /// `submit_rule`). A draft in the parley view marks the answer as sent in your
-    /// own words, makes the agent busy, and ends with the line of `size`, the room of the view. With no draft, it is
-    /// `enter` in the parley view (see `parley_enter`).
+    /// `submit_rule`). A draft in the parley view marks the answer as sent in your own words, and makes the agent busy:
+    /// the draft of an ask gives its write (see `submit_own`), and another draft goes to the kurultai, and ends with the
+    /// line of `size`, the room of the view. With no draft, it is `enter` in the parley view (see `parley_enter`).
     pub fn submit(&mut self, size: ViewSize) -> Option<Submit> {
         let Some(draft) = self.draft.as_ref() else {
-            return self.parley_enter(size);
+            return self.parley_enter();
         };
         let waits = match &self.view {
             View::Parley(view) => view.state == ParleyState::Idle,
             _ => true,
         };
 
-        if matches!(draft.to, To::Answer(_)) && (draft.text.trim().is_empty() || !waits) {
+        if matches!(draft.to, To::Answer(_) | To::Ask(_))
+            && (draft.text.trim().is_empty() || !waits)
+        {
             return None;
         }
         let draft = self.draft.take()?;
@@ -150,6 +159,7 @@ impl Model {
                     text: draft.text,
                 })),
             },
+            To::Ask(n) => self.submit_own(n, draft.text),
             To::Role { id, role } => self.set_role(id, role, &draft.text).map(Submit::Open),
             To::Rule { id, kind } => self.submit_rule(id, kind, &draft.text).map(Submit::Request),
         }

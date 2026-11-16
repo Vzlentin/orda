@@ -2,10 +2,10 @@
 //! that starts on it.
 
 use super::agent::Note;
-use super::contract::Shelved;
+use super::contract::Parley;
 use super::map::Move;
 use super::preview::{Script, Work};
-use super::{Agent, AgentPlace, AgentState, Edit, Mark, Model, Open, Role, Todo, View, sort, step};
+use super::{AgentState, Edit, Mark, Model, Open, Role, Todo, View, sort, step};
 
 /// The most characters of a slug.
 const SLUG: usize = 40;
@@ -79,7 +79,7 @@ impl Row {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item<'a> {
     Todo(&'a Todo),
-    Contract(&'a Shelved),
+    Contract(&'a Parley),
 }
 
 /// What the selection of the list keeps across the events of the tree.
@@ -118,7 +118,7 @@ impl<'a> Item<'a> {
     pub fn title(self) -> &'a str {
         match self {
             Item::Todo(todo) => &todo.text,
-            Item::Contract(contract) => contract.title(),
+            Item::Contract(contract) => &contract.title,
         }
     }
 
@@ -154,6 +154,14 @@ impl NewView {
         let key = self.item.as_ref()?;
 
         items.iter().position(|item| item.key() == *key)
+    }
+
+    /// Whether `enter` can start something on the selected work item of `items` with `with`. `parley` on a contract
+    /// starts nothing, because a contract takes no answer.
+    pub fn enter_starts(&self, items: &[Item]) -> bool {
+        let item = self.cursor(items).map(|index| items[index]);
+
+        !matches!((&self.with, item), (With::Parley, Some(Item::Contract(_))))
     }
 
     /// The rows of `with`: `parley`, `khan`, the workflows with a row of their own that `outline` gives with a good
@@ -223,10 +231,15 @@ impl NewView {
 /// What a start spawns.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Start {
-    /// A parley agent: the slug of the parley and its question, and the title of its view.
+    /// A kurultai on a new parley: the slug of the parley and its question, and the title of its view.
     Parley {
         slug: String,
         question: String,
+        title: String,
+    },
+    /// A kurultai that takes the open parley `slug` of the store, with the title of its view.
+    Take {
+        slug: String,
         title: String,
     },
     Khan(Khan),
@@ -237,7 +250,7 @@ pub enum Start {
 pub enum Khan {
     /// A typed work item, which goes into the list of the project first.
     Typed(String),
-    /// The work item as khan gets it: `todo <id>: <text>`, or the path of a contract.
+    /// The work item as khan gets it: `todo <id>: <text>`, or `contract <slug>: <title>`.
     Item(String),
 }
 
@@ -313,7 +326,7 @@ impl Model {
 
     /// The work items of the list of the new screen: the open todos of the project in their order, without those that
     /// have a parley, then the contracts that no run has built. A todo has a parley when the slug of its text is the
-    /// slug of a parley file or of a parley node of the tree.
+    /// slug of a parley of the store or of a kurultai node of the tree.
     pub fn items(&self) -> Vec<Item<'_>> {
         if !matches!(self.view, View::New(_)) {
             return Vec::new();
@@ -321,7 +334,7 @@ impl Model {
         let nodes = self.host.watched().map_or(&[][..], |watch| &watch.parleys);
         let has_parley = |todo: &Todo| {
             let slug = slug(&todo.text);
-            self.parleys().files.iter().any(|file| file.slug == slug)
+            self.parleys().iter().any(|parley| parley.slug == slug)
                 || nodes.iter().any(|node| node.slug == slug)
         };
 
@@ -416,7 +429,8 @@ impl Model {
 
     /// `enter` on the new screen: the start of the selected work item with the selected agent, whatever the focus, or the
     /// map before the run of the selected workflow, or the empty map of `custom`. It gives nothing while a start runs,
-    /// for a typed text with no letter or digit, and for a parley with no slug.
+    /// for a typed text with no letter or digit, for a parley with no slug, and for a kurultai on a contract, which
+    /// takes no answer.
     pub(super) fn start(&mut self) -> Option<Open> {
         if self.starting.is_some() {
             return None;
@@ -425,6 +439,9 @@ impl Model {
             return None;
         };
         let items = self.items();
+        if !view.enter_starts(&items) {
+            return None;
+        }
         let item = view.cursor(&items).map(|index| items[index]);
         let text = view.text.trim();
 
@@ -437,8 +454,8 @@ impl Model {
         if let Some(workflow) = map {
             let work = match item {
                 Some(Item::Contract(contract)) => Work::Contract {
-                    link: self.parleys().link(contract),
-                    title: contract.title().to_owned(),
+                    slug: contract.slug.clone(),
+                    title: contract.title.clone(),
                 },
                 Some(Item::Todo(todo)) => Work::Todo {
                     id: todo.id,
@@ -451,11 +468,6 @@ impl Model {
         }
 
         let start = match (&view.with, item) {
-            (With::Parley, Some(Item::Contract(contract))) => Start::Parley {
-                slug: contract.slug.clone(),
-                question: contract.work(),
-                title: contract.title().to_owned(),
-            },
             (With::Parley, item) => {
                 let question = item.map_or(text, |item| item.title());
                 let slug = slug(question);
@@ -472,9 +484,10 @@ impl Model {
             (With::Khan, Some(Item::Todo(todo))) => {
                 Start::Khan(Khan::Item(format!("todo {}: {}", todo.id, todo.text)))
             }
-            (With::Khan, Some(Item::Contract(contract))) => {
-                Start::Khan(Khan::Item(contract.work()))
-            }
+            (With::Khan, Some(Item::Contract(contract))) => Start::Khan(Khan::Item(format!(
+                "contract {}: {}",
+                contract.slug, contract.title
+            ))),
             (With::Khan, None) if text.chars().any(char::is_alphanumeric) => {
                 Start::Khan(Khan::Typed(text.to_owned()))
             }
@@ -485,9 +498,25 @@ impl Model {
         Some(Open::Start(start))
     }
 
+    /// `enter` or `t` on an open parley of home that no kurultai asks: the start of a kurultai that takes it. It gives
+    /// nothing while a start runs.
+    pub(super) fn take(&mut self, parley: Parley) -> Option<Open> {
+        if self.starting.is_some() {
+            return None;
+        }
+        let start = Start::Take {
+            slug: parley.slug,
+            title: parley.title,
+        };
+        self.starting = Some(start.clone());
+
+        Some(Open::Start(start))
+    }
+
     /// Takes the end of the start of `project`: it ends the start, whatever its project. A start that failed leaves its
-    /// error on the key line. On the new screen, a parley that started opens its parley view, at its state, and gives
-    /// it to watch; khan goes back to home.
+    /// error on the key line. A kurultai that started opens its parley view, at its state, and gives it to watch: on a
+    /// new parley from the new screen, and on a parley that it takes from home. Khan goes back to home from the new
+    /// screen.
     pub fn started(&mut self, project: &str, begun: Result<Begun, String>) -> Option<Open> {
         let start = self.starting.take()?;
 
@@ -502,28 +531,16 @@ impl Model {
             }
         };
 
-        if !matches!(self.view, View::New(_)) {
-            return None;
-        }
-
-        match start {
-            Start::Parley { slug, title, .. } => Some(self.show_parley(
-                Agent {
-                    id: begun.handle,
-                    role: Role::Parley,
-                    title: title.clone(),
-                    state: begun.state,
-                    place: AgentPlace::State,
-                    todos: Vec::new(),
-                    since: None,
-                },
-                slug,
-                title,
-            )),
-            Start::Khan(_) => {
+        match (start, &self.view) {
+            (Start::Parley { slug, title, .. }, View::New(_))
+            | (Start::Take { slug, title }, View::Home) => {
+                Some(self.show_parley(begun.handle, slug, title))
+            }
+            (Start::Khan(_), View::New(_)) => {
                 self.view = View::Home;
                 None
             }
+            _ => None,
         }
     }
 }

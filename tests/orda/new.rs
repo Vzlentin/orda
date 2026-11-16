@@ -1,18 +1,18 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use orda::app::App;
 use orda::day::Zone;
 use orda::env::{Env, Program};
 use orda::model::agent::Note;
-use orda::model::contract::{Parleys, Shelved};
 use orda::model::map::Move;
 use orda::model::new::{self, Begun, Item, Khan, Row, Section, Start, With};
 use orda::model::parley::ParleyState;
 use orda::model::{AgentState, Model, Open, Project, Runs, View};
-use orda::parley::File;
+use orda::project::Store;
 use orda::views;
+use orda::watch::Link;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use crate::preview::{add, pick, start_args};
 use crate::support::{
     BAD, Host, NOW, Sandbox, bad_fixtures, copy, draw, fake_calls, fixture, press, presses, rows,
-    screen, screen_of, scripts, terminal, until, wait_until, write_parley, write_views,
+    screen, screen_of, scripts, store_event, terminal, until, wait_until,
 };
 
 const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
@@ -32,9 +32,11 @@ const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
 /// The typed work item of the new screen of `docs/screens.md`.
 const TYPED: &str = "Decide the levels and shades of the map";
 
-/// The fixtures of the host with a tree of the project agent and an ended parley `fix-the-map`. The list of the project
-/// has two open todos, a todo whose slug is that of the parley file `levels-and-shades`, a todo whose slug is that of
-/// the parley node, and a done todo.
+/// The fixtures of the host with a tree of the project agent and an ended kurultai of the parley `fix-the-map`, and a
+/// store with the open parley `levels-and-shades` of the fixtures of `host` and the contract
+/// `orda-agents-a-todo-and-a-view` of the fixtures of `preview`. The list of the project has two open todos, a todo
+/// whose slug is that of the parley `levels-and-shades`, a todo whose slug is that of the kurultai node, and a done
+/// todo.
 fn fixtures(sandbox: &Sandbox) -> PathBuf {
     let fixtures = copy(sandbox, "host");
     let todos = json!([
@@ -49,23 +51,30 @@ fn fixtures(sandbox: &Sandbox) -> PathBuf {
         "value": {
             "nodes": [
                 { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": todos },
-                { "id": "0dd0dd01", "parent": "agent", "name": "parley: fix-the-map", "kind": "agent", "serves": { "kind": "spawner" }, "state": "ended", "todos": [] }
+                { "id": "0dd0dd01", "parent": "agent", "name": "kurultai: fix-the-map", "kind": "agent", "serves": { "kind": "spawner" }, "state": "ended", "todos": [] }
             ]
         }
     });
     fs::write(fixtures.join("watch-tree.jsonl"), format!("{tree}\n")).unwrap();
+    let read = |path: PathBuf| -> Value {
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let mut store = read(fixtures.join("watch-project.jsonl"));
+    let contract = read(fixture("preview/watch-project.jsonl"));
+    for list in ["parleys", "asks"] {
+        let items = contract["value"][list].as_array().unwrap().clone();
+        store["value"][list].as_array_mut().unwrap().extend(items);
+    }
+    fs::write(fixtures.join("watch-project.jsonl"), format!("{store}\n")).unwrap();
 
     fixtures
 }
 
-/// The app on the project `orda`, with the parley file `levels-and-shades` and the contract of the fixtures, and the
-/// fake `harness`. Its `workflows` prints `[]`, or with `outline`, the fixtures of that folder.
+/// The app on the project `orda`, with the fake `harness`. Its `workflows` prints `[]`, or with `outline`, the fixtures of that folder.
 fn start_on(sandbox: &Sandbox, outline: Option<&Path>) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
-    write_parley(sandbox, "levels-and-shades");
-    write_parley(sandbox, "orda-agents-a-todo-and-a-view");
     let env = match outline {
         Some(fixtures) => sandbox.fake(&repo, fixtures),
         None => sandbox.env(&repo),
@@ -267,17 +276,6 @@ fn the_descriptions_of_with_start_at_one_column_at_50_columns() {
 }
 
 #[test]
-fn the_new_screen_shows_no_row_for_the_views_folder_of_a_parley() {
-    let sandbox = Sandbox::new();
-    write_views(&sandbox, "levels-and-shades");
-    write_views(&sandbox, "orda-agents-a-todo-and-a-view");
-    let (_host, mut app) = open_on(&sandbox, Some(&fixture("new")));
-
-    let (shown, expected) = typed_at_100(&mut app);
-    assert_eq!(shown, expected);
-}
-
-#[test]
 fn the_new_screen_at_40_and_160_columns() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = open(&sandbox);
@@ -316,7 +314,10 @@ fn the_key_line_of_the_new_screen_says_what_enter_does_with_the_selection() {
         "type, or ↑↓ · tab · enter start on todo · esc back"
     );
     presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
-    assert_eq!(keys(&app, 40), "tab · enter start on contract · esc back");
+    // `parley` on a contract starts nothing, so the line has no `enter`.
+    assert_eq!(keys(&app, 40), "tab · esc back");
+    assert_eq!(keys(&app, 100), "type, or ↑↓ · tab · esc back");
+    assert_eq!(keys(&app, 160), "type, or ↑↓ · tab · esc back");
     presses(&mut app, &[KeyCode::Up, KeyCode::Up, KeyCode::Up]);
 
     press(&mut app, KeyCode::Tab);
@@ -503,21 +504,21 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
     check_spawn(
         &spawn,
         &sandbox,
-        "parley: decide-the-levels-and-shades-of-the-map",
-        &["parley", "show-me"],
+        "kurultai: decide-the-levels-and-shades-of-the-map",
+        &["kurultai", "show-me"],
         &format!("slug: decide-the-levels-and-shades-of-the-map\nquestion: {TYPED}\nview: 156x37"),
     );
     assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
 
     wait_until(
         &mut app,
-        "the question",
-        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask().is_some()),
+        "the parley view",
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle),
     );
     let View::Parley(view) = app.model().view() else {
         unreachable!()
     };
-    assert_eq!(view.agent.as_ref().unwrap().id, "c0ffee02");
+    assert_eq!(view.kurultai.as_deref(), Some("c0ffee02"));
 }
 
 #[test]
@@ -530,8 +531,8 @@ fn a_parley_on_a_todo_has_the_slug_and_the_text_of_the_todo() {
     check_spawn(
         &spawned(&host, &mut app),
         &sandbox,
-        "parley: give-workflows-the-todo-verbs",
-        &["parley", "show-me"],
+        "kurultai: give-workflows-the-todo-verbs",
+        &["kurultai", "show-me"],
         "slug: give-workflows-the-todo-verbs\nquestion: Give workflows the todo verbs\nview: 156x37",
     );
 }
@@ -589,7 +590,7 @@ fn enter_on_khan_starts_on_the_work_item_that_the_key_line_names_at_50_columns()
 }
 
 #[test]
-fn khan_on_a_contract_gets_the_path_of_the_contract() {
+fn khan_on_a_contract_gets_its_slug_and_its_title() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox);
     presses(
@@ -604,15 +605,12 @@ fn khan_on_a_contract_gets_the_path_of_the_contract() {
         ],
     );
 
-    let path = sandbox
-        .state
-        .join("parley/orda-agents-a-todo-and-a-view.json");
     check_spawn(
         &spawned(&host, &mut app),
         &sandbox,
         "khan",
         &["khan"],
-        &path.display().to_string(),
+        "contract orda-agents-a-todo-and-a-view: orda: agents, a todo and a view",
     );
     assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
 }
@@ -643,13 +641,13 @@ fn engine(spawn: &Value) -> (&str, &str, Option<&str>) {
 }
 
 #[test]
-fn a_parley_takes_the_model_and_the_thinking_of_its_role_in_the_user_table() {
+fn a_kurultai_takes_the_model_and_the_thinking_of_its_role_in_the_user_table() {
     let sandbox = Sandbox::new();
     write_user_table(
         &sandbox,
         &json!({
             "*": { "model": "openai/gpt-5", "thinking": "low" },
-            "parley": { "model": "claude-pool/claude-fable-5-2", "thinking": "high" }
+            "kurultai": { "model": "claude-pool/claude-fable-5-2", "thinking": "high" }
         }),
     );
     let (host, mut app) = open(&sandbox);
@@ -686,11 +684,11 @@ fn the_saved_table_wins_over_the_user_table_field_by_field() {
     let sandbox = Sandbox::new();
     write_saved_table(
         &sandbox,
-        &json!({ "parley": { "model": "openai/fable-5-2" } }),
+        &json!({ "kurultai": { "model": "openai/fable-5-2" } }),
     );
     write_user_table(
         &sandbox,
-        &json!({ "parley": { "model": "anthropic/opus-5-5", "thinking": "xhigh" } }),
+        &json!({ "kurultai": { "model": "anthropic/opus-5-5", "thinking": "xhigh" } }),
     );
     let (host, mut app) = open(&sandbox);
     type_text(&mut app, TYPED);
@@ -719,7 +717,7 @@ fn a_table_thinking_level_with_no_table_model_keeps_the_model_of_the_project_age
 #[test]
 fn a_table_model_with_no_provider_fails_the_start() {
     let sandbox = Sandbox::new();
-    write_user_table(&sandbox, &json!({ "parley": { "model": "fable-5-2" } }));
+    write_user_table(&sandbox, &json!({ "kurultai": { "model": "fable-5-2" } }));
     let (host, mut app) = open(&sandbox);
     type_text(&mut app, TYPED);
     press(&mut app, KeyCode::Enter);
@@ -728,7 +726,7 @@ fn a_table_model_with_no_provider_fails_the_start() {
     assert_eq!(
         app.model().note(),
         Some(&Note::Failed(
-            "agents.json: parley.model must be <provider>/<id>, not fable-5-2".to_owned()
+            "agents.json: kurultai.model must be <provider>/<id>, not fable-5-2".to_owned()
         ))
     );
     assert!(matches!(app.model().view(), View::New(_)));
@@ -772,7 +770,7 @@ fn with_no_host_enter_starts_the_host_with_harness_tree() {
 
     assert_eq!(
         spawned(&host, &mut app)["name"],
-        "parley: decide-the-levels-and-shades-of-the-map"
+        "kurultai: decide-the-levels-and-shades-of-the-map"
     );
     wait_until(&mut app, "the parley view", |model| {
         matches!(model.view(), View::Parley(_))
@@ -835,7 +833,7 @@ fn a_long_start_error_shows_its_end_on_the_key_line() {
     assert_eq!(wide.backend().buffer()[(1, 12)].fg, ERROR);
 }
 
-/// A model on the project `orda` with an empty read and no parley file.
+/// A model on the project `orda` with an empty read and no store.
 fn bare() -> Model {
     let project = Project {
         name: "orda".to_owned(),
@@ -846,26 +844,18 @@ fn bare() -> Model {
     model
 }
 
+/// The store with the parley `slug` titled `title` in `status`, with no ask.
+fn store(slug: &str, title: &str, status: &str) -> Store {
+    serde_json::from_value(store_event(json!({ "parleys": [{
+        "id": 1, "slug": slug, "title": title, "goal": "A goal", "status": status, "at": 1, "by": "orda"
+    }] })))
+    .unwrap()
+}
+
 /// A model on the project `orda` with the new screen open, and the contract `c`.
 fn model() -> Model {
     let mut model = bare();
-    model.shelve(Parleys {
-        started: Instant::now(),
-        dir: PathBuf::from("/state/parley"),
-        items: PathBuf::from("/state/orda/items"),
-        files: vec![Shelved {
-            slug: "c".to_owned(),
-            path: PathBuf::from("/state/parley/c.json"),
-            real: None,
-            file: Some(File {
-                status: Some("contract".to_owned()),
-                title: Some("The c".to_owned()),
-                goal: None,
-                project: Some("orda".to_owned()),
-                asks: Vec::new(),
-            }),
-        }],
-    });
+    model.set_store(Link::Watched(store("c", "The c", "contract")));
     model.open_new();
     model
 }
@@ -1024,43 +1014,16 @@ fn enter_starts_once_until_the_start_ends() {
 }
 
 #[test]
-fn a_parley_that_starts_opens_with_the_title_of_its_contract() {
+fn a_parley_on_a_contract_starts_nothing() {
     let mut model = model();
     model.move_cursor(orda::model::map::Move::Down);
-    let Some(Open::Start(start)) = model.open() else {
-        panic!("no start")
-    };
-    assert_eq!(
-        start,
-        Start::Parley {
-            slug: "c".to_owned(),
-            question: "/state/parley/c.json".to_owned(),
-            title: "The c".to_owned(),
-        }
-    );
 
-    let begun = Begun {
-        handle: "p".to_owned(),
-        state: AgentState::Busy,
-    };
-    assert_eq!(
-        model.started("orda", Ok(begun)),
-        Some(Open::Parley {
-            handle: "p".to_owned(),
-            slug: "c".to_owned()
-        })
-    );
-    let View::Parley(view) = model.view() else {
-        panic!("no parley view")
-    };
-    assert_eq!(
-        (view.title(), view.agent.as_ref().map(|agent| agent.state)),
-        ("The c", Some(AgentState::Busy))
-    );
+    assert_eq!(model.open(), None);
+    assert!(!model.starting());
 }
 
 #[test]
-fn a_parley_from_typed_text_shows_the_title_of_its_file_once_it_reads() {
+fn a_parley_from_typed_text_shows_the_title_of_its_parley_once_the_store_has_it() {
     let mut model = model();
     for char in "levels".chars() {
         model.edit(orda::model::Edit::Type(char));
@@ -1070,27 +1033,27 @@ fn a_parley_from_typed_text_shows_the_title_of_its_file_once_it_reads() {
         handle: "p".to_owned(),
         state: AgentState::Busy,
     };
-    model.started("orda", Ok(begun));
+    assert_eq!(
+        model.started("orda", Ok(begun)),
+        Some(Open::Parley("p".to_owned()))
+    );
     let top = |model: &Model| {
         let View::Parley(view) = model.view() else {
             panic!("no parley view")
         };
-        let (left, _) = views::parley::top(view, 100, false);
+        let (left, _) = views::parley::top(view, None, 100, false);
         left.to_string()
     };
     assert_eq!(top(&model), "parley  levels");
 
-    let file = File {
-        status: None,
-        title: Some("The levels of the map".to_owned()),
-        goal: None,
-        project: Some("orda".to_owned()),
-        asks: Vec::new(),
-    };
-    model.loaded("levels", Some(file));
+    model.set_store(Link::Watched(store(
+        "levels",
+        "The levels of the map",
+        "open",
+    )));
     assert_eq!(top(&model), "parley  The levels of the map");
 
-    model.loaded("levels", None);
+    model.set_store(Link::Watched(Store::default()));
     assert_eq!(top(&model), "parley  levels");
 }
 

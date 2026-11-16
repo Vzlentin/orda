@@ -239,7 +239,7 @@ impl Model {
                 HomeLine::Run(run) => Some(Pick::Run(run.id.clone())),
                 HomeLine::Todo(_)
                 | HomeLine::Starting(_)
-                | HomeLine::Contract(_)
+                | HomeLine::Parley(_)
                 | HomeLine::Store(_)
                 | HomeLine::Rule(_)
                 | HomeLine::Host(_) => None,

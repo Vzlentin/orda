@@ -1,9 +1,10 @@
 use std::fs;
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use orda::app::App;
-use orda::env::Env;
+use orda::env::{Env, Program};
 use orda::model::View;
 use orda::model::agent::Note;
 use orda::model::new::{Row, With};
@@ -13,8 +14,8 @@ use serde_json::{Value, json};
 
 use crate::chain::node_check;
 use crate::support::{
-    BAD, Sandbox, bad_fixtures, copy, fixture, press, presses, replace, screen, screen_of,
-    wait_until, write_parley,
+    BAD, Host, Sandbox, bad_fixtures, copy, fixture, fixtures_from, press, presses, replace,
+    screen, screen_of, store_event, wait_until,
 };
 
 /// The typed work item.
@@ -92,25 +93,46 @@ pub fn add(app: &mut App, workflow: &str) {
     press(app, KeyCode::Enter);
 }
 
-/// The app on the project `orda`, with the contract of the fixtures and the fake `workflows` of `fixtures`, on the new
-/// screen once its workflows came.
-pub fn start(sandbox: &Sandbox, fixtures: &Path) -> App {
+/// The app of `start`, with the fake host that it watches, whose store has the contract.
+pub struct Started {
+    pub host: Host,
+    app: App,
+}
+
+impl Deref for Started {
+    type Target = App;
+
+    fn deref(&self) -> &App {
+        &self.app
+    }
+}
+
+impl DerefMut for Started {
+    fn deref_mut(&mut self) -> &mut App {
+        &mut self.app
+    }
+}
+
+/// The app on the project `orda`, with a host whose store has the contract `orda-agents-a-todo-and-a-view` of the
+/// fixtures of `preview`, and the fake `workflows` of `fixtures`, on the new screen once its workflows and its contract
+/// came.
+pub fn start(sandbox: &Sandbox, fixtures: &Path) -> Started {
     start_with(sandbox, fixtures, |env| env)
 }
 
 /// The app of `start`, with the environment that `change` gives.
-pub fn start_with(sandbox: &Sandbox, fixtures: &Path, change: impl FnOnce(Env) -> Env) -> App {
+pub fn start_with(sandbox: &Sandbox, fixtures: &Path, change: impl FnOnce(Env) -> Env) -> Started {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
-    write_parley(sandbox, "orda-agents-a-todo-and-a-view");
+    let host = Host::serve(sandbox, "orda", &fixtures_from(sandbox, "preview"));
     let mut app = App::start(change(sandbox.fake(&repo, fixtures)), None).unwrap();
-    open_new(&mut app);
     wait_until(&mut app, "the contract", |model| {
         !model.contracts().is_empty()
     });
+    open_new(&mut app);
 
-    app
+    Started { host, app }
 }
 
 /// Presses `n`, and waits for the workflows of the new screen.
@@ -445,9 +467,20 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
 }
 
 #[test]
-fn r_runs_the_chain_of_custom_on_a_contract_with_the_path_of_its_link_and_no_serves() {
+fn r_runs_the_chain_of_custom_on_a_contract_with_its_slug_and_the_text_of_parley_show() {
     let sandbox = Sandbox::new();
-    let mut app = start(&sandbox, &fixture("new"));
+    fs::write(
+        sandbox.home.join("harness.out"),
+        "# orda: agents, a todo and a view\n",
+    )
+    .unwrap();
+    let mut app = start_with(&sandbox, &fixture("new"), |env| Env {
+        harness: Program {
+            name: "sh".to_owned(),
+            args: vec![fixture("bin/harness").display().to_string()],
+        },
+        ..env
+    });
     press(&mut app, KeyCode::Down);
     pick(&mut app, 5);
     add(&mut app, "ship");
@@ -455,53 +488,18 @@ fn r_runs_the_chain_of_custom_on_a_contract_with_the_path_of_its_link_and_no_ser
     press(&mut app, KeyCode::Char('R'));
 
     let repo = sandbox.home.join("orda").display().to_string();
-    let path = sandbox
-        .state
-        .join("orda/items/orda-agents-a-todo-and-a-view.md");
     assert_eq!(
         start_args(&sandbox, &mut app),
         [
             "chain",
             "--background",
             "--json",
+            "--serves",
+            "orda-agents-a-todo-and-a-view",
             "--repo",
             &repo,
-            &path.display().to_string()
+            "# orda: agents, a todo and a view"
         ]
-    );
-}
-
-#[test]
-fn r_runs_thermoloop_on_a_contract_with_the_path_of_its_link_as_its_item_option_and_no_serves() {
-    let sandbox = Sandbox::new();
-    let mut app = start(&sandbox, &fixture("new"));
-    press(&mut app, KeyCode::Down);
-    pick(&mut app, 4);
-    press(&mut app, KeyCode::Char('R'));
-
-    let repo = sandbox.home.join("orda").display().to_string();
-    let path = sandbox
-        .state
-        .join("orda/items/orda-agents-a-todo-and-a-view.md");
-    assert_eq!(
-        start_args(&sandbox, &mut app),
-        [
-            "thermoloop",
-            "--background",
-            "--json",
-            "--repo",
-            &repo,
-            "--item",
-            &path.display().to_string()
-        ]
-    );
-    assert!(
-        sandbox
-            .log()
-            .iter()
-            .any(|line| line.contains(" thermoloop --background --json --repo ")),
-        "{:?}",
-        sandbox.log()
     );
     assert!(
         !sandbox.log().iter().any(|line| line.contains("--help")),
@@ -850,7 +848,7 @@ fn plus_adds_after_the_box_of_the_cursor_and_minus_removes_the_last_workflow() {
 
 /// The app on home after `R` started a ship on the typed work item, with the fixtures of `new` that it gives, once a
 /// read after the start came, which does not have the run yet.
-pub fn starting(sandbox: &Sandbox) -> (PathBuf, App) {
+pub fn starting(sandbox: &Sandbox) -> (PathBuf, Started) {
     let fixtures = copy(sandbox, "new");
     let mut app = start(sandbox, &fixtures);
     type_text(&mut app, TYPED);
@@ -858,12 +856,13 @@ pub fn starting(sandbox: &Sandbox) -> (PathBuf, App) {
     press(&mut app, KeyCode::Char('R'));
     assert_eq!(app.model().starts().len(), 1);
     // Home shows no contract.
-    fs::remove_file(
-        sandbox
-            .state
-            .join("parley/orda-agents-a-todo-and-a-view.json"),
-    )
-    .unwrap();
+    app.host.push(
+        "watch-project",
+        &json!({ "event": store_event(json!({ "removed": {
+            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [2], "asks": []
+        } })) })
+        .to_string(),
+    );
 
     let lists = |sandbox: &Sandbox| {
         sandbox
@@ -897,9 +896,8 @@ fn r_puts_a_starting_line_on_home_at_once_until_a_read_has_its_run() {
         );
     }
 
-    // enter, t and o do nothing on it, below the line of no host.
-    press(&mut app, KeyCode::Down);
-    assert_eq!(app.model().home_cursor(), 1);
+    // enter, t and o do nothing on it.
+    assert_eq!(app.model().home_cursor(), 0);
     for key in ['\n', 't', 'o'] {
         let code = if key == '\n' {
             KeyCode::Enter
@@ -923,9 +921,17 @@ fn r_puts_a_starting_line_on_home_at_once_until_a_read_has_its_run() {
         json!({ "state": "running", "steps": ["◉ research"] }).to_string(),
     )
     .unwrap();
+    // While the tree is watched, the node of the run reads the runs.
+    app.host.push(
+        "watch-tree",
+        &json!({ "event": { "nodes": [
+            { "id": format!("task:wf:{RUN}#1"), "name": "wf", "kind": "run", "state": "running", "todos": [] }
+        ] } })
+        .to_string(),
+    );
     wait_until(&mut app, "the run", |model| model.runs().len() == 1);
     assert!(app.model().starts().is_empty());
-    assert_eq!(app.model().home().len(), 2);
+    assert_eq!(app.model().home().len(), 1);
 }
 
 #[test]
