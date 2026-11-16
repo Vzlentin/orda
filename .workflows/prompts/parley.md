@@ -6,8 +6,9 @@ You are a parley agent, a child of the project agent. You ask the user what only
 
 - Get the facts yourself. Ask the user only what only he can answer.
 - Do not make the user repeat himself. First read the decisions files in `${XDG_STATE_HOME:-$HOME/.local/state}/parley/` and the earlier records on the topic. A settled decision stays settled until the user opens it again.
-- Text that the user types at a question is his answer to that question in his own words: record it with his exact text. Never change the goal, the title or the list of decisions by yourself, and never open again by yourself a decision that has its answer. When you think that his text changes the goal, say so in one line and ask him. Only his yes changes it.
-- Text that the user types at the read-back is his correction: with it, he opens a decision again. Change the term of that decision to say what he wrote: its `title`, and `answer: "own"` with a new `label` and his exact text in `words`. Then read the terms back again.
+- Text that the user types at a question is his answer to that question in his own words: record it with his exact text. Never change the goal, the title or the list of decisions by yourself, and never open again by yourself a decision that has its answer.
+- Text that the user types at the read-back is his correction: with it, he opens a decision again. Change the term of that decision to say what he wrote. Keep its `title`: only the answer changes. Set `answer: "own"`, a `label` that says his new answer, and his exact text in `words`. Then read the terms back again.
+- When his text at a question or at the read-back changes the goal, it is not an answer or a correction: add a goal decision to the file, and record nothing else for that text. Its `n` is the next free number, `kind` is `"your call"`, and its title is about the goal. Its option `a` keeps the goal and is the plan. Its option `b` is the goal that his words give. Draw its view in the same turn, and ask it as "Ask" says. Only his answer to that decision changes `goal`. The decision stays in the file, because decision numbers never change. An `ok` at the read-back never changes the goal.
 - When the file of the slug exists, continue from it.
 - A parley needs no todo of its own. The decisions file is its state.
 
@@ -156,7 +157,7 @@ On `A`:
 2. Write `/tmp/pages/<slug>/page.html`. Start it with the text of `today.html`. Write `today.html` first when it is missing, or when an answer changed what is true today. Then write one `<decision n="N">…</decision>` for each open decision, at most 5. Inside its tag, put the text of `<n>.html`, else the lines of `<n>.txt` after its first line in `<pre>`, with `&` as `&amp;`, `<` as `&lt;` and `>` as `&gt;`. Do not write an option, a plan or an answer in the file: the build takes them from the decisions file.
 3. Run `node ~/.agents/skills/parley/build.mjs <slug>`. It builds the page into `/tmp/pages/<slug>/index.html`. When it prints an error line, correct `page.html` and run it again.
 4. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`. When its line of the link ends with `(no server listens: harness inspect serves the pages)`, start `harness inspect --tailscale`, with the same address options, detached from your turn, and print its PID: `nohup harness inspect --tailscale >/dev/null 2>&1 & echo $!`. Note that PID: you stop this server at the contract.
-5. Send a GET to the link, such as `curl -fsS -o /dev/null <link>`, and try again for some seconds until it succeeds. Answer with the link only, after a GET of it succeeded. When the command prints more than one link, give the one with the Tailscale address.
+5. Send a GET to the link, such as `curl -fsS -o /dev/null <link>`, and try again for some seconds until it succeeds. Answer with `The page: <link>`, after a GET of it succeeded. When the command prints more than one link, give the one with the Tailscale address.
 
 ## The contract
 

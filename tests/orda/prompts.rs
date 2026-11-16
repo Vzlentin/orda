@@ -34,7 +34,7 @@ fn the_parley_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
 
     let serve = page.find("harness inspect").unwrap();
     let load = page.find("GET").unwrap();
-    let answer = page.find("Answer with the link only").unwrap();
+    let answer = page.find("Answer with `The page: <link>`").unwrap();
     assert!(page.contains("no server listens"));
     assert!(serve < load && load < answer);
 }
@@ -65,7 +65,11 @@ fn the_parley_prompt_keeps_the_goal_when_the_user_answers_in_his_own_words() {
     assert!(
         rules.contains("Never change the goal, the title or the list of decisions by yourself")
     );
-    assert!(rules.contains("Only his yes changes it."));
+    assert!(rules.contains(
+        "When his text at a question or at the read-back changes the goal, it is not an answer or a correction: add a goal decision to the file"
+    ));
+    assert!(rules.contains("Only his answer to that decision changes `goal`."));
+    assert!(rules.contains("An `ok` at the read-back never changes the goal."));
 }
 
 #[test]
@@ -75,4 +79,6 @@ fn the_parley_prompt_changes_the_term_on_a_correction_at_the_read_back() {
         "Text that the user types at the read-back is his correction: with it, he opens a decision again."
     ));
     assert!(rules.contains("Change the term of that decision to say what he wrote"));
+    assert!(rules.contains("Keep its `title`: only the answer changes."));
+    assert!(!rules.contains("its `title`, and `answer`"));
 }
