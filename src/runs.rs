@@ -1,7 +1,8 @@
 //! The runs of home and the library: one read of `workflows list`, and the thread that reads the parley files and then
 //! the runs, so that a read blocks no key and no draw. Orda runs no Git command for a run: the list tells which runs
-//! ended swept. Also the read of the map of a run from one `workflows show`, and the resume of a run from its map with
-//! `workflows resume`, each on a thread of its own: a resume that succeeds asks the reader to read the runs again.
+//! ended swept. Also the read of the map of a run from one `workflows show`, on a thread of its own, and the resume of
+//! a run from its map with `workflows resume`, which the queue sends: a resume that succeeds asks the reader to read the
+//! runs again.
 
 use std::collections::HashMap;
 use std::fs;
@@ -411,16 +412,16 @@ pub fn open<M: From<Opened> + Send + 'static>(
     });
 }
 
-/// Resumes the run `id` of `project` in the background on a thread of its own. When the resume succeeds, it asks
-/// `reader` to read the runs again. When it fails, it sends the error to `sender`.
-pub fn resume<M: From<Noted> + Send + 'static>(
-    env: Env,
+/// Resumes the run `id` of `project` in the background, and waits for the end of `workflows resume`. When the resume
+/// succeeds, it asks `reader` to read the runs again. When it fails, it sends the error to `sender`.
+pub fn resume<M: From<Noted>>(
+    env: &Env,
     project: Project,
-    id: String,
-    reader: Reader,
-    sender: Sender<M>,
+    id: &str,
+    reader: &Reader,
+    sender: &Sender<M>,
 ) {
-    thread::spawn(move || match workflows::resume(&env, &project, &id, None) {
+    match workflows::resume(env, &project, id, None) {
         Ok(()) => reader.ask(Ask::Again),
         Err(error) => {
             // The send fails only when the app ended, and then no one waits for the failure.
@@ -429,5 +430,5 @@ pub fn resume<M: From<Noted> + Send + 'static>(
                 note: Note::Failed(error.to_string()),
             }));
         }
-    });
+    }
 }

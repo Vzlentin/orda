@@ -8,7 +8,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -636,10 +636,30 @@ pub fn model_screen(model: &Model, width: u16, height: u16) -> Vec<String> {
     rows(&terminal)
 }
 
+/// The longest time that the fake host holds the reply to a request for another request of its type.
+const HOLD: Duration = Duration::from_secs(1);
+
+/// The hold of the reply to one request of the fake host.
+#[derive(Default)]
+enum Hold {
+    #[default]
+    Off,
+    /// Hold the reply to the next request of this type.
+    Next(String),
+    /// The reply to a request of this type waits for another request of this type.
+    Waiting(String),
+}
+
 /// What the connections of a fake host share.
 #[derive(Default)]
 struct Shared {
     requests: Mutex<Vec<Value>>,
+    /// The hold of the reply to one request.
+    hold: Mutex<Hold>,
+    /// Wakes the request whose reply waits.
+    released: Condvar,
+    /// The requests that came while the reply to a request of their type waited.
+    overtakers: Mutex<Vec<Value>>,
     /// The `watch-tree` and `watch-project` connections, each with its request type.
     watches: Mutex<Vec<(String, UnixStream)>>,
     /// The `watch` connections, each with its handle or conversation.
@@ -691,6 +711,17 @@ impl Host {
     /// The request lines that the host got, in order.
     pub fn requests(&self) -> Vec<Value> {
         self.shared.requests.lock().unwrap().clone()
+    }
+
+    /// Holds the reply to the next request of the type `kind` until another request of that type comes, or `HOLD`
+    /// passes. A client that waits for each reply before its next request sends no request in that time.
+    pub fn hold_next(&self, kind: &str) {
+        *self.shared.hold.lock().unwrap() = Hold::Next(kind.to_owned());
+    }
+
+    /// The requests that came while the reply to a request of their type waited, in order.
+    pub fn overtakers(&self) -> Vec<Value> {
+        self.shared.overtakers.lock().unwrap().clone()
     }
 
     /// Sends `line` and a line break on each connection of the request type `kind`, `watch-tree` or `watch-project`.
@@ -783,6 +814,7 @@ fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
         shared.requests.lock().unwrap().push(request.clone());
 
         let kind = request["type"].as_str().unwrap_or_default();
+        hold(shared, kind, &request);
         let target = request["handle"]
             .as_str()
             .or(request["conversation"].as_str());
@@ -819,6 +851,29 @@ fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
         if writer.write_all(text.as_bytes()).is_err() {
             return;
         }
+    }
+}
+
+/// Holds the reply to `request` of the type `kind` when `Host::hold_next` asked for it, until another request of that
+/// type comes or `HOLD` passes. Releases the held reply when `request` is that other request.
+fn hold(shared: &Shared, kind: &str, request: &Value) {
+    let mut hold = shared.hold.lock().unwrap();
+
+    match &*hold {
+        Hold::Next(of) if of == kind => {
+            *hold = Hold::Waiting(kind.to_owned());
+            let (mut hold, _) = shared
+                .released
+                .wait_timeout_while(hold, HOLD, |hold| matches!(hold, Hold::Waiting(_)))
+                .unwrap();
+            *hold = Hold::Off;
+        }
+        Hold::Waiting(of) if of == kind => {
+            shared.overtakers.lock().unwrap().push(request.clone());
+            *hold = Hold::Off;
+            shared.released.notify_all();
+        }
+        _ => {}
     }
 }
 

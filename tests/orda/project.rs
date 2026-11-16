@@ -454,7 +454,7 @@ fn each_request_gives_its_error_reply() {
         ),
     ] {
         let (sender, messages) = mpsc::channel::<Message>();
-        project::send(env.clone(), "orda".to_owned(), request.clone(), sender);
+        project::send(&env, "orda".to_owned(), request.clone(), &sender);
 
         match messages.recv_timeout(READ) {
             Ok(Message::Note(noted)) => {
@@ -495,11 +495,12 @@ fn a_read_gives_the_thread_and_a_sent_mark_gives_nothing() {
     }
 
     project::send(
-        env,
+        &env,
         "orda".to_owned(),
         Request::Mark(17, MessageMark::Sent),
-        sender,
+        &sender,
     );
+    drop(sender);
     assert!(matches!(
         messages.recv_timeout(READ),
         Err(mpsc::RecvTimeoutError::Disconnected)

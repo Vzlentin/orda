@@ -17,6 +17,7 @@ pub mod pi;
 pub mod preview;
 pub mod project;
 pub mod projects;
+pub mod queue;
 pub mod runs;
 pub mod start;
 pub mod todos;

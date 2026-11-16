@@ -29,6 +29,7 @@ use crate::pi::{self, Looked};
 use crate::preview::{self, Folder, Outlined, Previewed, Ran};
 use crate::project::{self, ReadThread, Request, Store};
 use crate::projects::{self, Error};
+use crate::queue::Queue;
 use crate::runs::{self, Ask, Opened, Read, Reader};
 use crate::start::{self, Started};
 use crate::vault::{Tracked, Writer};
@@ -213,6 +214,8 @@ pub struct App {
     watches: Watches,
     /// The thread that makes the folders of the projects and writes their `rules.md`.
     writer: Writer,
+    /// The thread that sends the requests of the keys in order.
+    queue: Queue<Message>,
     listener: Option<Listener>,
     /// The folder of the map before a run that shows, with the ID of the map.
     folder: Option<(u64, Arc<Folder>)>,
@@ -244,6 +247,7 @@ impl App {
         let watches = Watches::start(&env, &model.project().name, &sender);
         let writer = Writer::start(env.clone(), sender.clone());
         writer.make(&model.project().name);
+        let queue = Queue::start(env.clone(), sender.clone());
 
         Ok(App {
             env,
@@ -251,6 +255,7 @@ impl App {
             reader,
             watches,
             writer,
+            queue,
             listener: None,
             folder: None,
             threads: Vec::new(),
@@ -277,16 +282,16 @@ impl App {
     /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
     /// the project asks for a read of its runs, watches its tree and its store, and makes its folder. `enter` on a run reads its map on a thread,
     /// `enter` on an agent looks at it on a thread, and `enter` or `t` on a parley watches it on a thread until its
-    /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent on a thread. `n` reads the parley files
+    /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent on the thread of the queue. `n` reads the parley files
     /// for the new screen, and its workflows, each on a thread. `enter` there starts its agent, or reads the map before a run
     /// of its workflow, on a thread. `R` on that map starts the run on a thread, `enter` in its list of `+` and `-`
     /// write the script of its chain, `enter` on the draft line of `m` writes the table of the models of its roles, and
     /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
     /// `Flow::Edit`. `y`, `x` and `u` on a held action or a wait of home or of the page send its request to the store on
-    /// a thread. `P` opens the page, and its keys its lists. `enter` on a wait or a thread reads the thread on a thread,
+    /// the thread of the queue. `P` opens the page, and its keys its lists. `enter` on a wait or a thread reads the thread on a thread,
     /// and on a rule with a thread reads that thread for its source. On the list of the rules, `y` and `x` decide and
     /// retire a rule, `d` then `y` deletes it, and `enter` on the edit field of `t` or `c` edits or creates it, each
-    /// request to the store on a thread. A terminal key acts as the keys of `keys::split`, in order, until one gives a
+    /// request to the store on the thread of the queue. A terminal key acts as the keys of `keys::split`, in order, until one gives a
     /// flow other than `Flow::Continue`.
     pub fn update(&mut self, event: &Event) -> Flow {
         let key = match event {
@@ -603,13 +608,10 @@ impl App {
                 }
             }
             Some(Open::Resume(id)) => {
-                runs::resume(
-                    self.env.clone(),
-                    project,
-                    id,
-                    self.reader.clone(),
-                    self.sender.clone(),
-                );
+                let reader = self.reader.clone();
+                self.queue.run(move |env, sender| {
+                    runs::resume(env, project, &id, &reader, sender);
+                });
             }
             Some(Open::Run(launch)) => {
                 if let Some(folder) = self.folder(launch.id) {
@@ -643,19 +645,21 @@ impl App {
         }
     }
 
-    /// Sends `request`, when there is one, to the store of the selected project on a thread.
+    /// Sends `request`, when there is one, to the store of the selected project on the thread of the queue.
     fn change(&self, request: Option<Request>) {
         if let Some(request) = request {
             let project = self.model.project().name.clone();
-            project::send(self.env.clone(), project, request, self.sender.clone());
+            self.queue
+                .run(move |env, sender| project::send(env, project, request, sender));
         }
     }
 
-    /// Sends `reply`, when there is one, on a thread.
+    /// Sends `reply`, when there is one, on the thread of the queue.
     fn send(&self, reply: Option<Reply>) {
         if let Some(reply) = reply {
             let project = self.model.project().clone();
-            answer::send(self.env.clone(), project, reply, self.sender.clone());
+            self.queue
+                .run(move |env, sender| answer::send(env, project, reply, sender));
         }
     }
 
@@ -789,14 +793,15 @@ impl App {
     }
 
     /// Takes the read of the parley file of the parley view, and gives whether it took it. A file that comes to the
-    /// contract stops its parley on a thread.
+    /// contract stops its parley on the thread of the queue.
     fn loaded(&mut self, loaded: Loaded) -> bool {
         match self.model.loaded(&loaded.slug, loaded.file) {
             Kept::No => false,
             Kept::Yes => true,
             Kept::Stop(handle) => {
                 let project = self.model.project().name.clone();
-                answer::stop(self.env.clone(), project, handle, self.sender.clone());
+                self.queue
+                    .run(move |env, sender| answer::stop(env, project, &handle, sender));
                 true
             }
         }

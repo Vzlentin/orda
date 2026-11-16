@@ -205,6 +205,7 @@ fn key_line(app: &App) -> String {
 fn y_decides_an_open_rule_and_x_retires_a_rule_on_the_rules_screen() {
     let sandbox = Sandbox::new();
     let (host, mut app) = rules_app(&sandbox);
+    host.hold_next("rule");
     assert_eq!(app.model().mode(), Mode::Rules);
 
     press(&mut app, KeyCode::Char('y'));
@@ -220,9 +221,46 @@ fn y_decides_an_open_rule_and_x_retires_a_rule_on_the_rules_screen() {
     );
 
     assert_eq!(
-        rule_requests(&host, &mut app, 2),
+        ordered_rule_requests(&host, &mut app, 2),
         [
             json!({ "type": "rule", "action": "decide", "caller": "orda", "id": 5 }),
+            json!({ "type": "rule", "action": "retire", "caller": "orda", "id": 1 }),
+        ]
+    );
+}
+
+/// The `count` `rule` requests that `host` got, after it held the reply to the first one for a second one, which a
+/// client that sends in order never sends in that time.
+fn ordered_rule_requests(host: &FakeHost, app: &mut App, count: usize) -> Vec<Value> {
+    let requests = rule_requests(host, app, count);
+    assert_eq!(
+        host.overtakers(),
+        Vec::<Value>::new(),
+        "a rule request came before the reply to the one before it"
+    );
+    requests
+}
+
+#[test]
+fn an_edit_then_a_retire_of_the_same_rule_reach_the_host_in_that_order() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = rules_app(&sandbox);
+    host.hold_next("rule");
+
+    presses(
+        &mut app,
+        &[KeyCode::Down, KeyCode::Down, KeyCode::Char('t')],
+    );
+    type_text(&mut app, " Ask.");
+    presses(&mut app, &[KeyCode::Enter, KeyCode::Char('x')]);
+
+    assert_eq!(
+        ordered_rule_requests(&host, &mut app, 2),
+        [
+            json!({
+                "type": "rule", "action": "edit", "caller": "orda", "id": 1,
+                "name": "no-push", "kind": "conduct", "value": "Do not push without asking. Ask."
+            }),
             json!({ "type": "rule", "action": "retire", "caller": "orda", "id": 1 }),
         ]
     );

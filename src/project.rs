@@ -1,6 +1,7 @@
 //! The store of the project that the host keeps: its persons, rules, threads, held actions, parleys and asks, and the
 //! degraded states of the host, from the `watch-project` of the host, and the thread that watches it, so that the watch
-//! blocks no key and no draw. Also the requests that change the store or read a thread, each on a thread of its own.
+//! blocks no key and no draw. Also the requests that change the store, which the queue sends, and the read of a thread,
+//! on a thread of its own.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
@@ -583,29 +584,22 @@ pub enum Request {
     Rule(RuleChange),
 }
 
-/// Sends `request` to the host of `project` on a thread of its own. An error goes back as a failed note, and a success
-/// sends nothing: the event of the watch brings the change.
-pub fn send<M: From<Noted> + Send + 'static>(
-    env: Env,
-    project: String,
-    request: Request,
-    sender: Sender<M>,
-) {
-    thread::spawn(move || {
-        let error = match request {
-            Request::Held(id, decision) => host::held(&env, &project, id, decision).err(),
-            Request::Mark(id, mark) => host::mark(&env, &project, id, mark).err(),
-            Request::Rule(change) => host::rule(&env, &project, &change).err(),
-        };
+/// Sends `request` to the host of `project`, and waits for its reply. An error goes to `sender` as a failed note, and a
+/// success sends nothing: the event of the watch brings the change.
+pub fn send<M: From<Noted>>(env: &Env, project: String, request: Request, sender: &Sender<M>) {
+    let error = match request {
+        Request::Held(id, decision) => host::held(env, &project, id, decision).err(),
+        Request::Mark(id, mark) => host::mark(env, &project, id, mark).err(),
+        Request::Rule(change) => host::rule(env, &project, &change).err(),
+    };
 
-        if let Some(error) = error {
-            // The send fails only when the app ended, and then no one waits for the result.
-            let _ = sender.send(M::from(Noted {
-                project,
-                note: Note::Failed(error.to_string()),
-            }));
-        }
-    });
+    if let Some(error) = error {
+        // The send fails only when the app ended, and then no one waits for the result.
+        let _ = sender.send(M::from(Noted {
+            project,
+            note: Note::Failed(error.to_string()),
+        }));
+    }
 }
 
 /// The read of the thread `thread` of the project `project`: the thread and its messages, or the error of the read.
