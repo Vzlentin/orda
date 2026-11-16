@@ -1,10 +1,13 @@
 // Runs `.workflows/scripts/drive.js` with stubs of the globals of a workflows script, and prints its result, the prompts
-// of the tester and the shell calls as JSON. It runs no shell command, no terminal and no model.
+// of the tester and the shell calls as JSON. It runs no terminal and no model, and of the shell commands only the
+// write of `S/seed.json`, in the folder of the scenario.
 //
 // Usage: node drive-run.mjs <scenario.json>. The scenario has `folder` (where `S` and `T` go), `args`, `answers` (the
-// answers of the tester in order, a string or `{ "error": <message> }`), `clock` (the answers of `date +%s` in order)
-// and `running` (the answers of the check that Orda still runs, in order).
-import { readFileSync } from "node:fs"
+// answers of the tester in order, a string or `{ "error": <message> }`), `clock` (the answers of `date +%s` in order),
+// `running` (the answers of the check that Orda still runs, in order) and `store` (`"absent"` when the store of the
+// project does not exist yet, so that the drive seeds it; by default it exists).
+import { execSync } from "node:child_process"
+import { mkdirSync, readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -44,12 +47,17 @@ function sh(cmd) {
 	if (text.includes("harness/entries.json")) return "{}"
 	if (text.startsWith("cat ") && text.endsWith("/store.json'")) return JSON.stringify(written)
 	if (text.startsWith("cat '")) return readFileSync(text.slice(5, -1), "utf8")
+	if (text.startsWith("printf ") && text.endsWith("/seed.json'")) {
+		mkdirSync(S, { recursive: true })
+		execSync(text, { shell: "/bin/sh" })
+	}
 	return ""
 }
 
 function ok(cmd) {
 	calls.push({ fn: "ok", cmd })
 	if (cmd.includes("screen plain") && cmd.includes("ended*")) return next(running, "answers of the Orda check")
+	if (cmd.startsWith("[ -e") && cmd.includes("durable.sqlite")) return scenario.store !== "absent"
 	return true
 }
 

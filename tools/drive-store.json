@@ -13,7 +13,6 @@
 					"from": 1,
 					"direction": "in",
 					"state": "received",
-					"at": 1794990600000,
 					"text": "Do not push to main before I check.",
 					"by": "drive"
 				}

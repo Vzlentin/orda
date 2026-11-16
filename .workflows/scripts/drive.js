@@ -3,8 +3,9 @@
 // checkout under test (default: the checkout of the start), `--harness` and `--workflows` are checkouts to drive in
 // place of the commands on `PATH`, and `--contract` is a drive contract that the tester also tries. The programs under
 // test get a Pi agent folder with no packages (`tools/pi-agent.sh`). Before the host starts, the drive loads the store
-// of `tools/drive-store.json` into the project, so that the tester has a message to give as the source of a rule. Then
-// it checks the version of the host's workflows task before the tester starts (`tools/stack-check.mjs`).
+// of `tools/drive-store.json` into the project, with the time of the load on its message, so that the tester has a
+// message to give as the source of a rule. Then it checks the version of the host's workflows task before the tester
+// starts (`tools/stack-check.mjs`).
 //
 // A step is passed, failed or pending. After the path, the drive asks the tester once again for the pending steps
 // whose needed steps passed or are also asked again, in the same Orda, or in a new one when Orda has ended.
@@ -261,17 +262,27 @@ async function start(inputs) {
 		`. ${q(ENV)} && [ -d ${q(`${repo}/.git`)} ] || { mkdir -p ${q(repo)} && cd ${q(repo)} && git init -q -b main && printf 'print("hello")\\n' > hello.py && git add -A && git commit -qm 'chore: start'; }`,
 	)
 
-	// The store gets one thread with a received message before the host starts, because the load needs a stopped host
-	// and an empty store. A second start in the same `S` finds the store and loads nothing.
+	// The seed is one thread with a received message. The drive loads it before the host starts, because the load needs
+	// a stopped host and an empty store, and stamps the message with the time of the load, in `S/seed.json`. A second
+	// start in the same `S` finds the store and loads nothing. After the host starts, the drive finds the message by its
+	// text.
+	const seed = JSON.parse(await sh(`cat ${q(SEED)}`))
+	const message = seed.threads[0].messages[0]
+	const person = seed.persons.find((p) => p.id === message.from)
 	const store = `${S}/state/harness/${PROJECT}`
-	const seedLog = `${S}/seed.log`
-	if (
-		!(await ok(
-			`[ -e ${q(`${store}/durable.sqlite`)} ] || { . ${q(ENV)} && cd ${q(repo)} && harness --project ${PROJECT} store load ${q(SEED)} > ${q(seedLog)} 2>&1; }`,
-		))
-	) {
-		const lines = await tail(seedLog)
-		throw new Stop(`the seed of the store failed: ${lines[0]}`, lines)
+	if (!(await ok(`[ -e ${q(`${store}/durable.sqlite`)} ]`))) {
+		message.at = Number(await sh("date +%s")) * 1000
+		const seedFile = `${S}/seed.json`
+		const seedLog = `${S}/seed.log`
+		await sh(write(seedFile, `${JSON.stringify(seed, null, "\t")}\n`))
+		if (
+			!(await ok(
+				`. ${q(ENV)} && cd ${q(repo)} && harness --project ${PROJECT} store load ${q(seedFile)} > ${q(seedLog)} 2>&1`,
+			))
+		) {
+			const lines = await tail(seedLog)
+			throw new Stop(`the seed of the store failed: ${lines[0]}`, lines)
+		}
 	}
 
 	// The host starts with the `harness` of the drive, then the check reaches it as the `workflows` of the drive does.
@@ -292,9 +303,6 @@ async function start(inputs) {
 
 	// The host gives the seeded message new IDs, and writes them to `store.json` soon after it starts.
 	const file = `${store}/store.json`
-	const seed = JSON.parse(await sh(`cat ${q(SEED)}`))
-	const message = seed.threads[0].messages[0]
-	const person = seed.persons.find((p) => p.id === message.from)
 	if (!(await ok(`i=0; while [ ! -f ${q(file)} ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; [ -f ${q(file)} ]`))) {
 		throw new Stop(`the host of ${PROJECT} wrote no store.json in 10 s`)
 	}

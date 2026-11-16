@@ -71,6 +71,7 @@ fn the_seed_store_of_the_drive_has_one_received_message() {
     assert_eq!(message["direction"], "in");
     assert_eq!(message["state"], "received");
     assert!(message.get("changed").is_none());
+    assert!(message.get("at").is_none());
 }
 
 #[test]
@@ -484,6 +485,46 @@ fn a_drive_with_no_pending_step_asks_the_tester_once() {
         run["result"]["report"][1],
         "✓ 1  Start a parley on a typed text: evidence 1 `screen`"
     );
+}
+
+#[test]
+fn the_drive_seeds_an_absent_store_with_the_time_of_the_load() {
+    let sandbox = Sandbox::new();
+    let run = drive_run(
+        &sandbox,
+        json!({
+            "store": "absent",
+            "answers": [path(["pass"; 10])],
+            "clock": [1_700_000_123, 1000],
+            "running": [],
+        }),
+    );
+
+    assert!(run["result"]["failure"].is_null(), "{}", run["result"]);
+    let file = sandbox.temp.join("drive/seed.json");
+    let mut stamped: Value = serde_json::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
+    let message = stamped["threads"][0]["messages"][0]
+        .as_object_mut()
+        .unwrap();
+    assert_eq!(message.remove("at"), Some(json!(1_700_000_123_000_u64)));
+    let seed: Value = serde_json::from_str(&fs::read_to_string(SEED).unwrap()).unwrap();
+    assert_eq!(stamped, seed);
+    let loads = calls_with(&run, "store load");
+    assert_eq!(loads.len(), 1);
+    assert!(loads[0].contains("seed.json"), "{}", loads[0]);
+    assert!(!loads[0].contains("tools/drive-store.json"), "{}", loads[0]);
+}
+
+#[test]
+fn the_drive_loads_no_seed_into_a_store_that_exists() {
+    let sandbox = Sandbox::new();
+    let run = drive_run(
+        &sandbox,
+        json!({ "answers": [path(["pass"; 10])], "clock": [1000], "running": [] }),
+    );
+
+    assert!(calls_with(&run, "store load").is_empty());
+    assert!(!sandbox.temp.join("drive/seed.json").exists());
 }
 
 #[test]
