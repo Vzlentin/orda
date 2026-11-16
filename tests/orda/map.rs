@@ -24,7 +24,7 @@ const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
 
 /// Whether the model shows a map that ended its read.
 fn read(model: &Model) -> bool {
-    matches!(model.view(), View::Map(map) if map.state != Read::Reading)
+    matches!(model.view(), View::Map(map) if map.walk.state != Read::Reading)
 }
 
 /// The app on home, on the project `orda` of `Sandbox::home_project`, with the campaign of the fixtures of `map` and
@@ -149,7 +149,7 @@ fn cursor(app: &App) -> (usize, usize, usize) {
         row,
         column,
         attempt,
-    } = map.state.ready().expect("a read map").cursor();
+    } = map.walk.state.ready().expect("a read map").cursor();
     (row, column, attempt)
 }
 
@@ -491,7 +491,7 @@ fn followed(model: &Model) -> Option<(usize, usize, bool)> {
     let View::Map(map) = model.view() else {
         return None;
     };
-    let walk = map.state.ready()?;
+    let walk = map.walk.state.ready()?;
 
     Some((
         walk.tree.level.row.len(),
@@ -603,6 +603,7 @@ pub fn at_work() -> Model {
         "  +120 -14 in 6 files",
     ];
     let tree = map::tree(&Source {
+        step_names: Vec::new(),
         id: "20261113T120000-0a1b2c3d".to_owned(),
         workflow: "ship".to_owned(),
         status: status(State::Running),
@@ -749,9 +750,9 @@ fn r_does_not_resume_a_waiting_run_and_its_map_keeps_its_key_line() {
     open(&mut app);
 
     for (width, keys) in [
-        (40, "enter down · esc up"),
-        (100, " ←→ ↑↓ move · enter down · esc up"),
-        (160, " ←→ ↑↓ move · enter down · esc up"),
+        (40, "enter down · l log · esc up"),
+        (100, " ←→ ↑↓ move · enter down · l log · esc up"),
+        (160, " ←→ ↑↓ move · enter down · l log · esc up"),
     ] {
         let screen = screen_of(&app, width, 20);
         assert_eq!(screen[19], format!("{keys:0$}", usize::from(width)));
@@ -769,7 +770,7 @@ fn r_does_not_resume_a_run_of_another_version() {
         let screen = screen_of(&app, 100, 20);
         assert_eq!(
             screen[19].trim(),
-            "←→ ↑↓ move · enter down · esc up",
+            "←→ ↑↓ move · enter down · l log · esc up",
             "{state}"
         );
         assert_eq!(press_r(&mut app, &sandbox), Vec::<String>::new(), "{state}");
@@ -818,6 +819,7 @@ fn failed() -> Model {
     model.open();
     let steps = ["✓ research  5m24s", "✓ plan  10m43s", "✗ implement  12m34s"];
     let tree = map::tree(&Source {
+        step_names: Vec::new(),
         id: "20261113T120000-0a1b2c3d".to_owned(),
         workflow: "ship".to_owned(),
         status: status(State::Failed),

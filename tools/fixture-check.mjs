@@ -65,13 +65,14 @@ try {
 
 	const ROWS = [
 		{
-			files: ["built", "contract", "home", "library", "map", "new", "recorded"].map((dir) => `${dir}/list.json`),
+			files: ["built", "contract", "home", "library", "log", "map", "new", "recorded"].map((dir) => `${dir}/list.json`),
 			schema: LISTED,
 			unwrap: "array",
 		},
 		{
 			files: [
 				"built/show-20261113T130002-b0b0b002.json",
+				"log/show-20261116T130809-20e6ac23.json",
 				"map/show-20261109T074611-83f4987b.json",
 				"map/show-20261116T070900-5e6f7a8b.json",
 				"map/show-20261116T133947-9f34716b.json",
@@ -112,6 +113,10 @@ try {
 		{
 			files: ["769", "7f3a9c01", "agent", "c0ffee02", "d3448c"].map((handle) => `host/watch-${handle}.jsonl`),
 			skip: "harness has no schema for ConversationView and ChildInfo, only TypeScript types",
+		},
+		{
+			files: ["s3", "3f1528d408ae2424.1"].map((name) => `log/log-20261116T130809-20e6ac23-${name}.txt`),
+			skip: "workflows log prints plain text, with no schema",
 		},
 		{
 			files: [

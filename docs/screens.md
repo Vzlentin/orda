@@ -71,7 +71,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
                                                                                                     
                                                                                                     
                                                                                                     
- ←→ ↑↓ move · enter down · esc up · R resume                                                        
+ ←→ ↑↓ move · enter down · l log · esc up                                                           
 ```
 
 ## Ship map (100 columns)
@@ -91,7 +91,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
                                                         ╰─────────────╯   ╰────────────╯            
                                                                                                     
                                                                                                     
- ←→ ↑↓ move · enter down · esc up · R resume                                                        
+ ←→ ↑↓ move · enter down · l log · esc up                                                           
 ```
 
 ## Agent (40 columns)
@@ -958,7 +958,7 @@ campaign › item 1 › try 1 › ship  ✗ done
    ✓ implement                    5m 16s
    ✓ review                         SHIP
 ✓ judge                             0.00
-enter down · esc up · R resume          
+enter down · l log · esc up             
 ```
 
 ## Ship map (160 columns)
@@ -977,7 +977,7 @@ enter down · esc up · R resume
                                                                                  │   5m 16s             │   │   SHIP             │                              
                                                                                  ╰──────────────────────╯   ╰────────────────────╯                              
                                                                                                                                                                 
- ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+ ←→ ↑↓ move · enter down · l log · esc up                                                                                                                       
 ```
 
 ## Campaign map (40 columns)
@@ -996,7 +996,7 @@ campaign  Orda: move to Vite+ a…  ✓ done
    ✓ try 1                      1.00 25m
 ✓ judge                             1.00
                                         
-enter down · esc up · R resume          
+enter down · l log · esc up             
 ```
 
 ## Campaign map (160 columns)
@@ -1014,7 +1014,7 @@ enter down · esc up · R resume
                                ┃ ✓ try 3    1.00    10m   ┃                                                                                                     
                                ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                                                                     
                                                                                                                                                                 
- ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+ ←→ ↑↓ move · enter down · l log · esc up                                                                                                                       
 ```
 
 ## Page (40 columns)
@@ -1516,7 +1516,7 @@ added, and I made no commit or push. All
 three planned checks passed. `git status
 --short` printed nothing, `git diff     
 --check` printed nothing, and `python3  
-enter down · esc up · R resume          
+enter down · l log · esc up             
 ```
 
 ## Map of a blocked run (100 columns)
@@ -1535,7 +1535,7 @@ enter down · esc up · R resume
    diff --check` printed nothing, and `python3 hello.py` printed `hello`. Nothing is unfinished.    
    A vault note or record is still open: the user must ask for one.                                 
                                                                                                     
- ←→ ↑↓ move · enter down · esc up · R resume                                                        
+ ←→ ↑↓ move · enter down · l log · esc up                                                           
 ```
 
 ## Map of a blocked run (160 columns)
@@ -1554,7 +1554,7 @@ enter down · esc up · R resume
    still open: the user must ask for one.                                                                                                                       
                                                                                                                                                                 
                                                                                                                                                                 
- ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+ ←→ ↑↓ move · enter down · l log · esc up                                                                                                                       
 ```
 
 ## Map of a chain that stopped (40 columns)
@@ -1573,7 +1573,7 @@ file, test, runner or dependency was
 added, and I made no commit or push. All
 three planned checks passed. `git status
 --short` printed nothing, `git diff     
-enter down · esc up · R resume          
+enter down · l log · esc up             
 ```
 
 ## Map of a chain that stopped (100 columns)
@@ -1592,7 +1592,7 @@ enter down · esc up · R resume
    diff --check` printed nothing, and `python3 hello.py` printed `hello`. Nothing is unfinished.    
    A vault note or record is still open: the user must ask for one.                                 
                                                                                                     
- ←→ ↑↓ move · enter down · esc up · R resume                                                        
+ ←→ ↑↓ move · enter down · l log · esc up                                                           
 ```
 
 ## Map of a chain that stopped (160 columns)
@@ -1611,7 +1611,7 @@ enter down · esc up · R resume
    still open: the user must ask for one.                                                                                                                       
                                                                                                                                                                 
                                                                                                                                                                 
- ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+ ←→ ↑↓ move · enter down · l log · esc up                                                                                                                       
 ```
 
 ## Home with a run that starts (40 columns)
@@ -1907,7 +1907,7 @@ ship  orda: agents, a todo a…  ✓ shipped
 ✓ review                            SHIP
 ✓ judge                             1.00
                                         
-enter down · esc up · R resume          
+enter down · l log · esc up             
 ```
 
 ## Map of a run from a contract (100 columns)
@@ -1921,7 +1921,7 @@ enter down · esc up · R resume
    ┗━━━━━━━━━━━━┛   ╰───────────╯   │   +30 −4    │   ╰───────────╯   ╰───────────╯                 
                                     ╰─────────────╯                                                 
                                                                                                     
- ←→ ↑↓ move · enter down · esc up · R resume                                                        
+ ←→ ↑↓ move · enter down · l log · esc up                                                           
 ```
 
 ## Map of a run from a contract (160 columns)
@@ -1935,7 +1935,7 @@ enter down · esc up · R resume
    ┗━━━━━━━━━━━━━━━━━━━━┛   ╰──────────────────╯   │   +30 −4             │   ╰──────────────────╯   ╰──────────────────╯                                       
                                                    ╰──────────────────────╯                                                                                     
                                                                                                                                                                 
- ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+ ←→ ↑↓ move · enter down · l log · esc up                                                                                                                       
 ```
 
 ## Home with an open rule (40 columns)
@@ -1978,4 +1978,100 @@ enter rules · tab library
  ·  sent      Sam · own brand                                                                                                            sent 13 Nov 13:12  30m 
                                                                                                                                                                 
  enter rules · n new · P page · tab library · q quit                                                                                                            
+```
+
+## Log of a step (40 columns)
+
+```text
+log › drive › path                      
+                                        
+14:08:21  path  9m51s  3 calls  6.2 KB …
+14:08:21    ✓ session tester conversati…
+14:08:21    ✓ ask tester  9m51s  6.2 KB…
+14:18:13    ✓ sh printf '%s' '## path 1…
+                                        
+↑↓ move · enter call · esc up           
+```
+
+## Log of a step (100 columns)
+
+```text
+ log › drive › path                                                                                 
+                                                                                                    
+ 14:08:21  path  9m51s  3 calls  6.2 KB  s3                                                         
+ 14:08:21    ✓ session tester conversation 418  0s  3 B  3f1528d408ae2424.1                         
+ 14:08:21    ✓ ask tester  9m51s  6.2 KB  5fc2dd74dac9ac5c.1                                        
+ 14:18:13    ✓ sh printf '%s' '## path 1 pass: `Nothing needs you here.` and `n new · P page · tab… 
+                                                                                                    
+ ↑↓ move · enter call · esc up                                                                      
+```
+
+## Log of a step (160 columns)
+
+```text
+ log › drive › path                                                                                                                                             
+                                                                                                                                                                
+ 14:08:21  path  9m51s  3 calls  6.2 KB  s3                                                                                                                     
+ 14:08:21    ✓ session tester conversation 418  0s  3 B  3f1528d408ae2424.1                                                                                     
+ 14:08:21    ✓ ask tester  9m51s  6.2 KB  5fc2dd74dac9ac5c.1                                                                                                    
+ 14:18:13    ✓ sh printf '%s' '## path 1 pass: `Nothing needs you here.` and `n new · P page · tab  0s  exit 0  0 B  5456cd0201ef6713.1                         
+                                                                                                                                                                
+ ↑↓ move · enter call · esc up                                                                                                                                  
+```
+
+## Log of a call (40 columns)
+
+```text
+log › drive › path › 3f1528d408ae2424.1 
+                                        
+call 3f1528d408ae2424.1                 
+session tester conversation 418         
+phase path                              
+started 2026-11-16T13:08:21.450Z        
+ended 2026-11-16T13:08:21.451Z  0s      
+conversation 418: workflows attach 2026…
+--- args                                
+{                                       
+  "profile": "tester"                   
+↑↓ scroll · esc up                      
+```
+
+## Log of a call (100 columns)
+
+```text
+ log › drive › path › 3f1528d408ae2424.1                                                            
+                                                                                                    
+ call 3f1528d408ae2424.1                                                                            
+ session tester conversation 418                                                                    
+ phase path                                                                                         
+ started 2026-11-16T13:08:21.450Z                                                                   
+ ended 2026-11-16T13:08:21.451Z  0s                                                                 
+ conversation 418: workflows attach 20261116T130809-20e6ac23 --conversation 418                     
+ --- args                                                                                           
+ {                                                                                                  
+   "profile": "tester"                                                                              
+ }                                                                                                  
+ --- result                                                                                         
+ 418                                                                                                
+ ↑↓ scroll · esc up                                                                                 
+```
+
+## Log of a call (160 columns)
+
+```text
+ log › drive › path › 3f1528d408ae2424.1                                                                                                                        
+                                                                                                                                                                
+ call 3f1528d408ae2424.1                                                                                                                                        
+ session tester conversation 418                                                                                                                                
+ phase path                                                                                                                                                     
+ started 2026-11-16T13:08:21.450Z                                                                                                                               
+ ended 2026-11-16T13:08:21.451Z  0s                                                                                                                             
+ conversation 418: workflows attach 20261116T130809-20e6ac23 --conversation 418                                                                                 
+ --- args                                                                                                                                                       
+ {                                                                                                                                                              
+   "profile": "tester"                                                                                                                                          
+ }                                                                                                                                                              
+ --- result                                                                                                                                                     
+ 418                                                                                                                                                            
+ ↑↓ scroll · esc up                                                                                                                                             
 ```

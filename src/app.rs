@@ -30,7 +30,7 @@ use crate::preview::{self, Folder, Outlined, Previewed, Ran};
 use crate::project::{self, ReadThread, Request, Store};
 use crate::projects::{self, Error};
 use crate::queue::Queue;
-use crate::runs::{self, Ask, Opened, Read, Reader};
+use crate::runs::{self, Ask, Logged, Opened, Read, Reader};
 use crate::start::{self, Started};
 use crate::vault::{Tracked, Writer};
 use crate::views;
@@ -58,6 +58,8 @@ pub enum Message {
     Thread(ReadThread),
     /// A read of the map of a run.
     Map(Opened),
+    /// A read of a log of a run.
+    Log(Logged),
     /// What the host says of the agent of the agent view.
     Look(Looked),
     /// A note for the key line, such as the error of an `o` or of an editor.
@@ -159,6 +161,12 @@ impl From<Unsent> for Message {
 impl From<Read> for Message {
     fn from(read: Read) -> Message {
         Message::Read(read)
+    }
+}
+
+impl From<Logged> for Message {
+    fn from(logged: Logged) -> Message {
+        Message::Log(logged)
     }
 }
 
@@ -281,6 +289,7 @@ impl App {
     /// Applies the action of `event`. A resize keeps the size of the terminal. A key clears the note. A digit selects
     /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
     /// the project asks for a read of its runs, watches its tree and its store, and makes its folder. `enter` on a run reads its map on a thread,
+    /// `l` on a map and `enter` on a call line of a log read a log on a thread,
     /// `enter` on an agent looks at it on a thread, and `enter` or `t` on a parley watches it on a thread until its
     /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent on the thread of the queue. `n` reads the parley files
     /// for the new screen, and its workflows, each on a thread. `enter` there starts its agent, or reads the map before a run
@@ -317,7 +326,7 @@ impl App {
         let was_parley = matches!(self.model.view(), View::Parley(_));
         let action = keys::action(key, self.model.mode());
 
-        if matches!(self.model.view(), View::Map(map) if map.state == State::Reading) {
+        if matches!(self.model.view(), View::Map(map) if map.walk.state == State::Reading) {
             if matches!(action, Some(Action::Move(_) | Action::Open)) {
                 self.held.push(*key);
                 return Flow::Continue;
@@ -402,6 +411,10 @@ impl App {
                 self.change(request);
             }
             Some(Action::Page) => self.model.open_page(),
+            Some(Action::Log) => {
+                let open = self.model.open_log();
+                self.read(open);
+            }
             Some(Action::List(kind)) => self.model.open_list(kind),
             Some(Action::Back) => self.model.back(),
             Some(Action::Move(to)) => match self.model.view() {
@@ -414,6 +427,10 @@ impl App {
                     let (first, overflow) = views::agent::shown(view, self.size);
                     self.model.scroll_agent(to, first, overflow);
                 }
+                View::Log(view) => match views::log::shown(view, self.size) {
+                    Some((first, overflow)) => self.model.scroll_call(to, first, overflow),
+                    None => self.model.move_step(to),
+                },
                 View::Map(_) if views::short(self.size.width) => self.model.move_list(to),
                 View::Preview(_) if views::short(self.size.width) => {
                     self.model.move_preview_list(to);
@@ -550,6 +567,9 @@ impl App {
             Some(Open::Map(id)) => {
                 runs::open(self.env.clone(), project, id, self.sender.clone());
             }
+            Some(Open::Log(read)) => {
+                runs::log(self.env.clone(), project, read, self.sender.clone());
+            }
             Some(Open::Thread(id)) => {
                 project::read(self.env.clone(), project.name, id, self.sender.clone());
             }
@@ -665,8 +685,8 @@ impl App {
     }
 
     /// Takes a read of the runs, and gives whether it is of the selected project. Each read that it takes reads the map
-    /// of a run that has not ended again, and the agent of the agent view, each on a thread. Each read, also a failed
-    /// one, commits the changes of the folder of its project on the thread of the writer.
+    /// of a run that has not ended again, the agent of the agent view and the page of the log view, each on a thread.
+    /// Each read, also a failed one, commits the changes of the folder of its project on the thread of the writer.
     fn read_runs(&mut self, read: Read) -> bool {
         self.writer.commit(&read.project);
         let took = self.model.read(&read.project, read.runs);
@@ -676,16 +696,21 @@ impl App {
             runs::open(self.env.clone(), project, id, self.sender.clone());
         }
         if took {
-            self.reread_agent();
+            self.reread();
         }
         took
     }
 
-    /// Reads the agent of the agent view again on a thread, while it has not ended and no read of it runs.
-    fn reread_agent(&mut self) {
+    /// Reads the agent of the agent view again, while it has not ended, and the page of the log view, while its run has
+    /// not ended, each on a thread when no read of it runs.
+    fn reread(&mut self) {
         if let Some(target) = self.model.reread_agent() {
             let project = self.model.project().name.clone();
             pi::look(self.env.clone(), project, target, self.sender.clone());
+        }
+        if let Some(read) = self.model.reread_log() {
+            let project = self.model.project().clone();
+            runs::log(self.env.clone(), project, read, self.sender.clone());
         }
     }
 
@@ -693,7 +718,7 @@ impl App {
     fn release(&mut self) {
         let held = std::mem::take(&mut self.held);
 
-        if matches!(self.model.view(), View::Map(map) if map.state.ready().is_some()) {
+        if matches!(self.model.view(), View::Map(map) if map.walk.state.ready().is_some()) {
             for key in held {
                 self.update(&Event::Key(key));
             }
@@ -735,6 +760,10 @@ impl App {
                         self.release();
                     }
                     took
+                }
+                Message::Log(logged) => {
+                    self.model
+                        .logged(&logged.project, &logged.read, logged.lines)
                 }
                 Message::Look(looked) => {
                     self.model
@@ -867,7 +896,8 @@ impl App {
     }
 
     /// Takes `report` when it is of the watcher of the selected project, and gives whether it took it. The runs are read
-    /// on the timer only while no watch runs. Each report of the agents reads the agent of the agent view again.
+    /// on the timer only while no watch runs. Each report of the agents reads the agent of the agent view and the page of
+    /// the log view again.
     fn take(&mut self, report: Report<Update>) -> bool {
         let Some(update) = self.watches.tree.take(report) else {
             return false;
@@ -883,7 +913,7 @@ impl App {
                 if self.model.set_host(host) {
                     self.read_parley();
                 }
-                self.reread_agent();
+                self.reread();
             }
             Update::Runs => self.reader.ask(Ask::Again),
             Update::Parleys => parley::shelve(self.env.clone(), self.sender.clone()),

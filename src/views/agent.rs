@@ -2,7 +2,7 @@
 //! answer shows with its marks, and the prompt shows as typed.
 
 use ratatui::Frame;
-use ratatui::layout::{Position, Rect, Size};
+use ratatui::layout::{Rect, Size};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use serde_json::{Map, Value};
@@ -10,7 +10,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::marks::{self, Marked};
 use super::{MUTED, TEXT, color};
-use crate::model::agent::{AgentView, Answer, Scroll};
+use crate::model::agent::{AgentView, Answer};
 
 /// The key line of the agent view.
 const KEYS: &str = "↑↓ scroll · o open in Pi, beside Orda · esc up";
@@ -58,35 +58,17 @@ pub fn status(agent: &AgentView, short: bool) -> Vec<Span<'static>> {
 /// The rows of `agent` in a terminal of `terminal`: the first row that shows, and the rows that do not fit. A terminal
 /// with no body gives none.
 pub fn shown(agent: &AgentView, terminal: Size) -> (usize, usize) {
-    super::body(Rect::from((Position::ORIGIN, terminal))).map_or((0, 0), |body| {
-        let over = lines(agent, usize::from(body.width))
-            .len()
-            .saturating_sub(usize::from(body.height));
-        (first_row(agent.scroll, over), over)
-    })
-}
-
-/// The first row that shows at the scroll `scroll`, with `over` rows that do not fit: it stops when the last line
-/// shows, and the last rows follow the end.
-fn first_row(scroll: Scroll, over: usize) -> usize {
-    match scroll {
-        Scroll::Row(row) => row.min(over),
-        Scroll::Last => over,
-    }
+    super::shown(terminal, agent.scroll, |width| lines(agent, width).len())
 }
 
 /// Draws the lines of `agent` in `area`, from the first row that shows.
 pub fn draw(frame: &mut Frame, area: Rect, agent: &AgentView) {
-    let lines = lines(agent, usize::from(area.width));
-    let over = lines.len().saturating_sub(usize::from(area.height));
-
-    for (line, y) in lines
-        .into_iter()
-        .skip(first_row(agent.scroll, over))
-        .zip(area.top()..area.bottom())
-    {
-        frame.render_widget(line, Rect::new(area.x, y, area.width, 1));
-    }
+    super::draw_scrolled(
+        frame,
+        area,
+        lines(agent, usize::from(area.width)),
+        agent.scroll,
+    );
 }
 
 /// The lines of `agent` in `width` columns: its name, a blank line, then its todos, its answer and its prompt, each

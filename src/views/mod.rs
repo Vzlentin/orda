@@ -4,6 +4,7 @@ pub mod agent;
 mod boxes;
 mod home;
 mod library;
+pub mod log;
 mod map;
 mod marks;
 mod new;
@@ -23,6 +24,7 @@ use crate::model::agent::Note;
 use crate::model::page::StoreView;
 use crate::model::parley::ViewSize;
 use crate::model::reply::Draft;
+use crate::model::scroll::Scroll;
 use crate::model::todo::Classifier;
 use crate::model::{Host, Mark, Model, View};
 use crate::watch::Link;
@@ -74,8 +76,13 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         ),
         View::Map(map) => {
             let (path, outcome) = map::top(map, usize::from(width), short);
-            (path, outcome, map::keys(map, short).to_owned())
+            (path, outcome, map::keys(map, short))
         }
+        View::Log(view) => (
+            path("log", &view.path(), usize::from(width)),
+            Vec::new(),
+            log::keys(view).to_owned(),
+        ),
         View::Agent(view) => (
             agent::path(view, usize::from(width)),
             agent::status(view, short),
@@ -147,6 +154,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             View::Home => home::draw(frame, body, model, wide),
             View::Library(library) => library::draw(frame, body, model, library, wide),
             View::Map(map) => map::draw(frame, body, map, short),
+            View::Log(view) => log::draw(frame, body, view),
             View::Agent(view) => agent::draw(frame, body, view),
             View::Parley(view) => parley::draw(frame, body, view),
             View::New(view) => new::draw(frame, body, model, view, wide),
@@ -197,6 +205,40 @@ fn draw_rows(
                 .set_style(row, Style::new().bg(BACKGROUND));
         }
     }
+}
+
+/// Draws `rows` in `area` from the first row that shows at the scroll `scroll`.
+fn draw_scrolled(frame: &mut Frame, area: Rect, rows: Vec<Line<'static>>, scroll: Scroll) {
+    let (first, _) = first_row(scroll, rows.len(), usize::from(area.height));
+
+    for (line, y) in rows.into_iter().skip(first).zip(area.top()..area.bottom()) {
+        frame.render_widget(line, Rect::new(area.x, y, area.width, 1));
+    }
+}
+
+/// The rows of a view that scrolls in the body of a terminal of `terminal`, of the `count` rows that it gives for the
+/// width of that body, at the scroll `scroll`: the first row that shows, and the rows that do not fit. A terminal with
+/// no body gives none.
+fn shown(terminal: Size, scroll: Scroll, count: impl FnOnce(usize) -> usize) -> (usize, usize) {
+    body(Rect::from((Position::ORIGIN, terminal))).map_or((0, 0), |body| {
+        first_row(
+            scroll,
+            count(usize::from(body.width)),
+            usize::from(body.height),
+        )
+    })
+}
+
+/// The first row that shows of `rows` rows in `height` rows at the scroll `scroll`, and the rows that do not fit. The
+/// first row stops when the last row shows, and the last rows follow the end.
+fn first_row(scroll: Scroll, rows: usize, height: usize) -> (usize, usize) {
+    let over = rows.saturating_sub(height);
+    let first = match scroll {
+        Scroll::Row(row) => row.min(over),
+        Scroll::Last => over,
+    };
+
+    (first, over)
 }
 
 /// Whether a terminal of `width` columns shows the short forms of the views.

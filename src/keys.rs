@@ -59,6 +59,8 @@ pub enum Action {
     List(ListKind),
     /// Act on the list of the rules, or on the delete of a rule that waits.
     Rule(RuleKey),
+    /// Open the log of the step of the box of the cursor of a map.
+    Log,
 }
 
 /// The keys that a terminal key stands for. A character, `enter`, `tab` or `backspace` with `Alt` and no `Ctrl` is
@@ -92,8 +94,8 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 /// Else `q` quits, `1` to `9` select a project, `/` opens the filter line, `o` opens an agent in Pi, `t` answers, `n`
 /// opens the new screen, `R` runs the workflow of the map before a run, `+` and `-` add a workflow to its chain and
 /// remove its last one, `m` sets the model of a role, `p` and `e` open a prompt and a script in the editor, `s` saves
-/// the changes, `y`, `x` and `u` act on a held action or a wait, `P` opens the page, and `r` and `c` open the lists of
-/// the rules and the threads. `Ctrl-C` quits in each mode. Another key with Ctrl or Alt has no action.
+/// the changes, `y`, `x` and `u` act on a held action or a wait, `P` opens the page, `r` and `c` open the lists of
+/// the rules and the threads, and `l` opens the log of a box of a map. `Ctrl-C` quits in each mode. Another key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press {
         return None;
@@ -177,6 +179,7 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('P'), Mode::Commands) => Some(Action::Page),
         (KeyCode::Char('r'), Mode::Commands) => Some(Action::List(ListKind::Rules)),
         (KeyCode::Char('c'), Mode::Commands) => Some(Action::List(ListKind::Threads)),
+        (KeyCode::Char('l'), Mode::Commands) => Some(Action::Log),
         _ => None,
     }
 }

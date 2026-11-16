@@ -3,9 +3,9 @@ use std::time::Duration;
 
 use orda::app::App;
 use orda::env::Env;
-use orda::model::agent::Scroll;
 use orda::model::agent::{Above, Answer, Note, Target, Task};
 use orda::model::read::Read;
+use orda::model::scroll::Scroll;
 use orda::model::{Mark, Model, View};
 use orda::watch::Link;
 use ratatui::crossterm::event::{Event, KeyCode};
@@ -37,7 +37,7 @@ pub fn start(env: Env) -> App {
 
 /// Whether the model shows a map that read its run.
 fn ready(model: &Model) -> bool {
-    matches!(model.view(), View::Map(map) if matches!(map.state, Read::Ready(_)))
+    matches!(model.view(), View::Map(map) if matches!(map.walk.state, Read::Ready(_)))
 }
 
 /// Opens the campaign from the library, then the agent of `implement` of try 1 of `item 1`.

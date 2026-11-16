@@ -182,6 +182,7 @@ fn steps_with_no_phases_have_rounds_and_the_head_of_the_root_commit() {
         .collect();
 
     let tree = map::tree(&Source {
+        step_names: Vec::new(),
         id: "20261111T013051-f7407333".to_owned(),
         workflow: "ship".to_owned(),
         status: serde_json::from_value(show.clone()).unwrap(),
@@ -209,6 +210,7 @@ fn steps_with_no_phases_have_rounds_and_the_head_of_the_root_commit() {
 #[test]
 fn the_items_of_a_child_run_take_the_texts_of_its_todos() {
     let tree = map::tree(&Source {
+        step_names: Vec::new(),
         id: "root".to_owned(),
         workflow: "chain".to_owned(),
         status: status(State::Running),
@@ -362,6 +364,7 @@ fn a_step_with_two_sessions_has_a_level_of_their_agents() {
         },
     };
     let tree = map::tree(&Source {
+        step_names: Vec::new(),
         id: "root".to_owned(),
         workflow: "fleet".to_owned(),
         status: status(State::Done),
@@ -446,6 +449,7 @@ fn a_step_at_work_has_the_time_since_the_first_start_of_its_agents_and_an_agent_
 #[test]
 fn a_box_at_work_has_its_time_first_and_then_its_diff() {
     let tree = map::tree(&Source {
+        step_names: Vec::new(),
         id: "root".to_owned(),
         workflow: "ship".to_owned(),
         status: status(State::Running),
@@ -477,6 +481,7 @@ fn a_box_at_work_has_its_time_first_and_then_its_diff() {
 /// The levels of a run of `status` with the steps `steps`, with no phases and no items.
 fn bare(status: Status, steps: &[&str]) -> Tree {
     map::tree(&Source {
+        step_names: Vec::new(),
         id: "root".to_owned(),
         workflow: "ship".to_owned(),
         status,
@@ -562,6 +567,7 @@ fn an_agent_has_the_model_of_its_agent_row_else_none() {
 /// The levels of a chain of `state` with the plan line of rpi then judge and `runs` root `run` calls.
 fn planned(state: State, runs: usize) -> Tree {
     map::tree(&Source {
+        step_names: Vec::new(),
         id: "root".to_owned(),
         workflow: "chain".to_owned(),
         status: status(state),
@@ -606,6 +612,30 @@ fn a_resumed_ship_has_one_try_for_each_step_with_the_times_of_workflows() {
     );
     assert!(level.row.iter().all(|stage| stage.tries.len() == 1));
     assert_eq!(facts(level, "implement"), ["39s", "+29 \u{2212}1"]);
+}
+
+#[test]
+fn r_does_not_resume_a_ship_that_ended_done_after_a_resume() {
+    // `workflows resume` of a done run only prints its result, so its map offers no `R resume`.
+    assert!(!read("map", RESUMED).resumable);
+
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "map");
+    replace(
+        &fixtures.join(format!("show-{RESUMED}.json")),
+        r#""state":"done","result":{"status":"shipped","code":0,"score":1}"#,
+        r#""state":"running""#,
+    );
+    let env = sandbox.fake(&sandbox.home, &fixtures);
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: sandbox.dir("orda"),
+    };
+    assert!(
+        runs::tree(&env, &project, RESUMED, Time::now())
+            .unwrap()
+            .resumable
+    );
 }
 
 #[test]

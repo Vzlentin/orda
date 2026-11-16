@@ -468,3 +468,27 @@ fn a_call_gives_the_answer_of_its_done_end() {
         call(serde_json::json!({ "kind": "failed", "at": "2026-11-09T07:47:13Z", "error": "no" }));
     assert_eq!(failed.answer(), None);
 }
+
+#[test]
+fn a_detail_keeps_the_step_names_only_when_they_pair_with_its_steps() {
+    let sandbox = Sandbox::new();
+    for (names, kept) in [
+        (
+            r#","stepNames":["s1",null]"#,
+            vec![Some("s1".to_owned()), None],
+        ),
+        (r#","stepNames":["s1"]"#, Vec::new()),
+        (r#","stepNames":["s1",null,"s2"]"#, Vec::new()),
+        ("", Vec::new()),
+    ] {
+        let env = script(
+            &sandbox,
+            &format!(
+                r#"printf '%s' '{{"runId":"r-1","workflow":"ship","title":"t","state":"running","todos":[],"steps":["✓ plan","  log"]{names},"calls":[],"agents":[]}}'"#
+            ),
+        );
+        let detail = workflows::detail(&env, &project("main", &sandbox.home), "r-1").unwrap();
+
+        assert_eq!(detail.step_names, kept, "{names}");
+    }
+}

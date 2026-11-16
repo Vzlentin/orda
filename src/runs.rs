@@ -1,6 +1,7 @@
 //! The runs of home and the library: one read of `workflows list`, and the thread that reads the parley files and then
 //! the runs, so that a read blocks no key and no draw. Orda runs no Git command for a run: the list tells which runs
-//! ended swept. Also the read of the map of a run from one `workflows show`, on a thread of its own, and the resume of
+//! ended swept. Also the read of the map of a run from one `workflows show`, and of a log of a run from one
+//! `workflows log`, each on a thread of its own, and the resume of
 //! a run from its map with `workflows resume`, which the queue sends: a resume that succeeds asks the reader to read the
 //! runs again.
 
@@ -16,6 +17,7 @@ use crate::env::Env;
 use crate::host::Todo;
 use crate::model::agent::{Leaf, Note, Noted};
 use crate::model::contract::Parleys;
+use crate::model::log::LogRead;
 use crate::model::map::{self, Child, Phase, Session, Source, Took, Tree};
 use crate::model::{self, Ended, Mark, Project, Run, Runs};
 use crate::parley;
@@ -219,6 +221,7 @@ pub fn tree(env: &Env, project: &Project, id: &str, now: Time) -> Result<Tree, w
         workflow: detail.workflow,
         status: detail.status,
         steps: detail.steps,
+        step_names: detail.step_names,
         runs: detail
             .calls
             .iter()
@@ -414,6 +417,33 @@ pub fn open<M: From<Opened> + Send + 'static>(
             project: project.name,
             id,
             tree,
+        }));
+    });
+}
+
+/// A read of a log of a run of the project `project`: its lines, or the error line of the read.
+#[derive(Debug)]
+pub struct Logged {
+    pub project: String,
+    pub read: LogRead,
+    pub lines: Result<Vec<String>, String>,
+}
+
+/// Reads the log of `read` of `project` on a thread of its own, and sends the read to `sender`.
+pub fn log<M: From<Logged> + Send + 'static>(
+    env: Env,
+    project: Project,
+    read: LogRead,
+    sender: Sender<M>,
+) {
+    thread::spawn(move || {
+        let lines = workflows::log(&env, &project, &read.run, &read.name)
+            .map_err(|error| error.to_string());
+        // The send fails only when the app ended, and then no one waits for the read.
+        let _ = sender.send(M::from(Logged {
+            project: project.name,
+            read,
+            lines,
         }));
     });
 }

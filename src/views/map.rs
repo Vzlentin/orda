@@ -17,26 +17,21 @@ use crate::model::map::{Level, Stage, Try};
 use crate::model::read::Read;
 use crate::model::walk::{Cursor, Map, Walk};
 
-/// The key line of the map.
-const KEYS: &str = "←→ ↑↓ move · enter down · esc up";
+/// The key line of `map`: the moves, or below 60 columns when `short` none, as the boxes are a list, then `enter down`,
+/// `l log` when the box of the cursor has a log, `esc up`, and `R resume` when `R` resumes the run.
+pub fn keys(map: &Map, short: bool) -> String {
+    let keys: Vec<&str> = [
+        (!short).then_some("←→ ↑↓ move"),
+        Some("enter down"),
+        map.step().is_some().then_some("l log"),
+        Some("esc up"),
+        map.resumable().then_some("R resume"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
 
-/// The key line of the map below 60 columns, where the boxes are a list.
-const SHORT_KEYS: &str = "enter down · esc up";
-
-/// The key line of the map of a run that `R` resumes.
-const RESUME_KEYS: &str = "←→ ↑↓ move · enter down · esc up · R resume";
-
-/// The key line of the map of a run that `R` resumes, below 60 columns.
-const SHORT_RESUME_KEYS: &str = "enter down · esc up · R resume";
-
-/// The key line of `map`, in its short form when `short`.
-pub fn keys(map: &Map, short: bool) -> &'static str {
-    match (map.resumable(), short) {
-        (true, true) => SHORT_RESUME_KEYS,
-        (true, false) => RESUME_KEYS,
-        (false, true) => SHORT_KEYS,
-        (false, false) => KEYS,
-    }
+    keys.join(" · ")
 }
 
 /// The top line, in `width` columns. Its left part is the workflow in bold, two spaces and the title at the root level,
@@ -45,7 +40,7 @@ pub fn keys(map: &Map, short: bool) -> &'static str {
 /// score, in the color of the mark, then the duration and the commit, muted. The mark and the score are those of the
 /// level that shows. When `short`, the right part is only the mark and the word.
 pub fn top(map: &Map, width: usize, short: bool) -> (Line<'static>, Vec<Span<'static>>) {
-    let Some(walk) = map.state.ready() else {
+    let Some(walk) = map.walk.state.ready() else {
         return (left(map, &[], width), Vec::new());
     };
 
@@ -107,7 +102,7 @@ pub fn draw(frame: &mut Frame, area: Rect, map: &Map, short: bool) {
         height: area.height.min(1),
         ..body
     };
-    let walk = match &map.state {
+    let walk = match &map.walk.state {
         Read::Reading => {
             frame.render_widget(reading(), row);
             return;

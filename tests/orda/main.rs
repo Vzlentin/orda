@@ -16,6 +16,7 @@ mod home;
 mod host;
 mod levels;
 mod library;
+mod log;
 mod map;
 mod model;
 mod new;

@@ -1,6 +1,8 @@
 # The fake `workflows` command of the tests: `sh workflows.sh <dir> list --json` prints `<dir>/list.json`, and
 # `sh workflows.sh <dir> show <run> --json` prints `<dir>/show-<run>.json`, with `@HOME@` replaced by `$HOME` and
 # `@STATE@` by `$XDG_STATE_HOME`.
+# `sh workflows.sh <dir> log <run> <name>` prints `<dir>/log-<run>-<name>.txt`, with each `/` of the name as `_`, or
+# exits 2 with `workflows: no step|call <name> in <run>` when that file does not exist.
 # `sh workflows.sh <dir> resume <run> ...` writes its arguments to `$HOME/resume.args`, one on each line.
 # `sh workflows.sh <dir> outline --json` prints `<dir>/outline.json`, and `sh workflows.sh <dir> outline <workflow> --json`
 # prints `<dir>/outline-<workflow>.json`.
@@ -47,6 +49,13 @@ outline)
 	fi
 	;;
 show) file=$dir/show-$2.json ;;
+log)
+	file=$dir/log-$2-$(printf '%s' "$3" | tr / _).txt
+	if [ ! -f "$file" ]; then
+		echo "workflows: no step|call $3 in $2" >&2
+		exit 2
+	fi
+	;;
 resume)
 	printf '%s\n' "$@" >"$HOME/resume.args"
 	echo "run $2"

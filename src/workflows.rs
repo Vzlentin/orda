@@ -95,6 +95,11 @@ pub struct Detail {
     pub todos: Vec<Todo>,
     /// The step and log lines of the progress of the run.
     pub steps: Vec<String>,
+    /// The name that `workflows log` takes for each line of `steps`: `s<n>` for a step of the run, `<child>/s<n>` for a
+    /// step of a child run, and none for a log line. It pairs with `steps`, or is empty: `detail()` drops names that do
+    /// not pair with `steps`, and an older workflows gives none.
+    #[serde(default)]
+    pub step_names: Vec<Option<String>>,
     pub calls: Vec<Call>,
     /// The lines of the tree of the agents, in order.
     pub agents: Vec<Entry>,
@@ -403,7 +408,24 @@ pub fn list(env: &Env, project: &Project) -> Result<Vec<Listed>, Error> {
 
 /// The run `id`, with its todos, its calls and its agents.
 pub fn detail(env: &Env, project: &Project, id: &str) -> Result<Detail, Error> {
-    run(env, project, &["show", id, "--json"])
+    let mut detail: Detail = run(env, project, &["show", id, "--json"])?;
+
+    if detail.step_names.len() != detail.steps.len() {
+        detail.step_names.clear();
+    }
+
+    Ok(detail)
+}
+
+/// The lines of `workflows log <id> <name>`: the log of a step (`s<n>` or `<child>/s<n>`) or of a call of the run `id`,
+/// as plain text.
+pub fn log(env: &Env, project: &Project, id: &str, name: &str) -> Result<Vec<String>, Error> {
+    let stdout = output(env, project, &project.dir, &["log", id, name])?;
+
+    Ok(String::from_utf8_lossy(&stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect())
 }
 
 /// Resumes the run `id` in the background, with the answer `answer` when it waits. Its output, plain text, is not read.

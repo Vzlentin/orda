@@ -5,17 +5,9 @@
 use serde_json::Value;
 
 use super::map::{Move, Try};
+use super::scroll::Scroll;
 use super::walk::Map;
 use super::{Agent, HomeLine, Mark, Model, Open, Role, View};
-
-/// The rows of the agent view that show.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scroll {
-    /// From this row, which stops when the last row shows.
-    Row(usize),
-    /// The last rows, whatever their number.
-    Last,
-}
 
 /// The target of a `watch` and of `harness attach`: a child by handle, or a conversation by ID.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -217,12 +209,7 @@ impl Model {
     /// `overflow`, the rows that do not fit. When its last row shows, the view follows its end.
     pub fn scroll_agent(&mut self, to: Move, first: usize, overflow: usize) {
         if let View::Agent(view) = &mut self.view {
-            let row = to.scroll(first, overflow);
-            view.scroll = if overflow > 0 && row == overflow {
-                Scroll::Last
-            } else {
-                Scroll::Row(row)
-            };
+            view.scroll = Scroll::moved(to, first, overflow);
         }
     }
 
@@ -242,8 +229,8 @@ impl Model {
     }
 
     /// What `o` opens in Pi: the agent of the agent view, or of the line of the cursor of home: khan, a parley, or the
-    /// agent of a run. It gives nothing on a todo, a run that starts, a held action and a wait, in the library and on a
-    /// map.
+    /// agent of a run. It gives nothing on a todo, a run that starts, a held action and a wait, in the library, on a
+    /// map and on a log.
     pub fn pi(&self) -> Option<Pick> {
         match &self.view {
             View::Agent(agent) => Some(Pick::Agent(agent.target.clone())),
@@ -259,6 +246,7 @@ impl Model {
             },
             View::Library(_)
             | View::Map(_)
+            | View::Log(_)
             | View::Parley(_)
             | View::New(_)
             | View::Preview(_)

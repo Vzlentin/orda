@@ -4,7 +4,7 @@
 use super::agent::{Above, AgentView, Leaf};
 use super::library::Library;
 use super::map::{Below, Level, Move, Outcome, Stage, Tree, Try};
-use super::read::Read;
+use super::read::Reread;
 use super::{Model, Open, View};
 
 /// A place on a level: a row (the main row at 0, then the rows of the rounds), a box of the row and a try of the box.
@@ -138,12 +138,14 @@ impl Walk {
             .collect()
     }
 
+    /// The box of the cursor.
+    pub fn stage(&self) -> Option<&Stage> {
+        self.level().stages(self.cursor.row).get(self.cursor.column)
+    }
+
     /// The box and the try of the cursor, with the agent under the try, when it has one.
     pub fn leaf(&self) -> Option<(&Stage, &Try, &Leaf)> {
-        let stage = self
-            .level()
-            .stages(self.cursor.row)
-            .get(self.cursor.column)?;
+        let stage = self.stage()?;
         let attempt = stage.tries.get(self.cursor.attempt)?;
         let Some(Below::Agent(leaf)) = &attempt.below else {
             return None;
@@ -294,9 +296,7 @@ pub struct Map {
     pub id: String,
     pub workflow: String,
     pub title: String,
-    pub state: Read<Walk>,
-    /// Whether a new read of the map runs, after a first read that it took.
-    rereading: bool,
+    pub walk: Reread<Walk>,
 }
 
 impl Map {
@@ -307,14 +307,21 @@ impl Map {
             id,
             workflow,
             title,
-            state: Read::Reading,
-            rereading: false,
+            walk: Reread::reading(),
         }
     }
 
     /// Whether `R` resumes its run: the map read its run, and the state of the run lets `R` resume it.
     pub fn resumable(&self) -> bool {
-        self.state.ready().is_some_and(|walk| walk.tree.resumable)
+        self.walk
+            .state
+            .ready()
+            .is_some_and(|walk| walk.tree.resumable)
+    }
+
+    /// The name of the log of the step of the box of the cursor, when the map read its run and the box has one.
+    pub fn step(&self) -> Option<&str> {
+        self.walk.state.ready()?.stage()?.step()
     }
 }
 
@@ -325,7 +332,7 @@ impl Model {
         let View::Map(map) = &mut self.view else {
             return None;
         };
-        let walk = map.state.ready_mut()?;
+        let walk = map.walk.state.ready_mut()?;
 
         if walk.down() {
             return None;
@@ -370,16 +377,17 @@ impl Model {
     /// Moves the cursor of the map that shows as a list, as `Walk::go_list()` says.
     pub fn move_list(&mut self, to: Move) {
         if let View::Map(map) = &mut self.view
-            && let Some(walk) = map.state.ready_mut()
+            && let Some(walk) = map.walk.state.ready_mut()
         {
             walk.go_list(to);
         }
     }
 
-    /// The map that shows, or the map under the agent view.
+    /// The map that shows, or the map under the agent view or the log view.
     fn followed(&mut self) -> Option<&mut Map> {
         match &mut self.view {
             View::Map(map) => Some(map),
+            View::Log(view) => Some(&mut view.above),
             View::Agent(view) => match &mut view.above {
                 Above::Map(map) => Some(map),
                 Above::Home => None,
@@ -388,22 +396,20 @@ impl Model {
         }
     }
 
-    /// At a read of the runs, the run of the map that shows, or of the map under the agent view, to read again: while
+    /// At a read of the runs, the run of the map that shows, or of the map under the agent view or the log view, to read again: while
     /// its run has not ended, and no read of the map runs.
     pub fn follow(&mut self) -> Option<String> {
         let map = self.followed()?;
-        let walk = map.state.ready()?;
 
-        if walk.tree.ended || map.rereading {
+        if map.walk.state.ready()?.tree.ended || !map.walk.reread() {
             return None;
         }
-        map.rereading = true;
 
         Some(map.id.clone())
     }
 
     /// Takes the read of the map of the run `id` of `project`: its levels, or its error. It takes it only while that map
-    /// shows, or is under the agent view, and reads, and gives whether it took it. A new read of a map keeps its cursors,
+    /// shows, or is under the agent view or the log view, and reads, and gives whether it took it. A new read of a map keeps its cursors,
     /// and a new read that fails keeps the map. A read of a run that ended is the last.
     pub fn opened(&mut self, project: &str, id: &str, tree: Result<Tree, String>) -> bool {
         if project != self.project().name {
@@ -413,17 +419,6 @@ impl Model {
             return false;
         };
 
-        if map.id != id || !(matches!(map.state, Read::Reading) || map.rereading) {
-            return false;
-        }
-        map.rereading = false;
-
-        match (&mut map.state, tree) {
-            (Read::Ready(walk), Ok(tree)) => walk.renew(tree),
-            (Read::Ready(_), Err(_)) => {}
-            (state, tree) => *state = tree.map(Walk::new).into(),
-        }
-
-        true
+        map.id == id && map.walk.take(tree, Walk::new, Walk::renew)
     }
 }

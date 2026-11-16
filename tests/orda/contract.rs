@@ -457,7 +457,7 @@ fn the_map_of_a_run_from_a_contract_has_the_title_of_the_contract() {
     wait_until(
         &mut app,
         "the map",
-        |model| matches!(model.view(), View::Map(map) if map.state.ready().is_some()),
+        |model| matches!(model.view(), View::Map(map) if map.walk.state.ready().is_some()),
     );
 
     for width in [40, 100, 160] {

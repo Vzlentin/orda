@@ -207,6 +207,7 @@ impl Model {
             View::Agent(_)
             | View::Library(_)
             | View::Map(_)
+            | View::Log(_)
             | View::Parley(_)
             | View::New(_)
             | View::Preview(_) => return None,

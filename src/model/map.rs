@@ -104,6 +104,9 @@ pub struct Source {
     pub status: Status,
     /// The step and log lines of the progress of the run.
     pub steps: Vec<String>,
+    /// The name of the log of each line of `steps`, none for a log line. It pairs with `steps`, or is empty when the
+    /// show gives no names.
+    pub step_names: Vec<Option<String>>,
     /// The count of the `run` calls of the run itself, not of its child runs.
     pub runs: usize,
     /// The phases of the agents of the run and of its child runs, in order.
@@ -153,7 +156,8 @@ pub struct Tree {
     /// Whether the run ended, so that its map is not read again.
     pub ended: bool,
     /// Whether `R` resumes the run: its state is not `earlier-version` or `later-version`, which `workflows resume`
-    /// refuses, and not `waiting`, as a waiting run takes its answer with `t`.
+    /// refuses, not `waiting`, as a waiting run takes its answer with `t`, and not `done`, as `workflows resume` only
+    /// prints the result of a done run.
     pub resumable: bool,
     /// The status word of the run: the status of its result, else its state.
     pub word: String,
@@ -224,6 +228,11 @@ impl Stage {
         &self.tries[self.tries.len() - 1]
     }
 
+    /// The name of the log of the step of its last try, when the show names it.
+    pub fn step(&self) -> Option<&str> {
+        self.last().step.as_deref()
+    }
+
     /// The mark of its last try.
     pub fn mark(&self) -> Mark {
         self.last().mark
@@ -265,6 +274,8 @@ pub struct Try {
     pub head: Option<String>,
     /// What is under it: the level of its steps or of its sessions, or its one agent.
     pub below: Option<Below>,
+    /// The name of the log of its step, such as `s3` or `<child>/s1`, when the show names it.
+    pub step: Option<String>,
 }
 
 /// What is under a try.
@@ -318,12 +329,14 @@ struct Step {
     mark: Mark,
     text: String,
     took: Option<Took>,
+    /// The name of its log, from the name of its line in `names`.
+    name: Option<String>,
     lines: Vec<Line>,
 }
 
-/// The lines of `steps` from `at` that are at `indent` or deeper, as a tree. A log line at indent k belongs to the
-/// step above it at indent k - 1.
-fn parse(steps: &[String], at: &mut usize, indent: usize) -> Vec<Line> {
+/// The lines of `steps` from `at` that are at `indent` or deeper, as a tree, each step with its name in `names`, the
+/// names of the lines of `steps`. A log line at indent k belongs to the step above it at indent k - 1.
+fn parse(steps: &[String], names: &[Option<String>], at: &mut usize, indent: usize) -> Vec<Line> {
     let mut lines = Vec::new();
 
     while let Some(line) = steps.get(*at) {
@@ -333,6 +346,7 @@ fn parse(steps: &[String], at: &mut usize, indent: usize) -> Vec<Line> {
         if depth < indent {
             break;
         }
+        let name = names.get(*at).cloned().flatten();
         *at += 1;
 
         let step = rest.split_once(' ').and_then(|(symbol, text)| {
@@ -349,7 +363,8 @@ fn parse(steps: &[String], at: &mut usize, indent: usize) -> Vec<Line> {
                 mark,
                 text,
                 took,
-                lines: parse(steps, at, depth + 1),
+                name,
+                lines: parse(steps, names, at, depth + 1),
             }),
             None => Line::Log(rest.to_owned()),
         });
@@ -438,6 +453,7 @@ fn sessions(sessions: &[Session], diff: Option<Diff>) -> Option<Below> {
                         last_score: None,
                         head: None,
                         below: Some(Below::Agent(Box::new(session.leaf.clone()))),
+                        step: None,
                     }],
                 })
                 .collect(),
@@ -601,6 +617,7 @@ fn level(
             last_score,
             head,
             below,
+            step: step.name.clone(),
         };
 
         placed.push((
@@ -663,7 +680,7 @@ fn total(lines: &[Line]) -> Option<Took> {
 /// lines, when the run ended, so that it agrees with the times of its boxes. It keeps the report only of a run that
 /// ended with a result whose exit code is not 0.
 pub fn tree(source: &Source) -> Tree {
-    let lines = parse(&source.steps, &mut 0, 0);
+    let lines = parse(&source.steps, &source.step_names, &mut 0, 0);
     let mut pairing = Pairing {
         phases: &source.phases,
         next: 0,
@@ -689,7 +706,7 @@ pub fn tree(source: &Source) -> Tree {
         ended,
         resumable: !matches!(
             source.status.state,
-            State::EarlierVersion | State::LaterVersion | State::Waiting
+            State::EarlierVersion | State::LaterVersion | State::Waiting | State::Done
         ),
         word: source.status.as_str().to_owned(),
         report: if source.status.exited_non_zero() {

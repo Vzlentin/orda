@@ -1,0 +1,4 @@
+14:08:21  path  9m51s  3 calls  6.2 KB  s3
+14:08:21    ✓ session tester conversation 418  0s  3 B  3f1528d408ae2424.1
+14:08:21    ✓ ask tester  9m51s  6.2 KB  5fc2dd74dac9ac5c.1
+14:18:13    ✓ sh printf '%s' '## path 1 pass: `Nothing needs you here.` and `n new · P page · tab  0s  exit 0  0 B  5456cd0201ef6713.1

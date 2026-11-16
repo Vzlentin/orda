@@ -5,6 +5,7 @@ use orda::day::Zone;
 use orda::host::VERSION;
 use orda::model::agent::{Above, Leaf, Pick};
 use orda::model::ask::Ask;
+use orda::model::log::LogRead;
 use orda::model::map::{self, Move, Phase, Session, Source, Tree};
 use orda::model::read::Read;
 use orda::model::store::StoreKey;
@@ -414,7 +415,7 @@ fn enter_opens_the_map_of_a_run_of_home_and_enter_and_o_do_nothing_on_a_todo() {
         panic!("no map");
     };
     assert_eq!(map.origin, Origin::Home);
-    assert_eq!(map.state, Read::Reading);
+    assert_eq!(map.walk.state, Read::Reading);
 
     // A read of another run, or of another project, does not go to the map.
     assert!(!model.opened("orda", "2", Err("no".to_owned())));
@@ -431,6 +432,7 @@ fn enter_opens_the_map_of_a_run_of_home_and_enter_and_o_do_nothing_on_a_todo() {
 /// The levels of a run of `status` with the steps `steps`, each with no step under it, and `implement` with one agent.
 fn steps_tree(status: Status, steps: &[&str]) -> Tree {
     map::tree(&Source {
+        step_names: Vec::new(),
         id: "2".to_owned(),
         workflow: "ship".to_owned(),
         status,
@@ -468,7 +470,7 @@ fn map_of(model: &Model) -> (usize, usize, bool) {
         },
         view => panic!("no map: {view:?}"),
     };
-    let walk = map.state.ready().unwrap();
+    let walk = map.walk.state.ready().unwrap();
 
     (
         walk.cursor().column,
@@ -532,4 +534,53 @@ fn a_map_follows_its_run_once_at_a_time_keeps_its_cursor_and_stops_when_the_run_
     ));
     assert_eq!(map_of(&model), (1, 2, true));
     assert_eq!(model.follow(), None);
+}
+
+#[test]
+fn the_log_of_a_step_reads_again_after_its_reply_came_while_a_call_showed() {
+    let mut model = home();
+    assert_eq!(model.open(), Some(Open::Map("2".to_owned())));
+    assert!(model.opened(
+        "orda",
+        "2",
+        Ok(map::tree(&Source {
+            id: "2".to_owned(),
+            workflow: "ship".to_owned(),
+            status: status(State::Running),
+            steps: lines(&["✓ plan  1m", "◉ review"]),
+            step_names: vec![Some("s1".to_owned()), Some("s2".to_owned())],
+            runs: 0,
+            phases: Vec::new(),
+            report: Vec::new(),
+            items: HashMap::new(),
+            error: None,
+        }))
+    ));
+    let step = LogRead {
+        run: "2".to_owned(),
+        name: "s1".to_owned(),
+    };
+    let call = LogRead {
+        run: "2".to_owned(),
+        name: "0123456789abcdef.1".to_owned(),
+    };
+    assert_eq!(model.open_log(), Some(Open::Log(step.clone())));
+    assert!(model.logged("orda", &step, Ok(lines(&["plan  0123456789abcdef.1"]))));
+
+    // The step log reads again, and its call opens before the reply comes.
+    assert_eq!(model.reread_log(), Some(step.clone()));
+    assert_eq!(model.open(), Some(Open::Log(call.clone())));
+    assert!(model.logged(
+        "orda",
+        &step,
+        Ok(lines(&["plan  0123456789abcdef.1", "more"]))
+    ));
+    assert!(model.logged("orda", &call, Ok(lines(&["call"]))));
+
+    model.back();
+    let View::Log(view) = model.view() else {
+        panic!("no log view: {:?}", model.view());
+    };
+    assert_eq!(view.step.lines.state.ready().map(Vec::len), Some(2));
+    assert_eq!(model.reread_log(), Some(step));
 }

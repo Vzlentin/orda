@@ -7,6 +7,7 @@ pub mod contract;
 pub mod edit;
 pub mod home;
 pub mod library;
+pub mod log;
 pub mod map;
 pub mod new;
 pub mod page;
@@ -16,6 +17,7 @@ pub mod read;
 pub mod reply;
 pub mod rules;
 pub mod runs;
+pub mod scroll;
 pub mod store;
 pub mod thread;
 pub mod todo;
@@ -33,6 +35,7 @@ use edit::{Changes, Part};
 use home::{Answers, Opens};
 pub use home::{HomeKey, HomeLine};
 use library::Library;
+use log::{LogRead, LogView};
 use map::Move;
 use new::{NewView, Start};
 use page::StoreView;
@@ -295,6 +298,8 @@ pub enum View {
     Home,
     Library(Library),
     Map(Box<Map>),
+    /// The log of the step of a box of a map, or of a call of that step.
+    Log(Box<LogView>),
     Agent(Box<AgentView>),
     Parley(Box<ParleyView>),
     New(Box<NewView>),
@@ -325,6 +330,8 @@ pub enum Open {
     Run(Launch),
     /// The resume of the run with this ID from its map.
     Resume(String),
+    /// The read of a log of a run, for the log view.
+    Log(LogRead),
     /// The write of the model of `role` in the table of the folder of the map before a run `id`.
     Role {
         id: u64,
@@ -678,6 +685,7 @@ impl Model {
             View::Home
             | View::Library(_)
             | View::Map(_)
+            | View::Log(_)
             | View::Agent(_)
             | View::Preview(_)
             | View::Store(_) => Mode::Commands,
@@ -697,8 +705,12 @@ impl Model {
             View::Home => self.view = View::Library(Library::default()),
             View::Library(_) => self.view = View::Home,
             View::New(view) => view.switch(),
-            View::Map(_) | View::Agent(_) | View::Parley(_) | View::Preview(_) | View::Store(_) => {
-            }
+            View::Map(_)
+            | View::Log(_)
+            | View::Agent(_)
+            | View::Parley(_)
+            | View::Preview(_)
+            | View::Store(_) => {}
         }
     }
 
@@ -730,6 +742,7 @@ impl Model {
             View::New(view) => view.edit(edit),
             View::Home
             | View::Map(_)
+            | View::Log(_)
             | View::Agent(_)
             | View::Parley(_)
             | View::Preview(_)
@@ -751,12 +764,12 @@ impl Model {
     /// of the map with the four arrows.
     pub fn move_cursor(&mut self, to: Move) {
         match &mut self.view {
-            View::Agent(_) | View::Parley(_) => {}
+            View::Agent(_) | View::Parley(_) | View::Log(_) => {}
             View::Store(_) => self.move_page(to),
             View::New(_) => self.move_new(to),
             View::Preview(_) => self.move_preview(to),
             View::Map(map) => {
-                if let Some(walk) = map.state.ready_mut() {
+                if let Some(walk) = map.walk.state.ready_mut() {
                     walk.go(to);
                 }
             }
@@ -833,6 +846,7 @@ impl Model {
                 )
             }
             View::Map(_) => return self.descend(),
+            View::Log(_) => return self.open_call(),
             View::New(_) => return self.start(),
             View::Preview(_) => return self.descend_preview(),
             View::Store(_) => return self.open_on_page(),
@@ -861,12 +875,13 @@ impl Model {
             View::New(_) => self.view = View::Home,
             View::Preview(_) => self.up_preview(),
             View::Agent(_) => self.close_agent(),
+            View::Log(_) => self.close_log(),
             View::Parley(_) => self.close_parley(),
             View::Store(_) => self.back_store(),
             View::Library(library) if library.filter().is_some() => library.clear_filter(),
             View::Library(_) => self.view = View::Home,
             View::Map(map) => {
-                if !map.state.ready_mut().is_some_and(|walk| walk.up()) {
+                if !map.walk.state.ready_mut().is_some_and(|walk| walk.up()) {
                     self.close_map();
                 }
             }
@@ -884,7 +899,8 @@ impl Model {
     /// shows the errors of its watches as lines.
     pub fn alert(&self) -> Option<&str> {
         let map = match &self.view {
-            View::Map(map) => map.state.error(),
+            View::Map(map) => map.walk.state.error(),
+            View::Log(view) => view.lines().error(),
             View::Parley(view) => match &view.state {
                 ParleyState::Ended(_) if view.stage() == ViewStage::Contract => None,
                 ParleyState::Ended(error) => Some(error.as_str()),
@@ -926,6 +942,7 @@ impl Model {
             self.draft = None;
             self.close_parley();
             self.close_agent();
+            self.leave_log();
             self.close_map();
             self.close_preview();
             if let View::Store(_) = self.view {
