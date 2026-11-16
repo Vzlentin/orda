@@ -13,7 +13,7 @@ use super::marks::{self, Marked};
 use super::{BACKGROUND, MUTED, TEXT, color, cut};
 use crate::model::ask::Ask;
 use crate::model::parley::{
-    Asked, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize, ViewStage,
+    Aside, Asked, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Sent, ViewSize, ViewStage,
 };
 use crate::model::{Mark, Role};
 use crate::parley::Term;
@@ -226,46 +226,45 @@ pub(super) fn room(body: Rect) -> ViewSize {
 /// block is the aside under the label of the key that it answers, then a blank line. While the agent works on a sent
 /// `?` or `A`, the label of its answer and `working…` are the aside block, in place of the aside. On a question, its
 /// text lines, a blank line, the aside block, then the lines of each option and of your own words, which show the sent
-/// draft. When the last answer answers a key and is the question, its label comes above the question. On the read-back
-/// and on the contract, the aside block comes first when it answers a `?` or an `A` of the view. On the read-back, the
-/// goal and a blank line next. On the read-back and on the contract, the terms with a blank line between two, then the
-/// sent draft.
+/// draft. When the question answers a key, its label comes above the question, also while the agent works on a sent `?`
+/// or `A`. On the read-back and on the contract, the aside block comes first when it answers a `?` or an `A` of the
+/// view, and the label of the question does not show. On the read-back, the goal and a blank line next. On the
+/// read-back and on the contract, the terms with a blank line between two, then the sent draft.
 fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
     let stage = view.stage();
 
     let working_line = || (Line::styled(WORKING, Style::new().fg(MUTED)), false);
     let busy = view.state == ParleyState::Busy;
     let asked = view.sent.as_ref().and_then(Sent::asked).filter(|_| busy);
-    let (head, aside): (Vec<_>, Vec<_>) = match asked {
-        Some(asked) => (
-            Vec::new(),
-            vec![label(asked), working_line(), (Line::default(), false)],
-        ),
-        None if view.ask.is_none() && busy => (vec![working_line()], Vec::new()),
-        None => {
-            let shown =
-                stage == ViewStage::Question || (view.aside.is_some() && view.answered.is_some());
-            let answered = view.answered.filter(|_| shown).map(label);
-
-            match view.aside.as_ref().filter(|_| shown) {
-                Some(aside) => (
-                    Vec::new(),
-                    answered
-                        .into_iter()
-                        .chain(marked_lines(aside.lines(), width))
-                        .chain([(Line::default(), false)])
-                        .collect(),
-                ),
-                None => (answered.into_iter().collect(), Vec::new()),
-            }
-        }
+    let head: Vec<_> = match &view.question {
+        None if busy && asked.is_none() => vec![working_line()],
+        question => question
+            .as_ref()
+            .and_then(|question| question.answers)
+            .filter(|_| stage == ViewStage::Question)
+            .map(label)
+            .into_iter()
+            .collect(),
+    };
+    let shown = |aside: &&Aside| stage == ViewStage::Question || aside.answers.is_some();
+    let aside: Vec<_> = match (asked, view.aside.as_ref().filter(shown)) {
+        (Some(asked), _) => vec![label(asked), working_line(), (Line::default(), false)],
+        (None, _) if view.question.is_none() && busy => Vec::new(),
+        (None, Some(aside)) => aside
+            .answers
+            .map(label)
+            .into_iter()
+            .chain(marked_lines(aside.text.lines(), width))
+            .chain([(Line::default(), false)])
+            .collect(),
+        (None, None) => Vec::new(),
     };
     let draft = match &view.sent {
         Some(Sent::Own(text)) => Some(text.as_str()),
         _ => None,
     };
     let body = match stage {
-        ViewStage::Question => match &view.ask {
+        ViewStage::Question => match view.ask() {
             Some(ask) => question(view, ask, aside, draft, width),
             None => aside,
         },

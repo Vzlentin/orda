@@ -512,7 +512,7 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
     wait_until(
         &mut app,
         "the question",
-        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask.is_some()),
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask().is_some()),
     );
     let View::Parley(view) = app.model().view() else {
         unreachable!()

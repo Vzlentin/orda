@@ -72,7 +72,7 @@ fn open(sandbox: &Sandbox, key: KeyCode) -> (Host, App) {
     wait_until(
         &mut app,
         "the question",
-        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask.is_some()),
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask().is_some()),
     );
 
     (host, app)
@@ -234,13 +234,13 @@ fn the_recorded_reply_of_a_real_host_shows_its_question() {
     wait_until(
         &mut app,
         "the question",
-        |model| matches!(model.view(), View::Parley(view) if view.ask.is_some()),
+        |model| matches!(model.view(), View::Parley(view) if view.ask().is_some()),
     );
 
     let View::Parley(view) = app.model().view() else {
         panic!("no parley view");
     };
-    let ask = view.ask.as_ref().unwrap();
+    let ask = view.ask().unwrap();
     assert_eq!(
         ask.title.lines().collect::<Vec<_>>(),
         [
@@ -496,6 +496,54 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
 }
 
 #[test]
+fn the_answer_to_a_shows_under_the_answer_to_explain_at_each_width() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    // `?` gives the question again, with an explanation over it.
+    press(&mut app, KeyCode::Char('?'));
+    let explanation = "Five shades keep each level apart; three merge rpi and implement.\n\n\
+        a  5 levels, one shade each, as the workflows nest today   my plan\n\
+        b  3 levels: your chain, a workflow, an agent";
+    let event = json!({
+        "event": {
+            "change": { "entries": { "from": 2, "items": [answer(49, explanation)] } },
+            "child": child("idle"),
+        },
+    });
+    host.push_watch("c0ffee02", &event.to_string());
+    wait_until(
+        &mut app,
+        "the explanation",
+        |model| matches!(model.view(), View::Parley(view) if view.question.as_ref().is_some_and(|question| question.answers.is_some())),
+    );
+
+    // `A` gives the page, which shows under its own label, and the explanation keeps its label.
+    press(&mut app, KeyCode::Char('A'));
+    let event = json!({
+        "event": {
+            "change": { "entries": { "from": 3, "items": [answer(50, LINK)] } },
+            "child": child("idle"),
+        },
+    });
+    host.push_watch("c0ffee02", &event.to_string());
+    wait_until(
+        &mut app,
+        "the link",
+        |model| matches!(model.view(), View::Parley(view) if view.aside.is_some()),
+    );
+
+    for (width, height) in [(40, 18), (100, 13), (160, 13)] {
+        let heading = format!("Parley with the answer to A after ? ({width} columns)");
+        assert_eq!(
+            screen_of(&app, width, height),
+            screen(&heading),
+            "{heading}"
+        );
+    }
+}
+
+#[test]
 fn a_sent_explain_or_artifact_shows_its_label_and_working_at_once() {
     for key in ['?', 'A'] {
         let sandbox = Sandbox::new();
@@ -675,7 +723,7 @@ fn long_options_wrap_under_their_label_and_keep_every_word() {
     wait_until(
         &mut app,
         "the long question",
-        |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.options[0].label.starts_with("alpha"))),
+        |model| matches!(model.view(), View::Parley(view) if view.ask().is_some_and(|ask| ask.options[0].label.starts_with("alpha"))),
     );
 
     let mut rows = vec![screen_of(&app, 100, 12)[0].clone(), " ".repeat(100)];
@@ -837,7 +885,7 @@ fn a_sent_answer_shows_on_the_key_line_and_on_its_option_until_the_next_answer()
     wait_until(
         &mut app,
         "the next question",
-        |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.title == "Next?")),
+        |model| matches!(model.view(), View::Parley(view) if view.ask().is_some_and(|ask| ask.title == "Next?")),
     );
     assert_eq!(marked_rows(&app), Vec::<u16>::new());
     // The new question has its own colors: its text is not muted, and it has no plan mark.
@@ -902,7 +950,7 @@ fn a_send_that_fails_clears_the_mark() {
     wait_until(
         &mut app,
         "the question",
-        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask.is_some()),
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask().is_some()),
     );
 
     press(&mut app, KeyCode::Char('b'));
@@ -1085,6 +1133,109 @@ fn an_explanation_that_repeats_the_options_shows_under_its_label() {
     );
 }
 
+#[test]
+fn the_label_of_an_explanation_stays_while_an_artifact_shows_under_its_own() {
+    let mut model = asked();
+    assert!(model.parley_key('?', ROOM).is_some());
+    model.heard(ParleyState::Busy, vec![which()]);
+    let explanation = Said {
+        entry: Id::Number(2),
+        text: "Yes keeps the map, no drops it.\n\na  yes\nb  no".to_owned(),
+    };
+    model.heard(ParleyState::Idle, vec![which(), explanation.clone()]);
+
+    // While the agent works on `A`, the explanation keeps its label.
+    assert!(model.parley_key('A', ROOM).is_some());
+    model.heard(ParleyState::Busy, vec![which(), explanation.clone()]);
+    let rows: Vec<String> = model_screen(&model, 100, 14)
+        .iter()
+        .map(|row| row.trim().to_owned())
+        .collect();
+    assert_eq!(
+        rows[2..7],
+        [
+            "answer to ?",
+            "Yes keeps the map, no drops it.",
+            "",
+            "answer to A",
+            "working…",
+        ],
+        "{rows:#?}"
+    );
+
+    // The link is the aside, under its own label, and the explanation keeps its label.
+    let page = Said {
+        entry: Id::Number(3),
+        text: LINK.to_owned(),
+    };
+    model.heard(ParleyState::Idle, vec![which(), explanation, page]);
+    let rows: Vec<String> = model_screen(&model, 100, 14)
+        .iter()
+        .map(|row| row.trim().to_owned())
+        .collect();
+    assert_eq!(
+        rows[2..11],
+        [
+            "answer to ?",
+            "Yes keeps the map, no drops it.",
+            "",
+            "answer to A",
+            LINK,
+            "",
+            "a  yes",
+            "b  no",
+            "c  your own words",
+        ],
+        "{rows:#?}"
+    );
+
+    // The next question, after an option, has no label.
+    model.parley_key('a', ROOM);
+    let next = Said {
+        entry: Id::Number(4),
+        text: "Which now?\n\na  this\nb  that".to_owned(),
+    };
+    model.heard(ParleyState::Idle, vec![which(), next]);
+    let rows = model_screen(&model, 100, 14);
+    assert!(
+        !rows.iter().any(|row| row.contains("answer to")),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn a_new_question_with_an_answer_after_it_has_no_label() {
+    let mut model = asked();
+    assert!(model.parley_key('?', ROOM).is_some());
+    model.heard(ParleyState::Busy, vec![which()]);
+    let explanation = Said {
+        entry: Id::Number(2),
+        text: "Yes keeps the map, no drops it.\n\na  yes\nb  no".to_owned(),
+    };
+    model.heard(ParleyState::Idle, vec![which(), explanation.clone()]);
+
+    // The next question comes with a later answer, which is the aside.
+    model.parley_key('a', ROOM);
+    let next = Said {
+        entry: Id::Number(4),
+        text: "Which now?\n\na  this\nb  that".to_owned(),
+    };
+    let note = Said {
+        entry: Id::Number(5),
+        text: "A note.".to_owned(),
+    };
+    model.heard(ParleyState::Idle, vec![which(), explanation, next, note]);
+    let rows = model_screen(&model, 100, 14);
+    assert!(
+        rows.iter().any(|row| row.contains("Which now?")),
+        "{rows:#?}"
+    );
+    assert!(
+        !rows.iter().any(|row| row.contains("answer to")),
+        "{rows:#?}"
+    );
+}
+
 /// The sent answer of the parley view of `model`.
 fn sent(model: &Model) -> Option<Sent> {
     match model.view() {
@@ -1228,7 +1379,7 @@ fn open_on(sandbox: &Sandbox, path: OsString) -> (Host, App) {
     wait_until(
         &mut app,
         "the question",
-        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask.is_some()),
+        |model| matches!(model.view(), View::Parley(view) if view.state == ParleyState::Idle && view.ask().is_some()),
     );
 
     (host, app)
@@ -1642,7 +1793,7 @@ fn a_wrapped_line_of_an_answer_starts_at_the_column_of_its_first_line() {
     wait_until(
         &mut app,
         "the question",
-        |model| matches!(model.view(), View::Parley(view) if view.ask.as_ref().is_some_and(|ask| ask.line() == "README.md")),
+        |model| matches!(model.view(), View::Parley(view) if view.ask().is_some_and(|ask| ask.line() == "README.md")),
     );
 
     assert_eq!(
@@ -1749,7 +1900,7 @@ fn open_with(sandbox: &Sandbox, texts: &[&str]) -> (Host, App) {
     wait_until(
         &mut app,
         "the question",
-        |model| matches!(model.view(), View::Parley(view) if view.ask.is_some() && view.aside.is_some() == aside),
+        |model| matches!(model.view(), View::Parley(view) if view.ask().is_some() && view.aside.is_some() == aside),
     );
 
     (host, app)

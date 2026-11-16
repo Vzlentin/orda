@@ -574,6 +574,65 @@ a b c answer · ? explain · A artifact ·
  a b c answer · ? explain · A artifact · esc back                                                                                                               
 ```
 
+## Parley with the answer to A after ? (40 columns)
+
+```text
+parley  Decide the levels and s…  3 of 4
+                                        
+  answer to ?                           
+  Five shades keep each level apart;    
+  three merge rpi and implement.        
+                                        
+  answer to A                           
+  The page:                             
+  http://100.64.0.1:8484/parley/levels-a
+  nd-shades                             
+                                        
+  a  5 levels, one shade each, as the   
+     workflows nest today        my plan
+  b  3 levels: your chain, a workflow,  
+     an agent                           
+  c  your own words                     
+                                        
+a b c answer · ? explain · A artifact · 
+```
+
+## Parley with the answer to A after ? (100 columns)
+
+```text
+ parley  Decide the levels and shades                                               question 3 of 4 
+                                                                                                    
+   answer to ?                                                                                      
+   Five shades keep each level apart; three merge rpi and implement.                                
+                                                                                                    
+   answer to A                                                                                      
+   The page: http://100.64.0.1:8484/parley/levels-and-shades                                        
+                                                                                                    
+   a  5 levels, one shade each, as the workflows nest today                                 my plan 
+   b  3 levels: your chain, a workflow, an agent                                                    
+   c  your own words                                                                                
+                                                                                                    
+ a b c answer · ? explain · A artifact · esc back                                                   
+```
+
+## Parley with the answer to A after ? (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                           question 3 of 4 
+                                                                                                                                                                
+   answer to ?                                                                                                                                                  
+   Five shades keep each level apart; three merge rpi and implement.                                                                                            
+                                                                                                                                                                
+   answer to A                                                                                                                                                  
+   The page: http://100.64.0.1:8484/parley/levels-and-shades                                                                                                    
+                                                                                                                                                                
+   a  5 levels, one shade each, as the workflows nest today                                                                                             my plan 
+   b  3 levels: your chain, a workflow, an agent                                                                                                                
+   c  your own words                                                                                                                                            
+                                                                                                                                                                
+ a b c answer · ? explain · A artifact · esc back                                                                                                               
+```
+
 ## Parley before the read-back (100 columns)
 
 ```text

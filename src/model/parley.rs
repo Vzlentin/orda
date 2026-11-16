@@ -239,6 +239,23 @@ fn link(text: &str) -> Option<String> {
     })
 }
 
+/// The question of a parley view: the entry of its answer, its ask, and the key of the view, a `?` or an `A`, that
+/// it answers, when that answer is the question.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Question {
+    pub entry: Id,
+    pub ask: Ask,
+    pub answers: Option<Asked>,
+}
+
+/// The aside of a parley view: the text of the last answer, when it is not the question, such as the link of `A`, and
+/// the key of the view, a `?` or an `A`, that it answers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Aside {
+    pub text: String,
+    pub answers: Option<Asked>,
+}
+
 /// The parley view.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParleyView {
@@ -250,11 +267,9 @@ pub struct ParleyView {
     pub slug: String,
     pub state: ParleyState,
     /// Its last question, once an answer came.
-    pub ask: Option<Ask>,
-    /// The text of the last answer, when it is not the question, such as the link of `A`.
-    pub aside: Option<String>,
-    /// The key of the view that the last answer answers, when it answers a `?` or an `A`, until the next answer.
-    pub answered: Option<Asked>,
+    pub question: Option<Question>,
+    /// The last answer, when it is not the question.
+    pub aside: Option<Aside>,
     /// The entry of the last answer that the view took.
     shown: Option<Id>,
     /// The answer that the view sent since the last answer of the agent, until a send fails.
@@ -280,9 +295,8 @@ impl ParleyView {
             work,
             slug,
             state: ParleyState::Opening,
-            ask: None,
+            question: None,
             aside: None,
-            answered: None,
             shown: None,
             sent: None,
             pending: false,
@@ -314,14 +328,19 @@ impl ParleyView {
         }
     }
 
+    /// The ask of its last question, once an answer came.
+    pub fn ask(&self) -> Option<&Ask> {
+        self.question.as_ref().map(|question| &question.ask)
+    }
+
     /// The key of an answer in your own words: `a` before the first question, else the key that its question gives.
     pub fn own(&self) -> Option<char> {
-        self.ask.as_ref().map_or(Some('a'), Ask::own)
+        self.ask().map_or(Some('a'), Ask::own)
     }
 
     /// The keys that answer: the keys of the options of its question, then the key of your own words.
     pub fn letters(&self) -> Vec<char> {
-        let options = self.ask.iter().flat_map(|ask| &ask.options);
+        let options = self.ask().into_iter().flat_map(|ask| &ask.options);
 
         options.map(|option| option.key).chain(self.own()).collect()
     }
@@ -393,8 +412,9 @@ impl Model {
     /// Takes the state of the watch of the parley of the parley view, and its answers in entry order, and gives what it
     /// took, or nothing when the view is not open. It takes the answers of the reply of the watch, and then a new last
     /// answer only while the agent waits. The question is the last answer with options, else the last answer. A last
-    /// answer after the question, such as the link of `A`, is the aside of the view. The view keeps the key of a `?` or
-    /// an `A` that a new answer answers, also when that answer is the question. On a question, a new answer scrolls the
+    /// answer after the question, such as the link of `A`, is the aside of the view, with the key of a `?` or an `A` that
+    /// it answers. A question of a new entry keeps that key only when it is the new last answer, and a question of the
+    /// same entry keeps the key that it had. On a question, a new answer scrolls the
     /// view to its last rows. A new answer gives the parley file to read again, and an answer to `A` gives its link.
     /// After a send, an idle state with no new last answer comes before the turn of the send, so the view stays busy
     /// and takes nothing.
@@ -424,9 +444,20 @@ impl Model {
             .find(|(_, ask)| !ask.options.is_empty())
             .unwrap_or_else(|| (last, ask(&last.text)));
 
-        view.aside = (said.entry != last.entry).then(|| last.text.clone());
-        view.answered = sent.as_ref().and_then(Sent::asked);
-        view.ask = Some(ask);
+        let asked = sent.as_ref().and_then(Sent::asked);
+        let answers = match &view.question {
+            Some(question) if question.entry == said.entry => question.answers,
+            _ => asked.filter(|_| said.entry == last.entry),
+        };
+        view.aside = (said.entry != last.entry).then(|| Aside {
+            text: last.text.clone(),
+            answers: asked,
+        });
+        view.question = Some(Question {
+            entry: said.entry.clone(),
+            ask,
+            answers,
+        });
         if matches!(view.stage(), ViewStage::Question | ViewStage::Behind) {
             view.scroll = BOTTOM;
         }
@@ -547,8 +578,8 @@ fn question_answer(view: &ParleyView, key: char) -> Answer {
         },
         ARTIFACT => Answer::Send(ARTIFACT.to_string(), Sent::Asked(Asked::Page)),
         key if view
-            .ask
-            .iter()
+            .ask()
+            .into_iter()
             .flat_map(|ask| &ask.options)
             .any(|option| option.key == key) =>
         {
