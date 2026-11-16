@@ -1,0 +1,84 @@
+// Runs `.workflows/scripts/drive.js` with stubs of the globals of a workflows script, and prints its result, the prompts
+// of the tester and the shell calls as JSON. It runs no shell command, no terminal and no model.
+//
+// Usage: node drive-run.mjs <scenario.json>. The scenario has `folder` (where `S` and `T` go), `args`, `answers` (the
+// answers of the tester in order, a string or `{ "error": <message> }`), `clock` (the answers of `date +%s` in order)
+// and `running` (the answers of the check that Orda still runs, in order).
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../..")
+const scenario = JSON.parse(readFileSync(process.argv[2], "utf8"))
+const S = join(scenario.folder, "drive")
+const T = join(scenario.folder, "t")
+const answers = [...scenario.answers]
+const clock = [...scenario.clock]
+const running = [...scenario.running]
+const prompts = []
+const calls = []
+
+const steps = readFileSync(join(root, "docs/drive.md"), "utf8")
+	.split("\n")
+	.filter((line) => /^[0-9]+\. /.test(line))
+	.join("\n")
+const seed = JSON.parse(readFileSync(join(root, "tools/drive-store.json"), "utf8"))
+const written = {
+	threads: [{ id: "t9", messages: [{ id: "m9", thread: "t9", text: seed.threads[0].messages[0].text }] }],
+}
+
+function next(list, name) {
+	if (list.length === 0) throw new Error(`the scenario has no more ${name}`)
+	return list.shift()
+}
+
+function sh(cmd) {
+	const text = Array.isArray(cmd) ? cmd.join(" ") : cmd
+	calls.push({ fn: "sh", cmd: text })
+	if (text === "git rev-parse --show-toplevel") return root
+	if (text.includes("drive-folder.sh") && text.includes(" open ")) return `${S}\n${T}`
+	if (text.startsWith("grep -E")) return steps
+	if (text.startsWith("git -C")) return "abc1234"
+	if (text === "date +%s") return String(next(clock, "clock values"))
+	if (text.includes("wait 60 'tab library'")) return "seen"
+	if (text.includes("harness/entries.json")) return "{}"
+	if (text.startsWith("cat ") && text.endsWith("/store.json'")) return JSON.stringify(written)
+	if (text.startsWith("cat '")) return readFileSync(text.slice(5, -1), "utf8")
+	return ""
+}
+
+function ok(cmd) {
+	calls.push({ fn: "ok", cmd })
+	if (cmd.includes("screen plain") && cmd.includes("ended*")) return next(running, "answers of the Orda check")
+	return true
+}
+
+function session(name) {
+	return {
+		ask: async (prompt) => {
+			prompts.push({ session: name, prompt })
+			const answer = next(answers, "answers of the tester")
+			if (typeof answer === "object") throw new Error(answer.error)
+			return answer
+		},
+	}
+}
+
+const script = readFileSync(join(root, ".workflows/scripts/drive.js"), "utf8").replace("export const meta", "const meta")
+const AsyncFunction = (async () => {}).constructor
+const run = new AsyncFunction("args", "runId", "sh", "ok", "session", "prompts", "phase", "log", "Date", script)
+const Date = () => {
+	throw new Error("Date is not available in workflow scripts")
+}
+const result = await run(
+	{ budget: 30, ...scenario.args },
+	"drive-test",
+	async (cmd) => sh(cmd),
+	async (cmd) => ok(cmd),
+	session,
+	{ drive: (inputs) => `drive prompt\n${inputs.drive}\nsteps ${inputs.steps}` },
+	() => {},
+	() => {},
+	Date,
+)
+process.stdout.write(`${JSON.stringify({ result, prompts, calls })}\n`)

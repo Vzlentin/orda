@@ -6,6 +6,9 @@
 // of `tools/drive-store.json` into the project, so that the tester has a message to give as the source of a rule. Then
 // it checks the version of the host's workflows task before the tester starts (`tools/stack-check.mjs`).
 //
+// A step is passed, failed or pending. After the path, the drive asks the tester once again for the pending steps
+// whose needed steps passed or are also asked again, in the same Orda, or in a new one when Orda has ended.
+//
 // The folders come from `tools/drive-folder.sh`. The drive keeps its state in `S`, the folder `drive` of the folder of
 // the run, and runs the project `qa` there. The sockets go through `T`, `/tmp/drive-<run>`: it takes the socket of
 // `term.py`, and its link `T/state` to `S/state` is the `XDG_STATE_HOME` of the programs under test, so that the socket
@@ -24,6 +27,7 @@ export const meta = {
 	exit: { passed: 0, failed: 1 },
 	outline: [
 		{ kind: "agent", role: "tester", label: "path" },
+		{ kind: "agent", role: "tester", label: "pending" },
 		{ kind: "agent", role: "tester", label: "contract" },
 	],
 }
@@ -40,6 +44,14 @@ const term = `uv run -q ${q(`${top}/tools/term.py`)}`
 const titles = (await sh(`grep -E '^[0-9]+\\. ' ${q(`${top}/docs/drive.md`)}`))
 	.split("\n")
 	.map((line) => line.replace(/^\d+\.\s+/, "").replace(/\.$/, ""))
+// The number of each step of the path, in order.
+const STEPS = titles.map((_, index) => index + 1)
+// The steps that each step needs, from `docs/drive.md`, and the steps that also need the live parley of step 1.
+const NEEDS = { 2: [1], 3: [2], 4: [3], 5: [4], 6: [4], 7: [6] }
+const PARLEY = [2, 3, 4, 5]
+// The least time of the drive, in seconds, that the turn of the pending steps needs.
+const SECOND_TURN = 180
+const STATES = { pass: "passed", fail: "failed", pending: "pending" }
 const PID = q(`${S}/serve.pid`)
 const STOP_SERVE = `if [ -f ${PID} ]; then p=$(cat ${PID}); kill -TERM $p 2>/dev/null; i=0; while kill -0 $p 2>/dev/null && [ $i -lt 20 ]; do sleep 0.1; i=$((i+1)); done; kill -KILL $p 2>/dev/null; fi`
 
@@ -109,16 +121,29 @@ function sections(answer, names) {
 	return result
 }
 
-/** The steps, findings and not-tested lines of the answer of the tester on the path. */
-function parsePath(answer) {
+/**
+ * The steps `{ step, title, state, evidence }` of the steps `asked`, the findings and the not-tested lines of the
+ * answer of the tester. The path has at most one line for each asked step, in order, and an asked step with no line is
+ * pending.
+ */
+function parsePath(answer, asked) {
 	const { path, findings, "not tested": notTested } = sections(answer, ["path", "findings", "not tested"])
-	if (path.length !== titles.length) throw new Form(`the path has ${path.length} lines, not ${titles.length}`)
-	const steps = path.map((line, index) => {
-		const step = /^(\d+) (pass|fail): (.+)$/.exec(line)
-		if (!step) throw new Form(`the line \`${line}\` is not \`<n> pass|fail: <evidence>\``)
-		if (Number(step[1]) !== index + 1) throw new Form(`the line ${index + 1} of the path has the number ${step[1]}`)
-		return { pass: step[2] === "pass", evidence: step[3] }
-	})
+	const lines = new Map()
+	let last = 0
+	for (const line of path) {
+		const match = /^(\d+) (pass|fail|pending): (.+)$/.exec(line)
+		if (!match) throw new Form(`the line \`${line}\` is not \`<n> pass|fail|pending: <evidence>\``)
+		const step = Number(match[1])
+		if (!asked.includes(step)) throw new Form(`the path has a line for the step ${step}, which was not asked`)
+		if (step <= last) throw new Form(`the line for the step ${step} comes after the line for the step ${last}`)
+		last = step
+		lines.set(step, { state: STATES[match[2]], evidence: match[3] })
+	}
+	const steps = asked.map((step) => ({
+		step,
+		title: titles[step - 1],
+		...(lines.get(step) ?? { state: "pending", evidence: "no line in the answer" }),
+	}))
 	return { steps, findings, notTested }
 }
 
@@ -201,9 +226,9 @@ async function build(inputs) {
 
 /**
  * Makes the state of the project, seeds its store, starts Orda in `term.py serve`, waits until Orda shows home, and
- * returns the repository of the project and the seeded message `{ id, thread, text, from, person }`. The repository is
- * under the real path of `S`, because harness finds the project of a command from the real path of its directory
- * (`/private/tmp` on macOS, not `/tmp`).
+ * returns the repository of the project, the seeded message `{ id, thread, text, from, person }`, and the start of the
+ * terminal in seconds since the epoch. The repository is under the real path of `S`, because harness finds the project
+ * of a command from the real path of its directory (`/private/tmp` on macOS, not `/tmp`).
  */
 async function start(inputs) {
 	phase("start")
@@ -277,13 +302,27 @@ async function start(inputs) {
 	const seeded = written.threads.flatMap((thread) => thread.messages).find((m) => m.text === message.text)
 	if (!seeded) throw new Stop(`the store of ${PROJECT} has no seeded message`)
 
+	const started = Number(await sh("date +%s"))
+	await serve(repo, args.budget * 60)
+	return {
+		repo,
+		seeded: { id: seeded.id, thread: seeded.thread, text: message.text, from: person.name, person: person.id },
+		started,
+	}
+}
+
+/**
+ * Starts `orda qa` in the repository `repo` in `term.py serve` at 120x34, with a deadline in `seconds`, in place of
+ * the terminal before, and waits until Orda shows home.
+ */
+async function serve(repo, seconds) {
 	await sh(
 		[
 			STOP_SERVE,
 			`rm -f ${q(SOCK)}`,
 			`. ${q(ENV)}`,
 			`cd ${q(repo)}`,
-			`nohup ${term} serve ${q(SOCK)} 120 34 --deadline ${args.budget * 60} -- orda ${PROJECT} > ${q(`${S}/serve.log`)} 2>&1 < /dev/null &`,
+			`nohup ${term} serve ${q(SOCK)} 120 34 --deadline ${seconds} -- orda ${PROJECT} > ${q(`${S}/serve.log`)} 2>&1 < /dev/null &`,
 			`echo $! > ${PID}`,
 		].join("\n"),
 	)
@@ -295,10 +334,107 @@ async function start(inputs) {
 		const screen = await sh(`${term} send ${q(SOCK)} screen plain 2>&1 || true`)
 		throw new Stop(`Orda did not show home in 60 s: ${seen.split("\n")[0]}`, screen.split("\n"))
 	}
-	return {
-		repo,
-		seeded: { id: seeded.id, thread: seeded.thread, text: message.text, from: person.name, person: person.id },
+}
+
+/** Whether Orda still runs in the terminal: the server answers a screen, and not `ended <code>`. */
+async function running() {
+	return await ok(
+		`out=$(${term} send --timeout 5 ${q(SOCK)} screen plain 2>/dev/null) && case "$out" in ended*) false;; esac`,
+	)
+}
+
+/**
+ * The pending steps of `steps` to ask again, in order, and the reason why each other pending step is not asked again.
+ * No step is asked again when the drive has no time left for a second turn (`time` is false). A step is asked again
+ * only when each step that it needs passed or is also asked again. When Orda has ended (`live` is false) and step 1 is
+ * not asked again, the steps that need the live parley of step 1 are not asked again.
+ */
+function select(steps, { time, live }) {
+	const asked = []
+	const held = new Map()
+	for (const { step, state } of steps) {
+		if (state !== "pending") continue
+		const blocker = (NEEDS[step] ?? []).find((need) => steps[need - 1].state !== "passed" && !asked.includes(need))
+		if (!time) held.set(step, "no time left for a second turn")
+		else if (!live && PARLEY.includes(step) && !asked.includes(1)) {
+			held.set(step, "Orda had ended, and the parley of step 1 is gone")
+		} else if (blocker !== undefined) held.set(step, `step ${blocker} is ${steps[blocker - 1].state}`)
+		else asked.push(step)
 	}
+	return { asked, held }
+}
+
+/** `steps` where each step of `held` has its reason after its evidence. */
+function hold(steps, held) {
+	return steps.map((step) =>
+		held.has(step.step) ? { ...step, evidence: `${step.evidence}; not asked again: ${held.get(step.step)}` } : step,
+	)
+}
+
+/** The prompt of the turn of the pending steps `asked`, in an Orda that still ran (`live`) or a new one, with `seconds` left. */
+function pendingPrompt(asked, live, seconds) {
+	const orda = live
+		? `Orda still runs at \`${SOCK}\`.`
+		: `Orda had ended, so the drive started \`orda ${PROJECT}\` again at \`${SOCK}\`, at 120x34, on home. The parley of your first turn is gone, and home and new can show what your first turn left.`
+	return [
+		"## pending steps",
+		"",
+		`Your answer left the steps ${asked.join(", ")} of the path pending. Do these steps again now, in order, as \`docs/drive.md\` says. ${orda} The time of this turn: ${Math.floor(seconds / 60)} min.`,
+		"",
+		"Answer only with this form, with one line for each of these steps, in order, and no other step line. A step with no line stays pending:",
+		"",
+		"```",
+		"## path",
+		`${asked[0]} pass: <one line of evidence, with \`screen text\`>`,
+		"## findings",
+		"1. <what looks wrong>: `<screen text>`",
+		"## not tested",
+		"- <what, and why>",
+		"```",
+		"",
+		"Each step line is `pass`, `fail` or `pending`. An empty section holds `none`.",
+	].join("\n")
+}
+
+/**
+ * The steps of the path after the tester did its pending steps once again, with the findings and not-tested lines of
+ * that turn. A failure of that turn is a finding, and the steps then keep their state.
+ */
+async function again(tester, steps, { repo, started }) {
+	if (!steps.some((step) => step.state === "pending")) return { steps, findings: [], notTested: [] }
+
+	phase("pending")
+
+	const seconds = args.budget * 60 - (Number(await sh("date +%s")) - started)
+	const time = seconds >= SECOND_TURN
+	const live = time && (await running())
+	const { asked, held } = select(steps, { time, live })
+	const kept = hold(steps, held)
+	if (asked.length === 0) return { steps: kept, findings: [], notTested: [] }
+
+	try {
+		if (!live) await serve(repo, seconds)
+		const turn = parsePath(await ask(tester, "pending", pendingPrompt(asked, live, seconds)), asked)
+		const answered = new Map(turn.steps.map((step) => [step.step, step]))
+		return {
+			steps: kept.map((step) => {
+				const next = answered.get(step.step)
+				return next ? { ...step, state: next.state, evidence: next.evidence } : step
+			}),
+			findings: turn.findings,
+			notTested: turn.notTested,
+		}
+	} catch (error) {
+		return { steps: kept, findings: [turnFinding("pending", error)], notTested: [] }
+	}
+}
+
+/** The finding of the failure `error` of the later turn `turn` of the tester. Any other error is thrown again. */
+function turnFinding(turn, error) {
+	if (error instanceof Failed) return `the ${turn} turn of the tester failed: ${error.detail}`
+	if (error instanceof Form) return `the ${turn} turn of the tester does not follow the form: ${error.message}`
+	if (error instanceof Stop) return `the ${turn} turn did not start: ${error.message}`
+	throw error
 }
 
 /**
@@ -315,10 +451,10 @@ async function ask(tester, turn, prompt) {
 	}
 }
 
-/** The path in the answer `answer`, or a `Stop` when the answer does not follow the form. */
+/** The path in the answer `answer` on each step, or a `Stop` when the answer does not follow the form. */
 function parseOrStop(answer) {
 	try {
-		return parsePath(answer)
+		return parsePath(answer, STEPS)
 	} catch (error) {
 		if (!(error instanceof Form)) throw error
 		throw new Stop(`the answer of the tester does not follow the form: ${error.message}`)
@@ -326,10 +462,11 @@ function parseOrStop(answer) {
 }
 
 /**
- * Runs the tester on the path in the project with the repository `repo` and the seeded message `seeded`, then on the
- * contract when there is one, and returns its steps and findings.
+ * Runs the tester on the path in the project with the repository `repo` and the seeded message `seeded`, then once
+ * again on the pending steps, then on the contract when there is one, and returns its steps and findings.
  */
-async function test({ contract, commits }, { repo, seeded }) {
+async function test({ contract, commits }, project) {
+	const { repo, seeded } = project
 	phase("path")
 
 	const facts = [
@@ -346,8 +483,9 @@ async function test({ contract, commits }, { repo, seeded }) {
 	const tester = session("tester")
 	const first = await ask(tester, "path", prompts.drive({ drive: facts, steps: String(titles.length) }))
 	const path = parseOrStop(first)
-	const findings = [...path.findings]
-	const notTested = [...path.notTested]
+	const second = await again(tester, path.steps, project)
+	const findings = [...path.findings, ...second.findings]
+	const notTested = [...path.notTested, ...second.notTested]
 
 	if (contract) {
 		phase("contract")
@@ -362,13 +500,11 @@ async function test({ contract, commits }, { repo, seeded }) {
 			findings.push(...turn.findings)
 			notTested.push(...turn.notTested)
 		} catch (error) {
-			if (error instanceof Failed) findings.push(`the contract turn of the tester failed: ${error.detail}`)
-			else if (error instanceof Form) findings.push(`the contract turn of the tester does not follow the form: ${error.message}`)
-			else throw error
+			findings.push(turnFinding("contract", error))
 		}
 	}
 
-	return { steps: path.steps, findings, notTested }
+	return { steps: second.steps, findings, notTested }
 }
 
 /** The answer of the tester with the commits under test, or the failure that ended the drive before it. */
@@ -419,22 +555,22 @@ try {
 
 	phase("report")
 
-	const steps = titles.map((title, index) => {
-		const step = answer?.steps[index] ?? { pass: false, evidence: "not reached" }
-		return { step: index + 1, title, pass: step.pass, evidence: step.evidence }
-	})
+	const steps =
+		answer?.steps ?? STEPS.map((step) => ({ step, title: titles[step - 1], state: "failed", evidence: "not reached" }))
 	const findings = answer?.findings ?? []
-	const passed = steps.filter((step) => step.pass).length
-	const status = passed === steps.length ? "passed" : "failed"
-	verdict = { commits, answer, failure, steps, findings, passed, status }
+	const counts = { passed: 0, failed: 0, pending: 0 }
+	for (const step of steps) counts[step.state] += 1
+	const status = counts.passed === steps.length ? "passed" : "failed"
+	verdict = { commits, answer, failure, steps, findings, counts, status }
 } finally {
 	answers = await end(verdict?.status === "passed")
 }
 
-const { commits, answer, failure, steps, findings, passed, status } = verdict
+const { commits, answer, failure, steps, findings, counts, status } = verdict
+const MARKS = { passed: "✓", failed: "✗", pending: "○" }
 const report = [
-	`drive ${passed} of ${steps.length} · orda ${commits.orda ?? "not built"} · project ${PROJECT}`,
-	...steps.map((step) => `${step.pass ? "✓" : "✗"} ${step.step}  ${step.title}: ${step.evidence}`),
+	`drive ${counts.passed} passed · ${counts.failed} failed · ${counts.pending} pending · orda ${commits.orda ?? "not built"} · project ${PROJECT}`,
+	...steps.map((step) => `${MARKS[step.state]} ${step.step}  ${step.title}: ${step.evidence}`),
 	...findings,
 	...(failure ? [failure.reason, ...failure.lines] : []),
 	...answers.map((file) => `answer ${file}`),

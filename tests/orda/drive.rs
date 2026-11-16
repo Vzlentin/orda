@@ -1,6 +1,7 @@
-//! The script of the drive, `.workflows/scripts/drive.js`: its syntax, the store that it seeds from
-//! `tools/drive-store.json`, the syntax of its stack check `tools/stack-check.mjs`, the Pi agent folder that
-//! `tools/pi-agent.sh` makes for it, and the folders of the drive that `tools/drive-folder.sh` makes and removes.
+//! The script of the drive, `.workflows/scripts/drive.js`: its syntax, the turn of its pending steps and its report
+//! (run by `tests/fixtures/drive-run.mjs`), the store that it seeds from `tools/drive-store.json`, the syntax of its
+//! stack check `tools/stack-check.mjs`, the Pi agent folder that `tools/pi-agent.sh` makes for it, and the folders of
+//! the drive that `tools/drive-folder.sh` makes and removes.
 
 use std::fs;
 use std::os::unix::net::UnixListener;
@@ -368,4 +369,367 @@ fn the_drive_folder_refuses_a_bad_run_and_removes_nothing() {
             .join("workflows/runs/a/b/drive/state")
             .exists()
     );
+}
+
+const RUNNER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/drive-run.mjs");
+
+/// The run of the drive script by `tests/fixtures/drive-run.mjs` on `scenario`, with its folders in `sandbox`: the
+/// result, the prompts of the tester and the shell calls.
+fn drive_run(sandbox: &Sandbox, mut scenario: Value) -> Value {
+    scenario["folder"] = json!(sandbox.temp);
+    let file = sandbox.temp.join("scenario.json");
+    fs::write(&file, scenario.to_string()).unwrap();
+    let done = output(
+        Command::new("node")
+            .arg(RUNNER)
+            .arg(&file)
+            .env("HOME", &sandbox.home)
+            .env("XDG_CONFIG_HOME", &sandbox.config)
+            .env("XDG_STATE_HOME", &sandbox.state)
+            .env("PATH", safe_path()),
+        "drive-run.mjs",
+    );
+    assert!(
+        done.status.success(),
+        "{}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+    serde_json::from_slice(&done.stdout).unwrap()
+}
+
+/// An answer of the tester with the step lines `steps`, `(step, word)`, and no finding.
+fn answer(steps: &[(u32, &str)]) -> String {
+    let lines: Vec<String> = steps
+        .iter()
+        .map(|(step, word)| format!("{step} {word}: evidence {step} `screen`"))
+        .collect();
+    format!(
+        "## path\n{}\n## findings\nnone\n## not tested\nnone\n",
+        lines.join("\n")
+    )
+}
+
+/// An answer of the tester on the path of 10 steps, with the word of each step in order.
+fn path(words: [&str; 10]) -> String {
+    let steps: Vec<(u32, &str)> = (1..).zip(words).collect();
+    answer(&steps)
+}
+
+/// The state of each step of the result of `run`.
+fn states(run: &Value) -> Vec<String> {
+    run["result"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|step| step["state"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The evidence of the step `step` of the result of `run`.
+fn evidence(run: &Value, step: usize) -> String {
+    run["result"]["steps"][step - 1]["evidence"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The prompts that the tester got in `run`.
+fn prompts(run: &Value) -> Vec<String> {
+    run["prompts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|prompt| prompt["prompt"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// The shell calls of `run` that contain `text`.
+fn calls_with(run: &Value, text: &str) -> Vec<String> {
+    run["calls"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|call| call["cmd"].as_str().unwrap().to_owned())
+        .filter(|cmd| cmd.contains(text))
+        .collect()
+}
+
+/// The first line of the report of `run`.
+fn header(run: &Value) -> String {
+    run["result"]["report"][0].as_str().unwrap().to_owned()
+}
+
+const ORDA_CHECK: &str = "screen plain 2>/dev/null";
+
+#[test]
+fn a_drive_with_no_pending_step_asks_the_tester_once() {
+    let sandbox = Sandbox::new();
+    let run = drive_run(
+        &sandbox,
+        json!({ "answers": [path(["pass"; 10])], "clock": [1000], "running": [] }),
+    );
+
+    assert_eq!(prompts(&run).len(), 1);
+    assert!(calls_with(&run, ORDA_CHECK).is_empty());
+    assert_eq!(run["result"]["status"], "passed");
+    assert_eq!(
+        header(&run),
+        "drive 10 passed · 0 failed · 0 pending · orda abc1234 · project qa"
+    );
+    let step = run["result"]["steps"][0].as_object().unwrap();
+    let mut keys: Vec<&str> = step.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["evidence", "state", "step", "title"]);
+    assert_eq!(
+        run["result"]["report"][1],
+        "✓ 1  Start a parley on a typed text: evidence 1 `screen`"
+    );
+}
+
+#[test]
+fn the_drive_asks_again_in_the_same_orda_only_for_the_pending_steps_whose_needs_passed() {
+    let sandbox = Sandbox::new();
+    let first = path([
+        "pass", "pass", "pass", "pass", "pass", "fail", "pending", "pending", "pass", "pending",
+    ]);
+    let second = answer(&[(8, "pass"), (10, "pending")]);
+    let run = drive_run(
+        &sandbox,
+        json!({ "answers": [first, second], "clock": [1000, 1600], "running": [true] }),
+    );
+
+    let asked = prompts(&run);
+    assert_eq!(asked.len(), 2);
+    assert!(
+        asked[1].contains("the steps 8, 10 of the path pending"),
+        "{}",
+        asked[1]
+    );
+    assert!(asked[1].contains("Orda still runs"), "{}", asked[1]);
+    assert_eq!(calls_with(&run, "nohup").len(), 1);
+    assert_eq!(
+        states(&run),
+        [
+            "passed", "passed", "passed", "passed", "passed", "failed", "pending", "passed",
+            "passed", "pending"
+        ]
+    );
+    assert_eq!(
+        evidence(&run, 7),
+        "evidence 7 `screen`; not asked again: step 6 is failed"
+    );
+    assert_eq!(evidence(&run, 8), "evidence 8 `screen`");
+    assert_eq!(run["result"]["status"], "failed");
+    assert_eq!(
+        header(&run),
+        "drive 7 passed · 1 failed · 2 pending · orda abc1234 · project qa"
+    );
+    assert_eq!(
+        run["result"]["report"][7],
+        "○ 7  Read the ended ship: evidence 7 `screen`; not asked again: step 6 is failed"
+    );
+}
+
+#[test]
+fn an_ended_orda_starts_again_with_the_time_left_and_the_steps_of_the_parley_stay_pending() {
+    let sandbox = Sandbox::new();
+    let mut words = ["pending"; 10];
+    words[0] = "pass";
+    let second = answer(&[(8, "pass"), (9, "pass"), (10, "pass")]);
+    let run = drive_run(
+        &sandbox,
+        json!({ "answers": [path(words), second], "clock": [1000, 1600], "running": [false] }),
+    );
+
+    let serves = calls_with(&run, "nohup");
+    assert_eq!(serves.len(), 2);
+    assert!(serves[0].contains("--deadline 1800 "), "{}", serves[0]);
+    assert!(serves[1].contains("--deadline 1200 "), "{}", serves[1]);
+    let asked = prompts(&run);
+    assert!(
+        asked[1].contains("the steps 8, 9, 10 of the path pending"),
+        "{}",
+        asked[1]
+    );
+    assert!(asked[1].contains("started `orda qa` again"), "{}", asked[1]);
+    for step in 2..=5 {
+        assert!(
+            evidence(&run, step)
+                .ends_with("not asked again: Orda had ended, and the parley of step 1 is gone"),
+            "{}",
+            evidence(&run, step)
+        );
+    }
+    assert!(evidence(&run, 6).ends_with("not asked again: step 4 is pending"));
+    assert_eq!(
+        header(&run),
+        "drive 4 passed · 0 failed · 6 pending · orda abc1234 · project qa"
+    );
+}
+
+#[test]
+fn with_step_1_asked_again_the_steps_that_need_it_are_asked_again_too() {
+    let sandbox = Sandbox::new();
+    let mut words = ["pending"; 10];
+    words[7..].fill("pass");
+    let again: Vec<(u32, &str)> = (1..=7).map(|step| (step, "pass")).collect();
+    let run = drive_run(
+        &sandbox,
+        json!({ "answers": [path(words), answer(&again)], "clock": [1000, 1300], "running": [false] }),
+    );
+
+    assert!(prompts(&run)[1].contains("the steps 1, 2, 3, 4, 5, 6, 7 of the path pending"));
+    assert_eq!(states(&run), ["passed"; 10]);
+    assert_eq!(run["result"]["status"], "passed");
+}
+
+#[test]
+fn with_less_than_3_minutes_left_the_pending_steps_stay_pending() {
+    let sandbox = Sandbox::new();
+    let mut words = ["pass"; 10];
+    words[9] = "pending";
+    let run = drive_run(
+        &sandbox,
+        json!({ "answers": [path(words)], "clock": [1000, 2700], "running": [] }),
+    );
+
+    assert_eq!(prompts(&run).len(), 1);
+    assert!(calls_with(&run, ORDA_CHECK).is_empty());
+    assert_eq!(
+        evidence(&run, 10),
+        "evidence 10 `screen`; not asked again: no time left for a second turn"
+    );
+    assert_eq!(run["result"]["status"], "failed");
+}
+
+#[test]
+fn a_bad_pending_turn_is_a_finding_and_the_contract_turn_still_comes() {
+    let sandbox = Sandbox::new();
+    let contract = sandbox.temp.join("contract.md");
+    fs::write(&contract, "A user can press x.\n").unwrap();
+    let mut words = ["pass"; 10];
+    words[9] = "pending";
+    let checked = "## findings\nnone\n## not tested\nnone\n";
+    let cases = [
+        (
+            json!(answer(&[(9, "pass")])),
+            "the pending turn of the tester does not follow the form: the path has a line for the step 9, which was not asked",
+        ),
+        (
+            json!({ "error": "boom" }),
+            "the pending turn of the tester failed: boom",
+        ),
+    ];
+    for (second, finding) in cases {
+        let run = drive_run(
+            &sandbox,
+            json!({
+                "args": { "contract": contract },
+                "answers": [path(words), second, checked],
+                "clock": [1000, 1600],
+                "running": [true],
+            }),
+        );
+
+        assert_eq!(run["result"]["findings"], json!([finding]));
+        assert_eq!(evidence(&run, 10), "evidence 10 `screen`");
+        assert_eq!(states(&run)[9], "pending");
+        let asked = prompts(&run);
+        assert_eq!(asked.len(), 3);
+        assert!(asked[2].starts_with("## drive contract"), "{}", asked[2]);
+    }
+}
+
+#[test]
+fn a_step_with_no_line_in_the_path_answer_is_pending_and_asked_again() {
+    let sandbox = Sandbox::new();
+    let first: Vec<(u32, &str)> = (1..=9).map(|step| (step, "pass")).collect();
+    let run = drive_run(
+        &sandbox,
+        json!({
+            "answers": [answer(&first), answer(&[(10, "pass")])],
+            "clock": [1000, 1600],
+            "running": [true],
+        }),
+    );
+
+    let asked = prompts(&run);
+    assert_eq!(asked.len(), 2);
+    assert!(
+        asked[1].contains("the steps 10 of the path pending"),
+        "{}",
+        asked[1]
+    );
+    assert_eq!(states(&run), ["passed"; 10]);
+    assert_eq!(run["result"]["status"], "passed");
+}
+
+#[test]
+fn a_step_with_no_line_in_the_pending_answer_stays_pending() {
+    let sandbox = Sandbox::new();
+    let mut words = ["pass"; 10];
+    words[8] = "pending";
+    words[9] = "pending";
+    let run = drive_run(
+        &sandbox,
+        json!({
+            "answers": [path(words), answer(&[(10, "pass")])],
+            "clock": [1000, 1600],
+            "running": [true],
+        }),
+    );
+
+    assert!(prompts(&run)[1].contains("the steps 9, 10 of the path pending"));
+    assert_eq!(states(&run)[8..], ["pending", "passed"]);
+    assert_eq!(evidence(&run, 9), "no line in the answer");
+    assert!(run["result"]["findings"].as_array().unwrap().is_empty());
+    assert_eq!(
+        header(&run),
+        "drive 9 passed · 0 failed · 1 pending · orda abc1234 · project qa"
+    );
+}
+
+#[test]
+fn a_path_answer_in_another_form_fails_each_step_as_not_reached() {
+    let sandbox = Sandbox::new();
+    let cases = [
+        (
+            answer(&[(2, "pass"), (1, "pass")]),
+            "the line for the step 1 comes after the line for the step 2",
+        ),
+        (
+            answer(&[(1, "pass"), (1, "fail")]),
+            "the line for the step 1 comes after the line for the step 1",
+        ),
+        (
+            answer(&[(11, "pass")]),
+            "the path has a line for the step 11, which was not asked",
+        ),
+        (
+            answer(&[(1, "skip")]),
+            "the line `1 skip: evidence 1 `screen`` is not `<n> pass|fail|pending: <evidence>`",
+        ),
+        (
+            "## findings\nnone\n## path\nnone\n## not tested\nnone\n".to_owned(),
+            "the section `## findings` comes where `## path` must come",
+        ),
+    ];
+    for (first, why) in cases {
+        let run = drive_run(
+            &sandbox,
+            json!({ "answers": [first], "clock": [1000], "running": [] }),
+        );
+
+        assert_eq!(prompts(&run).len(), 1);
+        assert_eq!(states(&run), ["failed"; 10]);
+        assert_eq!(evidence(&run, 3), "not reached");
+        assert_eq!(
+            header(&run),
+            "drive 0 passed · 10 failed · 0 pending · orda abc1234 · project qa"
+        );
+        assert_eq!(
+            run["result"]["failure"],
+            format!("the answer of the tester does not follow the form: {why}")
+        );
+    }
 }
