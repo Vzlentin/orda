@@ -36,4 +36,5 @@ mod terminal;
 mod thread;
 mod todos;
 mod vault;
+mod vault_git;
 mod workflows;

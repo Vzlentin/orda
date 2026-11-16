@@ -1441,6 +1441,42 @@ n new · tab library
  n new · P page · tab library · q quit                                                                                                                          
 ```
 
+## Home with a Git failure (40 columns)
+
+```text
+Orda  orda  main             2 needs you
+                                        
+? host    no host: start an agent with n
+? host    vault git: git init: No such… 
+                                        
+                                        
+n new · tab library                     
+```
+
+## Home with a Git failure (100 columns)
+
+```text
+ Orda   orda  main                                                                      2 needs you 
+                                                                                                    
+ ?  host      no host: start an agent with n                                                        
+ ?  host      vault git: git init: No such file or directory (os error 2)                           
+                                                                                                    
+                                                                                                    
+ n new · P page · tab library · q quit                                                              
+```
+
+## Home with a Git failure (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                  2 needs you 
+                                                                                                                                                                
+ ?  host      no host: start an agent with n                                                                                                                    
+ ?  host      vault git: git init: No such file or directory (os error 2)                                                                                       
+                                                                                                                                                                
+                                                                                                                                                                
+ n new · P page · tab library · q quit                                                                                                                          
+```
+
 ## Home with a contract (40 columns)
 
 ```text

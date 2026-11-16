@@ -13,7 +13,7 @@ use orda::model::parley::{self, ParleyState, Said, Sent, Took, ViewSize, ViewSta
 use orda::model::reply::Recipient;
 use orda::model::todo::Classifier;
 use orda::model::{
-    Agent, AgentPlace, AgentState, Host as Tree, Model, Project, Role, Runs, View, Watch,
+    Agent, AgentPlace, AgentState, HomeKey, Host as Tree, Model, Project, Role, Runs, View, Watch,
 };
 use orda::workflows::Id;
 use ratatui::crossterm::event::{Event, KeyCode};
@@ -1201,9 +1201,17 @@ fn opened(sandbox: &Sandbox, app: &mut App, count: usize) -> Vec<String> {
 /// The app on the parley view with its question, with `path` as the `PATH` of its `Env`.
 fn open_on(sandbox: &Sandbox, path: OsString) -> (Host, App) {
     let host = Host::serve(sandbox, "orda", &fixture("host"));
+    // With no `git` on `path`, the line of the Git failure comes first, and the parley line is under it.
+    let git = std::env::split_paths(&path).any(|dir| dir.join("git").is_file());
     let mut app = start_on(sandbox, Some(path));
     app.update(&Event::Resize(100, 30));
     wait_until(&mut app, "agents", |model| model.agents().len() == 2);
+    if !git {
+        wait_until(&mut app, "the Git line", |model| {
+            model.home().first().map(|line| line.key()) == Some(HomeKey::VaultGit)
+        });
+        press(&mut app, KeyCode::Down);
+    }
     press(&mut app, KeyCode::Enter);
     wait_until(
         &mut app,

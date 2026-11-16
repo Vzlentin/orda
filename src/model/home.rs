@@ -39,6 +39,8 @@ pub enum HostLine<'a> {
     Protocol { host: u64 },
     /// The error that ended the watch of the store.
     Store(&'a str),
+    /// The error of the last Git step of the folder of the project.
+    Git(&'a str),
 }
 
 impl HostLine<'_> {
@@ -48,6 +50,7 @@ impl HostLine<'_> {
             HostLine::Tree(_) => HomeKey::TreeWatch,
             HostLine::Protocol { .. } => HomeKey::Protocol,
             HostLine::Store(_) => HomeKey::StoreWatch,
+            HostLine::Git(_) => HomeKey::VaultGit,
         }
     }
 
@@ -59,20 +62,21 @@ impl HostLine<'_> {
         "host"
     }
 
-    /// What to do with no host, the error of a watch, or the protocol numbers of Orda and of the host.
+    /// What to do with no host, the error of a watch or of Git, or the protocol numbers of Orda and of the host.
     pub fn title(self) -> String {
         match self {
             HostLine::Absent => NO_HOST.to_owned(),
             HostLine::Tree(error) => format!("tree watch: {error}"),
             HostLine::Protocol { host } => format!("protocol: Orda {VERSION}, host {host}"),
             HostLine::Store(error) => format!("store watch: {error}"),
+            HostLine::Git(error) => format!("vault git: {error}"),
         }
     }
 }
 
 /// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
 /// run, the map before the run of a start, the slug of a contract, the ID of a todo, of a held action, of the message
-/// of a wait, or of an open rule, or the degraded state of the host.
+/// of a wait, or of an open rule, or the degraded state of the host or of the Git repository of the project folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
     Agent(String),
@@ -87,6 +91,7 @@ pub enum HomeKey {
     TreeWatch,
     Protocol,
     StoreWatch,
+    VaultGit,
 }
 
 /// What `enter` opens on a line of home.
@@ -225,7 +230,8 @@ impl HomeLine<'_> {
 
 impl Model {
     /// The degraded states of the host: no host, the error that ended the watch of the tree, or its protocol number
-    /// while the tree is watched with a number other than Orda's, then the error that ended the watch of the store.
+    /// while the tree is watched with a number other than Orda's, then the error that ended the watch of the store,
+    /// then the error of the last Git step of the folder of the project.
     fn host_lines(&self) -> impl Iterator<Item = HostLine<'_>> {
         let tree = match &self.host {
             Link::Absent => Some(HostLine::Absent),
@@ -237,6 +243,18 @@ impl Model {
 
         tree.into_iter()
             .chain(self.store.error().map(HostLine::Store))
+            .chain(self.vault_git.as_deref().map(HostLine::Git))
+    }
+
+    /// Takes the end of a Git step of the folder of `project`: its error gives the line of home, and none clears it.
+    /// Gives whether the line of the selected project changed, so that a Git step that succeeds again ends no wait.
+    pub fn vault_git(&mut self, project: &str, error: Option<String>) -> bool {
+        if project != self.project().name || self.vault_git == error {
+            return false;
+        }
+        self.vault_git = error;
+
+        true
     }
 
     /// The lines of home: the degraded states of the host, the held actions, the open rules, the contracts of the

@@ -31,7 +31,7 @@ use crate::project::{self, ReadThread, Request, Store};
 use crate::projects::{self, Error};
 use crate::runs::{self, Ask, Opened, Read, Reader};
 use crate::start::{self, Started};
-use crate::vault::Writer;
+use crate::vault::{Tracked, Writer};
 use crate::views;
 use crate::watch::{Link, Report, Watcher};
 
@@ -79,6 +79,14 @@ pub enum Message {
     Ran(Ran),
     /// A change of a prompt or a script of a map before a run by the editor.
     Edited(Edited),
+    /// The end of a Git step of the folder of a project.
+    Git(Tracked),
+}
+
+impl From<Tracked> for Message {
+    fn from(tracked: Tracked) -> Message {
+        Message::Git(tracked)
+    }
 }
 
 impl From<Edited> for Message {
@@ -653,8 +661,10 @@ impl App {
     }
 
     /// Takes a read of the runs, and gives whether it is of the selected project. Each read that it takes reads the map
-    /// of a run that has not ended again, on a thread.
+    /// of a run that has not ended again, on a thread. Each read, also a failed one, commits the changes of the folder
+    /// of its project on the thread of the writer.
     fn read_runs(&mut self, read: Read) -> bool {
+        self.writer.commit(&read.project);
         let took = self.model.read(&read.project, read.runs);
 
         if took && let Some(id) = self.model.follow() {
@@ -716,6 +726,7 @@ impl App {
                         .looked(&looked.project, &looked.target, looked.seen)
                 }
                 Message::Note(noted) => self.model.noted(&noted.project, noted.note),
+                Message::Git(tracked) => self.model.vault_git(&tracked.project, tracked.error),
                 Message::Heard(heard) => self.heard(heard),
                 Message::Loaded(loaded) => self.loaded(loaded),
                 Message::Shelved(parleys) => {

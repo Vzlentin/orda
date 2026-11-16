@@ -1,10 +1,12 @@
-//! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, and the files
-//! `vault/rules.md` that Orda writes from the store, on a thread of its own.
+//! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, the file
+//! `vault/rules.md` that Orda writes from the store, and the local Git repository of the folder and its commits, on a
+//! thread of its own.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
 
@@ -139,6 +141,80 @@ fn write_read_only(path: &Path, text: &str) -> io::Result<()> {
     fs::set_permissions(path, permissions)
 }
 
+/// The `git` command with `args` in the folder `directory`, with the identity of Orda and no hook or signature, so
+/// that it does not depend on the Git config of the machine, and with no `GIT_*` variable of Orda, such as the
+/// `GIT_DIR` of a hook, so that it acts only on the repository of `directory`.
+fn git(env: &Env, directory: &Path, args: &[&str]) -> Command {
+    let mut command = env.command("git");
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command
+        .current_dir(directory)
+        .args(["-c", "user.name=orda", "-c", "user.email=orda@localhost"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(["-c", "core.hooksPath=/dev/null"])
+        .args(args);
+    command
+}
+
+/// Makes the folder of `project` a Git repository when it has no `.git`, checks its files with `git status
+/// --porcelain`, and when a file changed, stages each change and commits the staged files with their lines of `git
+/// status --porcelain` as the message. It commits nothing when no file changed, except the empty root commit `init`
+/// after an init. Its error is the error line of the `git` command that failed, such as `git init: <error>` when `git`
+/// does not start.
+pub fn commit(env: &Env, project: &str) -> Result<(), String> {
+    let directory = directory(env, project);
+    let run = |args: &[&str], label: &str| env::run(git(env, &directory, args), label);
+
+    let init = !directory.join(".git").exists();
+    if init {
+        run(&["init", "-q"], "git init")?;
+    }
+
+    // `--untracked-files` overrides the config, which can hide the new files.
+    let changed = !run(
+        &["status", "--porcelain", "--untracked-files=all"],
+        "git status",
+    )?
+    .is_empty();
+    let staged = if changed {
+        run(&["add", "-A"], "git add")?;
+        // Another writer can change a file after `git add`: the message names only the staged files.
+        let status = run(
+            &["status", "--porcelain", "--untracked-files=no"],
+            "git status",
+        )?;
+        String::from_utf8_lossy(&status)
+            .lines()
+            .filter(|line| !line.starts_with(' '))
+            .collect::<Vec<_>>()
+            .join("\n")
+    } else {
+        String::new()
+    };
+
+    if !staged.is_empty() {
+        run(&["commit", "-q", "-m", &staged], "git commit")?;
+    } else if init {
+        run(
+            &["commit", "-q", "--allow-empty", "-m", "init"],
+            "git commit",
+        )?;
+    }
+
+    Ok(())
+}
+
+/// The end of a Git step of the folder of `project`: its error, or none when it succeeded.
+#[derive(Debug)]
+pub struct Tracked {
+    pub project: String,
+    pub error: Option<String>,
+}
+
 /// A job of the `Writer`.
 #[derive(Debug)]
 enum Job {
@@ -146,10 +222,13 @@ enum Job {
     Make(String),
     /// Write `rules.md` of the vault of the project from the lists.
     Write(String, Lists),
+    /// Commit the changes of the folder of the project.
+    Commit(String),
 }
 
-/// The thread that makes the folders of the projects and writes their `rules.md`, one job at a time in order, so that
-/// an older text never replaces a newer one. Its drop waits for the job that runs, so that no write stops half way.
+/// The thread that makes the folders of the projects, writes their `rules.md` and commits their changes, one job at a
+/// time in order, so that an older text never replaces a newer one. Its drop waits for the job that runs, so that no
+/// write stops half way.
 #[derive(Debug)]
 pub struct Writer {
     jobs: Option<Sender<Job>>,
@@ -157,8 +236,13 @@ pub struct Writer {
 }
 
 impl Writer {
-    /// Starts the thread, which sends the error of a job to `reports` as a failed note of its project.
-    pub fn start<M: From<Noted> + Send + 'static>(env: Env, reports: Sender<M>) -> Writer {
+    /// Starts the thread, which sends the error of a make or a write to `reports` as a failed note of its project.
+    /// After each make or write that succeeds, and for each commit job, it commits the changes of the folder, and sends
+    /// the end of the Git step to `reports`.
+    pub fn start<M: From<Noted> + From<Tracked> + Send + 'static>(
+        env: Env,
+        reports: Sender<M>,
+    ) -> Writer {
         let (jobs, received) = mpsc::channel();
 
         let thread = thread::spawn(move || {
@@ -166,15 +250,20 @@ impl Writer {
                 let (done, project) = match job {
                     Job::Make(project) => (make(&env, &project), project),
                     Job::Write(project, lists) => (write(&env, &project, &lists), project),
+                    Job::Commit(project) => (Ok(()), project),
                 };
 
-                if let Err(error) = done {
-                    // The send fails only when the app ended, and then no one waits for the note.
-                    let _ = reports.send(M::from(Noted {
+                // The send fails only when the app ended, and then no one waits for the report.
+                let _ = match done {
+                    Ok(()) => {
+                        let error = commit(&env, &project).err();
+                        reports.send(M::from(Tracked { project, error }))
+                    }
+                    Err(error) => reports.send(M::from(Noted {
                         project,
                         note: Note::Failed(error),
-                    }));
-                }
+                    })),
+                };
             }
         });
 
@@ -192,6 +281,11 @@ impl Writer {
     /// Writes `rules.md` of the vault of `project` from `store` on the thread.
     pub fn write(&self, project: &str, store: &Store) {
         self.send(Job::Write(project.to_owned(), Lists::of(store)));
+    }
+
+    /// Commits the changes of the folder of `project` on the thread.
+    pub fn commit(&self, project: &str) {
+        self.send(Job::Commit(project.to_owned()));
     }
 
     fn send(&self, job: Job) {

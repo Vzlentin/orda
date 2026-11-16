@@ -536,6 +536,8 @@ pub struct Model {
     host: Host,
     /// The watch of the store of the host.
     store: Link<Store>,
+    /// The error of the last Git step of the folder of the project, until a Git step succeeds.
+    vault_git: Option<String>,
     view: View,
     /// The line of the cursor of home, until it moves.
     cursor: Option<HomeKey>,
@@ -577,6 +579,7 @@ impl Model {
             error: None,
             host: Link::default(),
             store: Link::default(),
+            vault_git: None,
             view: View::Home,
             cursor: None,
             note: None,
@@ -890,10 +893,11 @@ impl Model {
     }
 
     /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change shows the runs of
-    /// the last read of that project, or `reading…` until its first read, empties the starts of `R` and the error,
-    /// which are of the other project, has no host and no store until the watches start again, closes the draft line,
-    /// and goes back from an agent and from a map to the view that opened the map, or to home from khan, from a
-    /// parley, from a map before a run and from the views of the store. It does nothing when no project is there.
+    /// the last read of that project, or `reading…` until its first read, empties the starts of `R`, the error and the
+    /// Git error, which are of the other project, has no host and no store until the watches start again, closes the
+    /// draft line, and goes back from an agent and from a map to the view that opened the map, or to home from khan,
+    /// from a parley, from a map before a run and from the views of the store. It does nothing when no project is
+    /// there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
         if index >= self.projects.len() {
             return false;
@@ -907,6 +911,7 @@ impl Model {
             self.error = None;
             self.host = Link::default();
             self.store = Link::default();
+            self.vault_git = None;
             self.draft = None;
             self.close_parley();
             self.close_agent();
