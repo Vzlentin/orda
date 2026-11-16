@@ -1,0 +1,192 @@
+// The fixture check: `node fixture-check.mjs <harness> <workflows>` takes two checkouts built with `npm ci`, and fails
+// when a recorded file of tests/fixtures does not match its schema in them, or when a file is in no row of ROWS, in more
+// than one row, or named by a row but missing. A value matches a schema when a branch of the schema checks it and its
+// clean by that branch removes nothing, so that an unknown key also fails.
+import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { createRequire } from "node:module"
+import { dirname, join, relative, resolve } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+
+const [harness, workflows] = process.argv.slice(2)
+const FIXTURES = join(dirname(dirname(fileURLToPath(import.meta.url))), "tests/fixtures")
+
+function load(path) {
+	return import(pathToFileURL(resolve(path)).href)
+}
+
+function walk(dir) {
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name)
+		return entry.isDirectory() ? walk(path) : [relative(FIXTURES, path)]
+	})
+}
+
+function exact(object, keys) {
+	return typeof object === "object" && object !== null && Object.keys(object).sort().join() === keys.join()
+}
+
+function values(file, unwrap) {
+	const text = readFileSync(join(FIXTURES, file), "utf8")
+	if (unwrap === "one") return [["", JSON.parse(text)]]
+	if (unwrap === "array") return JSON.parse(text).map((value, index) => [`[${index}]`, value])
+	return text
+		.split("\n")
+		.map((line, index) => [`:${index + 1}`, line])
+		.filter(([, line]) => line.trim() !== "")
+		.map(([at, line]) => {
+			const record = JSON.parse(line)
+			if (unwrap === "reply") {
+				if (!exact(record, ["ok", "value"]) || record.ok !== true) throw new Error(`${file}${at} is not {ok:true, value}`)
+				return [at, record.value]
+			}
+			if (!exact(record, ["event"])) throw new Error(`${file}${at} is not {event}`)
+			return [at, record.event]
+		})
+}
+
+function extra(value, clean, path = "") {
+	if (typeof value !== "object" || value === null) return []
+	return Object.keys(value).flatMap((key) =>
+		clean !== null && typeof clean === "object" && key in clean
+			? extra(value[key], clean[key], `${path}/${key}`)
+			: [`${path}/${key}`],
+	)
+}
+
+try {
+	if (harness === undefined || workflows === undefined) {
+		throw new Error("usage: node tools/fixture-check.mjs <harness> <workflows>")
+	}
+	const { Value } = await load(createRequire(resolve(workflows, "package.json")).resolve("typebox/value"))
+	const P = await load(join(harness, "dist/protocol/index.js"))
+	const { LISTED } = await load(join(workflows, "dist/cli/commands/list.js"))
+	const { SHOWN } = await load(join(workflows, "dist/cli/commands/show.js"))
+	const { CATALOG_ENTRY } = await load(join(workflows, "dist/cli/commands/outline.js"))
+
+	const ROWS = [
+		{
+			files: ["built", "contract", "home", "library", "map", "new", "recorded"].map((dir) => `${dir}/list.json`),
+			schema: LISTED,
+			unwrap: "array",
+		},
+		{
+			files: [
+				"built/show-20261113T130002-b0b0b002.json",
+				"map/show-20261109T074611-83f4987b.json",
+				"map/show-20261116T070900-5e6f7a8b.json",
+				"recorded/show-20261109T074611-83f4987b.json",
+				"recorded/show-20261111T013051-f7407333.json",
+				"recorded/show-20261111T035447-ee47717c.json",
+				"recorded/show-20261111T035517-c535672c.json",
+				"recorded/show-20261111T080954-93273ab7.json",
+			],
+			schema: SHOWN,
+			unwrap: "one",
+		},
+		{ files: ["new/outline.json"], schema: CATALOG_ENTRY, unwrap: "array" },
+		{ files: ["new/outline-ship.json", "new/outline-bad.json"], schema: CATALOG_ENTRY, unwrap: "one" },
+		{ files: ["host/held.jsonl"], schema: P.HeldAction, unwrap: "reply" },
+		{ files: ["host/message.jsonl"], schema: P.Message, unwrap: "reply" },
+		{ files: ["host/rule.jsonl"], schema: P.Rule, unwrap: "reply" },
+		{
+			files: ["host/thread.jsonl", "page/thread-8.jsonl", "page/thread-9.jsonl", "page/thread-10.jsonl"],
+			schema: P.ThreadMessages,
+			unwrap: "reply",
+		},
+		{ files: ["host/todo.jsonl"], schema: P.Todo, unwrap: "reply" },
+		{
+			files: ["host", "page", "project", "store"].map((dir) => `${dir}/watch-project.jsonl`),
+			schema: P.ProjectState,
+			unwrap: "reply",
+		},
+		{ files: ["host", "page", "store"].map((dir) => `${dir}/watch-tree.jsonl`), schema: P.TreeReply, unwrap: "reply" },
+		{ files: ["project/events.jsonl"], schema: P.ProjectEvent, unwrap: "event" },
+		{
+			files: ["hello", "spawn", "input", "stop"].map((name) => `host/${name}.jsonl`),
+			skip: "harness has no schema for these replies, only TypeScript types",
+		},
+		{
+			files: ["769", "7f3a9c01", "agent", "c0ffee02", "d3448c"].map((handle) => `host/watch-${handle}.jsonl`),
+			skip: "harness has no schema for ConversationView and ChildInfo, only TypeScript types",
+		},
+		{
+			files: [
+				"bin/harness",
+				"bin/hc",
+				"browser/open",
+				"browser/xdg-open",
+				"git/git",
+				"drive-run.mjs",
+				"editor.sh",
+				"workflows.sh",
+			],
+			skip: "a fake command or a test script, not stack output",
+		},
+		{
+			files: [
+				"harness-contract.json",
+				"levels-and-shades-contract.json",
+				"levels-and-shades-goal.json",
+				"levels-and-shades-read-back.json",
+				"levels-and-shades.json",
+				"levels-and-shades.views/3.html",
+				"levels-and-shades.views/3.txt",
+				"no-project-contract.json",
+				"orda-agents-a-todo-and-a-view.json",
+				"the-map-of-a-run.json",
+			].map((name) => `parley/${name}`),
+			skip: "parley files, not stack output",
+		},
+		{
+			files: ["campaign", "fix", "implement", "judge", "optimize", "rpi", "ship", "thermoloop"].map(
+				(name) => `scripts/${name}.js`,
+			),
+			skip: "workflow scripts, not stack output",
+		},
+	]
+
+	const failures = []
+	const found = walk(FIXTURES).sort()
+	for (const file of found) {
+		const rows = ROWS.filter((row) => row.files.includes(file))
+		if (rows.length === 0) failures.push(`${file} is in no row of tools/fixture-check.mjs`)
+		if (rows.length > 1) failures.push(`${file} is in ${rows.length} rows of tools/fixture-check.mjs`)
+	}
+	for (const row of ROWS) {
+		for (const file of row.files) {
+			if (!existsSync(join(FIXTURES, file))) failures.push(`${file} is named by a row but is missing`)
+		}
+	}
+
+	let checked = 0
+	for (const row of ROWS.filter((row) => row.schema !== undefined)) {
+		const branches = row.schema.anyOf ?? [row.schema]
+		for (const file of row.files.filter((file) => existsSync(join(FIXTURES, file)))) {
+			let entries
+			try {
+				entries = values(file, row.unwrap)
+			} catch (error) {
+				failures.push(String(error?.message ?? error))
+				continue
+			}
+			for (const [at, value] of entries) {
+				checked += 1
+				const cleans = branches.map((branch) => Value.Clean(branch, Value.Clone(value)))
+				const pass = branches.some((branch, index) => Value.Check(branch, value) && Value.Equal(cleans[index], value))
+				if (pass) continue
+				const why = branches.map((branch, index) => {
+					const errors = [...Value.Errors(branch, value)].map((error) => `${error.instancePath} ${error.message}`)
+					const keys = Value.Check(branch, value) ? extra(value, cleans[index]) : []
+					return `  branch ${index}: ${errors.length > 0 ? errors.join("; ") : "checks"}${keys.length > 0 ? `; extra keys ${keys.join(", ")}` : ""}`
+				})
+				failures.push(`${file}${at} does not match its schema\n${why.join("\n")}`)
+			}
+		}
+	}
+
+	if (failures.length > 0) throw new Error(failures.join("\n"))
+	console.log(`${found.length} fixture files, ${checked} values checked`)
+} catch (error) {
+	console.error(String(error?.message ?? error))
+	process.exitCode = 1
+}
