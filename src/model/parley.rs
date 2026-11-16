@@ -1,5 +1,5 @@
 //! The parley view: the last question of a parley agent, with its sketch and its options, or the terms of its parley
-//! file, and the keys that answer it.
+//! file, the rows of the view that show, and the keys that answer it.
 
 use super::agent::{Note, Target};
 use super::ask::{Ask, Choice};
@@ -23,17 +23,6 @@ const CORRECT: char = 't';
 
 /// The answer of `enter` on the read-back, which confirms the terms.
 const OK: &str = "ok";
-
-/// The rows of the parley view that show.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scroll {
-    /// From this row, which stops when the last row shows.
-    Row(usize),
-    /// The last rows, whatever their number.
-    Last,
-    /// The last rows, but from the label of the last answer to a `?` or an `A` at most, so that the label is in view.
-    FromLabel,
-}
 
 /// An answer of an agent: the ID of its entry, and its text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -288,7 +277,18 @@ pub struct ParleyView {
     /// Its parley file, at its last read.
     pub file: Option<File>,
     /// The rows of the view that show.
-    pub scroll: Scroll,
+    pub scroll: ParleyScroll,
+}
+
+/// The rows of the parley view that show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParleyScroll {
+    /// From this row, which stops when the last row shows.
+    Row(usize),
+    /// The last rows, whatever their number.
+    Last,
+    /// The last rows, but from the label of the last answer to a `?` or an `A` at most, so that the label is in view.
+    FromLabel,
 }
 
 impl ParleyView {
@@ -309,7 +309,7 @@ impl ParleyView {
             sent: None,
             pending: false,
             file,
-            scroll: Scroll::Row(0),
+            scroll: ParleyScroll::Row(0),
         }
     }
 
@@ -469,9 +469,9 @@ impl Model {
         });
         if matches!(view.stage(), ViewStage::Question | ViewStage::Behind) {
             view.scroll = if asked.is_some() {
-                Scroll::FromLabel
+                ParleyScroll::FromLabel
             } else {
-                Scroll::Last
+                ParleyScroll::Last
             };
         }
 
@@ -498,8 +498,8 @@ impl Model {
         let stage = view.stage();
         if before != Some(stage) {
             view.scroll = match stage {
-                ViewStage::Question | ViewStage::Behind => Scroll::Last,
-                ViewStage::ReadBack | ViewStage::Contract => Scroll::Row(0),
+                ViewStage::Question | ViewStage::Behind => ParleyScroll::Last,
+                ViewStage::ReadBack | ViewStage::Contract => ParleyScroll::Row(0),
             };
         }
         let contract = stage == ViewStage::Contract;
@@ -538,7 +538,7 @@ impl Model {
             return;
         }
 
-        view.scroll = Scroll::Row(to.scroll(first, overflow));
+        view.scroll = ParleyScroll::Row(to.scroll(first, overflow));
     }
 
     /// The answer of the key `key` in the parley view, while its agent waits: on a question, see `question_answer`; on
@@ -563,7 +563,7 @@ impl Model {
         match answer {
             Answer::Send(text, sent) => {
                 if matches!(sent, Sent::Asked(_)) && view.stage() == ViewStage::Question {
-                    view.scroll = Scroll::Last;
+                    view.scroll = ParleyScroll::Last;
                 }
                 view.send(sent, &text, size)
             }

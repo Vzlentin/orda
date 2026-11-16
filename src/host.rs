@@ -579,7 +579,7 @@ impl Todo {
 }
 
 impl Watched {
-    /// What its agent is: its model, its todos and its last answer.
+    /// What its agent is: its model, its todos, its last answer and whether it ended.
     pub fn seen(&self) -> Seen {
         let child = &self.child;
 
@@ -587,6 +587,7 @@ impl Watched {
             model: format!("{}/{} · {}", child.provider, child.model, child.thinking),
             todos: self.view.todos().iter().map(Todo::task).collect(),
             answer: self.view.said().map(|said| Answer::Text(said.text)),
+            ended: child.state == ChildState::Ended,
         }
     }
 }

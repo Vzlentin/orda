@@ -10,7 +10,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::marks::{self, Marked};
 use super::{MUTED, TEXT, color};
-use crate::model::agent::{AgentView, Answer};
+use crate::model::agent::{AgentView, Answer, Scroll};
 
 /// The key line of the agent view.
 const KEYS: &str = "↑↓ scroll · o open in Pi, beside Orda · esc up";
@@ -55,23 +55,34 @@ pub fn status(agent: &AgentView, short: bool) -> Vec<Span<'static>> {
         .collect()
 }
 
-/// The rows of `agent` in `area` that do not fit, in a terminal of `terminal`. A terminal with no body gives none.
-pub fn overflow(agent: &AgentView, terminal: Size) -> usize {
-    super::body(Rect::from((Position::ORIGIN, terminal))).map_or(0, |body| {
-        lines(agent, usize::from(body.width))
+/// The rows of `agent` in a terminal of `terminal`: the first row that shows, and the rows that do not fit. A terminal
+/// with no body gives none.
+pub fn shown(agent: &AgentView, terminal: Size) -> (usize, usize) {
+    super::body(Rect::from((Position::ORIGIN, terminal))).map_or((0, 0), |body| {
+        let over = lines(agent, usize::from(body.width))
             .len()
-            .saturating_sub(usize::from(body.height))
+            .saturating_sub(usize::from(body.height));
+        (first_row(agent.scroll, over), over)
     })
 }
 
-/// Draws the lines of `agent` in `area`, from the scroll of the view, which stops when the last line shows.
+/// The first row that shows at the scroll `scroll`, with `over` rows that do not fit: it stops when the last line
+/// shows, and the last rows follow the end.
+fn first_row(scroll: Scroll, over: usize) -> usize {
+    match scroll {
+        Scroll::Row(row) => row.min(over),
+        Scroll::Last => over,
+    }
+}
+
+/// Draws the lines of `agent` in `area`, from the first row that shows.
 pub fn draw(frame: &mut Frame, area: Rect, agent: &AgentView) {
     let lines = lines(agent, usize::from(area.width));
     let over = lines.len().saturating_sub(usize::from(area.height));
 
     for (line, y) in lines
         .into_iter()
-        .skip(agent.scroll.min(over))
+        .skip(first_row(agent.scroll, over))
         .zip(area.top()..area.bottom())
     {
         frame.render_widget(line, Rect::new(area.x, y, area.width, 1));

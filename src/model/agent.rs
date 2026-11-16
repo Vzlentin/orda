@@ -1,11 +1,21 @@
 //! The agent view: an agent of a run at the last level of its map, or khan from home, with its name, its model, its
-//! prompt, its todos and its answer. Also what `o` opens in Pi, and the note that it leaves on the key line.
+//! prompt, its todos and its answer, the rows of the view that show, and the reads of the agent while the view shows.
+//! Also what `o` opens in Pi, and the note that it leaves on the key line.
 
 use serde_json::Value;
 
 use super::map::{Move, Try};
 use super::walk::Map;
 use super::{Agent, HomeLine, Mark, Model, Open, Role, View};
+
+/// The rows of the agent view that show.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Scroll {
+    /// From this row, which stops when the last row shows.
+    Row(usize),
+    /// The last rows, whatever their number.
+    Last,
+}
 
 /// The target of a `watch` and of `harness attach`: a child by handle, or a conversation by ID.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,8 +61,8 @@ pub struct Leaf {
     pub answer: Option<Answer>,
 }
 
-/// What the host says of an agent: its model, its todos and its last answer. The name of the view stays the role of
-/// the agent.
+/// What the host says of an agent: its model, its todos, its last answer and whether it ended. The name of the view
+/// stays the role of the agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seen {
     /// `<provider>/<model> · <thinking>`.
@@ -60,6 +70,18 @@ pub struct Seen {
     pub todos: Vec<Task>,
     /// The text of its last assistant message.
     pub answer: Option<Answer>,
+    pub ended: bool,
+}
+
+/// The reads of the agent of the agent view on the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reads {
+    /// A read runs.
+    Reading,
+    /// No read runs, and the next read of the runs or of the tree reads the agent again.
+    Waiting,
+    /// The last read saw that the agent ended, or failed: the agent is not read again.
+    Over,
 }
 
 /// The view that `esc` goes back to from the agent view.
@@ -87,8 +109,11 @@ pub struct AgentView {
     pub prompt: Option<String>,
     pub todos: Vec<Task>,
     pub answer: Option<Answer>,
-    /// The first row of the view that shows.
-    pub scroll: usize,
+    /// Whether the answer is the result of an ask from workflows, which the reads of the host do not change.
+    pub asked: bool,
+    /// The rows of the view that show: the last rows follow the end of the view.
+    pub scroll: Scroll,
+    pub reads: Reads,
 }
 
 impl AgentView {
@@ -105,7 +130,9 @@ impl AgentView {
             prompt: Some(agent.title.clone()),
             todos: agent.todos.clone(),
             answer: None,
-            scroll: 0,
+            asked: false,
+            scroll: Scroll::Row(0),
+            reads: Reads::Reading,
         }
     }
 
@@ -128,19 +155,21 @@ impl AgentView {
             prompt: leaf.prompt.clone(),
             todos: Vec::new(),
             answer: leaf.answer.clone(),
-            scroll: 0,
+            asked: leaf.answer.is_some(),
+            scroll: Scroll::Row(0),
+            reads: Reads::Reading,
         }
     }
 
-    /// Takes what the host says of the agent: its model, its todos when the view has none, and its last answer when the
-    /// view has none.
+    /// Takes what the host says of the agent: its model, its todos when the view has none, and its last answer when it
+    /// has one and the answer of the view is not the result of an ask.
     fn see(&mut self, seen: Seen) {
         self.model = seen.model;
 
         if self.todos.is_empty() {
             self.todos = seen.todos;
         }
-        if self.answer.is_none() {
+        if !self.asked && seen.answer.is_some() {
             self.answer = seen.answer;
         }
     }
@@ -184,11 +213,32 @@ impl Model {
         };
     }
 
-    /// `↑` or `↓` in the agent view: scrolls it by a row, from the top to `overflow`, the rows that do not fit.
-    pub fn scroll_agent(&mut self, to: Move, overflow: usize) {
+    /// `↑` or `↓` in the agent view: scrolls it by a row from `first`, the first row that shows, from the top to
+    /// `overflow`, the rows that do not fit. When its last row shows, the view follows its end.
+    pub fn scroll_agent(&mut self, to: Move, first: usize, overflow: usize) {
         if let View::Agent(view) = &mut self.view {
-            view.scroll = to.scroll(view.scroll, overflow);
+            let row = to.scroll(first, overflow);
+            view.scroll = if overflow > 0 && row == overflow {
+                Scroll::Last
+            } else {
+                Scroll::Row(row)
+            };
         }
+    }
+
+    /// At a read of the runs or of the tree, the agent of the agent view to read again: while it has not ended, and no
+    /// read of it runs.
+    pub fn reread_agent(&mut self) -> Option<Target> {
+        let View::Agent(view) = &mut self.view else {
+            return None;
+        };
+
+        if view.reads != Reads::Waiting {
+            return None;
+        }
+        view.reads = Reads::Reading;
+
+        Some(view.target.clone())
     }
 
     /// What `o` opens in Pi: the agent of the agent view, or of the line of the cursor of home: khan, a parley, or the
@@ -216,9 +266,15 @@ impl Model {
         }
     }
 
-    /// Takes what the host of `project` says of the agent `target`, or the error of its watch as a note, while the agent
-    /// view of `target` shows, and gives whether it took it.
-    pub fn looked(&mut self, project: &str, target: &Target, seen: Result<Seen, String>) -> bool {
+    /// Takes what the host of `project` says of the agent `target`, nothing when no host listens, or the error of its
+    /// watch as a note, while the agent view of `target` shows, and gives whether it took it. A read that sees that the
+    /// agent ended, and a read that fails, are the last.
+    pub fn looked(
+        &mut self,
+        project: &str,
+        target: &Target,
+        seen: Result<Option<Seen>, String>,
+    ) -> bool {
         if project != self.project().name {
             return false;
         }
@@ -230,8 +286,19 @@ impl Model {
             return false;
         }
         match seen {
-            Ok(seen) => agent.see(seen),
-            Err(error) => self.note = Some(Note::Failed(error)),
+            Ok(Some(seen)) => {
+                agent.reads = if seen.ended {
+                    Reads::Over
+                } else {
+                    Reads::Waiting
+                };
+                agent.see(seen);
+            }
+            Ok(None) => agent.reads = Reads::Waiting,
+            Err(error) => {
+                agent.reads = Reads::Over;
+                self.note = Some(Note::Failed(error));
+            }
         }
 
         true

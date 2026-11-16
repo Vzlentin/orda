@@ -13,7 +13,8 @@ use super::marks::{self, Marked};
 use super::{BACKGROUND, MUTED, TEXT, color, cut};
 use crate::model::ask::Ask;
 use crate::model::parley::{
-    Aside, Asked, MY_PLAN, OWN_WORDS, ParleyState, ParleyView, Scroll, Sent, ViewSize, ViewStage,
+    Aside, Asked, MY_PLAN, OWN_WORDS, ParleyScroll, ParleyState, ParleyView, Sent, ViewSize,
+    ViewStage,
 };
 use crate::model::{Mark, Role};
 use crate::parley::Term;
@@ -368,12 +369,12 @@ pub fn shown(view: &ParleyView, room: ViewSize) -> (usize, usize) {
 
 /// The rows of `lines` in `rows` rows at the scroll `scroll`: the first row that shows, which stops when the last line
 /// shows, and the rows that do not fit. From the label, it is the row of the last label of an answer at most.
-fn first_row(scroll: Scroll, lines: &[(Line<'static>, bool)], rows: usize) -> (usize, usize) {
+fn first_row(scroll: ParleyScroll, lines: &[(Line<'static>, bool)], rows: usize) -> (usize, usize) {
     let over = lines.len().saturating_sub(rows);
     let first = match scroll {
-        Scroll::Row(row) => row.min(over),
-        Scroll::Last => over,
-        Scroll::FromLabel => {
+        ParleyScroll::Row(row) => row.min(over),
+        ParleyScroll::Last => over,
+        ParleyScroll::FromLabel => {
             let labels = [Asked::Explain, Asked::Page].map(|asked| label(asked).0);
             lines
                 .iter()

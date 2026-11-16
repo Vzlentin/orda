@@ -411,8 +411,8 @@ impl App {
                     self.model.scroll_parley(to, first, overflow);
                 }
                 View::Agent(view) => {
-                    let overflow = views::agent::overflow(view, self.size);
-                    self.model.scroll_agent(to, overflow);
+                    let (first, overflow) = views::agent::shown(view, self.size);
+                    self.model.scroll_agent(to, first, overflow);
                 }
                 View::Map(_) if views::short(self.size.width) => self.model.move_list(to),
                 View::Preview(_) if views::short(self.size.width) => {
@@ -665,8 +665,8 @@ impl App {
     }
 
     /// Takes a read of the runs, and gives whether it is of the selected project. Each read that it takes reads the map
-    /// of a run that has not ended again, on a thread. Each read, also a failed one, commits the changes of the folder
-    /// of its project on the thread of the writer.
+    /// of a run that has not ended again, and the agent of the agent view, each on a thread. Each read, also a failed
+    /// one, commits the changes of the folder of its project on the thread of the writer.
     fn read_runs(&mut self, read: Read) -> bool {
         self.writer.commit(&read.project);
         let took = self.model.read(&read.project, read.runs);
@@ -675,7 +675,18 @@ impl App {
             let project = self.model.project().clone();
             runs::open(self.env.clone(), project, id, self.sender.clone());
         }
+        if took {
+            self.reread_agent();
+        }
         took
+    }
+
+    /// Reads the agent of the agent view again on a thread, while it has not ended and no read of it runs.
+    fn reread_agent(&mut self) {
+        if let Some(target) = self.model.reread_agent() {
+            let project = self.model.project().name.clone();
+            pi::look(self.env.clone(), project, target, self.sender.clone());
+        }
     }
 
     /// Applies the keys held while the map read, in order, when the map is ready, and drops them when its read failed.
@@ -856,7 +867,7 @@ impl App {
     }
 
     /// Takes `report` when it is of the watcher of the selected project, and gives whether it took it. The runs are read
-    /// on the timer only while no watch runs.
+    /// on the timer only while no watch runs. Each report of the agents reads the agent of the agent view again.
     fn take(&mut self, report: Report<Update>) -> bool {
         let Some(update) = self.watches.tree.take(report) else {
             return false;
@@ -872,6 +883,7 @@ impl App {
                 if self.model.set_host(host) {
                     self.read_parley();
                 }
+                self.reread_agent();
             }
             Update::Runs => self.reader.ask(Ask::Again),
             Update::Parleys => parley::shelve(self.env.clone(), self.sender.clone()),

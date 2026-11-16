@@ -670,8 +670,9 @@ struct Shared {
 /// A fake harness host: a Unix socket at `<state>/harness/<project>/host.sock` that answers each request line with the
 /// lines of `<fixtures>/<type>.jsonl`, or of `<fixtures>/watch-<handle or conversation>.jsonl` for a `watch`, or of
 /// `<fixtures>/thread-<id>.jsonl` for a `thread` read when it exists, and with an error reply when the file does not
-/// exist. One thread serves each connection. The socket binds at `bind.sock` in the same folder, and takes the name
-/// `host.sock` once it listens, so that a client never finds a socket file that refuses it.
+/// exist. An empty file closes the connection with no reply. One thread serves each connection. The socket binds at
+/// `bind.sock` in the same folder, and takes the name `host.sock` once it listens, so that a client never finds a
+/// socket file that refuses it.
 pub struct Host {
     socket: PathBuf,
     shared: Arc<Shared>,
@@ -848,6 +849,11 @@ fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
                 format!("{{\"ok\":false,\"error\":\"Unknown request: {name}\"}}\n")
             });
 
+        if text.is_empty() {
+            // The connection that `push_watch` keeps would keep the socket open after a drop.
+            let _ = writer.shutdown(std::net::Shutdown::Both);
+            return;
+        }
         if writer.write_all(text.as_bytes()).is_err() {
             return;
         }

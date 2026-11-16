@@ -1,14 +1,20 @@
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
 use orda::app::App;
 use orda::env::Env;
+use orda::model::agent::Scroll;
 use orda::model::agent::{Above, Answer, Note, Target, Task};
 use orda::model::read::Read;
 use orda::model::{Mark, Model, View};
+use orda::watch::Link;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::{Color, Modifier};
+use serde_json::json;
 
 use crate::support::{
     Host, Sandbox, bold_split, copy, draw, fixture, press, presses, replace, rows, screen,
-    screen_of, terminal, wait_until,
+    screen_of, terminal, until, wait_until,
 };
 
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
@@ -224,7 +230,7 @@ fn a_watch_reply_that_does_not_parse_shows_its_error_on_the_key_line_of_the_agen
         "{\"ok\":true,\"value\":{\"view\":1}}\n",
     )
     .unwrap();
-    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    let host = Host::serve(&sandbox, "orda", &fixtures);
     let mut app = crate::support::start(&sandbox);
     wait_until(&mut app, "khan", |model| model.agents().len() == 2);
 
@@ -232,6 +238,14 @@ fn a_watch_reply_that_does_not_parse_shows_its_error_on_the_key_line_of_the_agen
     wait_until(&mut app, "the error of the look", |model| {
         model.note().is_some()
     });
+
+    // The watch that failed is the last.
+    let watched = watches(&host, KHAN);
+    for _ in 0..10 {
+        host.push("watch-tree", &khan_event("busy"));
+        app.receive(Duration::from_millis(50));
+    }
+    assert_eq!(watches(&host, KHAN), watched);
 
     assert!(matches!(app.model().view(), View::Agent(_)));
     assert_eq!(
@@ -311,7 +325,7 @@ fn up_and_down_scroll_the_agent_by_a_row_and_stop_at_its_ends() {
     let View::Agent(agent) = app.model().view() else {
         panic!("no agent");
     };
-    assert_eq!(agent.scroll, 13);
+    assert_eq!(agent.scroll, Scroll::Last);
     let bottom = screen_of(&app, 40, 10);
     assert_eq!(
         bottom[8],
@@ -531,5 +545,323 @@ fn a_json_answer_that_ends_with_blank_lines_has_no_blank_row_before_the_prompt()
     assert_eq!(
         screen_of(&app, 40, 14)[4..6],
         padded(&["answer   summary: done", "prompt   ## memory"], 40)
+    );
+}
+
+/// The ID of khan in the fixtures of `host`, and the file of the reply to its `watch`.
+const KHAN: &str = "7f3a9c01";
+const KHAN_WATCH: &str = "watch-7f3a9c01.jsonl";
+
+/// The answer of the agent view, if it shows one.
+fn answer(model: &Model) -> Option<&Answer> {
+    match model.view() {
+        View::Agent(agent) => agent.answer.as_ref(),
+        _ => None,
+    }
+}
+
+/// The recorded reply to the `watch` of khan, from `tests/fixtures/host`.
+fn khan_reply() -> String {
+    std::fs::read_to_string(fixture("host").join(KHAN_WATCH)).unwrap()
+}
+
+/// Writes `reply` as the reply to the `watch` of khan in `fixtures`, in one rename, so that the host of the test never
+/// reads half of it. An empty reply closes the connection.
+fn write_khan_reply(fixtures: &Path, reply: &str) {
+    let new = fixtures.join("watch-khan.new");
+    std::fs::write(&new, reply).unwrap();
+    std::fs::rename(new, fixtures.join(KHAN_WATCH)).unwrap();
+}
+
+/// Writes the reply to the `watch` of khan in `fixtures` with the state `state` and the answer `text`.
+fn reply_of_khan(fixtures: &Path, state: &str, text: &str) {
+    let reply = khan_reply()
+        .replace(
+            r#""text":"I start the campaign.""#,
+            &format!(r#""text":{}"#, serde_json::to_string(text).unwrap()),
+        )
+        .replace(
+            r#""name":"khan","state":"busy""#,
+            &format!(r#""name":"khan","state":"{state}""#),
+        );
+    write_khan_reply(fixtures, &reply);
+}
+
+/// The event of the tree that gives khan the state `state`, with its todos of the fixtures.
+fn khan_event(state: &str) -> String {
+    json!({ "event": { "nodes": [
+        { "id": KHAN, "parent": "agent", "name": "khan", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": [
+            { "id": 1, "text": "campaign · item 1 of 2", "state": "done" },
+            { "id": 2, "text": "campaign · item 2 of 2", "state": "doing" }
+        ] }
+    ] } })
+    .to_string()
+}
+
+/// Sends `event` on the watch of the tree and takes the messages of `app`, again and again, until `done` holds for its
+/// model. It fails after `READ`.
+fn push_until(host: &Host, app: &mut App, event: &str, what: &str, done: impl Fn(&Model) -> bool) {
+    until(
+        || {
+            if done(app.model()) {
+                return Some(());
+            }
+            host.push("watch-tree", event);
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || format!("no {what}"),
+    );
+}
+
+/// The `watch` requests of `target`, a handle or a conversation, that the host got.
+fn watches(host: &Host, target: &str) -> usize {
+    host.requests()
+        .iter()
+        .filter(|request| {
+            request["type"] == "watch"
+                && (request["handle"] == target || request["conversation"] == target)
+        })
+        .count()
+}
+
+/// The app with the host of a copy of the fixtures of `host`, on the agent view of khan after its first read.
+fn khan_view(sandbox: &Sandbox) -> (Host, PathBuf, App) {
+    let fixtures = copy(sandbox, "host");
+    let host = Host::serve(sandbox, "orda", &fixtures);
+    let mut app = crate::support::start(sandbox);
+    wait_until(&mut app, "khan", |model| model.agents().len() == 2);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    wait_until(&mut app, "look at khan", looked);
+    assert_eq!(
+        answer(app.model()),
+        Some(&Answer::Text("I start the campaign.".to_owned()))
+    );
+
+    (host, fixtures, app)
+}
+
+#[test]
+fn the_agent_view_shows_the_answer_that_comes_while_it_is_open() {
+    let sandbox = Sandbox::new();
+    let (host, fixtures, mut app) = khan_view(&sandbox);
+
+    reply_of_khan(
+        &fixtures,
+        "busy",
+        "The rule no-push-to-main is in my rules.",
+    );
+    push_until(
+        &host,
+        &mut app,
+        &khan_event("busy"),
+        "new answer",
+        |model| {
+            answer(model)
+                == Some(&Answer::Text(
+                    "The rule no-push-to-main is in my rules.".to_owned(),
+                ))
+        },
+    );
+
+    assert_eq!(
+        screen_of(&app, 100, 10)[6],
+        format!(
+            "{:100}",
+            " answer   The rule no-push-to-main is in my rules."
+        )
+    );
+}
+
+#[test]
+fn the_agent_view_of_a_khan_that_ends_reads_it_a_last_time_and_stays_open() {
+    let sandbox = Sandbox::new();
+    let (host, fixtures, mut app) = khan_view(&sandbox);
+
+    reply_of_khan(&fixtures, "ended", "Done: the rule is no-push-to-main.");
+    push_until(
+        &host,
+        &mut app,
+        &khan_event("ended"),
+        "last answer",
+        |model| {
+            answer(model)
+                == Some(&Answer::Text(
+                    "Done: the rule is no-push-to-main.".to_owned(),
+                ))
+        },
+    );
+
+    // Home has no line of the ended khan, and its view stays open.
+    assert_eq!(app.model().agents().len(), 1);
+    assert!(matches!(app.model().view(), View::Agent(_)));
+
+    // The read that saw the end is the last.
+    let watched = watches(&host, KHAN);
+    for _ in 0..10 {
+        host.push("watch-tree", &khan_event("ended"));
+        app.receive(Duration::from_millis(50));
+    }
+    assert_eq!(watches(&host, KHAN), watched);
+
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(*app.model().view(), View::Home);
+}
+
+#[test]
+fn a_new_answer_keeps_the_scroll_of_the_agent_view_and_follows_its_end_from_the_end() {
+    let sandbox = Sandbox::new();
+    let (host, fixtures, mut app) = khan_view(&sandbox);
+    app.update(&Event::Resize(100, 6));
+
+    // Away from the end, the view keeps its first row.
+    press(&mut app, KeyCode::Down);
+    reply_of_khan(&fixtures, "busy", "one\ntwo");
+    push_until(
+        &host,
+        &mut app,
+        &khan_event("busy"),
+        "answer of two lines",
+        |model| answer(model) == Some(&Answer::Text("one\ntwo".to_owned())),
+    );
+    let View::Agent(agent) = app.model().view() else {
+        panic!("no agent view");
+    };
+    assert_eq!(agent.scroll, Scroll::Row(1));
+
+    // At the end, the view follows the end.
+    presses(&mut app, &[KeyCode::Down; 10]);
+    assert_eq!(
+        screen_of(&app, 100, 6)[4],
+        format!("{:100}", " prompt   orda: agents, a todo and a view")
+    );
+    reply_of_khan(&fixtures, "busy", "one\ntwo\nthree");
+    push_until(
+        &host,
+        &mut app,
+        &khan_event("busy"),
+        "answer of three lines",
+        |model| answer(model) == Some(&Answer::Text("one\ntwo\nthree".to_owned())),
+    );
+    assert_eq!(
+        screen_of(&app, 100, 6)[4],
+        format!("{:100}", " prompt   orda: agents, a todo and a view")
+    );
+}
+
+#[test]
+fn the_agent_view_reads_again_after_the_host_closed_the_connection_of_its_watch() {
+    let sandbox = Sandbox::new();
+    let (host, fixtures, mut app) = khan_view(&sandbox);
+
+    // The host closes the watches of khan: the view reads again at the next update of the tree.
+    write_khan_reply(&fixtures, "");
+    let watched = watches(&host, KHAN);
+    push_until(
+        &host,
+        &mut app,
+        &khan_event("busy"),
+        "watch of khan after a closed one",
+        |_| watches(&host, KHAN) >= watched + 2,
+    );
+
+    // The host answers again, and the view shows its new answer with no key.
+    reply_of_khan(&fixtures, "busy", "The host is back.");
+    push_until(
+        &host,
+        &mut app,
+        &khan_event("busy"),
+        "answer after the closed watches",
+        |model| answer(model) == Some(&Answer::Text("The host is back.".to_owned())),
+    );
+    assert_eq!(
+        screen_of(&app, 100, 10)[6],
+        format!("{:100}", " answer   The host is back.")
+    );
+}
+
+#[test]
+fn a_read_with_no_answer_keeps_the_answer_of_the_agent_view() {
+    let sandbox = Sandbox::new();
+    let (host, fixtures, mut app) = khan_view(&sandbox);
+
+    let entry = r#",{"id":33,"conversationId":31,"kind":"pi.assistant","model":[{"role":"assistant","content":[{"type":"text","text":"I start the campaign."}]}]}"#;
+    let reply = khan_reply();
+    assert!(
+        reply.contains(entry),
+        "the reply of khan has no answer to remove"
+    );
+    assert!(
+        reply.contains("claude-opus-4-5"),
+        "the reply of khan has no model to rename"
+    );
+    let reply = reply
+        .replace(entry, "")
+        .replace("claude-opus-4-5", "claude-opus-4-6");
+    write_khan_reply(&fixtures, &reply);
+    push_until(
+        &host,
+        &mut app,
+        &khan_event("busy"),
+        "read with no answer",
+        |model| matches!(model.view(), View::Agent(agent) if agent.model.contains("claude-opus-4-6")),
+    );
+
+    assert_eq!(
+        answer(app.model()),
+        Some(&Answer::Text("I start the campaign.".to_owned()))
+    );
+}
+
+#[test]
+fn the_agent_view_keeps_the_result_of_an_ask_when_the_host_has_another_answer() {
+    let sandbox = Sandbox::new();
+    let env = campaign_env(&sandbox);
+    let fixtures = copy(&sandbox, "host");
+    replace(
+        &fixtures.join("watch-769.jsonl"),
+        r#""entries":[]"#,
+        r#""entries":[{"id":770,"conversationId":769,"kind":"pi.assistant","model":[{"role":"assistant","content":[{"type":"text","text":"Another answer."}]}]}]"#,
+    );
+    let host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = start(env);
+
+    implement(&mut app);
+    let asked = answer(app.model()).cloned();
+    assert!(asked.is_some());
+    push_until(
+        &host,
+        &mut app,
+        &khan_event("busy"),
+        "third read of the agent",
+        |_| watches(&host, "769") >= 3,
+    );
+
+    assert_eq!(answer(app.model()), asked.as_ref());
+}
+
+#[test]
+fn the_agent_view_reads_again_at_each_read_of_the_runs_with_no_watch_of_the_tree() {
+    let sandbox = Sandbox::new();
+    let env = campaign_env(&sandbox);
+    let fixtures = copy(&sandbox, "host");
+    std::fs::remove_file(fixtures.join("watch-tree.jsonl")).unwrap();
+    let host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = start(env);
+    wait_until(&mut app, "failed watch of the tree", |model| {
+        matches!(model.host(), Link::Error(_))
+    });
+
+    implement(&mut app);
+    wait_until(&mut app, "look at the agent", looked);
+    let watched = watches(&host, "769");
+
+    // With no update of the tree, the next read of the runs on the timer reads the agent again.
+    until(
+        || {
+            app.receive(Duration::from_millis(50));
+            (watches(&host, "769") > watched).then_some(())
+        },
+        || "no read of the agent at a read of the runs".to_owned(),
     );
 }
