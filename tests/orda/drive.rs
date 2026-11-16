@@ -1,6 +1,6 @@
-//! The script of the drive, `.workflows/scripts/drive.js`: its syntax, the syntax of its stack check
-//! `tools/stack-check.mjs`, the Pi agent folder that `tools/pi-agent.sh` makes for it, and the folders of the drive that
-//! `tools/drive-folder.sh` makes and removes.
+//! The script of the drive, `.workflows/scripts/drive.js`: its syntax, the store that it seeds from
+//! `tools/drive-store.json`, the syntax of its stack check `tools/stack-check.mjs`, the Pi agent folder that
+//! `tools/pi-agent.sh` makes for it, and the folders of the drive that `tools/drive-folder.sh` makes and removes.
 
 use std::fs;
 use std::os::unix::net::UnixListener;
@@ -16,11 +16,73 @@ const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.workflows/scripts/dr
 const PI_AGENT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/pi-agent.sh");
 const STACK_CHECK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/stack-check.mjs");
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/drive-folder.sh");
+const SEED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/drive-store.json");
 
 #[test]
 fn the_drive_script_parses() {
     let script = fs::read_to_string(SCRIPT).unwrap();
     node_check(&script, &Sandbox::new().temp);
+}
+
+#[test]
+fn the_seed_store_of_the_drive_has_one_received_message() {
+    let seed: Value = serde_json::from_str(&fs::read_to_string(SEED).unwrap()).unwrap();
+    let keys = [
+        "version",
+        "persons",
+        "threads",
+        "rules",
+        "lastRule",
+        "held",
+        "parleys",
+        "asks",
+        "todos",
+        "callerTodos",
+    ];
+    let mut found: Vec<&str> = seed
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    found.sort_unstable();
+    let mut wanted = keys.to_vec();
+    wanted.sort_unstable();
+    assert_eq!(found, wanted);
+    assert_eq!(seed["version"], 1);
+    assert_eq!(seed["lastRule"], 0);
+    for list in ["rules", "held", "parleys", "asks", "todos", "callerTodos"] {
+        assert_eq!(seed[list], json!([]), "{list}");
+    }
+
+    let persons = seed["persons"].as_array().unwrap();
+    assert_eq!(persons.len(), 1);
+    let person = &persons[0]["id"];
+    let threads = seed["threads"].as_array().unwrap();
+    assert_eq!(threads.len(), 1);
+    let thread = &threads[0];
+    assert_eq!(thread["persons"], json!([person]));
+    let messages = thread["messages"].as_array().unwrap();
+    assert_eq!(messages.len(), 1);
+    let message = &messages[0];
+    assert_eq!(message["thread"], thread["id"]);
+    assert_eq!(&message["from"], person);
+    assert_eq!(message["direction"], "in");
+    assert_eq!(message["state"], "received");
+    assert!(message.get("changed").is_none());
+}
+
+#[test]
+fn the_drive_seeds_the_store_before_the_stack_check() {
+    let script = fs::read_to_string(SCRIPT).unwrap();
+    assert!(script.contains("tools/drive-store.json"));
+    let load = script
+        .find("store load")
+        .expect("drive.js runs no store load");
+    let check = script
+        .find("--project ${PROJECT} tree")
+        .expect("drive.js starts no host");
+    assert!(load < check, "the store load comes after the host starts");
 }
 
 #[test]

@@ -1,0 +1,30 @@
+{
+	"version": 1,
+	"persons": [{ "id": 1, "name": "Sam" }],
+	"threads": [
+		{
+			"id": 1,
+			"topic": "main branch",
+			"persons": [1],
+			"messages": [
+				{
+					"id": 1,
+					"thread": 1,
+					"from": 1,
+					"direction": "in",
+					"state": "received",
+					"at": 1794990600000,
+					"text": "Do not push to main before I check.",
+					"by": "drive"
+				}
+			]
+		}
+	],
+	"rules": [],
+	"lastRule": 0,
+	"held": [],
+	"parleys": [],
+	"asks": [],
+	"todos": [],
+	"callerTodos": []
+}

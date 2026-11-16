@@ -1,9 +1,10 @@
 // The drive of Orda: a tester session drives a release build of Orda in a terminal of `tools/term.py`, as a user does,
 // along the path of `docs/drive.md`, and reports each step with the screen text as evidence. `--repo` is the Orda
 // checkout under test (default: the checkout of the start), `--harness` and `--workflows` are checkouts to drive in
-// place of the commands on `PATH`, and `--contract` is a drive contract that the tester also tries. The drive keeps its
-// programs under test get a Pi agent folder with no packages (`tools/pi-agent.sh`), and the drive checks the version of
-// the host's workflows task before the tester starts (`tools/stack-check.mjs`).
+// place of the commands on `PATH`, and `--contract` is a drive contract that the tester also tries. The programs under
+// test get a Pi agent folder with no packages (`tools/pi-agent.sh`). Before the host starts, the drive loads the store
+// of `tools/drive-store.json` into the project, so that the tester has a message to give as the source of a rule. Then
+// it checks the version of the host's workflows task before the tester starts (`tools/stack-check.mjs`).
 //
 // The folders come from `tools/drive-folder.sh`. The drive keeps its state in `S`, the folder `drive` of the folder of
 // the run, and runs the project `qa` there. The sockets go through `T`, `/tmp/drive-<run>`: it takes the socket of
@@ -31,6 +32,7 @@ const PROJECT = "qa"
 const MODEL = { "*": { model: "claude-pool/claude-sonnet-5-5", thinking: "medium" } }
 const top = await sh(["git", "rev-parse", "--show-toplevel"])
 const FOLDER = `sh ${q(`${top}/tools/drive-folder.sh`)}`
+const SEED = `${top}/tools/drive-store.json`
 const [S, T] = (await sh(`${FOLDER} open ${q(runId)}`)).split("\n")
 const ENV = `${S}/env.sh`
 const SOCK = `${T}/term.sock`
@@ -198,9 +200,10 @@ async function build(inputs) {
 }
 
 /**
- * Makes the state of the project, starts Orda in `term.py serve`, waits until Orda shows home, and returns the
- * repository of the project. The repository is under the real path of `S`, because harness finds the project of a
- * command from the real path of its directory (`/private/tmp` on macOS, not `/tmp`).
+ * Makes the state of the project, seeds its store, starts Orda in `term.py serve`, waits until Orda shows home, and
+ * returns the repository of the project and the seeded message `{ id, thread, text, from, person }`. The repository is
+ * under the real path of `S`, because harness finds the project of a command from the real path of its directory
+ * (`/private/tmp` on macOS, not `/tmp`).
  */
 async function start(inputs) {
 	phase("start")
@@ -233,6 +236,19 @@ async function start(inputs) {
 		`. ${q(ENV)} && [ -d ${q(`${repo}/.git`)} ] || { mkdir -p ${q(repo)} && cd ${q(repo)} && git init -q -b main && printf 'print("hello")\\n' > hello.py && git add -A && git commit -qm 'chore: start'; }`,
 	)
 
+	// The store gets one thread with a received message before the host starts, because the load needs a stopped host
+	// and an empty store. A second start in the same `S` finds the store and loads nothing.
+	const store = `${S}/state/harness/${PROJECT}`
+	const seedLog = `${S}/seed.log`
+	if (
+		!(await ok(
+			`[ -e ${q(`${store}/durable.sqlite`)} ] || { . ${q(ENV)} && cd ${q(repo)} && harness --project ${PROJECT} store load ${q(SEED)} > ${q(seedLog)} 2>&1; }`,
+		))
+	) {
+		const lines = await tail(seedLog)
+		throw new Stop(`the seed of the store failed: ${lines[0]}`, lines)
+	}
+
 	// The host starts with the `harness` of the drive, then the check reaches it as the `workflows` of the drive does.
 	const check = `${S}/check.log`
 	const workflows = inputs.workflows ? q(inputs.workflows) : `"$(command -v workflows)"`
@@ -248,6 +264,18 @@ async function start(inputs) {
 		const lines = await tail(check)
 		throw new Stop(`the stack check failed: ${lines[0]}`, lines)
 	}
+
+	// The host gives the seeded message new IDs, and writes them to `store.json` soon after it starts.
+	const file = `${store}/store.json`
+	const seed = JSON.parse(await sh(`cat ${q(SEED)}`))
+	const message = seed.threads[0].messages[0]
+	const person = seed.persons.find((p) => p.id === message.from)
+	if (!(await ok(`i=0; while [ ! -f ${q(file)} ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; [ -f ${q(file)} ]`))) {
+		throw new Stop(`the host of ${PROJECT} wrote no store.json in 10 s`)
+	}
+	const written = JSON.parse(await sh(`cat ${q(file)}`))
+	const seeded = written.threads.flatMap((thread) => thread.messages).find((m) => m.text === message.text)
+	if (!seeded) throw new Stop(`the store of ${PROJECT} has no seeded message`)
 
 	await sh(
 		[
@@ -267,7 +295,10 @@ async function start(inputs) {
 		const screen = await sh(`${term} send ${q(SOCK)} screen plain 2>&1 || true`)
 		throw new Stop(`Orda did not show home in 60 s: ${seen.split("\n")[0]}`, screen.split("\n"))
 	}
-	return repo
+	return {
+		repo,
+		seeded: { id: seeded.id, thread: seeded.thread, text: message.text, from: person.name, person: person.id },
+	}
 }
 
 /**
@@ -295,10 +326,10 @@ function parseOrStop(answer) {
 }
 
 /**
- * Runs the tester on the path in the project with the repository `repo`, then on the contract when there is one, and
- * returns its steps and findings.
+ * Runs the tester on the path in the project with the repository `repo` and the seeded message `seeded`, then on the
+ * contract when there is one, and returns its steps and findings.
  */
-async function test({ contract, commits }, repo) {
+async function test({ contract, commits }, { repo, seeded }) {
 	phase("path")
 
 	const facts = [
@@ -306,6 +337,7 @@ async function test({ contract, commits }, repo) {
 		`- The project: \`${PROJECT}\`, with the repository \`${repo}\`.`,
 		`- The socket \`${SOCK}\`, where the drive already runs \`orda ${PROJECT}\` at 120x34. Its folder \`${T}\` takes the socket of another \`serve\`.`,
 		`- The state folder: \`${T}/state\` (\`$XDG_STATE_HOME\`).`,
+		`- The seeded message: thread \`${seeded.thread}\`, message \`${seeded.id}\`, from ${seeded.from} (person ${seeded.person}): \`${seeded.text}\`.`,
 		`- The log of the fake \`open\`: \`${S}/open.log\`.`,
 		`- The path: \`${top}/docs/drive.md\`. The terminal tool: \`${top}/tools/term.py\`.`,
 		`- The commits under test: ${Object.entries(commits).map(([name, commit]) => `${name} ${commit}`).join(", ")}.`,
@@ -346,8 +378,8 @@ async function drive() {
 		const inputs = await resolve()
 		commits = inputs.commits
 		await build(inputs)
-		const repo = await start(inputs)
-		return { commits, answer: await test(inputs, repo) }
+		const project = await start(inputs)
+		return { commits, answer: await test(inputs, project) }
 	} catch (error) {
 		if (!(error instanceof Stop)) throw error
 		return { commits, failure: { reason: error.message, lines: error.lines } }
