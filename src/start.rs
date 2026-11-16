@@ -7,7 +7,7 @@ use std::thread;
 
 use crate::agents::{KHAN, PARLEY};
 use crate::env::{self, Env};
-use crate::host::{self, Caller, Engine};
+use crate::host::{self, Caller, Engine, Spawn};
 use crate::model::new::{Begun, Khan, Start};
 use crate::model::parley::ViewSize;
 use crate::model::{Project, Role};
@@ -111,16 +111,14 @@ fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Be
     };
 
     let engine = engine(env, &caller, role)?;
-    let child = host::spawn(
-        env,
-        &project.name,
-        &caller,
-        &engine,
-        &name,
-        &project.dir,
-        &prompt,
-    )
-    .map_err(|error| error.to_string())?;
+    let spawn = Spawn {
+        name: &name,
+        cwd: &project.dir,
+        prompt: &prompt,
+        serves: None,
+    };
+    let child = host::spawn(env, &project.name, &caller, &engine, &spawn)
+        .map_err(|error| error.to_string())?;
     let state = child
         .state
         .agent()
@@ -152,11 +150,5 @@ fn engine(env: &Env, caller: &Caller, role: Role) -> Result<Engine, String> {
 
 /// Starts the host of `project` with `<harness> --project <project> tree --json`, which starts it when none runs.
 fn launch_host(env: &Env, project: &str) -> Result<(), String> {
-    let args = ["--project", project, "tree", "--json"];
-    let command = format!("harness {}", args.join(" "));
-
-    let mut cmd = env.command(&env.harness.name);
-    cmd.args(&env.harness.args).args(args);
-
-    env::run(cmd, &command).map(|_| ())
+    env::run_harness(env, &["--project", project, "tree", "--json"]).map(|_| ())
 }

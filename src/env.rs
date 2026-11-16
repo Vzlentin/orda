@@ -174,6 +174,14 @@ pub fn spawn(command: &mut Command) -> io::Result<Child> {
     command.spawn()
 }
 
+/// Runs the `harness` command of `env` with `args`, as `run` does with the label `harness <args>`, and gives its stdout.
+pub fn run_harness(env: &Env, args: &[&str]) -> Result<Vec<u8>, String> {
+    let mut command = env.command(&env.harness.name);
+    command.args(&env.harness.args).args(args);
+
+    run(command, &format!("harness {}", args.join(" ")))
+}
+
 /// The error line of `output` of a command that failed: its stderr lines joined with a space, else `<command> exited
 /// with <code>`.
 fn failure(command: &str, output: &Output) -> String {

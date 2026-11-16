@@ -1,20 +1,23 @@
 //! The client of the socket of the harness host: `hello`, the requests, and the watch of the tree, as `client.ts` of
-//! harness speaks them. The lines from the host are parsed with serde into typed values here.
+//! harness speaks them, and the text of a parley from `harness parley show`. The lines from the host are parsed with
+//! serde into typed values here.
 
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::env::{self, Env};
 use crate::model::agent::{Answer, Seen, Target, Task};
 use crate::model::parley::Said;
-use crate::model::{AgentState, Mark};
-use crate::project::{self, Decision, Held, Store, ThreadMessages};
+use crate::model::{AgentState, Mark, Serves};
+use crate::project::{
+    self, AskWrite, Decision, Held, ParleyAsks, Store, StoreParley, ThreadMessages,
+};
 use crate::workflows::Id;
 
 /// The version of the protocol that Orda was written for. Orda sends it in `hello`, and goes on with a host of another
@@ -480,33 +483,44 @@ pub struct Engine {
     pub thinking: Option<String>,
 }
 
-/// Spawns the child `name` of `caller` with the model `engine` in `cwd` with the first message `prompt`, from a `spawn`
-/// that closes after its reply, and gives the child. With no thinking level in `engine`, the host uses the level of
-/// the caller. The host pushes its answers to the caller.
+/// What a spawn starts: the child `name` in `cwd` with the first message `prompt`, which serves `serves`, else its
+/// caller.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Spawn<'a> {
+    pub name: &'a str,
+    pub cwd: &'a Path,
+    pub prompt: &'a str,
+    pub serves: Option<&'a Serves>,
+}
+
+/// Spawns the child of `spawn` of `caller` with the model `engine`, from a `spawn` that closes after its reply, and
+/// gives the child. With no thinking level in `engine`, the host uses the level of the caller. The host pushes its
+/// answers to the caller.
 pub fn spawn(
     env: &Env,
     project: &str,
     caller: &Caller,
     engine: &Engine,
-    name: &str,
-    cwd: &Path,
-    prompt: &str,
+    spawn: &Spawn,
 ) -> Result<Child, Error> {
     let mut line = json!({
         "type": "spawn",
         "requestId": env::unique(),
         "caller": caller.id,
         "notify": true,
-        "name": name,
+        "name": spawn.name,
         "provider": engine.provider,
         "model": engine.model,
         "callerThinking": caller.thinking,
-        "cwd": cwd.to_string_lossy(),
-        "prompt": prompt,
+        "cwd": spawn.cwd.to_string_lossy(),
+        "prompt": spawn.prompt,
     });
 
     if let Some(thinking) = &engine.thinking {
         line["thinking"] = Value::from(thinking.as_str());
+    }
+    if let Some(serves) = spawn.serves {
+        line["serves"] = json!(serves);
     }
 
     Connection::open(env, project)?.request(&line)
@@ -830,4 +844,112 @@ pub fn rule(
 pub fn read_thread(env: &Env, project: &str, id: u64) -> Result<ThreadMessages, Error> {
     Connection::open(env, project)?
         .request(&json!({ "type": "thread", "action": "read", "id": id }))
+}
+
+/// An ask on the wire: by its ID, or by its number `n` in the parley `slug`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AskRef {
+    Id(u64),
+    Numbered { slug: String, n: u64 },
+}
+
+/// What an answer picks: the option `key` of the ask, `ok` to the read-back of a parley, or the own words of the user,
+/// with the label that names them. The label of a key or of `ok` is optional.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AnswerPick {
+    Key { key: char, label: Option<String> },
+    Ok { label: Option<String> },
+    Own { label: String },
+}
+
+/// The answer of the user to the ask `ask`: its pick, and the words of the user with it, none when empty.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AskAnswer {
+    pub ask: AskRef,
+    pub pick: AnswerPick,
+    pub words: Vec<String>,
+}
+
+impl AskAnswer {
+    /// The answer as `AnswerInput` of harness.
+    fn line(&self) -> Value {
+        let mut line = match &self.ask {
+            AskRef::Id(id) => json!({ "id": id }),
+            AskRef::Numbered { slug, n } => json!({ "slug": slug, "n": n }),
+        };
+        let (answer, label) = match &self.pick {
+            AnswerPick::Key { key, label } => (key.to_string(), label.as_deref()),
+            AnswerPick::Ok { label } => ("ok".to_owned(), label.as_deref()),
+            AnswerPick::Own { label } => ("own".to_owned(), Some(label.as_str())),
+        };
+
+        line["answer"] = Value::from(answer);
+        if let Some(label) = label {
+            line["label"] = Value::from(label);
+        }
+        if !self.words.is_empty() {
+            line["words"] = json!(self.words);
+        }
+
+        line
+    }
+}
+
+/// Writes `answers` of the user in one write, from an `ask answer` that closes after its reply, and gives the write.
+pub fn answer_asks(env: &Env, project: &str, answers: &[AskAnswer]) -> Result<AskWrite, Error> {
+    let answers: Vec<Value> = answers.iter().map(AskAnswer::line).collect();
+
+    Connection::open(env, project)?.request(&json!({
+        "type": "ask",
+        "action": "answer",
+        "caller": CALLER,
+        "user": true,
+        "answers": answers,
+    }))
+}
+
+/// The status that ends a contract.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ParleyEnd {
+    Done,
+    Dropped,
+}
+
+/// Ends the contract `slug` as `status`, from a `parley end` that closes after its reply, and gives the parley.
+pub fn end_parley(
+    env: &Env,
+    project: &str,
+    slug: &str,
+    status: ParleyEnd,
+) -> Result<StoreParley, Error> {
+    Connection::open(env, project)?.request(&json!({
+        "type": "parley",
+        "action": "end",
+        "caller": CALLER,
+        "slug": slug,
+        "status": status,
+    }))
+}
+
+/// Makes `caller` the asker of the open asks of the parley `slug`, from a `parley take` that closes after its reply, and
+/// gives the parley and its asks.
+pub fn take_parley(
+    env: &Env,
+    project: &str,
+    caller: &str,
+    slug: &str,
+) -> Result<ParleyAsks, Error> {
+    Connection::open(env, project)?.request(&json!({
+        "type": "parley",
+        "action": "take",
+        "caller": caller,
+        "slug": slug,
+    }))
+}
+
+/// The text of the parley `slug` in Markdown, from `<harness> --project <project> parley show <slug>`.
+pub fn parley_show(env: &Env, project: &str, slug: &str) -> Result<String, String> {
+    env::run_harness(env, &["--project", project, "parley", "show", slug])
+        .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
 }

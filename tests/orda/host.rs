@@ -1,12 +1,18 @@
 use std::fs;
 use std::os::unix::net::UnixListener;
+use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use orda::agents::{self, Work};
-use orda::host::{self, Connection, Error, Tree, TreeEvent};
+use orda::env::Program;
+use orda::host::{
+    self, AnswerPick, AskAnswer, AskRef, Connection, Error, ParleyEnd, Spawn, Tree, TreeEvent,
+};
+use orda::model::Serves;
 use orda::model::agent::Target;
-use serde_json::json;
+use orda::project::ParleyStatus;
+use serde_json::{Value, json};
 
 use crate::support::{Host, READ, Sandbox, fixture, fixtures_with};
 
@@ -294,4 +300,182 @@ fn a_node_of_a_kind_that_orda_does_not_know_parses_in_the_reply_and_in_an_event_
     // It reads as a run node: it has no line of an agent.
     assert_eq!(agents::khan(&tree.nodes()[1], None), None);
     assert!(agents::khan(&tree.nodes()[3], None).is_some());
+}
+
+#[test]
+fn the_requests_of_asks_and_parleys_send_their_lines_and_parse_their_replies() {
+    let sandbox = Sandbox::new();
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let env = sandbox.env(&sandbox.home);
+    let answers = [
+        AskAnswer {
+            ask: AskRef::Numbered {
+                slug: "store-and-vault".to_owned(),
+                n: 1,
+            },
+            pick: AnswerPick::Key {
+                key: 'a',
+                label: None,
+            },
+            words: vec!["they just exist in the vault".to_owned()],
+        },
+        AskAnswer {
+            ask: AskRef::Id(2),
+            pick: AnswerPick::Own {
+                label: "the orda vault".to_owned(),
+            },
+            words: Vec::new(),
+        },
+        AskAnswer {
+            ask: AskRef::Id(3),
+            pick: AnswerPick::Ok { label: None },
+            words: Vec::new(),
+        },
+    ];
+
+    let write = host::answer_asks(&env, "orda", &answers).unwrap();
+    assert_eq!(write.asks, []);
+    assert_eq!(write.parleys.len(), 1);
+    assert_eq!(write.parleys[0].parley.slug, "store-and-vault");
+    let ids: Vec<u64> = write.parleys[0].asks.iter().map(|ask| ask.id).collect();
+    assert_eq!(ids, [1, 2, 3]);
+
+    let ended = host::end_parley(&env, "orda", "store-and-vault", ParleyEnd::Done).unwrap();
+    assert_eq!((ended.id, ended.status), (1, ParleyStatus::Done));
+
+    let taken = host::take_parley(&env, "orda", "019a7f3a", "store-and-vault").unwrap();
+    assert_eq!(taken.parley.status, ParleyStatus::Contract);
+    assert_eq!(taken.asks.len(), 3);
+
+    let requests: Vec<Value> = host
+        .requests()
+        .into_iter()
+        .filter(|request| request["type"] != "hello")
+        .collect();
+    assert_eq!(
+        requests,
+        [
+            json!({
+                "type": "ask",
+                "action": "answer",
+                "caller": "orda",
+                "user": true,
+                "answers": [
+                    { "slug": "store-and-vault", "n": 1, "answer": "a", "words": ["they just exist in the vault"] },
+                    { "id": 2, "answer": "own", "label": "the orda vault" },
+                    { "id": 3, "answer": "ok" },
+                ],
+            }),
+            json!({ "type": "parley", "action": "end", "caller": "orda", "slug": "store-and-vault", "status": "done" }),
+            json!({ "type": "parley", "action": "take", "caller": "019a7f3a", "slug": "store-and-vault" }),
+        ]
+    );
+}
+
+#[test]
+fn a_parley_end_that_the_host_refuses_gives_its_error() {
+    let sandbox = Sandbox::new();
+    let fixtures = fixtures_with(
+        &sandbox,
+        "parley-end",
+        "{\"ok\":false,\"error\":\"Parley x is open: only a contract ends\"}\n",
+    );
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+
+    assert_eq!(
+        host::end_parley(&sandbox.env(&sandbox.home), "orda", "x", ParleyEnd::Dropped),
+        Err(Error::Failed(
+            "Parley x is open: only a contract ends".to_owned()
+        ))
+    );
+}
+
+/// The caller and the engine of the spawns of the tests.
+fn spawner() -> (host::Caller, host::Engine) {
+    let caller = host::Caller {
+        id: "019a7f3a".to_owned(),
+        provider: "anthropic".to_owned(),
+        model: "claude-opus-4-5".to_owned(),
+        thinking: "high".to_owned(),
+    };
+    let engine = host::Engine {
+        provider: "openai".to_owned(),
+        model: "gpt-5".to_owned(),
+        thinking: None,
+    };
+
+    (caller, engine)
+}
+
+#[test]
+fn a_spawn_sends_what_its_child_serves_only_when_it_serves_something() {
+    let sandbox = Sandbox::new();
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let env = sandbox.env(&sandbox.home);
+    let (caller, engine) = spawner();
+    let parley = Serves::Parley("store-and-vault".to_owned());
+    let todo = Serves::Todo(7);
+    let spawn = |serves| Spawn {
+        name: "parley: store",
+        cwd: Path::new("/home/vzl/Dev/orda"),
+        prompt: "Go.",
+        serves,
+    };
+
+    for serves in [None, Some(&parley), Some(&todo)] {
+        let child = host::spawn(&env, "orda", &caller, &engine, &spawn(serves)).unwrap();
+        assert_eq!(child.handle, "c0ffee02");
+    }
+
+    let mut spawns: Vec<Value> = host
+        .requests()
+        .into_iter()
+        .filter(|request| request["type"] == "spawn")
+        .collect();
+    for spawn in &mut spawns {
+        assert!(spawn["requestId"].as_str().unwrap().starts_with("orda-"));
+        spawn.as_object_mut().unwrap().remove("requestId");
+    }
+    let line = json!({
+        "type": "spawn",
+        "caller": "019a7f3a",
+        "notify": true,
+        "name": "parley: store",
+        "provider": "openai",
+        "model": "gpt-5",
+        "callerThinking": "high",
+        "cwd": "/home/vzl/Dev/orda",
+        "prompt": "Go.",
+    });
+    let mut with_parley = line.clone();
+    with_parley["serves"] = json!({ "parley": "store-and-vault" });
+    let mut with_todo = line.clone();
+    with_todo["serves"] = json!({ "todo": 7 });
+    assert_eq!(spawns, [line, with_parley, with_todo]);
+}
+
+#[test]
+fn parley_show_gives_the_markdown_of_harness_or_its_error_line() {
+    let sandbox = Sandbox::new();
+    let mut env = sandbox.env(&sandbox.home);
+    env.harness = Program {
+        name: "sh".to_owned(),
+        args: vec![fixture("bin/harness").to_string_lossy().into_owned()],
+    };
+    fs::write(sandbox.home.join("harness.out"), "# Store and vault\n").unwrap();
+
+    assert_eq!(
+        host::parley_show(&env, "orda", "store-and-vault"),
+        Ok("# Store and vault\n".to_owned())
+    );
+    assert_eq!(
+        fs::read_to_string(sandbox.home.join("harness.log")).unwrap(),
+        "--project\norda\nparley\nshow\nstore-and-vault\n\n"
+    );
+
+    fs::write(sandbox.home.join("harness.fail"), "Unknown parley: gone\n").unwrap();
+    assert_eq!(
+        host::parley_show(&env, "orda", "gone"),
+        Err("Unknown parley: gone".to_owned())
+    );
 }

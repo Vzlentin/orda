@@ -338,6 +338,21 @@ pub struct StoreAsk {
     pub by: String,
 }
 
+/// A parley and its asks, in the order of their numbers.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ParleyAsks {
+    pub parley: StoreParley,
+    pub asks: Vec<StoreAsk>,
+}
+
+/// The reply of a write of asks: each parley that it changed or whose asks it changed, with all of its asks, and the asks
+/// with no parley that it added or changed.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct AskWrite {
+    pub parleys: Vec<ParleyAsks>,
+    pub asks: Vec<StoreAsk>,
+}
+
 /// The kind of a degraded state of the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]

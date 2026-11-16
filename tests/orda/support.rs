@@ -851,15 +851,21 @@ fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
         let target = request["handle"]
             .as_str()
             .or(request["conversation"].as_str());
+        let watch = target
+            .filter(|_| kind == "watch")
+            .map(|target| format!("watch-{target}"));
         let thread = request["id"]
             .as_u64()
-            .map(|id| format!("thread-{id}"))
-            .filter(|name| kind == "thread" && fixtures.join(format!("{name}.jsonl")).exists());
-        let name = match (target, thread) {
-            (Some(target), _) if kind == "watch" => format!("watch-{target}"),
-            (_, Some(thread)) => thread,
-            _ => kind.to_owned(),
-        };
+            .filter(|_| kind == "thread")
+            .map(|id| format!("thread-{id}"));
+        let action = request["action"]
+            .as_str()
+            .map(|action| format!("{kind}-{action}"));
+        let name = [watch, thread, action]
+            .into_iter()
+            .flatten()
+            .find(|name| fixtures.join(format!("{name}.jsonl")).exists())
+            .unwrap_or_else(|| kind.to_owned());
 
         if kind == "watch-tree" || kind == "watch-project" {
             shared

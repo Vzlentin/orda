@@ -1,8 +1,9 @@
 #!/bin/sh
 # The fake `harness` of the tests. Each call appends its arguments to `$HOME/harness.log`, one for each line, then a
-# blank line. A call prints `$HOME/harness.fail` on stderr and exits 1 when that file exists. Else it waits up to 10 s
-# for the socket of the host of the project `$2`, which the test serves after it sees the log, as `sh` cannot bind a
-# Unix socket. When no socket comes, it prints a message on stderr and exits 1.
+# blank line. A call prints `$HOME/harness.fail` on stderr and exits 1 when that file exists. A `parley` call prints
+# `$HOME/harness.out` and exits 0. Else it waits up to 10 s for the socket of the host of the project `$2`, which the
+# test serves after it sees the log, as `sh` cannot bind a Unix socket. When no socket comes, it prints a message on
+# stderr and exits 1.
 
 for arg in "$@"; do
 	printf '%s\n' "$arg"
@@ -12,6 +13,11 @@ echo >>"$HOME/harness.log"
 if [ -e "$HOME/harness.fail" ]; then
 	cat "$HOME/harness.fail" >&2
 	exit 1
+fi
+
+if [ "$3" = parley ]; then
+	cat "$HOME/harness.out"
+	exit 0
 fi
 
 socket="$XDG_STATE_HOME/harness/$2/host.sock"

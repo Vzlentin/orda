@@ -25,7 +25,7 @@ pub mod walk;
 
 use std::path::PathBuf;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use ask::Ask;
 
@@ -67,8 +67,8 @@ pub struct Status {
     pub result: Option<RunResult>,
 }
 
-/// What a run builds: a parley by slug, or a todo of the list of the project by ID.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+/// What a run builds, or what a spawned child serves: a parley by slug, or a todo of the list of the project by ID.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Serves {
     Parley(String),
