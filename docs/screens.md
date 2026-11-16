@@ -976,6 +976,186 @@ a b c answer · ? explain · esc back
  a b c answer · ? explain · esc back                                                                                                                            
 ```
 
+## Ask with links (40 columns)
+
+```text
+ask  orda: agents, a todo and a v…  khan
+                                        
+  item    state                         
+  ──────  ──────                        
+  item 1  review                        
+  item-2  ready                         
+                                        
+  Ship item 2 before the review of item 
+  1 ends?                               
+                                        
+  a  yes: the two items change other    
+     files                              
+  b  no: wait for the review of         
+     item 1                      my plan
+  c  your own words                     
+                                        
+a b c answer · ? explain · tab link · es
+```
+
+## Ask with links (100 columns)
+
+```text
+ ask  orda: agents, a todo and a view                                                          khan 
+                                                                                                    
+   item    state                                                                                    
+   ──────  ──────                                                                                   
+   item 1  review                                                                                   
+   item-2  ready                                                                                    
+                                                                                                    
+   Ship item 2 before the review of item 1 ends?                                                    
+                                                                                                    
+   a  yes: the two items change other files                                                         
+   b  no: wait for the review of item 1                                                     my plan 
+   c  your own words                                                                                
+                                                                                                    
+ a b c answer · ? explain · tab link · esc back                                                     
+```
+
+## Ask with links (160 columns)
+
+```text
+ ask  orda: agents, a todo and a view                                                                                                                      khan 
+                                                                                                                                                                
+   item    state                                                                                                                                                
+   ──────  ──────                                                                                                                                               
+   item 1  review                                                                                                                                               
+   item-2  ready                                                                                                                                                
+                                                                                                                                                                
+   Ship item 2 before the review of item 1 ends?                                                                                                                
+                                                                                                                                                                
+   a  yes: the two items change other files                                                                                                                     
+   b  no: wait for the review of item 1                                                                                                                 my plan 
+   c  your own words                                                                                                                                            
+                                                                                                                                                                
+ a b c answer · ? explain · tab link · esc back                                                                                                                 
+```
+
+## Ask with a link selected (40 columns)
+
+```text
+ask  orda: agents, a todo and a v…  khan
+                                        
+  item    state                         
+  ──────  ──────                        
+  item 1  review                        
+  item-2  ready                         
+                                        
+  Ship item 2 before the review of item 
+  1 ends?                               
+                                        
+  a  yes: the two items change other    
+     files                              
+  b  no: wait for the review of         
+     item 1                      my plan
+  c  your own words                     
+                                        
+enter open · tab link · esc clear       
+```
+
+## Ask with a link selected (100 columns)
+
+```text
+ ask  orda: agents, a todo and a view                                                          khan 
+                                                                                                    
+   item    state                                                                                    
+   ──────  ──────                                                                                   
+   item 1  review                                                                                   
+   item-2  ready                                                                                    
+                                                                                                    
+   Ship item 2 before the review of item 1 ends?                                                    
+                                                                                                    
+   a  yes: the two items change other files                                                         
+   b  no: wait for the review of item 1                                                     my plan 
+   c  your own words                                                                                
+                                                                                                    
+ enter open · tab link · esc clear                                                                  
+```
+
+## Ask with a link selected (160 columns)
+
+```text
+ ask  orda: agents, a todo and a view                                                                                                                      khan 
+                                                                                                                                                                
+   item    state                                                                                                                                                
+   ──────  ──────                                                                                                                                               
+   item 1  review                                                                                                                                               
+   item-2  ready                                                                                                                                                
+                                                                                                                                                                
+   Ship item 2 before the review of item 1 ends?                                                                                                                
+                                                                                                                                                                
+   a  yes: the two items change other files                                                                                                                     
+   b  no: wait for the review of item 1                                                                                                                 my plan 
+   c  your own words                                                                                                                                            
+                                                                                                                                                                
+ enter open · tab link · esc clear                                                                                                                              
+```
+
+## Ask with a missing note (40 columns)
+
+```text
+ask  orda: agents, a todo and a v…  khan
+                                        
+  item    state                         
+  ──────  ──────                        
+  item 1  review                        
+  item-2  ready                         
+                                        
+  Ship item 2 before the review of item 
+  1 ends?                               
+                                        
+  a  yes: the two items change other    
+     files                              
+  b  no: wait for the review of         
+     item 1                      my plan
+  c  your own words                     
+                                        
+no note item-2 in the vault             
+```
+
+## Ask with a missing note (100 columns)
+
+```text
+ ask  orda: agents, a todo and a view                                                          khan 
+                                                                                                    
+   item    state                                                                                    
+   ──────  ──────                                                                                   
+   item 1  review                                                                                   
+   item-2  ready                                                                                    
+                                                                                                    
+   Ship item 2 before the review of item 1 ends?                                                    
+                                                                                                    
+   a  yes: the two items change other files                                                         
+   b  no: wait for the review of item 1                                                     my plan 
+   c  your own words                                                                                
+                                                                                                    
+ no note item-2 in the vault                                                                        
+```
+
+## Ask with a missing note (160 columns)
+
+```text
+ ask  orda: agents, a todo and a view                                                                                                                      khan 
+                                                                                                                                                                
+   item    state                                                                                                                                                
+   ──────  ──────                                                                                                                                               
+   item 1  review                                                                                                                                               
+   item-2  ready                                                                                                                                                
+                                                                                                                                                                
+   Ship item 2 before the review of item 1 ends?                                                                                                                
+                                                                                                                                                                
+   a  yes: the two items change other files                                                                                                                     
+   b  no: wait for the review of item 1                                                                                                                 my plan 
+   c  your own words                                                                                                                                            
+                                                                                                                                                                
+ no note item-2 in the vault                                                                                                                                    
+```
+
 ## Home (40 columns)
 
 ```text

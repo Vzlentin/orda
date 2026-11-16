@@ -1,11 +1,11 @@
-//! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, the file
-//! `vault/rules.md` that Orda writes from the store, and the local Git repository of the folder and its commits, on a
-//! thread of its own.
+//! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, the notes of
+//! the vault that a link opens, the file `vault/rules.md` that Orda writes from the store, and the local Git repository
+//! of the folder and its commits, on a thread of its own.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
@@ -38,6 +38,27 @@ impl Lists {
 /// The folder of `project`: `<state>/orda/projects/<project>`.
 pub fn directory(env: &Env, project: &str) -> PathBuf {
     env.state().join("orda").join("projects").join(project)
+}
+
+/// The file of the note `name` in the vault of `project`, `vault/<name>.md`, when it is there. A name that is empty,
+/// absolute or that has `..` names no note.
+pub fn note(env: &Env, project: &str, name: &str) -> Option<PathBuf> {
+    let normal = Path::new(name)
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    if name.is_empty() || !normal {
+        return None;
+    }
+    let file = directory(env, project)
+        .join("vault")
+        .join(format!("{name}.md"));
+
+    file.is_file().then_some(file)
+}
+
+/// The hint of a link to the note `name` that the vault does not have.
+pub fn missing(name: &str) -> String {
+    format!("no note {name} in the vault")
 }
 
 /// Makes the folder of `project` and its folders that are missing. It changes nothing in a folder that exists.

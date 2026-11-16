@@ -1,8 +1,9 @@
-//! The marks of the text of a parley and of the answer of an agent: bold between `**` pairs, and tables of rows
-//! between `|`, lined up in columns; the wrap of a marked line in styled spans; and the marked lines and the typed
-//! lines that the parley view and the agent view show; and the plain wrapped lines of the todos and the name of an
-//! agent and of the messages of a thread. Each tab of a text shows as four spaces, so that a view measures and wraps
-//! the text with the tabs replaced.
+//! The marks of the text of a parley and of the answer of an agent: bold between `**` pairs, and tables of rows between
+//! `|`, lined up in columns; the wiki links of the text of the parley view (an ask, the goal and the terms),
+//! underlined, with the selected one on the selected background; the wrap of a marked line in styled spans; and the
+//! marked lines and the typed lines that the parley view and the agent view show; and the plain wrapped lines of the
+//! todos and the name of an agent and of the messages of a thread. Each tab of a text shows as four spaces, so that a
+//! view measures and wraps the text with the tabs replaced.
 
 use std::ops::Range;
 
@@ -10,7 +11,9 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::BACKGROUND;
 use super::wrap::{breaks, hung, kept_at};
+use crate::model::wiki::{self, Piece};
 
 /// The mark of bold text.
 const BOLD: &str = "**";
@@ -21,11 +24,25 @@ const TAB: &str = "    ";
 /// The columns between two cells of a table.
 const GAP: usize = 2;
 
-/// A line with no marks, and the byte ranges of its bold text.
+/// A line with no marks, and the byte ranges of its styled text, bold or links, in order and apart.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(super) struct Marked {
     text: String,
-    bold: Vec<Range<usize>>,
+    styled: Vec<(Range<usize>, Style)>,
+}
+
+/// The count of the links that a view drew, and the number of its selected link.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Links {
+    next: usize,
+    selected: Option<usize>,
+}
+
+impl Links {
+    /// No link drawn yet, with `selected` the number of the selected link.
+    pub(super) fn new(selected: Option<usize>) -> Self {
+        Self { next: 0, selected }
+    }
 }
 
 impl Marked {
@@ -44,11 +61,36 @@ impl Marked {
             marked.text.push_str(&line[start..pair[0]]);
             let from = marked.text.len();
             marked.text.push_str(&line[pair[0] + BOLD.len()..pair[1]]);
-            marked.bold.push(from..marked.text.len());
+            marked.styled.push((
+                from..marked.text.len(),
+                Style::new().add_modifier(Modifier::BOLD),
+            ));
             start = pair[1] + BOLD.len();
         }
         marked.text.push_str(&line[start..]);
         marked
+    }
+
+    /// `line` with its bold marks, as `parse` gives them, and its wiki links: each link shows its text, underlined, and
+    /// the selected link of `links` has the selected background. `links` counts each link.
+    pub(super) fn linked(line: &str, links: &mut Links) -> Self {
+        let parts = wiki::pieces(line).into_iter().map(|piece| match piece {
+            Piece::Text(text) => Self::parse(text),
+            Piece::Link { shown, .. } => {
+                let mut style = Style::new().add_modifier(Modifier::UNDERLINED);
+                if links.selected == Some(links.next) {
+                    style = style.bg(BACKGROUND);
+                }
+                links.next += 1;
+                let text = untab(shown);
+                Self {
+                    styled: vec![(0..text.len(), style)],
+                    text,
+                }
+            }
+        });
+
+        Self::join(parts.collect::<Vec<_>>())
     }
 
     /// The columns of the text.
@@ -56,48 +98,45 @@ impl Marked {
         self.text.width()
     }
 
-    /// `parts` joined, with their bold ranges.
+    /// `parts` joined, with their styled ranges.
     fn join(parts: impl IntoIterator<Item = Self>) -> Self {
         let mut joined = Self::default();
 
         for part in parts {
             let at = joined.text.len();
             joined.text.push_str(&part.text);
-            joined.bold.extend(
-                part.bold
+            joined.styled.extend(
+                part.styled
                     .into_iter()
-                    .map(|range| range.start + at..range.end + at),
+                    .map(|(range, style)| (range.start + at..range.end + at, style)),
             );
         }
         joined
     }
 
-    /// `text` with no bold. Each tab shows as `TAB`.
+    /// `text` with no style. Each tab shows as `TAB`.
     pub(super) fn plain(text: &str) -> Self {
         Self {
             text: untab(text),
-            bold: Vec::new(),
+            styled: Vec::new(),
         }
     }
 
-    /// The spans of the text in `range`: bold where it meets a bold range, else plain.
+    /// The spans of the text in `range`: with the style of a styled range where it meets one, else plain.
     fn spans(&self, range: Range<usize>) -> Vec<Span<'static>> {
         let mut spans = Vec::new();
         let mut at = range.start;
 
-        for bold in &self.bold {
-            let from = bold.start.clamp(at, range.end);
-            let to = bold.end.clamp(from, range.end);
+        for (styled, style) in &self.styled {
+            let from = styled.start.clamp(at, range.end);
+            let to = styled.end.clamp(from, range.end);
             if from == to {
                 continue;
             }
             if at < from {
                 spans.push(Span::raw(self.text[at..from].to_owned()));
             }
-            spans.push(Span::styled(
-                self.text[from..to].to_owned(),
-                Style::new().add_modifier(Modifier::BOLD),
-            ));
+            spans.push(Span::styled(self.text[from..to].to_owned(), *style));
             at = to;
         }
         if at < range.end {
@@ -106,19 +145,19 @@ impl Marked {
         spans
     }
 
-    /// The text in lines of at most `width` columns, as `rows` wraps it after its first `kept_at` bytes, with its bold
-    /// spans.
+    /// The text in lines of at most `width` columns, as `rows` wraps it after its first `kept_at` bytes, with its
+    /// styled spans.
     fn kept(&self, width: usize) -> Vec<Line<'static>> {
         self.hang(kept_at(&self.text, width), width)
     }
 
-    /// The text in lines of at most `width` columns, as `hung` wraps it after `lead`, with its bold spans. The text
-    /// starts with `lead`, which has no bold marks, and `lead` counts with each tab as `TAB`.
+    /// The text in lines of at most `width` columns, as `hung` wraps it after `lead`, with its styled spans. The
+    /// text starts with `lead`, which has no marks, and `lead` counts with each tab as `TAB`.
     pub(super) fn rows(&self, lead: &str, width: usize) -> Vec<Line<'static>> {
         self.hang(untab(lead).len(), width)
     }
 
-    /// The text in lines of at most `width` columns, as `hung` wraps it after its first `at` bytes, with its bold
+    /// The text in lines of at most `width` columns, as `hung` wraps it after its first `at` bytes, with its styled
     /// spans.
     fn hang(&self, at: usize, width: usize) -> Vec<Line<'static>> {
         self.lay(at, hung(&self.text, at, width))
@@ -192,7 +231,19 @@ pub(super) fn marked<'a>(
     text: impl IntoIterator<Item = &'a str>,
     width: usize,
 ) -> Vec<Line<'static>> {
-    lines(text)
+    lines(text, &mut Marked::parse)
+        .into_iter()
+        .flat_map(|line| line.kept(width))
+        .collect()
+}
+
+/// The lines of `text` in `width` columns, as `marked` gives them, with their wiki links (see `Marked::linked`).
+pub(super) fn linked<'a>(
+    text: impl IntoIterator<Item = &'a str>,
+    width: usize,
+    links: &mut Links,
+) -> Vec<Line<'static>> {
+    lines(text, &mut |line| Marked::linked(line, links))
         .into_iter()
         .flat_map(|line| line.kept(width))
         .collect()
@@ -210,8 +261,12 @@ pub(super) fn typed<'a>(
 
 /// The lines of `text` with their marks. A table is two or more lines in a row that start with `|`, the second one a
 /// delimiter row, until the first line that does not start with `|`. Its cells line up in columns, each as wide as its
-/// widest cell, two spaces apart and with no `|`, and the delimiter row is a `─` run as wide as each column.
-fn lines<'a>(text: impl IntoIterator<Item = &'a str>) -> Vec<Marked> {
+/// widest cell, two spaces apart and with no `|`, and the delimiter row is a `─` run as wide as each column. `parse`
+/// gives the marks of each line and of each cell, in the order of the text.
+fn lines<'a>(
+    text: impl IntoIterator<Item = &'a str>,
+    parse: &mut dyn FnMut(&str) -> Marked,
+) -> Vec<Marked> {
     let text: Vec<&str> = text.into_iter().collect();
     let mut lines = Vec::new();
     let mut at = 0;
@@ -223,23 +278,35 @@ fn lines<'a>(text: impl IntoIterator<Item = &'a str>) -> Vec<Marked> {
             .count();
 
         if rows >= 2 && delimiter(text[at + 1]) {
-            lines.extend(table(&text[at..at + rows]));
+            lines.extend(table(&text[at..at + rows], parse));
             at += rows;
         } else {
-            lines.push(Marked::parse(text[at]));
+            lines.push(parse(text[at]));
             at += 1;
         }
     }
     lines
 }
 
-/// The cells of the table row `line`: split on `|`, after one leading and one trailing `|`, each trimmed.
+/// The cells of the table row `line`: split on each `|` outside a wiki link, after one leading and one trailing `|`,
+/// each trimmed.
 fn cells(line: &str) -> Vec<&str> {
     let line = line.trim();
     let line = line.strip_prefix('|').unwrap_or(line);
     let line = line.strip_suffix('|').unwrap_or(line);
+    let mut cells = Vec::new();
+    let mut start = 0;
 
-    line.split('|').map(str::trim).collect()
+    let links = wiki::spans(line);
+
+    for (bar, _) in line.match_indices('|') {
+        if !links.iter().any(|link| link.contains(&bar)) {
+            cells.push(line[start..bar].trim());
+            start = bar + 1;
+        }
+    }
+    cells.push(line[start..].trim());
+    cells
 }
 
 /// Whether `line` is the delimiter row of a table: each cell one or more `-`, with an optional `:` at each end.
@@ -253,12 +320,12 @@ fn delimiter(line: &str) -> bool {
 }
 
 /// The lines of the table of `rows`, whose second row is its delimiter row, with the indent of its first row: the
-/// header row, a rule of `─` runs as wide as each column, then the body rows.
-fn table(rows: &[&str]) -> Vec<Marked> {
+/// header row, a rule of `─` runs as wide as each column, then the body rows. `parse` gives the marks of each cell.
+fn table(rows: &[&str], parse: &mut dyn FnMut(&str) -> Marked) -> Vec<Marked> {
     let indent = &rows[0][..rows[0].len() - rows[0].trim_start().len()];
-    let parse = |row: &&str| -> Vec<Marked> { cells(row).into_iter().map(Marked::parse).collect() };
-    let header = parse(&rows[0]);
-    let body: Vec<Vec<Marked>> = rows[2..].iter().map(parse).collect();
+    let mut row = |row: &str| -> Vec<Marked> { cells(row).into_iter().map(&mut *parse).collect() };
+    let header = row(rows[0]);
+    let body: Vec<Vec<Marked>> = rows[2..].iter().map(|line| row(line)).collect();
     let shown: Vec<&Vec<Marked>> = [&header].into_iter().chain(&body).collect();
     let columns = shown.iter().map(|row| row.len()).max().unwrap_or(0);
     let widths: Vec<usize> = (0..columns)

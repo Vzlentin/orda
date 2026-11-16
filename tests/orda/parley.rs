@@ -27,8 +27,8 @@ use ratatui::style::Color;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, NOW, Sandbox, bold_split, copy, draw, fixture, fixtures_with, model_screen, press,
-    presses, rows, safe_path, screen, screen_of, start_on, store_event, terminal, until,
+    Host, NOW, Sandbox, bold_split, copy, draw, fixture, fixtures_with, model_screen, opened,
+    press, presses, rows, safe_path, screen, screen_of, start_on, store_event, terminal, until,
     wait_until,
 };
 
@@ -1375,24 +1375,6 @@ fn the_store_gives_the_asks_of_a_parley_in_order_with_their_answers() {
     );
 }
 
-/// The links that the fake `open` and `xdg-open` of `tests/fixtures/browser` opened, once `count` came. It fails after
-/// `READ`.
-fn opened(sandbox: &Sandbox, app: &mut App, count: usize) -> Vec<String> {
-    until(
-        || {
-            let log = fs::read_to_string(sandbox.home.join("open.log")).unwrap_or_default();
-            let links: Vec<String> = log.lines().map(String::from).collect();
-
-            if links.len() >= count {
-                return Some(links);
-            }
-            app.receive(Duration::from_millis(50));
-            None
-        },
-        || format!("no {count} links opened"),
-    )
-}
-
 /// The app on the parley view with its question, with `path` as the `PATH` of its `Env`.
 fn open_on(sandbox: &Sandbox, path: OsString) -> (Host, App) {
     let host = Host::serve(sandbox, "orda", &fixture("host"));
@@ -1551,6 +1533,67 @@ fn the_read_back_shows_the_goal_and_the_terms() {
         assert_eq!(buffer[(x, 2)].fg, MUTED, "{x}");
     }
     assert_ne!(buffer[(9, 2)].fg, MUTED);
+}
+
+/// The text of the cells of `app` at 100 columns and 20 rows that have the selected background, in the body after its
+/// 2 columns, row by row.
+fn selected_text(app: &App) -> String {
+    let mut terminal = terminal(100, 20);
+    draw(&mut terminal, app);
+    let buffer = terminal.backend().buffer();
+
+    (2..19)
+        .flat_map(|y| (3..99).map(move |x| (x, y)))
+        .filter(|cell| buffer[*cell].bg == BACKGROUND)
+        .map(|cell| buffer[cell].symbol().to_owned())
+        .collect()
+}
+
+#[test]
+fn tab_on_the_read_back_selects_the_links_of_the_goal_then_of_the_terms_in_their_order() {
+    let sandbox = Sandbox::new();
+    let asks = json!([
+        answered(
+            ask(3, "The [[accent]]", &[("a", "the accent"), ("b", "none")]),
+            "a"
+        ),
+        answered_own(
+            fourth(),
+            "a step darker",
+            &["darker, as [[notes/cursor|the cursor]] reads"],
+        ),
+        read_back_ask(5),
+    ]);
+    let (host, mut app) = read_back_with(&sandbox, &fixture("host"), asks);
+    let line = fs::read_to_string(fixture("host/watch-project.jsonl")).unwrap();
+    let store: Value = serde_json::from_str(line.lines().next().unwrap()).unwrap();
+    let mut parley = store["value"]["parleys"][0].clone();
+    parley["goal"] = json!("Each level shows in its own [[shade]], so the eye finds it");
+    push_store(&host, json!({ "parleys": [parley] }));
+    wait_until(
+        &mut app,
+        "the goal with a link",
+        |model| matches!(model.view(), View::Parley(view) if view.links().len() == 3),
+    );
+    assert_eq!(
+        screen_of(&app, 100, 20)[19].trim(),
+        "enter ok · t correct · ? explain · A artifact · tab link · ↑↓ scroll · esc back"
+    );
+
+    let mut shown = Vec::new();
+    for _ in 0..4 {
+        press(&mut app, KeyCode::Tab);
+        shown.push(selected_text(&app));
+    }
+    assert_eq!(shown, ["shade", "accent", "the cursor", "shade"]);
+
+    // `enter` opens the selected link, and writes no `ok`: the vault has no such note.
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        screen_of(&app, 100, 20)[19].trim(),
+        "no note shade in the vault"
+    );
+    assert!(host.requests_of("ask", &mut app, 0).is_empty());
 }
 
 #[test]

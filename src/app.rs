@@ -1,5 +1,7 @@
-//! The app: its start, the update of its model by an event, the keys held while a map reads, the reads of the runs,
-//! and the watch of the tree.
+//! The app: its start, the update of its model by an event, the keys held while a map reads, the reads of the runs, the
+//! watches of the tree and of the store, the watch of the agent of the parley view, and the stop of the kurultais that
+//! the model gives. Also the requests, answers and writes that it gives to the queue, the open of a note of the vault,
+//! the editor in its terminal, and the temporary folder of the map before a run.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -29,7 +31,7 @@ use crate::projects::{self, Error};
 use crate::queue::Queue;
 use crate::runs::{self, Ask, Logged, Opened, Read, Reader};
 use crate::start::{self, Started};
-use crate::vault::{Tracked, Writer};
+use crate::vault::{self, Tracked, Writer};
 use crate::views;
 use crate::watch::{Link, Report, Watcher};
 
@@ -633,7 +635,8 @@ impl App {
     }
 
     /// Takes what `enter` or a key gives on the draft line or in the parley view: an answer to send, an answer to
-    /// write into the store on the thread of the queue, or what to open.
+    /// write into the store on the thread of the queue, what to open, or a note of the vault to open with the command
+    /// of the machine, which gives a hint when the vault does not have it.
     fn submit(&mut self, submit: Option<Submit>) {
         match submit {
             Some(Submit::Reply(reply)) => self.send(Some(reply)),
@@ -644,6 +647,16 @@ impl App {
             }
             Some(Submit::Open(open)) => self.read(Some(open)),
             Some(Submit::Request(request)) => self.change(Some(request)),
+            Some(Submit::Vault(name)) => {
+                let project = self.model.project().name.clone();
+                match vault::note(&self.env, &project, &name) {
+                    Some(file) => link::open(&self.env, file.display().to_string()),
+                    None => {
+                        self.model
+                            .noted(&project, Note::Hint(vault::missing(&name)));
+                    }
+                }
+            }
             None => {}
         }
     }

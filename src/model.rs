@@ -23,6 +23,7 @@ pub mod store;
 pub mod thread;
 pub mod todo;
 pub mod walk;
+pub mod wiki;
 
 use std::path::PathBuf;
 
@@ -725,7 +726,8 @@ impl Model {
 
     /// Opens the library on its first line with no filter, or goes back to home from the library. On the new screen, it
     /// moves the focus to the other section. On the draft line, it sets the other kind of the edit field of a rule, and
-    /// does nothing on another draft. It does nothing on a map, on an agent, on a parley and on the views of the store.
+    /// does nothing on another draft. On a parley, it selects the next link. It does nothing on a map, on an agent and
+    /// on the views of the store.
     pub fn tab(&mut self) {
         if self.draft.is_some() {
             self.switch_kind();
@@ -736,12 +738,8 @@ impl Model {
             View::Home => self.view = View::Library(Library::default()),
             View::Library(_) => self.view = View::Home,
             View::New(view) => view.switch(),
-            View::Map(_)
-            | View::Log(_)
-            | View::Agent(_)
-            | View::Parley(_)
-            | View::Preview(_)
-            | View::Store(_) => {}
+            View::Parley(view) => view.tab(),
+            View::Map(_) | View::Log(_) | View::Agent(_) | View::Preview(_) | View::Store(_) => {}
         }
     }
 
@@ -874,10 +872,10 @@ impl Model {
     /// Goes back: it closes the draft line first. In the library, it clears the filter and closes its line when the
     /// line is open, else it goes back to home. On a map, it goes up a level, and from the root level back to the view
     /// that opened the map. From an agent, it goes back to the view above it, and from a parley and the new screen to
-    /// home. On a map before a run, it closes the list of `+`, else goes up a level, and from the chain back to the new
-    /// screen. On the page, it closes the open list, or goes back to home from a list that home opened, else goes back
-    /// to home. From a thread, it goes back to the view that opened it, and from a source to the page. It does nothing
-    /// on home.
+    /// home, but on a parley with a selected link, it clears the selection. On a map before a run, it closes the list
+    /// of `+`, else goes up a level, and from the chain back to the new screen. On the page, it closes the open list,
+    /// or goes back to home from a list that home opened, else goes back to home. From a thread, it goes back to the
+    /// view that opened it, and from a source to the page. It does nothing on home.
     pub fn back(&mut self) {
         if self.draft.take().is_some() {
             return;
@@ -889,6 +887,7 @@ impl Model {
             View::Preview(_) => self.up_preview(),
             View::Agent(_) => self.close_agent(),
             View::Log(_) => self.close_log(),
+            View::Parley(view) if view.link.is_some() => view.link = None,
             View::Parley(_) => self.close_parley(),
             View::Store(_) => self.back_store(),
             View::Library(library) if library.filter().is_some() => library.clear_filter(),

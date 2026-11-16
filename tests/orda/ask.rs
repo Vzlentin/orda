@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -6,11 +7,14 @@ use orda::model::lone::LoneAsk;
 use orda::model::parley::ParleyState;
 use orda::model::{Agent, AgentPlace, AgentState, HomeKey, HomeLine, Mark, Model, Role, View};
 use orda::project::Store;
+use orda::vault;
 use ratatui::crossterm::event::{Event, KeyCode};
+use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, fixtures_from, press, replace, screen, screen_of, store_event, wait_until,
+    Host, Sandbox, draw, fixtures_from, opened, press, replace, screen, screen_of, store_event,
+    terminal, wait_until,
 };
 
 /// The handle of khan in the fixtures of `host`, whose conversation is `31`.
@@ -492,4 +496,183 @@ fn the_ask_view_goes_back_to_home_when_the_store_drops_its_ask() {
     push_store(&host, json!({ "asks": [ask_five("dropped", json!({}))] }));
     wait_until(&mut app, "home", |model| model.view() == &View::Home);
     assert!(app.model().asks().is_empty());
+}
+
+/// The selected background of the view.
+const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
+
+/// The ask 5 with links: in a cell of the table of its view, with `\|` before its text, alone in a cell, and in its
+/// title.
+fn linked_ask() -> Value {
+    ask_five(
+        "open",
+        json!({
+            "plan": "b",
+            "view": "| item | state |\n|---|---|\n| [[items/one\\|item 1]] | review |\n| [[item-2]] | ready |",
+            "title": "Ship item 2 before the [[review#round 2|review]] of item 1 ends?",
+        }),
+    )
+}
+
+/// The app of `open` on the ask of `linked_ask`.
+fn open_linked(sandbox: &Sandbox) -> (Host, App) {
+    let (host, mut app) = open(sandbox, KeyCode::Enter);
+    push_store(&host, json!({ "asks": [linked_ask()] }));
+    wait_until(
+        &mut app,
+        "the ask with links",
+        |model| matches!(model.view(), View::Parley(view) if view.links().len() == 3),
+    );
+
+    (host, app)
+}
+
+/// The selected link of the view of `app`.
+fn selected(app: &App) -> Option<usize> {
+    match app.model().view() {
+        View::Parley(view) => view.link,
+        _ => None,
+    }
+}
+
+/// The columns of the row `y` of `app` at 100 columns and 30 rows that are underlined, and those that have the selected
+/// background, in the body after its 2 columns.
+fn styled_columns(app: &App, y: u16) -> (Vec<u16>, Vec<u16>) {
+    let mut terminal = terminal(100, 30);
+    draw(&mut terminal, app);
+    let buffer = terminal.backend().buffer();
+    let columns = |test: &dyn Fn(u16) -> bool| (3..99).filter(|x| test(*x)).collect::<Vec<_>>();
+
+    (
+        columns(&|x| buffer[(x, y)].modifier.contains(Modifier::UNDERLINED)),
+        columns(&|x| buffer[(x, y)].bg == BACKGROUND),
+    )
+}
+
+#[test]
+fn the_links_of_an_ask_show_their_text_underlined_and_tab_selects_the_next_one() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open_linked(&sandbox);
+
+    let View::Parley(view) = app.model().view() else {
+        panic!("no ask view");
+    };
+    assert_eq!(view.links(), ["items/one", "item-2", "review"]);
+    for width in [40, 100, 160] {
+        let heading = format!("Ask with links ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+    // The text of each link is underlined, and no link is selected.
+    assert_eq!(styled_columns(&app, 4), ((3..9).collect(), Vec::new()));
+    assert_eq!(styled_columns(&app, 5), ((3..9).collect(), Vec::new()));
+    assert_eq!(styled_columns(&app, 7), ((26..32).collect(), Vec::new()));
+
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(selected(&app), Some(0));
+    for width in [40, 100, 160] {
+        let heading = format!("Ask with a link selected ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+    // Only the text of the selected link has the selected background.
+    assert_eq!(
+        styled_columns(&app, 4),
+        ((3..9).collect(), (3..9).collect())
+    );
+    assert_eq!(styled_columns(&app, 7).1, Vec::<u16>::new());
+
+    // `tab` goes on in the order of the view, and after the last link back to the first.
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(styled_columns(&app, 5).1, (3..9).collect::<Vec<_>>());
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(styled_columns(&app, 7).1, (26..32).collect::<Vec<_>>());
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(selected(&app), Some(0));
+
+    // `esc` clears the selection and stays, and the next `esc` goes back to home.
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(selected(&app), None);
+    assert!(matches!(app.model().view(), View::Parley(_)));
+    assert_eq!(
+        key_line(&app),
+        "a b c answer · ? explain · tab link · esc back"
+    );
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.model().view(), &View::Home);
+}
+
+#[test]
+fn enter_on_a_selected_link_opens_its_note_and_a_missing_note_gives_a_hint() {
+    let sandbox = Sandbox::new();
+    let vault = sandbox.state.join("orda/projects/orda/vault");
+    fs::create_dir_all(vault.join("items")).unwrap();
+    fs::write(vault.join("items/one.md"), "# Item 1\n").unwrap();
+    let (host, mut app) = open_linked(&sandbox);
+
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        opened(&sandbox, &mut app, 1),
+        [vault.join("items/one.md").display().to_string()]
+    );
+    assert!(requests(&host, "ask").is_empty());
+
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    for width in [40, 100, 160] {
+        let heading = format!("Ask with a missing note ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+
+    // With a link selected, the key of an option still answers.
+    press(&mut app, KeyCode::Char('b'));
+    assert_eq!(
+        answers(&host, &mut app, 1),
+        [json!({ "id": ASK, "answer": "b" })]
+    );
+    assert_eq!(opened(&sandbox, &mut app, 1).len(), 1);
+}
+
+#[test]
+fn a_change_of_the_links_of_the_ask_clears_the_selected_link() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open_linked(&sandbox);
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Tab);
+
+    // The same links keep it.
+    let mut ask = linked_ask();
+    ask["kind"] = json!("an other kind");
+    push_store(&host, json!({ "asks": [ask.clone()] }));
+    app.receive(Duration::from_millis(100));
+    assert_eq!(selected(&app), Some(1));
+
+    ask["title"] = json!("Ship item 2 now?");
+    push_store(&host, json!({ "asks": [ask] }));
+    wait_until(
+        &mut app,
+        "the ask with two links",
+        |model| matches!(model.view(), View::Parley(view) if view.links().len() == 2),
+    );
+    assert_eq!(selected(&app), None);
+}
+
+#[test]
+fn a_note_outside_the_vault_is_missing() {
+    let sandbox = Sandbox::new();
+    let env = sandbox.env(&sandbox.home);
+    let vault = vault::directory(&env, "orda").join("vault");
+    fs::create_dir_all(&vault).unwrap();
+    fs::write(vault.join("note.md"), "").unwrap();
+    fs::write(sandbox.state.join("orda/projects/outside.md"), "").unwrap();
+
+    assert_eq!(
+        vault::note(&env, "orda", "note"),
+        Some(vault.join("note.md"))
+    );
+    for name in ["../outside", "", "/tmp/note", "other"] {
+        assert_eq!(vault::note(&env, "orda", name), None, "{name}");
+    }
 }

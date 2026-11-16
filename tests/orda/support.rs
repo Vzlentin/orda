@@ -395,6 +395,24 @@ pub fn fixtures_from(sandbox: &Sandbox, dir: &str) -> PathBuf {
     fixtures
 }
 
+/// The links that the fake `open` and `xdg-open` of `tests/fixtures/browser` opened, once `count` came. It fails after
+/// `READ`.
+pub fn opened(sandbox: &Sandbox, app: &mut App, count: usize) -> Vec<String> {
+    until(
+        || {
+            let log = fs::read_to_string(sandbox.home.join("open.log")).unwrap_or_default();
+            let links: Vec<String> = log.lines().map(String::from).collect();
+
+            if links.len() >= count {
+                return Some(links);
+            }
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || format!("no {count} links opened"),
+    )
+}
+
 /// The event of the store with the lists of `value`, and each list that it does not give empty.
 pub fn store_event(value: Value) -> Value {
     let mut event = json!({

@@ -84,13 +84,15 @@ impl Draft {
 }
 
 /// What `enter` on the draft line gives: an answer to send, the answer of the user to an ask of the store for the
-/// kurultai `to`, what to open, such as the write of the model of a role, or a change of the store.
+/// kurultai `to`, what to open, such as the write of the model of a role, a change of the store, or the note of the
+/// vault of a link of the parley view, by its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Submit {
     Reply(Reply),
     Answer { to: Recipient, answer: AskAnswer },
     Open(Open),
     Request(Request),
+    Vault(String),
 }
 
 impl Model {

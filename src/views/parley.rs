@@ -1,6 +1,8 @@
 //! The parley view: the view and the title of the open ask of a parley of the store, or of an ask with no parley, the
 //! aside of the agent, then its options, each with its key, and the key of your own words. While the parley waits, the
-//! last answer of the kurultai. On the read-back, the goal of the parley, then its terms. On the contract, its terms.
+//! last answer of the kurultai. On the read-back and on the contract, the aside, the goal of the parley, then its
+//! terms. While the agent works on a `?` or an `A`, `working…` under the label of its answer. The wiki links of the
+//! view and the title of the ask, of the goal and of the terms, with the selected one.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -9,7 +11,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::home::{READ_BACK, agent_place, ask_place};
-use super::marks::{self, Marked};
+use super::marks::{self, Links, Marked};
 use super::{BACKGROUND, MUTED, TEXT, color, cut};
 use crate::model::ask::Ask;
 use crate::model::contract::{Stage, Term};
@@ -41,6 +43,9 @@ const WORKING: &str = "working…";
 const WORKS: &str = "the parley works · esc back";
 const KHAN_WORKS: &str = "khan works · esc back";
 const BACK: &str = "esc back";
+
+/// What the key line says while a link is selected.
+const LINK: &str = "enter open · tab link · esc clear";
 
 /// The label of an answer to a `?` or an `A` of the view, before its key.
 const ANSWER_TO: &str = "answer to";
@@ -93,10 +98,20 @@ pub fn top(
     )
 }
 
-/// The key line: on the contract, what `enter` and `esc` do. Else the keys that answer while the agent waits, and what
-/// it does while it works. On a question, on an ask, or while the parley waits, with lines that do not fit in `room`,
-/// the keys that scroll it, and `? explain` and `A artifact` when the view takes them.
+/// The key line: with a selected link, what `enter`, `tab` and `esc` do on it. On the contract, what `enter` and `esc`
+/// do. Else the keys that answer while the agent waits, and what it does while it works. On a question, on an ask, or
+/// while the parley waits, with lines that do not fit in `room`, the keys that scroll it, and `? explain` and
+/// `A artifact` when the view takes them. When the view has links, `tab link` comes before the scroll and `esc back`
+/// on the contract and while the agent waits.
 pub fn keys(view: &ParleyView, room: ViewSize) -> String {
+    if view.link.is_some() {
+        return LINK.to_owned();
+    }
+    let tab = if view.links().is_empty() {
+        ""
+    } else {
+        " · tab link"
+    };
     let works = match (view.stage(), &view.agent) {
         (ViewStage::Parley(_), _) => WORKS,
         (ViewStage::Ask(_), Some(_)) => KHAN_WORKS,
@@ -104,9 +119,9 @@ pub fn keys(view: &ParleyView, room: ViewSize) -> String {
     };
 
     match (view.stage(), &view.state) {
-        (ViewStage::Parley(Stage::Contract), _) => "enter build · esc back".to_owned(),
+        (ViewStage::Parley(Stage::Contract), _) => format!("enter build{tab} · esc back"),
         (ViewStage::Parley(Stage::ReadBack), ParleyState::Idle) => {
-            "enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back".to_owned()
+            format!("enter ok · t correct · ? explain · A artifact{tab} · ↑↓ scroll · esc back")
         }
         (
             ViewStage::Parley(Stage::Question { .. } | Stage::Waiting) | ViewStage::Ask(_),
@@ -127,7 +142,10 @@ pub fn keys(view: &ParleyView, room: ViewSize) -> String {
                 ""
             };
 
-            format!("{} answer{asked}{scroll} · esc back", letters.join(" "))
+            format!(
+                "{} answer{asked}{tab}{scroll} · esc back",
+                letters.join(" ")
+            )
         }
         (_, ParleyState::Busy) => match &view.sent {
             Some(sent) => format!("sent {} · {works}", sent_text(sent)),
@@ -182,29 +200,33 @@ fn marked_lines<'a>(
 
 /// The lines of `term` in `width` columns: its number, two spaces, its title, `: ` and its label, wrapped with the next
 /// lines at the column of the title, then each of its words under it in the muted color, at the same column, after
-/// `you said` and two spaces. The next lines of words start at the column of the words.
-fn term_lines(term: &Term, width: usize) -> Vec<Line<'static>> {
+/// `you said` and two spaces. The next lines of words start at the column of the words. `links` counts its links.
+fn term_lines(term: &Term, width: usize, links: &mut Links) -> Vec<Line<'static>> {
     let key = format!("{}  ", term.n);
     let said = format!("{}{YOU_SAID}  ", " ".repeat(key.width()));
-    let rows = Marked::parse(&format!("{key}{}: {}", term.title, term.label)).rows(&key, width);
-    let words = term
-        .words
-        .iter()
-        .flat_map(|words| Marked::parse(&format!("{said}{words}")).rows(&said, width))
-        .map(|line| line.style(Style::new().fg(MUTED)));
+    let rows = Marked::linked(&format!("{key}{}: {}", term.title, term.label), links);
+    let mut lines = rows.rows(&key, width);
 
-    rows.into_iter().chain(words).collect()
+    for words in &term.words {
+        let words = Marked::linked(&format!("{said}{words}"), links).rows(&said, width);
+        lines.extend(
+            words
+                .into_iter()
+                .map(|line| line.style(Style::new().fg(MUTED))),
+        );
+    }
+    lines
 }
 
 /// The lines of the goal of the parley of `view` in `width` columns, then a blank line, or none before the store has the
 /// parley: `goal` in the muted color, two spaces, and the goal wrapped in the room after them. The next lines start at
-/// the column of the goal.
-fn goal(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
+/// the column of the goal. `links` counts its links.
+fn goal(view: &ParleyView, width: usize, links: &mut Links) -> Vec<(Line<'static>, bool)> {
     let Some(parley) = view.parley() else {
         return Vec::new();
     };
     let lead = " ".repeat(GOAL.len() + 2);
-    let mut rows = Marked::parse(&format!("{lead}{}", parley.goal)).rows(&lead, width);
+    let mut rows = Marked::linked(&format!("{lead}{}", parley.goal), links).rows(&lead, width);
 
     if let Some(first) = rows.first_mut()
         && let Some(span) = first.spans.first_mut()
@@ -282,17 +304,22 @@ fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
         Some(Sent::Own(text)) => Some(text.as_str()),
         _ => None,
     };
+    // The links count in the order of `ParleyView::links`.
+    let links = &mut Links::new(view.link);
     let mut lines = match stage {
         ViewStage::Parley(Stage::Question { .. }) | ViewStage::Ask(_) => match view.ask() {
-            Some(ask) => question(view, ask, aside, draft, width),
+            Some(ask) => question(view, ask, aside, draft, width, links),
             None => aside,
         },
         ViewStage::Parley(Stage::Waiting) => aside,
-        ViewStage::Parley(Stage::ReadBack | Stage::Contract) => aside
-            .into_iter()
-            .chain(goal(view, width))
-            .chain(terms(view, draft, width))
-            .collect(),
+        ViewStage::Parley(Stage::ReadBack | Stage::Contract) => {
+            let goal = goal(view, width, links);
+            aside
+                .into_iter()
+                .chain(goal)
+                .chain(terms(view, draft, width, links))
+                .collect()
+        }
     };
 
     while lines.last().is_some_and(|(line, _)| line.width() == 0) {
@@ -302,8 +329,13 @@ fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
 }
 
 /// The lines of the terms of the parley of `view` in `width` columns, with a blank line between two, then the sent
-/// `draft`, which has the background of the cursor.
-fn terms(view: &ParleyView, draft: Option<&str>, width: usize) -> Vec<(Line<'static>, bool)> {
+/// `draft`, which has the background of the cursor. `links` counts their links.
+fn terms(
+    view: &ParleyView,
+    draft: Option<&str>,
+    width: usize,
+    links: &mut Links,
+) -> Vec<(Line<'static>, bool)> {
     let mut lines: Vec<(Line, bool)> = Vec::new();
     let terms = view.parley().into_iter().flat_map(|parley| parley.terms());
 
@@ -312,7 +344,7 @@ fn terms(view: &ParleyView, draft: Option<&str>, width: usize) -> Vec<(Line<'sta
             lines.push((Line::default(), false));
         }
         lines.extend(
-            term_lines(&term, width)
+            term_lines(&term, width, links)
                 .into_iter()
                 .map(|line| (line, false)),
         );
@@ -328,23 +360,33 @@ fn terms(view: &ParleyView, draft: Option<&str>, width: usize) -> Vec<(Line<'sta
 /// The lines of the question `ask` of `view` in `width` columns: the lines of its view and a blank line when it has a
 /// view, its title, a blank line, the lines of `aside`,
 /// then the lines of each option and of your own words, or of the sent `draft`. The lines of the sent option, or of
-/// the sent draft, have the background of the cursor.
+/// the sent draft, have the background of the cursor. `links` counts the links of the view and of the title.
 fn question(
     view: &ParleyView,
     ask: &Ask,
     aside: Vec<(Line<'static>, bool)>,
     draft: Option<&str>,
     width: usize,
+    links: &mut Links,
 ) -> Vec<(Line<'static>, bool)> {
     let own = view.own();
     let marked = view.sent.as_ref().and_then(|sent| sent.key(own));
+    let linked = |text: &str, links: &mut Links| {
+        marks::linked(text.lines(), width, links)
+            .into_iter()
+            .map(|line| (line, false))
+            .collect::<Vec<_>>()
+    };
 
-    let view_lines = ask.view.iter().flat_map(|text| text.lines());
-    let mut lines: Vec<(Line, bool)> = marked_lines(view_lines, width).collect();
+    let mut lines: Vec<(Line, bool)> = ask
+        .view
+        .as_deref()
+        .map(|text| linked(text, links))
+        .unwrap_or_default();
     if !lines.is_empty() {
         lines.push((Line::default(), false));
     }
-    lines.extend(marked_lines(ask.title.lines(), width));
+    lines.extend(linked(&ask.title, links));
 
     let mut options: Vec<(Line, bool)> = ask
         .options

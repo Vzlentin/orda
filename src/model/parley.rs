@@ -1,6 +1,9 @@
-//! The parley view: the open ask of a parley of the store, with its view and its options, its read-back, or its terms,
-//! or an open ask with no parley, the ask view; the last answer of its agent, a kurultai or khan, the rows of the view
-//! that show, and the keys that answer it: an answer goes into the store, and `?` and `A` go to the agent.
+//! The parley view: the open ask of a parley of the store, with its view and its options, the read-back or the contract
+//! of the parley, each with its goal and its terms, or the wait of the parley for its kurultai; or an open ask with no
+//! parley, the ask view. Also the last answer of its agent, a kurultai or khan, as the aside of the ask that it
+//! answers, the rows of the view that show, and the keys that answer it: an answer, `ok` to the read-back included,
+//! goes into the store, `?` and `A` go to the agent, and `enter` on the contract opens the new screen. Also the
+//! selected link among the links of the view, whose note `enter` opens, and the open and the close of the view.
 
 use super::agent::{Note, Target};
 use super::ask::Ask;
@@ -8,6 +11,7 @@ use super::contract::{Parley, ParleyAsk, Stage};
 use super::lone::LoneAsk;
 use super::map::Move;
 use super::reply::{Draft, Recipient, Reply, Submit, To};
+use super::wiki;
 use super::{Model, Open, View};
 use crate::host::{AnswerPick, AskAnswer, AskRef};
 use crate::workflows::Id;
@@ -212,6 +216,8 @@ pub struct ParleyView {
     pending: bool,
     /// The rows of the view that show.
     pub scroll: ParleyScroll,
+    /// The number of the selected link among its links, from `tab` until `esc`, a new ask or a change of its links.
+    pub link: Option<usize>,
 }
 
 /// The rows of the parley view that show.
@@ -237,6 +243,7 @@ impl ParleyView {
             sent: None,
             pending: false,
             scroll: ParleyScroll::Row(0),
+            link: None,
         }
     }
 
@@ -309,6 +316,40 @@ impl ParleyView {
         options.map(|option| option.key).chain(self.own()).collect()
     }
 
+    /// The notes of its links, in the order that the view draws them: on a question and on an ask, of the view and the
+    /// title of the ask; on the read-back and the contract, of the goal and of the terms.
+    pub fn links(&self) -> Vec<String> {
+        let mut texts: Vec<String> = Vec::new();
+        match self.stage() {
+            ViewStage::Ask(_) | ViewStage::Parley(Stage::Question { .. }) => {
+                if let Some(ask) = self.ask() {
+                    texts.extend(ask.view.iter().cloned());
+                    texts.push(ask.title.clone());
+                }
+            }
+            ViewStage::Parley(Stage::Waiting) => {}
+            ViewStage::Parley(Stage::ReadBack | Stage::Contract) => {
+                if let Some(parley) = self.parley() {
+                    texts.push(parley.goal.clone());
+                    for term in parley.terms() {
+                        texts.push(format!("{}: {}", term.title, term.label));
+                        texts.extend(term.words);
+                    }
+                }
+            }
+        }
+
+        texts.iter().flat_map(|text| wiki::notes(text)).collect()
+    }
+
+    /// `tab`: selects the next link, and the first one after the last one or with none selected.
+    pub(super) fn tab(&mut self) {
+        let count = self.links().len();
+        if count > 0 {
+            self.link = Some(self.link.map_or(0, |link| (link + 1) % count));
+        }
+    }
+
     /// The target of the inputs, when it has an agent.
     fn handle(&self) -> Option<Recipient> {
         let handle = self.agent.clone()?;
@@ -326,9 +367,9 @@ impl ParleyView {
     }
 
     /// Takes `parley`, its parley in the store. A new stage or a new question scrolls a question to its last rows, and
-    /// the terms to their top, and drops a sent answer to the ask before and the aside, so that no line of the new ask
-    /// shows them. The aside belongs to the ask that it answers: the answer to an `A` on one question does not show
-    /// under the next one.
+    /// the terms to their top, drops a sent answer to the ask before and the aside, so that no line of the new ask
+    /// shows them, and clears the selected link. The aside belongs to the ask that it answers: the answer to an `A` on
+    /// one question does not show under the next one.
     pub(super) fn take(&mut self, parley: Option<Parley>) {
         let Subject::Parley { parley: kept, .. } = &mut self.subject else {
             return;
@@ -342,6 +383,7 @@ impl ParleyView {
         let (stage, n) = at(kept.as_ref());
 
         if before != (stage, n) {
+            self.link = None;
             self.aside = None;
             self.scroll = match stage {
                 Stage::Question { .. } | Stage::Waiting => ParleyScroll::Last,
@@ -490,12 +532,17 @@ impl Model {
         })
     }
 
-    /// `enter` in the parley view: `ok` to the read-back while the agent waits, which makes the agent busy, and the new
-    /// screen on the contract. It gives nothing on a question and while the parley waits.
+    /// `enter` in the parley view: the open of the note of the selected link, in every state. Else `ok` to the
+    /// read-back while the agent waits, which makes the agent busy, and the new screen on the contract. It gives
+    /// nothing on a question and while the parley waits.
     pub(super) fn parley_enter(&mut self) -> Option<Submit> {
         let View::Parley(view) = &mut self.view else {
             return None;
         };
+
+        if let Some(link) = view.link {
+            return view.links().get(link).cloned().map(Submit::Vault);
+        }
 
         let Subject::Parley { slug, parley } = &view.subject else {
             return None;

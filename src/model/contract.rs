@@ -284,13 +284,28 @@ impl Model {
 
     /// Builds again what comes from the watches of the tree and of the store together: the parleys of the store and the
     /// parley of the parley view, the agents of home, the asks with no parley and the ask of the ask view, and the
-    /// titles of the runs. It gives the kurultais to stop.
+    /// titles of the runs. A change of the links of the parley view clears its selected link. It gives the kurultais to
+    /// stop.
     pub(super) fn derive(&mut self) -> Vec<String> {
+        let links = self.parley_links();
         self.take_parleys();
         self.agents = self.home_agents();
         self.take_asks();
+        if let View::Parley(view) = &mut self.view
+            && Some(view.links()) != links
+        {
+            view.link = None;
+        }
         self.retitle();
         self.stops()
+    }
+
+    /// The links of the parley view, none on another view.
+    fn parley_links(&self) -> Option<Vec<String>> {
+        match &self.view {
+            View::Parley(view) => Some(view.links()),
+            _ => None,
+        }
     }
 
     /// Takes the parleys of the store, and gives the parley view its parley.
