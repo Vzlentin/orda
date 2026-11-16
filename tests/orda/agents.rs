@@ -279,9 +279,14 @@ fn the_live_agents_are_the_agent_nodes_that_are_busy_or_idle() {
         }))
         .unwrap()])
         .collect();
+    let project: Node = serde_json::from_value(json!({
+        "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": []
+    }))
+    .unwrap();
 
     assert_eq!(agents::live(&nodes), 3);
     assert_eq!(agents::live(&nodes[3..]), 0);
+    assert_eq!(agents::live(&[project]), 0);
 }
 
 #[test]
@@ -293,9 +298,9 @@ fn the_top_line_counts_the_live_agents_in_the_text_color() {
     let mut terminal = terminal(100, 8);
     draw(&mut terminal, &app);
     let top = &rows(&terminal)[0];
-    let at = top[..top.find("3 live agents").unwrap()].chars().count() as u16;
+    let at = top[..top.find("2 live agents").unwrap()].chars().count() as u16;
 
-    assert_eq!(app.model().live(), 3);
+    assert_eq!(app.model().live(), 2);
     assert_eq!(
         terminal.backend().buffer()[(at, 0)].fg,
         Color::Rgb(0xff, 0xff, 0xff)
@@ -412,7 +417,7 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
     assert_eq!(khan.place, AgentPlace::State);
     let top = &screen_of(&app, 100, 8)[0];
     assert!(
-        top.ends_with("  2 needs you · 1 at work · 5 live agents "),
+        top.ends_with("  2 needs you · 1 at work · 4 live agents "),
         "{top}"
     );
 

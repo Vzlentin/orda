@@ -8,7 +8,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::boxes::{self, Entry, GAP, PAD, Placed};
-use super::{MUTED, TEXT, color, cut_spans, reading};
+use super::{ERROR, MUTED, TEXT, color, cut_spans, reading, tail};
 use crate::model::map::{Level, Stage, Try};
 use crate::model::read::Read;
 use crate::model::walk::{Cursor, Map, Walk};
@@ -85,23 +85,33 @@ pub fn outcome(map: &Map, short: bool) -> Vec<Span<'static>> {
 }
 
 /// Draws the level of `map` that shows in `area`: as boxes, or as a list when `short`. A map that reads draws a muted
-/// `reading…` on its first row, `PAD` columns in, or at the first column when `short`. A map that failed draws nothing.
+/// `reading…` on its first row, `PAD` columns in, or at the first column when `short`, and a level with no box of a run
+/// that failed draws its error there in the error color, its end after `…` when it is too long. A map that failed
+/// draws nothing.
 pub fn draw(frame: &mut Frame, area: Rect, map: &Map, short: bool) {
+    let indent = if short { 0 } else { PAD };
+    let row = Rect::new(
+        area.x + indent,
+        area.y,
+        area.width.saturating_sub(indent * 2),
+        area.height.min(1),
+    );
     let walk = match &map.state {
         Read::Reading => {
-            let indent = if short { 0 } else { PAD };
-            let row = Rect::new(
-                area.x + indent,
-                area.y,
-                area.width.saturating_sub(indent),
-                area.height.min(1),
-            );
             frame.render_widget(reading(), row);
             return;
         }
         Read::Failed(_) => return,
         Read::Ready(walk) => walk,
     };
+
+    if walk.level().row.is_empty()
+        && let Some(error) = &walk.tree.error
+    {
+        let text = tail(error, usize::from(row.width));
+        frame.render_widget(Line::styled(text, Style::new().fg(ERROR)), row);
+        return;
+    }
 
     if short {
         list(frame, area, walk);

@@ -5,7 +5,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Home (100 columns)
 
 ```text
- Orda   orda  main                                          3 needs you · 2 at work · 3 live agents 
+ Orda   orda  main                                          3 needs you · 2 at work · 2 live agents 
                                                                                                     
  ?  held      git push origin main                                                     no-push  30m 
  ?  draft     Benoit · double loyalty                                                 not sent  30m 
@@ -21,7 +21,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Home (160 columns)
 
 ```text
- Orda   orda  main                                                                                                      3 needs you · 2 at work · 3 live agents 
+ Orda   orda  main                                                                                                      3 needs you · 2 at work · 2 live agents 
                                                                                                                                                                 
  ?  held      git push origin main                                                                                                                 no-push  30m 
  ?  draft     Benoit · double loyalty                                                                                                             not sent  30m 
@@ -1150,7 +1150,7 @@ enter open · n new · tab library
 ## Home while it reads (100 columns)
 
 ```text
- Orda   orda  main                                          1 needs you · 1 at work · 3 live agents 
+ Orda   orda  main                                          1 needs you · 1 at work · 2 live agents 
                                                                                                     
  reading…                                                                                           
  ?  parley    Decide the levels and shades                                      question 3 of 4     
@@ -1162,7 +1162,7 @@ enter open · n new · tab library
 ## Home while it reads (160 columns)
 
 ```text
- Orda   orda  main                                                                                                      1 needs you · 1 at work · 3 live agents 
+ Orda   orda  main                                                                                                      1 needs you · 1 at work · 2 live agents 
                                                                                                                                                                 
  reading…                                                                                                                                                       
  ?  parley    Decide the levels and shades                                                                                                  question 3 of 4     
@@ -1282,6 +1282,54 @@ enter down · esc up · R resume
  ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
 ```
 
+## Map of a run that failed at its start (40 columns)
+
+```text
+ship  --version flag for the CLI        
+                                        
+…y: add-a-version-flag-to-the-cli-in-the
+                                        
+                                        
+                                        
+enter down · esc up · R resume          
+```
+
+## Map of a run that failed at its start (50 columns)
+
+```text
+ship  --version flag for the CLI                  
+                                                  
+…nown parley: add-a-version-flag-to-the-cli-in-the
+                                                  
+                                                  
+                                                  
+enter down · esc up · R resume                    
+```
+
+## Map of a run that failed at its start (100 columns)
+
+```text
+ ship  --version flag for the CLI                                                                 ✗ 
+                                                                                                    
+   Unknown parley: add-a-version-flag-to-the-cli-in-the                                             
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ ←→ ↑↓ move · enter down · esc up · R resume                                                        
+```
+
+## Map of a run that failed at its start (160 columns)
+
+```text
+ ship  --version flag for the CLI                                                                                                                             ✗ 
+                                                                                                                                                                
+   Unknown parley: add-a-version-flag-to-the-cli-in-the                                                                                                         
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+ ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+```
+
 ## Home with a run that starts (40 columns)
 
 ```text
@@ -1362,7 +1410,7 @@ n new · tab library
 ## Home with another protocol (100 columns)
 
 ```text
- Orda   orda  main                                                       1 needs you · 1 live agent 
+ Orda   orda  main                                                                      1 needs you 
                                                                                                     
  ?  host      protocol: Orda 29, host 30                                                            
                                                                                                     
@@ -1373,7 +1421,7 @@ n new · tab library
 ## Home with another protocol (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                   1 needs you · 1 live agent 
+ Orda   orda  main                                                                                                                                  1 needs you 
                                                                                                                                                                 
  ?  host      protocol: Orda 29, host 30                                                                                                                        
                                                                                                                                                                 
@@ -1421,6 +1469,8 @@ Orda  orda  main             1 needs you
                                         
 ? host    no host: start an agent with n
 ✓ parley  Decide the levels…   not built
+✓ parley  orda: agents, a to…  not built
+◉ khan    Build the agents o…  implement
                                         
 n new · tab library                     
 ```
@@ -1428,10 +1478,12 @@ n new · tab library
 ## Home with a contract (100 columns)
 
 ```text
- Orda   orda  main                                                                      1 needs you 
+ Orda   orda  main                                                          1 needs you · 1 at work 
                                                                                                     
  ?  host      no host: start an agent with n                                                        
- ✓  parley    Decide the levels and shades                                     contract · not built 
+ ✓  parley    Decide the levels and shades                                 contract · not built     
+ ✓  parley    orda: agents, a todo and a view                              contract · not built     
+ ◉  khan      Build the agents of orda                                                implement  1d 
                                                                                                     
  n new · P page · tab library · q quit                                                              
 ```
@@ -1439,10 +1491,12 @@ n new · tab library
 ## Home with a contract (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                                  1 needs you 
+ Orda   orda  main                                                                                                                      1 needs you · 1 at work 
                                                                                                                                                                 
  ?  host      no host: start an agent with n                                                                                                                    
- ✓  parley    Decide the levels and shades                                                                                                 contract · not built 
+ ✓  parley    Decide the levels and shades                                                                                             contract · not built     
+ ✓  parley    orda: agents, a todo and a view                                                                                          contract · not built     
+ ◉  khan      Build the agents of orda                                                                                                            implement  1d 
                                                                                                                                                                 
  n new · P page · tab library · q quit                                                                                                                          
 ```

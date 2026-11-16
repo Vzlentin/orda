@@ -430,6 +430,7 @@ fn steps_tree(status: Status, steps: &[&str]) -> Tree {
         }],
         items: HashMap::new(),
         resumable: false,
+        error: None,
     })
 }
 

@@ -109,6 +109,8 @@ pub struct Source {
     pub items: HashMap<String, Vec<String>>,
     /// Whether `workflows resume` takes the run.
     pub resumable: bool,
+    /// The error of a run that failed.
+    pub error: Option<String>,
 }
 
 /// A phase of the tree of the agents: the whole text of its step, the child run that it started first, if any, and the
@@ -150,6 +152,8 @@ pub struct Tree {
     /// Whether `R` resumes the run: `workflows resume` takes it, and it does not wait. A waiting run takes its answer
     /// with `t`.
     pub resumable: bool,
+    /// The error of a run that failed.
+    pub error: Option<String>,
 }
 
 /// One level of a run: the boxes of its main row, the rows of its higher rounds, and the workflow that ran it.
@@ -674,6 +678,7 @@ pub fn tree(source: &Source) -> Tree {
         },
         ended,
         resumable: source.resumable && source.status.state != State::Waiting,
+        error: source.error.clone(),
     }
 }
 

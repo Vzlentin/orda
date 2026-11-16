@@ -608,6 +608,7 @@ pub fn at_work() -> Model {
         }],
         items: HashMap::new(),
         resumable: false,
+        error: None,
     });
     assert!(model.opened("orda", "20261113T120000-0a1b2c3d", Ok(tree)));
     model.move_cursor(Move::Right);
@@ -803,11 +804,40 @@ fn failed() -> Model {
         phases: Vec::new(),
         items: HashMap::new(),
         resumable: true,
+        error: None,
     });
     assert!(model.opened("orda", "20261113T120000-0a1b2c3d", Ok(tree)));
     model.move_cursor(Move::Right);
     model.move_cursor(Move::Right);
     model
+}
+
+#[test]
+fn the_map_of_a_run_that_failed_at_its_start_shows_its_error_under_the_title() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "map");
+    fs::write(
+        fixtures.join("list.json"),
+        r#"[{"runId":"20261116T070900-5e6f7a8b","workflow":"ship","title":"--version flag for the CLI","state":"failed","resumable":true,"startedAt":"2026-11-16T07:09:00.000Z","repository":"@HOME@/orda","steps":[]}]"#,
+    )
+    .unwrap();
+    let mut app = App::start(sandbox.fake(&sandbox.home_project(), &fixtures), None).unwrap();
+    assert!(app.receive(READ));
+    press(&mut app, KeyCode::Down);
+    open(&mut app);
+
+    for width in [40, 50, 100, 160] {
+        let heading = format!("Map of a run that failed at its start ({width} columns)");
+        let screen = screen(&heading);
+        assert_eq!(
+            screen_of(&app, width, screen.len() as u16),
+            screen,
+            "{heading}"
+        );
+    }
+    let mut terminal = terminal(100, 6);
+    draw(&mut terminal, &app);
+    assert_eq!(terminal.backend().buffer()[(3, 2)].fg, ERROR);
 }
 
 #[test]

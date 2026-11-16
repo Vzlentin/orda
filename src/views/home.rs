@@ -1,5 +1,5 @@
 //! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number), each
-//! held action, each contract that no run has built, each wait, each agent, each run and each open todo of the project,
+//! held action, each contract of the project, each wait, each agent, each run and each open todo of the project,
 //! with its mark, what runs it, its work item, where it is and from `SHORT` columns its age, and the counts of the top
 //! line.
 
@@ -267,7 +267,7 @@ impl Columns {
 /// The place of a run that `R` starts, until a read has it.
 const STARTING: &str = "starting…";
 
-/// The place of a contract that no run has built, in its short form.
+/// The place of a contract, in its short form.
 const NOT_BUILT: &str = "not built";
 
 /// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, for a

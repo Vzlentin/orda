@@ -189,6 +189,7 @@ fn steps_with_no_phases_have_rounds_and_the_head_of_the_root_commit() {
         phases: Vec::new(),
         items: HashMap::new(),
         resumable: false,
+        error: None,
     });
     let level = &tree.level;
 
@@ -237,6 +238,7 @@ fn the_items_of_a_child_run_take_the_texts_of_its_todos() {
         ],
         items: HashMap::from([("child".to_owned(), vec!["first todo".to_owned()])]),
         resumable: false,
+        error: None,
     });
 
     let child = under(&tree.level, "campaign", 0);
@@ -372,6 +374,7 @@ fn a_step_with_two_sessions_has_a_level_of_their_agents() {
         }],
         items: HashMap::new(),
         resumable: false,
+        error: None,
     });
 
     let work = &tree.level.row[0];
@@ -459,6 +462,7 @@ fn a_box_at_work_has_its_time_first_and_then_its_diff() {
         }],
         items: HashMap::new(),
         resumable: false,
+        error: None,
     });
 
     assert_eq!(facts(&tree.level, "implement"), ["1h 02m", "+5 \u{2212}1"]);
@@ -476,6 +480,7 @@ fn bare(status: Status, steps: &[&str]) -> Tree {
         phases: Vec::new(),
         items: HashMap::new(),
         resumable: false,
+        error: None,
     })
 }
 

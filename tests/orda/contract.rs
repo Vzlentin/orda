@@ -23,8 +23,8 @@ use crate::support::{
 };
 
 /// The parley folder of the sandbox: the contract `levels-and-shades` of `orda`, the contract
-/// `orda-agents-a-todo-and-a-view` of `orda`, which a run of the fixtures of `contract` serves, a contract
-/// of `harness`, and a contract with no project.
+/// `orda-agents-a-todo-and-a-view` of `orda`, whose slug the running run of the fixtures of `contract` serves, a
+/// contract of `harness`, and a contract with no project.
 fn write_contracts(sandbox: &Sandbox) {
     write_parley_as(sandbox, "levels-and-shades-contract", "levels-and-shades");
     write_parley(sandbox, "orda-agents-a-todo-and-a-view");
@@ -57,11 +57,14 @@ fn slugs(model: &Model) -> Vec<&str> {
 }
 
 #[test]
-fn home_shows_the_contracts_of_the_project_that_no_run_built() {
+fn home_shows_each_contract_of_the_project_and_the_run_that_serves_its_slug() {
     let sandbox = Sandbox::new();
     let app = start(&sandbox);
 
-    assert_eq!(slugs(app.model()), ["levels-and-shades"]);
+    assert_eq!(
+        slugs(app.model()),
+        ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
+    );
     for width in [40, 100, 160] {
         let heading = format!("Home with a contract ({width} columns)");
         let rows = screen(&heading);
@@ -84,15 +87,18 @@ fn home_shows_the_contracts_while_the_first_read_of_the_runs_runs() {
         !model.contracts().is_empty()
     });
     assert!(app.model().reading());
-    // No run is read yet, so the contract that a run serves shows too.
     assert_eq!(
         slugs(app.model()),
         ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
     );
 
+    // The read of the runs keeps each contract, also the one whose slug a run serves.
     fs::remove_file(&wait).unwrap();
     wait_until(&mut app, "the runs", |model| !model.reading());
-    assert_eq!(slugs(app.model()), ["levels-and-shades"]);
+    assert_eq!(
+        slugs(app.model()),
+        ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
+    );
 }
 
 #[test]
@@ -120,8 +126,8 @@ fn the_close_of_the_contract_screen_reads_the_parley_folder() {
     fs::remove_file(sandbox.state.join("parley/levels-and-shades.json")).unwrap();
     press(&mut app, KeyCode::Esc);
     assert_eq!(*app.model().view(), View::Home);
-    wait_until(&mut app, "no contract", |model| {
-        model.contracts().is_empty()
+    wait_until(&mut app, "one contract less", |model| {
+        slugs(model) == ["orda-agents-a-todo-and-a-view"]
     });
 }
 
@@ -143,7 +149,10 @@ fn the_new_screen_lists_the_same_contracts() {
             Item::Todo(todo) => todo.text.as_str(),
         })
         .collect();
-    assert_eq!(items, ["levels-and-shades"]);
+    assert_eq!(
+        items,
+        ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
+    );
 }
 
 #[test]
@@ -184,7 +193,7 @@ fn enter_opens_the_contract_screen_with_no_host() {
 }
 
 #[test]
-fn a_run_that_serves_a_parley_has_the_title_of_its_file_else_its_slug() {
+fn a_run_that_serves_a_parley_keeps_its_title_and_its_contract() {
     let sandbox = Sandbox::new();
     let repo = sandbox.dir("orda");
     write_contracts(&sandbox);
@@ -196,26 +205,20 @@ fn a_run_that_serves_a_parley_has_the_title_of_its_file_else_its_slug() {
     let mut model = Model::new(vec![project.clone()], 0, None, Zone::Fixed(0), NOW);
 
     let runs = runs::read(&env, &project).unwrap();
-    let serves: Vec<Option<&Serves>> = runs.ended.iter().map(|run| run.serves.as_ref()).collect();
-    assert_eq!(
-        serves,
-        [
-            Some(&Serves::Parley("fix-the-map".to_owned())),
-            Some(&Serves::Parley("orda-agents-a-todo-and-a-view".to_owned())),
-        ]
-    );
+    let serves = |slug: &str| Some(Serves::Parley(slug.to_owned()));
+    assert_eq!(runs.home[0].serves, serves("orda-agents-a-todo-and-a-view"));
+    assert_eq!(runs.ended[0].serves, serves("fix-the-map"));
     model.shelve(parley::shelf(&env));
     model.read("orda", Ok(runs));
 
-    let titles: Vec<&str> = model.ended().iter().map(|run| run.title.as_str()).collect();
-    assert_eq!(titles, ["fix-the-map", "orda: agents, a todo and a view"]);
-    // The contract that a run serves has no line, and the other contract of the project has one.
-    let contracts: Vec<&str> = model
-        .contracts()
-        .iter()
-        .map(|shelved| shelved.slug.as_str())
-        .collect();
-    assert_eq!(contracts, ["levels-and-shades"]);
+    // Each run keeps the title of workflows, and no parley file gives it one.
+    let fix = sandbox.state.join("parley/fix-the-map.json");
+    assert_eq!(model.runs()[0].title, "Build the agents of orda");
+    assert_eq!(model.ended()[0].title, fix.display().to_string());
+    assert_eq!(
+        slugs(&model),
+        ["levels-and-shades", "orda-agents-a-todo-and-a-view"]
+    );
 }
 
 #[test]

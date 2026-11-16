@@ -100,6 +100,9 @@ pub struct Detail {
     pub agent: Option<RunAgent>,
     /// Whether `workflows resume` takes the run.
     pub resumable: bool,
+    /// The error of a run that failed.
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 /// A call of a run.

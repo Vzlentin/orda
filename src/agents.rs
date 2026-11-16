@@ -136,10 +136,12 @@ fn first_user(view: &View) -> Option<&Entry> {
     view.entries.iter().find(|entry| entry.kind == USER)
 }
 
-/// The number of live agents of `nodes`: the agent nodes that are busy or idle. A node in an unknown state reads idle.
+/// The number of live agents of `nodes`: the agent nodes that are busy or idle, but the project agent, which the host
+/// keeps for as long as it runs. A node in an unknown state reads idle.
 pub fn live(nodes: &[Node]) -> usize {
     nodes
         .iter()
+        .filter(|node| node.id != PROJECT_AGENT)
         .filter(|node| matches!(state(node), Some(AgentState::Busy | AgentState::Idle)))
         .count()
 }

@@ -1,11 +1,10 @@
-//! The contracts: the parley files of the parley folder, and the contracts of the selected project that no run has
-//! built.
+//! The contracts: the parley files of the parley folder, and the contracts of the selected project.
 
 use std::path::PathBuf;
 use std::time::Instant;
 
 use super::parley::ParleyView;
-use super::{Model, Serves, View};
+use super::{Model, View};
 use crate::parley::{self, CONTRACT, File};
 
 /// The parley files of the parley folder, as a read of the folder gives them.
@@ -50,9 +49,9 @@ impl Shelved {
     }
 }
 
-/// The contracts of `parleys` of the project `project` that no run has built, in slug order: each file with the status
-/// `contract` and `project` as its project, whose slug is not in `serves`, the slugs of the parleys that runs serve.
-pub fn unbuilt<'a>(parleys: &'a Parleys, project: &str, serves: &[&str]) -> Vec<&'a Shelved> {
+/// The contracts of `parleys` of the project `project`, in slug order: each file with the status `contract` and
+/// `project` as its project.
+pub fn project_contracts<'a>(parleys: &'a Parleys, project: &str) -> Vec<&'a Shelved> {
     parleys
         .files
         .iter()
@@ -61,7 +60,6 @@ pub fn unbuilt<'a>(parleys: &'a Parleys, project: &str, serves: &[&str]) -> Vec<
                 file.status.as_deref() == Some(CONTRACT) && file.project.as_deref() == Some(project)
             })
         })
-        .filter(|shelved| !serves.contains(&shelved.slug.as_str()))
         .collect()
 }
 
@@ -78,22 +76,9 @@ impl Model {
         &self.parleys
     }
 
-    /// The contracts of the selected project that no run has built, in slug order. While the first read of the runs
-    /// runs, no run has built one.
+    /// The contracts of the selected project, in slug order. Orda links no run to a contract of a parley file.
     pub fn contracts(&self) -> Vec<&Shelved> {
-        let runs = self.listed();
-        let serves: Vec<&str> = runs
-            .home
-            .iter()
-            .map(|run| &run.serves)
-            .chain(runs.ended.iter().map(|run| &run.serves))
-            .filter_map(|serves| match serves {
-                Some(Serves::Parley(slug)) => Some(slug.as_str()),
-                _ => None,
-            })
-            .collect();
-
-        unbuilt(&self.parleys, &self.project().name, &serves)
+        project_contracts(&self.parleys, &self.project().name)
     }
 
     /// `enter` on a contract of home: opens its contract screen, from its file, with no agent.

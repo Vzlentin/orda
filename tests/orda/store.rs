@@ -61,9 +61,9 @@ fn draws_home_with_the_store_at_40_100_and_160_columns() {
         let mut expected = expected;
         let columns = usize::from(width);
         if width >= 60 {
-            // The host of the fixtures has one live agent. The parley and khan of the fixtures are runs, 3 days old, and
+            // The host of the fixtures has no live agent. The parley and khan of the fixtures are runs, 3 days old, and
             // the running runs run other steps than the design.
-            expected[0] = with_right(&expected[0], "3 needs you · 2 at work · 1 live agent");
+            expected[0] = with_right(&expected[0], "3 needs you · 2 at work");
             for (row, title, place) in [
                 (4, "shades", "question 3 of 4"),
                 (5, "view", "item 2/2: Add the view › implement"),

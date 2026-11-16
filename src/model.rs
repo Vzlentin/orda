@@ -71,16 +71,6 @@ pub enum Serves {
     Todo(u64),
 }
 
-impl Serves {
-    /// The value of `--serves`: the slug of a parley, or the ID of a todo.
-    pub fn arg(&self) -> String {
-        match self {
-            Serves::Parley(slug) => slug.clone(),
-            Serves::Todo(id) => id.to_string(),
-        }
-    }
-}
-
 /// The state of a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]

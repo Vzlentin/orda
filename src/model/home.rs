@@ -14,8 +14,8 @@ use crate::watch::Link;
 /// The title of the line of home with no host, 30 columns: the room of a title at 40 columns.
 const NO_HOST: &str = "no host: start an agent with n";
 
-/// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract that no run has
-/// built, a todo, or a held action or a wait of the store.
+/// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract of the project,
+/// a todo, or a held action or a wait of the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Agent(&'a Agent),
@@ -227,7 +227,7 @@ impl Model {
             .chain(self.store.error().map(HostLine::Store))
     }
 
-    /// The lines of home: the degraded states of the host, the held actions, the contracts that no run has built,
+    /// The lines of home: the degraded states of the host, the held actions, the contracts of the project,
     /// then the drafts, the agents, the runs, the sent messages and the todos, those that need you first, each in their
     /// order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {

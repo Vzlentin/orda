@@ -8,7 +8,7 @@ use orda::model::View;
 use orda::model::agent::Note;
 use orda::model::new::{Row, With};
 use orda::model::read::Read;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{Event, KeyCode};
 use serde_json::{Value, json};
 
 use crate::chain::node_check;
@@ -372,6 +372,40 @@ fn the_map_before_the_run_at_40_and_160_columns() {
     assert_eq!(folders(&sandbox), 0);
 }
 
+/// The box of the cursor on the level of the map before a run that shows.
+fn preview_cursor(app: &App) -> usize {
+    let View::Preview(preview) = app.model().view() else {
+        panic!("{:?}", app.model().view())
+    };
+    let Read::Ready(chain) = &preview.state else {
+        panic!("{:?}", preview.state)
+    };
+    chain.cursor()
+}
+
+#[test]
+fn below_60_columns_up_and_down_move_on_the_list_of_the_map_before_the_run() {
+    let sandbox = Sandbox::new();
+    let fixtures = ship_fixtures(&sandbox);
+    let mut app = start(&sandbox, &fixtures);
+    type_text(&mut app, TYPED);
+    pick(&mut app, 3);
+    press(&mut app, KeyCode::Enter);
+
+    app.update(&Event::Resize(100, 20));
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
+    assert_eq!(preview_cursor(&app), 0);
+
+    app.update(&Event::Resize(50, 20));
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
+    assert_eq!(preview_cursor(&app), 2);
+    assert!(screen_of(&app, 50, 10)[4].starts_with("implement"));
+    presses(&mut app, &[KeyCode::Down; 5]);
+    assert_eq!(preview_cursor(&app), 4);
+    presses(&mut app, &[KeyCode::Up]);
+    assert_eq!(preview_cursor(&app), 3);
+}
+
 #[test]
 fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() {
     let sandbox = Sandbox::new();
@@ -411,7 +445,7 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
 }
 
 #[test]
-fn r_runs_the_chain_of_custom_on_a_contract_with_its_slug_as_what_it_serves() {
+fn r_runs_the_chain_of_custom_on_a_contract_with_its_path_and_no_serves() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox, &fixture("new"));
     press(&mut app, KeyCode::Down);
@@ -430,8 +464,6 @@ fn r_runs_the_chain_of_custom_on_a_contract_with_its_slug_as_what_it_serves() {
             "chain",
             "--background",
             "--json",
-            "--serves",
-            "orda-agents-a-todo-and-a-view",
             "--repo",
             &repo,
             &path.display().to_string()
@@ -440,8 +472,7 @@ fn r_runs_the_chain_of_custom_on_a_contract_with_its_slug_as_what_it_serves() {
 }
 
 #[test]
-fn r_runs_thermoloop_on_a_contract_with_its_path_as_its_item_option_and_its_slug_as_what_it_serves()
-{
+fn r_runs_thermoloop_on_a_contract_with_its_path_as_its_item_option_and_no_serves() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox, &fixture("new"));
     press(&mut app, KeyCode::Down);
@@ -458,8 +489,6 @@ fn r_runs_thermoloop_on_a_contract_with_its_path_as_its_item_option_and_its_slug
             "thermoloop",
             "--background",
             "--json",
-            "--serves",
-            "orda-agents-a-todo-and-a-view",
             "--repo",
             &repo,
             "--item",
@@ -467,8 +496,10 @@ fn r_runs_thermoloop_on_a_contract_with_its_path_as_its_item_option_and_its_slug
         ]
     );
     assert!(
-        sandbox.log().iter().any(|line| line
-            .contains(" thermoloop --background --json --serves orda-agents-a-todo-and-a-view ")),
+        sandbox
+            .log()
+            .iter()
+            .any(|line| line.contains(" thermoloop --background --json --repo ")),
         "{:?}",
         sandbox.log()
     );

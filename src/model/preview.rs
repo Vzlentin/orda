@@ -13,7 +13,7 @@ use super::map::Move;
 use super::new::NewView;
 use super::read::Read;
 use super::runs::RunStart;
-use super::{Model, Open, Serves, View};
+use super::{Model, Open, View};
 
 /// An entry of `workflows outline --json`: a script with a checked meta, or a script whose meta is bad, with the error
 /// that a run of it gives.
@@ -512,6 +512,17 @@ impl Chain {
         };
     }
 
+    /// The arrows on the map as a list, below 60 columns: `↑` and `↓` move as `←` and `→`, outside the list of `+`.
+    fn go_list(&mut self, to: Move) {
+        let to = match to {
+            Move::Up if self.adding.is_none() => Move::Left,
+            Move::Down if self.adding.is_none() => Move::Right,
+            to => to,
+        };
+
+        self.go(to);
+    }
+
     /// `enter`: goes down into the workflow of the box of the cursor, on its first box, when `outline` gives it, or
     /// into the steps of a loop of two or more steps.
     fn down(&mut self) {
@@ -630,12 +641,8 @@ pub enum Work {
     Typed(String),
     /// A todo of the host, which the run serves by its ID.
     Todo { id: u64, text: String },
-    /// A contract of a parley, which the run serves by its slug.
-    Contract {
-        slug: String,
-        path: String,
-        title: String,
-    },
+    /// A contract of a parley file, which the run gets as the path of its file and does not serve.
+    Contract { path: String, title: String },
 }
 
 impl Work {
@@ -655,12 +662,11 @@ impl Work {
         }
     }
 
-    /// What the run serves: the todo by its ID, the parley of the contract by its slug, or nothing for a typed text.
-    fn serves(&self) -> Option<Serves> {
+    /// The ID of the todo that the run serves, or nothing for a typed text and a contract.
+    fn serves(&self) -> Option<u64> {
         match self {
-            Work::Typed(_) => None,
-            Work::Todo { id, .. } => Some(Serves::Todo(*id)),
-            Work::Contract { slug, .. } => Some(Serves::Parley(slug.clone())),
+            Work::Todo { id, .. } => Some(*id),
+            Work::Typed(_) | Work::Contract { .. } => None,
         }
     }
 }
@@ -746,6 +752,13 @@ impl Model {
         }
     }
 
+    /// The arrows on a map before a run that shows as a list, as `Chain::go_list()` says.
+    pub fn move_preview_list(&mut self, to: Move) {
+        if let Some(chain) = self.chain_mut() {
+            chain.go_list(to);
+        }
+    }
+
     /// `enter` on a map before a run: in the list of `+`, adds its workflow to the chain, and gives the change of the
     /// script of the chain. Else it goes down into the workflow of the box of the cursor.
     pub(super) fn descend_preview(&mut self) -> Option<Open> {
@@ -823,8 +836,8 @@ impl Model {
     }
 
     /// `R` on a map before a run: the command that runs its workflow, or the script of its chain of two or more
-    /// workflows, on the work item, in the background, with `--serves <slug>` for a contract and `--serves <ID>` for a
-    /// todo. For an empty chain, in `main`, and for a workflow with no text argument, the key line says why it does not
+    /// workflows, on the work item, in the background, with `--serves <ID>` for a todo. A contract goes as the path of its
+    /// file, with no `--serves`. For an empty chain, in `main`, and for a workflow with no text argument, the key line says why it does not
     /// run. It gives nothing while a start of `R` runs, while the list of `+` is open, before the read, and for a work
     /// item with no letter or digit.
     pub fn run(&mut self) -> Option<Open> {
@@ -871,7 +884,7 @@ impl Model {
             .to_vec();
 
         if let Some(serves) = preview.work.serves() {
-            args.extend(["--serves".to_owned(), serves.arg()]);
+            args.extend(["--serves".to_owned(), serves.to_string()]);
         }
 
         if usage.repo {

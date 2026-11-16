@@ -405,6 +405,9 @@ impl App {
                     self.model.scroll_agent(to, overflow);
                 }
                 View::Map(_) if views::short(self.size.width) => self.model.move_list(to),
+                View::Preview(_) if views::short(self.size.width) => {
+                    self.model.move_preview_list(to);
+                }
                 _ => self.model.move_cursor(to),
             },
             Some(Action::Filter) => self.model.open_filter(),
