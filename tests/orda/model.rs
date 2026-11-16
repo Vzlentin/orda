@@ -451,6 +451,7 @@ fn steps_tree(status: Status, steps: &[&str]) -> Tree {
             }],
             elapsed: None,
         }],
+        report: Vec::new(),
         items: HashMap::new(),
         error: None,
     })

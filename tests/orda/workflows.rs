@@ -237,6 +237,18 @@ fn parses_each_recorded_show_as_a_detail() {
 }
 
 #[test]
+fn parses_the_report_of_the_recorded_blocked_show() {
+    let sandbox = Sandbox::new();
+    let env = sandbox.fake(&sandbox.home, &fixture("map"));
+    let orda = project("orda", &sandbox.dir("orda"));
+
+    let detail = workflows::detail(&env, &orda, "20261116T133947-9f34716b").unwrap();
+    assert_eq!(detail.report.len(), 2);
+    assert_eq!(detail.report[0], "blocked {");
+    assert_eq!(detail.error, None);
+}
+
+#[test]
 fn a_call_of_an_unknown_kind_fails_the_detail() {
     let sandbox = Sandbox::new();
     let env = script(

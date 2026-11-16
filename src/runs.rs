@@ -221,6 +221,7 @@ pub fn tree(env: &Env, project: &Project, id: &str, now: Time) -> Result<Tree, w
         steps: detail.steps,
         phases: phases(&detail.agents, &detail.calls, now),
         items,
+        report: detail.report,
         error: detail.error,
     };
 

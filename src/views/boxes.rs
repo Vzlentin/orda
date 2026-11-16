@@ -53,20 +53,21 @@ pub fn scale(natural: Vec<Vec<usize>>, width: u16) -> Vec<Vec<usize>> {
 }
 
 /// Draws the boxes `placed` in `area`, with `───` between two boxes of a row and the `labels` of the rows, at their
-/// places. It draws them in a buffer of their own, and copies the part that keeps the box of `cursor` in view.
+/// places. It draws them in a buffer of their own, and copies the part that keeps the box of `cursor` in view. It gives
+/// the rows of `area` that the boxes take, 0 when no box has the cursor.
 pub fn paint(
     frame: &mut Frame,
     area: Rect,
     placed: &[Placed],
     labels: &[(u16, u16, String)],
     cursor: Cursor,
-) {
+) -> u16 {
     let Some(selected) = placed
         .iter()
         .find(|placed| cursor.on(placed.row, placed.column))
         .map(|placed| placed.rect)
     else {
-        return;
+        return 0;
     };
 
     let right = placed
@@ -120,6 +121,8 @@ pub fn paint(
             }
         }
     }
+
+    bottom.saturating_sub(dy).min(area.height)
 }
 
 /// Draws `placed` in `buffer`: thick when it has the cursor, with the selected background on the line of the selected
@@ -150,13 +153,14 @@ fn draw_box(buffer: &mut Buffer, placed: &Placed, cursor: Cursor) {
 pub type Entry = (Vec<Span<'static>>, String, bool);
 
 /// Draws `entries` in `area`, from the line that keeps the last line of the cursor in view. The lines of the cursor
-/// have the selected background.
-pub fn list(frame: &mut Frame, area: Rect, entries: Vec<Entry>) {
+/// have the selected background. It gives the rows of `area` that the lines take.
+pub fn list(frame: &mut Frame, area: Rect, entries: Vec<Entry>) -> u16 {
     let target = entries
         .iter()
         .rposition(|(_, _, selected)| *selected)
         .unwrap_or(0);
     let first = (target + 1).saturating_sub(usize::from(area.height));
+    let mut used = 0;
 
     for ((left, right, selected), y) in entries
         .into_iter()
@@ -171,7 +175,10 @@ pub fn list(frame: &mut Frame, area: Rect, entries: Vec<Entry>) {
                 .buffer_mut()
                 .set_style(row, Style::new().bg(BACKGROUND));
         }
+        used += 1;
     }
+
+    used
 }
 
 /// The line of `left` and `right` in `width` columns, with `right` at the end: `right` is cut to what `left` leaves

@@ -187,6 +187,7 @@ fn steps_with_no_phases_have_rounds_and_the_head_of_the_root_commit() {
         status: serde_json::from_value(show.clone()).unwrap(),
         steps,
         phases: Vec::new(),
+        report: Vec::new(),
         items: HashMap::new(),
         error: None,
     });
@@ -235,6 +236,7 @@ fn the_items_of_a_child_run_take_the_texts_of_its_todos() {
                 elapsed: None,
             },
         ],
+        report: Vec::new(),
         items: HashMap::from([("child".to_owned(), vec!["first todo".to_owned()])]),
         error: None,
     });
@@ -370,6 +372,7 @@ fn a_step_with_two_sessions_has_a_level_of_their_agents() {
             sessions: vec![session("7", "worker", 65), session("9", "reviewer", 30)],
             elapsed: None,
         }],
+        report: Vec::new(),
         items: HashMap::new(),
         error: None,
     });
@@ -457,6 +460,7 @@ fn a_box_at_work_has_its_time_first_and_then_its_diff() {
             sessions: Vec::new(),
             elapsed: Some(Took(3_725)),
         }],
+        report: Vec::new(),
         items: HashMap::new(),
         error: None,
     });
@@ -474,6 +478,7 @@ fn bare(status: Status, steps: &[&str]) -> Tree {
         status,
         steps: steps.iter().map(|step| (*step).to_owned()).collect(),
         phases: Vec::new(),
+        report: Vec::new(),
         items: HashMap::new(),
         error: None,
     })

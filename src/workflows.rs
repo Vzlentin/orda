@@ -101,6 +101,9 @@ pub struct Detail {
     /// The agent that `workflows attach` opens, when the run has one.
     #[serde(default)]
     pub agent: Option<RunAgent>,
+    /// The lines of the report of a run that ended, when it has one.
+    #[serde(default)]
+    pub report: Vec<String>,
     /// The error of a run that failed.
     #[serde(default)]
     pub error: Option<String>,

@@ -162,6 +162,11 @@ impl Status {
         )
     }
 
+    /// Whether the run ended, and its result has an exit code that is not 0.
+    pub fn exited_non_zero(&self) -> bool {
+        self.ended() && self.result.as_ref().is_some_and(|result| result.code != 0)
+    }
+
     /// The judge score of its result, with two decimals.
     pub fn score(&self) -> Option<String> {
         self.result.as_ref().and_then(RunResult::score)

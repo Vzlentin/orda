@@ -72,11 +72,10 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             library::counts(model),
             library::KEYS.to_owned(),
         ),
-        View::Map(map) => (
-            map::path(map, usize::from(width)),
-            map::outcome(map, short),
-            map::keys(map, short).to_owned(),
-        ),
+        View::Map(map) => {
+            let (path, outcome) = map::top(map, usize::from(width), short);
+            (path, outcome, map::keys(map, short).to_owned())
+        }
         View::Agent(view) => (
             agent::path(view, usize::from(width)),
             agent::status(view, short),

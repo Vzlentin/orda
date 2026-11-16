@@ -1,5 +1,6 @@
 //! The map of a run: the boxes of the steps of one level in rows, with the tries of each box and the rows of the
-//! rounds, or below 60 columns one line for each box and each try.
+//! rounds, or below 60 columns one line for each box and each try, the report of a run that ended with an exit code
+//! other than 0 under them, and the top line with the outcome and the status word of the run.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -8,6 +9,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::boxes::{self, Entry, GAP, PAD, Placed};
+use super::marks;
 use super::{ERROR, MUTED, TEXT, color, cut_spans, reading, tail};
 use crate::model::map::{Level, Stage, Try};
 use crate::model::read::Read;
@@ -35,11 +37,43 @@ pub fn keys(map: &Map, short: bool) -> &'static str {
     }
 }
 
-/// The left part of the top line, in `width` columns: the workflow in bold, two spaces and the title at the root level,
-/// else the workflow and the place of the level that shows, joined with ` › `.
-pub fn path(map: &Map, width: usize) -> Line<'static> {
-    let here = map.state.ready().map(Walk::here).unwrap_or_default();
+/// The top line, in `width` columns. Its left part is the workflow in bold, two spaces and the title at the root level,
+/// else the workflow and the place of the level that shows, joined with ` › `, cut so that the first right part fits
+/// after two spaces. Its right part, while the map reads none: the mark, the status word of the run and the judge
+/// score, in the color of the mark, then the duration and the commit, muted. The mark and the score are those of the
+/// level that shows. When `short`, the right part is only the mark and the word.
+pub fn top(map: &Map, width: usize, short: bool) -> (Line<'static>, Vec<Span<'static>>) {
+    let Some(walk) = map.state.ready() else {
+        return (left(map, &[], width), Vec::new());
+    };
 
+    let outcome = walk.outcome();
+    let mut first = format!("{} {}", outcome.mark.symbol(), walk.tree.word);
+
+    if !short && let Some(score) = &outcome.score {
+        first.push(' ');
+        first.push_str(score);
+    }
+
+    let room = width.saturating_sub(first.width() + 2);
+    let muted = Style::new().fg(MUTED);
+    let mut parts = vec![Span::styled(first, color(outcome.mark))];
+
+    if !short {
+        parts.extend(outcome.took.map(|took| Span::styled(took.long(), muted)));
+        parts.extend(
+            outcome
+                .head
+                .map(|head| Span::styled(format!("commit {head}"), muted)),
+        );
+    }
+
+    (left(map, &walk.here(), room), parts)
+}
+
+/// The left part of the top line, in `width` columns: the workflow in bold, two spaces and the title at the root level,
+/// where `here` is empty, else the workflow and the place `here` of the level that shows, joined with ` › `.
+fn left(map: &Map, here: &[String], width: usize) -> Line<'static> {
     if here.is_empty() {
         let spans = vec![
             Span::styled(
@@ -52,50 +86,25 @@ pub fn path(map: &Map, width: usize) -> Line<'static> {
         return Line::from(cut_spans(spans, width, true));
     }
 
-    super::path(&map.workflow, &here, width)
-}
-
-/// The right part of the top line, with none when `short`: the mark and the judge score in the color of the mark, then
-/// the duration and the commit, muted.
-pub fn outcome(map: &Map, short: bool) -> Vec<Span<'static>> {
-    let Some(walk) = map.state.ready() else {
-        return Vec::new();
-    };
-
-    if short {
-        return Vec::new();
-    }
-
-    let outcome = walk.outcome();
-    let first = match &outcome.score {
-        Some(score) => format!("{} {score}", outcome.mark.symbol()),
-        None => outcome.mark.symbol().to_owned(),
-    };
-    let muted = Style::new().fg(MUTED);
-
-    [Span::styled(first, color(outcome.mark))]
-        .into_iter()
-        .chain(outcome.took.map(|took| Span::styled(took.long(), muted)))
-        .chain(
-            outcome
-                .head
-                .map(|head| Span::styled(format!("commit {head}"), muted)),
-        )
-        .collect()
+    super::path(&map.workflow, here, width)
 }
 
 /// Draws the level of `map` that shows in `area`: as boxes, or as a list when `short`. A map that reads draws a muted
 /// `reading…` on its first row, `PAD` columns in, or at the first column when `short`, and a level with no box of a run
-/// that failed draws its error there in the error color, its end after `…` when it is too long. A map that failed
-/// draws nothing.
+/// that failed draws its error there in the error color, its end after `…` when it is too long. At the root level, the
+/// report of the tree follows the boxes after a blank row, wrapped, until the bottom of `area`. A map that failed draws
+/// nothing.
 pub fn draw(frame: &mut Frame, area: Rect, map: &Map, short: bool) {
     let indent = if short { 0 } else { PAD };
-    let row = Rect::new(
-        area.x + indent,
-        area.y,
-        area.width.saturating_sub(indent * 2),
-        area.height.min(1),
-    );
+    let body = Rect {
+        x: area.x + indent,
+        width: area.width.saturating_sub(indent * 2),
+        ..area
+    };
+    let row = Rect {
+        height: area.height.min(1),
+        ..body
+    };
     let walk = match &map.state {
         Read::Reading => {
             frame.render_widget(reading(), row);
@@ -113,10 +122,26 @@ pub fn draw(frame: &mut Frame, area: Rect, map: &Map, short: bool) {
         return;
     }
 
-    if short {
-        list(frame, area, walk);
+    let used = if short {
+        list(frame, area, walk)
     } else {
-        boxes(frame, area, walk);
+        boxes(frame, area, walk)
+    };
+
+    if walk.here().is_empty() {
+        report(frame, body, &walk.tree.report, used);
+    }
+}
+
+/// Draws the lines of `report` in `body` in the default color, one blank row below the `used` rows of the boxes, or
+/// from the first row when they use none, each wrapped as typed at the width of `body`. It stops at the bottom of `body`.
+fn report(frame: &mut Frame, body: Rect, report: &[String], used: u16) {
+    let width = body.width;
+    let start = if used == 0 { 0 } else { used.saturating_add(1) };
+    let lines = marks::typed(report.iter().map(String::as_str), usize::from(width));
+
+    for (line, y) in lines.into_iter().zip(start..body.height) {
+        frame.render_widget(line, Rect::new(body.x, body.y + y, width, 1));
     }
 }
 
@@ -238,18 +263,18 @@ fn layout(level: &Level, width: u16) -> (Vec<Placed>, Vec<(u16, u16, String)>) {
 }
 
 /// Draws the boxes of the level of `walk` in `area`, with the labels of the rounds. It draws them in a buffer of their
-/// own, and copies the part that keeps the box of the cursor in view.
-fn boxes(frame: &mut Frame, area: Rect, walk: &Walk) {
+/// own, and copies the part that keeps the box of the cursor in view. It gives the rows that they take.
+fn boxes(frame: &mut Frame, area: Rect, walk: &Walk) -> u16 {
     let cursor = walk.cursor();
     let (placed, labels) = layout(walk.level(), area.width);
-    boxes::paint(frame, area, &placed, &labels, cursor);
+    boxes::paint(frame, area, &placed, &labels, cursor)
 }
 
 /// Draws the level of `walk` as a list in `area`, from the line that keeps the cursor in view: one line for each box of
 /// the main row, with its first fact or the title of a box with tries on the right, and its tries under it, indented
 /// by 3. The boxes of the rounds come after the round anchor, indented by 3. The line of the box of the cursor and the
-/// line of its selected try have the selected background.
-fn list(frame: &mut Frame, area: Rect, walk: &Walk) {
+/// line of its selected try have the selected background. It gives the rows that the lines take.
+fn list(frame: &mut Frame, area: Rect, walk: &Walk) -> u16 {
     let level = walk.level();
     let cursor = walk.cursor();
     let mut entries = Vec::new();
@@ -259,7 +284,7 @@ fn list(frame: &mut Frame, area: Rect, walk: &Walk) {
         entry(&mut entries, stage, indent, row, column, cursor);
     }
 
-    boxes::list(frame, area, entries);
+    boxes::list(frame, area, entries)
 }
 
 /// Adds the lines of the box `column` of the row `row`, `stage`, with `indent` spaces to `entries`.

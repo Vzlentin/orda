@@ -57,7 +57,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Campaign map (100 columns)
 
 ```text
- campaign  Orda: move to Vite+ and build the page on Vite          ✓ 1.00 · 2h 00m · commit 9e03423 
+ campaign  Orda: move to Vite+ and build the page on Vite     ✓ done 1.00 · 2h 00m · commit 9e03423 
                                                                                                     
    ╭─────────╮   ┏━━━━━━━━━━━━━━━━━━┓   ╭──────────────────╮   ╭──────────────────╮   ╭─────────╮   
    │ ✓ split │───┃ ✓ item 1         ┃───│ ✓ item 2         │───│ ✓ item 3         │───│ ✓ judge │   
@@ -77,7 +77,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Ship map (100 columns)
 
 ```text
- campaign › item 1 › try 1 › ship                                 ✗ 0.00 · 39m 13s · commit 577d120 
+ campaign › item 1 › try 1 › ship                            ✗ done 0.00 · 39m 13s · commit 577d120 
                                                                                                     
    ╭────────────╮   ╭────────────╮   ┏━━━━━━━━━━━━━━┓   ╭────────────╮   ╭────────────╮             
    │ ✓ research │───│ ✓ plan     │───┃ ✓ implement  ┃───│ ✓ review   │───│ ✓ judge    │             
@@ -932,7 +932,7 @@ y approve · x drop · tab library
 ## Ship map (40 columns)
 
 ```text
-campaign › item 1 › try 1 › ship        
+campaign › item 1 › try 1 › ship  ✗ done
                                         
 ✓ research                        5m 24s
 ✓ plan                           10m 43s
@@ -947,7 +947,7 @@ enter down · esc up · R resume
 ## Ship map (160 columns)
 
 ```text
- campaign › item 1 › try 1 › ship                                                                                             ✗ 0.00 · 39m 13s · commit 577d120 
+ campaign › item 1 › try 1 › ship                                                                                        ✗ done 0.00 · 39m 13s · commit 577d120 
                                                                                                                                                                 
    ╭────────────────────╮   ╭────────────────────╮   ┏━━━━━━━━━━━━━━━━━━━━━━━┓   ╭────────────────────╮   ╭────────────────────╮                                
    │ ✓ research         │───│ ✓ plan             │───┃ ✓ implement           ┃───│ ✓ review           │───│ ✓ judge            │                                
@@ -966,7 +966,7 @@ enter down · esc up · R resume
 ## Campaign map (40 columns)
 
 ```text
-campaign  Orda: move to Vite+ and build…
+campaign  Orda: move to Vite+ a…  ✓ done
                                         
 ✓ split                              59s
 ✓ item 1                toolchain, shell
@@ -985,7 +985,7 @@ enter down · esc up · R resume
 ## Campaign map (160 columns)
 
 ```text
- campaign  Orda: move to Vite+ and build the page on Vite                                                                      ✓ 1.00 · 2h 00m · commit 9e03423 
+ campaign  Orda: move to Vite+ and build the page on Vite                                                                 ✓ done 1.00 · 2h 00m · commit 9e03423 
                                                                                                                                                                 
                                                                                                                                                                 
          ╭─────────────╮       ┏━━━━━━━━━━━━━━━━━━━━━━━━━━┓       ╭──────────────────────────╮       ╭──────────────────────────╮       ╭─────────────╮         
@@ -1360,7 +1360,7 @@ enter open · / filter · tab esc runs
 ## Map at work (40 columns)
 
 ```text
-ship  Follow a running run on home and… 
+ship  Follow a running run o…  ◉ running
                                         
 ✓ research                        5m 24s
 ✓ plan                           10m 43s
@@ -1372,7 +1372,7 @@ enter down · esc up · R resume
 ## Map at work (100 columns)
 
 ```text
- ship  Follow a running run on home and on the map                                                ◉ 
+ ship  Follow a running run on home and on the map                                        ◉ running 
                                                                                                     
    ╭────────────╮   ╭────────────╮   ┏━━━━━━━━━━━━━┓                                                
    │ ✓ research │───│ ✓ plan     │───┃ ◉ implement ┃                                                
@@ -1386,7 +1386,7 @@ enter down · esc up · R resume
 ## Map at work (160 columns)
 
 ```text
- ship  Follow a running run on home and on the map                                                                                                            ◉ 
+ ship  Follow a running run on home and on the map                                                                                                    ◉ running 
                                                                                                                                                                 
    ╭────────────────────╮   ╭────────────────────╮   ┏━━━━━━━━━━━━━━━━━━━━━━┓                                                                                   
    │ ✓ research         │───│ ✓ plan             │───┃ ◉ implement          ┃                                                                                   
@@ -1400,7 +1400,7 @@ enter down · esc up · R resume
 ## Map of a failed run (40 columns)
 
 ```text
-ship  Resume a run from its map         
+ship  Resume a run from its m…  ✗ failed
                                         
 ✓ research                        5m 24s
 ✓ plan                           10m 43s
@@ -1412,7 +1412,7 @@ enter down · esc up · R resume
 ## Map of a failed run (100 columns)
 
 ```text
- ship  Resume a run from its map                                                        ✗ · 28m 41s 
+ ship  Resume a run from its map                                                 ✗ failed · 28m 41s 
                                                                                                     
    ╭────────────╮   ╭────────────╮   ┏━━━━━━━━━━━━━┓                                                
    │ ✓ research │───│ ✓ plan     │───┃ ✗ implement ┃                                                
@@ -1425,7 +1425,7 @@ enter down · esc up · R resume
 ## Map of a failed run (160 columns)
 
 ```text
- ship  Resume a run from its map                                                                                                                    ✗ · 28m 41s 
+ ship  Resume a run from its map                                                                                                             ✗ failed · 28m 41s 
                                                                                                                                                                 
    ╭────────────────────╮   ╭────────────────────╮   ┏━━━━━━━━━━━━━━━━━━━━━━┓                                                                                   
    │ ✓ research         │───│ ✓ plan             │───┃ ✗ implement          ┃                                                                                   
@@ -1438,7 +1438,7 @@ enter down · esc up · R resume
 ## Map of a run that failed at its start (40 columns)
 
 ```text
-ship  --version flag for the CLI        
+ship  --version flag for the…   ✗ failed
                                         
 …y: add-a-version-flag-to-the-cli-in-the
                                         
@@ -1450,7 +1450,7 @@ enter down · esc up · R resume
 ## Map of a run that failed at its start (50 columns)
 
 ```text
-ship  --version flag for the CLI                  
+ship  --version flag for the CLI          ✗ failed
                                                   
 …nown parley: add-a-version-flag-to-the-cli-in-the
                                                   
@@ -1462,7 +1462,7 @@ enter down · esc up · R resume
 ## Map of a run that failed at its start (100 columns)
 
 ```text
- ship  --version flag for the CLI                                                                 ✗ 
+ ship  --version flag for the CLI                                                          ✗ failed 
                                                                                                     
    Unknown parley: add-a-version-flag-to-the-cli-in-the                                             
                                                                                                     
@@ -1474,10 +1474,67 @@ enter down · esc up · R resume
 ## Map of a run that failed at its start (160 columns)
 
 ```text
- ship  --version flag for the CLI                                                                                                                             ✗ 
+ ship  --version flag for the CLI                                                                                                                      ✗ failed 
                                                                                                                                                                 
    Unknown parley: add-a-version-flag-to-the-cli-in-the                                                                                                         
                                                                                                                                                                 
+                                                                                                                                                                
+                                                                                                                                                                
+ ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+```
+
+## Map of a blocked run (40 columns)
+
+```text
+chain  {                       · blocked
+                                        
+✓ research                           13s
+✓ plan                               18s
+✓ implement                          17s
+                                        
+blocked {                               
+Dry run done. I changed nothing: no     
+file, test, runner or dependency was    
+added, and I made no commit or push. All
+three planned checks passed. `git status
+--short` printed nothing, `git diff     
+--check` printed nothing, and `python3  
+enter down · esc up · R resume          
+```
+
+## Map of a blocked run (100 columns)
+
+```text
+ chain  {                                                                           · blocked · 48s 
+                                                                                                    
+   ┏━━━━━━━━━━━━┓   ╭────────╮   ╭─────────────╮                                                    
+   ┃ ✓ research ┃───│ ✓ plan │───│ ✓ implement │                                                    
+   ┃   13s      ┃   │   18s  │   │   17s       │                                                    
+   ┗━━━━━━━━━━━━┛   ╰────────╯   ╰─────────────╯                                                    
+                                                                                                    
+   blocked {                                                                                        
+   Dry run done. I changed nothing: no file, test, runner or dependency was added, and I made no    
+   commit or push. All three planned checks passed. `git status --short` printed nothing, `git      
+   diff --check` printed nothing, and `python3 hello.py` printed `hello`. Nothing is unfinished.    
+   A vault note or record is still open: the user must ask for one.                                 
+                                                                                                    
+ ←→ ↑↓ move · enter down · esc up · R resume                                                        
+```
+
+## Map of a blocked run (160 columns)
+
+```text
+ chain  {                                                                                                                                       · blocked · 48s 
+                                                                                                                                                                
+   ┏━━━━━━━━━━━━━━━━━━━━┓   ╭──────────────╮   ╭──────────────────────╮                                                                                         
+   ┃ ✓ research         ┃───│ ✓ plan       │───│ ✓ implement          │                                                                                         
+   ┃   13s              ┃   │   18s        │   │   17s                │                                                                                         
+   ┗━━━━━━━━━━━━━━━━━━━━┛   ╰──────────────╯   ╰──────────────────────╯                                                                                         
+                                                                                                                                                                
+   blocked {                                                                                                                                                    
+   Dry run done. I changed nothing: no file, test, runner or dependency was added, and I made no commit or push. All three planned checks passed. `git status   
+   --short` printed nothing, `git diff --check` printed nothing, and `python3 hello.py` printed `hello`. Nothing is unfinished. A vault note or record is       
+   still open: the user must ask for one.                                                                                                                       
                                                                                                                                                                 
                                                                                                                                                                 
  ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
@@ -1768,7 +1825,7 @@ enter open · / filter · tab esc runs
 ## Map of a run from a contract (40 columns)
 
 ```text
-ship  orda: agents, a todo and a view   
+ship  orda: agents, a todo a…  ✓ shipped
                                         
 ✓ research                        1m 02s
 ✓ plan                            2m 10s
@@ -1782,7 +1839,7 @@ enter down · esc up · R resume
 ## Map of a run from a contract (100 columns)
 
 ```text
- ship  orda: agents, a todo and a view                            ✓ 1.00 · 11m 00s · commit 1c2d3e4 
+ ship  orda: agents, a todo and a view                    ✓ shipped 1.00 · 11m 00s · commit 1c2d3e4 
                                                                                                     
    ┏━━━━━━━━━━━━┓   ╭───────────╮   ╭─────────────╮   ╭───────────╮   ╭───────────╮                 
    ┃ ✓ research ┃───│ ✓ plan    │───│ ✓ implement │───│ ✓ review  │───│ ✓ judge   │                 
@@ -1796,7 +1853,7 @@ enter down · esc up · R resume
 ## Map of a run from a contract (160 columns)
 
 ```text
- ship  orda: agents, a todo and a view                                                                                        ✓ 1.00 · 11m 00s · commit 1c2d3e4 
+ ship  orda: agents, a todo and a view                                                                                ✓ shipped 1.00 · 11m 00s · commit 1c2d3e4 
                                                                                                                                                                 
    ┏━━━━━━━━━━━━━━━━━━━━┓   ╭──────────────────╮   ╭──────────────────────╮   ╭──────────────────╮   ╭──────────────────╮                                       
    ┃ ✓ research         ┃───│ ✓ plan           │───│ ✓ implement          │───│ ✓ review         │───│ ✓ judge          │                                       

@@ -74,6 +74,7 @@ try {
 				"built/show-20261113T130002-b0b0b002.json",
 				"map/show-20261109T074611-83f4987b.json",
 				"map/show-20261116T070900-5e6f7a8b.json",
+				"map/show-20261116T133947-9f34716b.json",
 				"recorded/show-20261109T074611-83f4987b.json",
 				"recorded/show-20261111T013051-f7407333.json",
 				"recorded/show-20261111T035447-ee47717c.json",

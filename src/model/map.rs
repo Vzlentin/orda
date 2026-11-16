@@ -107,6 +107,8 @@ pub struct Source {
     pub phases: Vec<Phase>,
     /// The texts of the todos that each run set to `doing`, in order, by run ID: the work items of its item steps.
     pub items: HashMap<String, Vec<String>>,
+    /// The lines of the report of the run, when it has one.
+    pub report: Vec<String>,
     /// The error of a run that failed.
     pub error: Option<String>,
 }
@@ -150,6 +152,10 @@ pub struct Tree {
     /// Whether `R` resumes the run: its state is not `earlier-version` or `later-version`, which `workflows resume`
     /// refuses, and not `waiting`, as a waiting run takes its answer with `t`.
     pub resumable: bool,
+    /// The status word of the run: the status of its result, else its state.
+    pub word: String,
+    /// The lines of the report of a run that ended with a result whose exit code is not 0, else none.
+    pub report: Vec<String>,
     /// The error of a run that failed.
     pub error: Option<String>,
 }
@@ -649,7 +655,8 @@ fn total(lines: &[Line]) -> Option<Took> {
 }
 
 /// The levels of the run of `source`. The time of its top line is the sum of the durations of its top-level step
-/// lines, when the run ended, so that it agrees with the times of its boxes.
+/// lines, when the run ended, so that it agrees with the times of its boxes. It keeps the report only of a run that
+/// ended with a result whose exit code is not 0.
 pub fn tree(source: &Source) -> Tree {
     let lines = parse(&source.steps, &mut 0, 0);
     let mut pairing = Pairing {
@@ -679,6 +686,12 @@ pub fn tree(source: &Source) -> Tree {
             source.status.state,
             State::EarlierVersion | State::LaterVersion | State::Waiting
         ),
+        word: source.status.as_str().to_owned(),
+        report: if source.status.exited_non_zero() {
+            source.report.clone()
+        } else {
+            Vec::new()
+        },
         error: source.error.clone(),
     }
 }
