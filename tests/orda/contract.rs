@@ -1,10 +1,12 @@
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use orda::app::App;
 use orda::day::Zone;
 use orda::host::VERSION;
+use orda::model::agent::Note;
 use orda::model::contract::{Parleys, Shelved};
 use orda::model::new::{Item, Section};
 use orda::model::todo::{Classifier, Todo};
@@ -17,6 +19,7 @@ use orda::runs;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::json;
 
+use crate::preview::{open_new, pick, start as start_preview, start_args};
 use crate::support::{
     Host as Served, NOW, Sandbox, fixture, fixtures_with, press, presses, screen, screen_of,
     status, wait_until, write_parley, write_parley_as,
@@ -248,6 +251,7 @@ fn a_run_that_serves_a_todo_has_the_text_of_the_open_todo_else_its_title() {
         place: Place::Status,
         started: None,
         serves: Some(Serves::Todo(todo)),
+        item: None,
     };
 
     model.read(
@@ -272,9 +276,11 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
     model.shelve(Parleys {
         started: Instant::now(),
         dir: PathBuf::from("/state/parley"),
+        items: PathBuf::from("/state/orda/items"),
         files: vec![Shelved {
             slug: "c".to_owned(),
             path: PathBuf::from("/state/parley/c.json"),
+            real: None,
             file: Some(File {
                 status: Some("contract".to_owned()),
                 title: Some("The c".to_owned()),
@@ -324,9 +330,11 @@ fn a_read_of_the_parley_folder_that_started_earlier_does_not_replace_a_later_one
     let read = |millis: u64, slug: &str| Parleys {
         started: t0 + Duration::from_millis(millis),
         dir: PathBuf::from("/state/parley"),
+        items: PathBuf::from("/state/orda/items"),
         files: vec![Shelved {
             slug: slug.to_owned(),
             path: PathBuf::from(format!("/state/parley/{slug}.json")),
+            real: None,
             file: None,
         }],
     };
@@ -336,4 +344,218 @@ fn a_read_of_the_parley_folder_that_started_earlier_does_not_replace_a_later_one
     assert_eq!(model.parleys().files[0].slug, "later");
     model.shelve(read(3, "last"));
     assert_eq!(model.parleys().files[0].slug, "last");
+}
+
+/// The slugs of the contracts that the runs of the fixtures of `built` build, each with its link in
+/// `<state>/orda/items/`.
+const BUILT: [&str; 3] = [
+    "levels-and-shades",
+    "orda-agents-a-todo-and-a-view",
+    "the-map-of-a-run",
+];
+
+/// The app on the project `orda`, with the parley files of `write_contracts` and `the-map-of-a-run`, the runs of the
+/// fixtures of `built`, the links that their starts made, and the item file of the run that builds no contract, once
+/// its first read came.
+fn start_built(sandbox: &Sandbox) -> App {
+    let repo = sandbox.dir("orda");
+    sandbox.repo(&repo, "main");
+    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    write_contracts(sandbox);
+    write_parley(sandbox, "the-map-of-a-run");
+    let items = sandbox.state.join("orda/items");
+    fs::create_dir_all(&items).unwrap();
+    for slug in BUILT {
+        symlink(
+            sandbox.state.join(format!("parley/{slug}.json")),
+            items.join(format!("{slug}.md")),
+        )
+        .unwrap();
+    }
+    fs::write(
+        sandbox.dir("items").join("add-a-name-option.md"),
+        "Add a name option\n",
+    )
+    .unwrap();
+    let mut app = App::start(sandbox.fake(&repo, &fixture("built")), None).unwrap();
+    wait_until(&mut app, "the parley files and the runs", |model| {
+        !model.parleys().files.is_empty() && !model.reading()
+    });
+
+    app
+}
+
+#[test]
+fn a_run_whose_item_links_a_contract_has_its_title_and_the_contract_leaves_home_and_new() {
+    let sandbox = Sandbox::new();
+    let mut app = start_built(&sandbox);
+
+    assert!(app.model().contracts().is_empty());
+    let titles: Vec<&str> = app
+        .model()
+        .runs()
+        .iter()
+        .map(|run| run.title.as_str())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "Add a name option to hello.py",
+            "Decide the levels and shades",
+            "orda: agents, a todo and a view",
+        ]
+    );
+    for width in [40, 100, 160] {
+        let heading = format!("Home with a built contract ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+
+    press(&mut app, KeyCode::Char('n'));
+    app.receive(Duration::from_millis(300));
+    assert!(
+        !app.model()
+            .items()
+            .iter()
+            .any(|item| matches!(item, Item::Contract(_))),
+        "{:?}",
+        app.model().items()
+    );
+}
+
+#[test]
+fn the_library_has_the_title_of_the_contract_also_for_a_swept_run() {
+    let sandbox = Sandbox::new();
+    let mut app = start_built(&sandbox);
+    press(&mut app, KeyCode::Tab);
+
+    let titles: Vec<&str> = app
+        .model()
+        .ended()
+        .iter()
+        .map(|run| run.title.as_str())
+        .collect();
+    assert_eq!(
+        titles,
+        ["orda: agents, a todo and a view", "orda: the map of a run"]
+    );
+    for width in [40, 100, 160] {
+        let heading = format!("Library with a built contract ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+}
+
+#[test]
+fn the_map_of_a_run_from_a_contract_has_the_title_of_the_contract() {
+    let sandbox = Sandbox::new();
+    let mut app = start_built(&sandbox);
+    presses(
+        &mut app,
+        &[KeyCode::Down, KeyCode::Down, KeyCode::Down, KeyCode::Enter],
+    );
+    wait_until(
+        &mut app,
+        "the map",
+        |model| matches!(model.view(), View::Map(map) if map.state.ready().is_some()),
+    );
+
+    for width in [40, 100, 160] {
+        let heading = format!("Map of a run from a contract ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+}
+
+#[test]
+fn the_read_of_the_runs_gives_the_canonical_path_of_an_item_and_nothing_for_a_link_that_does_not_resolve()
+ {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.dir("orda");
+    write_contracts(&sandbox);
+    write_parley(&sandbox, "the-map-of-a-run");
+    let items = sandbox.state.join("orda/items");
+    fs::create_dir_all(&items).unwrap();
+    symlink(
+        sandbox.state.join("parley/levels-and-shades.json"),
+        items.join("levels-and-shades.md"),
+    )
+    .unwrap();
+    // The link of this contract points to a file that is gone.
+    symlink(
+        sandbox.state.join("parley/gone.json"),
+        items.join("orda-agents-a-todo-and-a-view.md"),
+    )
+    .unwrap();
+    let env = sandbox.fake(&repo, &fixture("built"));
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: repo,
+    };
+
+    let runs = runs::read(&env, &project).unwrap();
+    let item = |id: &str| {
+        runs.home
+            .iter()
+            .find(|run| run.id == id)
+            .map(|run| run.item.clone())
+            .unwrap()
+    };
+    assert_eq!(
+        item("20261113T130003-b0b0b003"),
+        Some(sandbox.state.join("parley/levels-and-shades.json"))
+    );
+    assert_eq!(item("20261113T130002-b0b0b002"), None);
+    // No item file, and no link.
+    assert_eq!(item("20261113T130004-b0b0b004"), None);
+    assert_eq!(runs.ended[1].item, None);
+
+    // A run with no item links no contract, so its contract stays.
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    model.shelve(parley::shelf(&env));
+    model.read("orda", Ok(runs));
+    assert_eq!(
+        slugs(&model),
+        ["orda-agents-a-todo-and-a-view", "the-map-of-a-run"]
+    );
+}
+
+#[test]
+fn r_on_a_contract_replaces_an_old_link_and_a_link_that_fails_starts_no_run() {
+    let sandbox = Sandbox::new();
+    let items = sandbox.state.join("orda/items");
+    fs::create_dir_all(&items).unwrap();
+    let link = items.join("orda-agents-a-todo-and-a-view.md");
+    fs::write(&link, "an old file").unwrap();
+    let mut app = start_preview(&sandbox, &fixture("new"));
+    press(&mut app, KeyCode::Down);
+    pick(&mut app, 4);
+    press(&mut app, KeyCode::Char('R'));
+
+    assert!(start_args(&sandbox, &mut app).contains(&link.display().to_string()));
+    assert_eq!(
+        fs::canonicalize(&link).unwrap(),
+        sandbox
+            .state
+            .join("parley/orda-agents-a-todo-and-a-view.json")
+    );
+
+    // A file in place of the folder of the links fails the start, with no call of workflows.
+    fs::remove_file(sandbox.home.join("start.args")).unwrap();
+    fs::remove_dir_all(&items).unwrap();
+    fs::write(&items, "").unwrap();
+    open_new(&mut app);
+    press(&mut app, KeyCode::Down);
+    pick(&mut app, 4);
+    press(&mut app, KeyCode::Char('R'));
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert!(
+        matches!(app.model().note(), Some(Note::Failed(error)) if error.starts_with(&format!("{}: ", link.display()))),
+        "{:?}",
+        app.model().note()
+    );
+    assert!(matches!(app.model().view(), View::Preview(_)));
+    // Only the first start stays, until a read of the runs has its run.
+    assert_eq!(app.model().starts().len(), 1);
+    assert!(!sandbox.home.join("start.args").exists());
 }

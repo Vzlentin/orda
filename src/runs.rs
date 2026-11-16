@@ -4,7 +4,8 @@
 //! `workflows resume`, each on a thread of its own: a resume that succeeds asks the reader to read the runs again.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -39,6 +40,10 @@ pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
 
     for run in listed {
         let started = run.started_at.and_then(Time::epoch_millis);
+        let item = run
+            .item
+            .as_deref()
+            .and_then(|item| fs::canonicalize(item).ok());
 
         if run.status.ended() {
             runs.ended.push(Ended {
@@ -53,10 +58,11 @@ pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
                     .and_then(Path::file_name)
                     .map(|name| name.to_string_lossy().into_owned()),
                 serves: run.serves.clone(),
+                item: item.clone(),
             });
         }
 
-        runs.home.extend(line(run, started));
+        runs.home.extend(line(run, started, item));
     }
 
     runs.home.sort_by(|a, b| {
@@ -73,8 +79,9 @@ fn needs_you(run: &Run) -> bool {
     run.status.mark() == Mark::NeedsYou
 }
 
-/// The line of home of `run` with its start `started`, or nothing when it is not on home.
-fn line(run: ListedRun, started: Option<u64>) -> Option<Run> {
+/// The line of home of `run` with its start `started` and the canonical path `item` of its work item, or nothing when
+/// it is not on home.
+fn line(run: ListedRun, started: Option<u64>, item: Option<PathBuf>) -> Option<Run> {
     let unswept = run.repository.is_some() && run.swept.is_none();
     let place = model::place(&run.status, run.question.as_deref(), &run.steps, unswept)?;
 
@@ -86,6 +93,7 @@ fn line(run: ListedRun, started: Option<u64>) -> Option<Run> {
         place,
         started,
         serves: run.serves,
+        item,
     })
 }
 

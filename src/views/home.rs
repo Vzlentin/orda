@@ -1,7 +1,7 @@
 //! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number) and of
-//! the Git repository of the project folder, each held action, each open rule, each contract of the project, each wait,
-//! each agent, each run and each open todo of the project, with its mark, what runs it, its work item, where it is and
-//! from `SHORT` columns its age, and the counts of the top line.
+//! the Git repository of the project folder, each held action, each open rule, each contract that no run has built,
+//! each wait, each agent, each run and each open todo of the project, with its mark, what runs it, its work item, where
+//! it is and from `SHORT` columns its age, and the counts of the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;

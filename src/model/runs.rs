@@ -1,8 +1,11 @@
 //! The runs of the projects in the model: the runs of the last read of each project that a read ended, the runs that
-//! `R` started, until a read has them, and the title of a run from the todo that it serves.
+//! `R` started, until a read has them, and the title of a run from the contract that it builds or the todo that it
+//! serves.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
+use super::contract::Parleys;
 use super::todo::Todo;
 use super::{Ended, Model, Place, Run, Runs, Serves, State};
 
@@ -101,7 +104,8 @@ impl Model {
     /// the runs of the model. It ignores a read of another project, and gives whether it took the read. The cursor of
     /// the library stays on its run. A read ends the first read, also when it fails, and a read that has the run of a
     /// start ends its line. A running run with no step that runs keeps the steps of the last read while it runs. The
-    /// title of a run that serves an open todo is the text of that todo.
+    /// title of a run whose work item links a parley file is the title of that file, else the title of a run that
+    /// serves an open todo is the text of that todo.
     pub fn read(&mut self, project: &str, runs: Result<Runs, String>) -> bool {
         if project != self.project().name {
             return false;
@@ -109,15 +113,27 @@ impl Model {
 
         match runs {
             Ok(mut runs) => {
-                let todos = self.todos();
+                let (parleys, todos) = (&self.parleys, self.todos());
                 for run in &mut runs.home {
                     if let Some(place) = self.last_steps(run) {
                         run.place = place;
                     }
-                    run.title = title(run.serves.as_ref(), &run.title, todos);
+                    run.title = title(
+                        run.item.as_deref(),
+                        run.serves.as_ref(),
+                        &run.title,
+                        parleys,
+                        todos,
+                    );
                 }
                 for run in &mut runs.ended {
-                    run.title = title(run.serves.as_ref(), &run.title, todos);
+                    run.title = title(
+                        run.item.as_deref(),
+                        run.serves.as_ref(),
+                        &run.title,
+                        parleys,
+                        todos,
+                    );
                 }
                 self.kept.keep(project, runs);
                 self.end_starts();
@@ -146,9 +162,19 @@ impl Model {
     }
 }
 
-/// The title of a run with the title `title` that serves `serves`: for a todo, the text of that todo in the open todos
-/// `todos`, else `title`. Any other run keeps `title`.
-fn title(serves: Option<&Serves>, title: &str, todos: &[Todo]) -> String {
+/// The title of a run with the title `title`, the canonical work item `item`, that serves `serves`: the title of the
+/// parley file of `parleys` that `item` links; else for a todo, the text of that todo in the open todos `todos`, else
+/// `title`. Any other run keeps `title`.
+fn title(
+    item: Option<&Path>,
+    serves: Option<&Serves>,
+    title: &str,
+    parleys: &Parleys,
+    todos: &[Todo],
+) -> String {
+    if let Some(shelved) = item.and_then(|item| parleys.linked(item)) {
+        return shelved.title().to_owned();
+    }
     match serves {
         Some(Serves::Todo(id)) => todos
             .iter()

@@ -75,7 +75,7 @@ impl Row {
     }
 }
 
-/// A work item of the list of the new screen: an open todo of the project, or a contract of the project.
+/// A work item of the list of the new screen: an open todo of the project, or a contract that no run has built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item<'a> {
     Todo(&'a Todo),
@@ -308,7 +308,7 @@ impl Model {
     }
 
     /// The work items of the list of the new screen: the open todos of the project in their order, without those that
-    /// have a parley, then the contracts of the project. A todo has a parley when the slug of its text is the
+    /// have a parley, then the contracts that no run has built. A todo has a parley when the slug of its text is the
     /// slug of a parley file or of a parley node of the tree.
     pub fn items(&self) -> Vec<Item<'_>> {
         if !matches!(self.view, View::New(_)) {
@@ -431,7 +431,7 @@ impl Model {
         if let Some(workflow) = map {
             let work = match item {
                 Some(Item::Contract(contract)) => Work::Contract {
-                    path: contract.work(),
+                    link: self.parleys().link(contract),
                     title: contract.title().to_owned(),
                 },
                 Some(Item::Todo(todo)) => Work::Todo {

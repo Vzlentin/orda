@@ -739,9 +739,11 @@ fn model() -> Model {
     model.shelve(Parleys {
         started: Instant::now(),
         dir: PathBuf::from("/state/parley"),
+        items: PathBuf::from("/state/orda/items"),
         files: vec![Shelved {
             slug: "c".to_owned(),
             path: PathBuf::from("/state/parley/c.json"),
+            real: None,
             file: Some(File {
                 status: Some("contract".to_owned()),
                 title: Some("The c".to_owned()),

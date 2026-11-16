@@ -445,7 +445,7 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
 }
 
 #[test]
-fn r_runs_the_chain_of_custom_on_a_contract_with_its_path_and_no_serves() {
+fn r_runs_the_chain_of_custom_on_a_contract_with_the_path_of_its_link_and_no_serves() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox, &fixture("new"));
     press(&mut app, KeyCode::Down);
@@ -457,7 +457,7 @@ fn r_runs_the_chain_of_custom_on_a_contract_with_its_path_and_no_serves() {
     let repo = sandbox.home.join("orda").display().to_string();
     let path = sandbox
         .state
-        .join("parley/orda-agents-a-todo-and-a-view.json");
+        .join("orda/items/orda-agents-a-todo-and-a-view.md");
     assert_eq!(
         start_args(&sandbox, &mut app),
         [
@@ -472,7 +472,7 @@ fn r_runs_the_chain_of_custom_on_a_contract_with_its_path_and_no_serves() {
 }
 
 #[test]
-fn r_runs_thermoloop_on_a_contract_with_its_path_as_its_item_option_and_no_serves() {
+fn r_runs_thermoloop_on_a_contract_with_the_path_of_its_link_as_its_item_option_and_no_serves() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox, &fixture("new"));
     press(&mut app, KeyCode::Down);
@@ -482,7 +482,7 @@ fn r_runs_thermoloop_on_a_contract_with_its_path_as_its_item_option_and_no_serve
     let repo = sandbox.home.join("orda").display().to_string();
     let path = sandbox
         .state
-        .join("parley/orda-agents-a-todo-and-a-view.json");
+        .join("orda/items/orda-agents-a-todo-and-a-view.md");
     assert_eq!(
         start_args(&sandbox, &mut app),
         [

@@ -616,9 +616,8 @@ impl App {
                     let thread = preview::run(
                         self.env.clone(),
                         project,
-                        launch.id,
                         Arc::clone(folder),
-                        launch.args,
+                        launch,
                         self.sender.clone(),
                     );
                     self.keep(thread);

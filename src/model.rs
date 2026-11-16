@@ -229,6 +229,8 @@ pub struct Run {
     pub started: Option<u64>,
     /// What it builds, when its start named it.
     pub serves: Option<Serves>,
+    /// The canonical path of the `.md` file of its work item, none when it has none or the path does not resolve.
+    pub item: Option<PathBuf>,
 }
 
 /// A line of the library: a run that ended.
@@ -247,6 +249,8 @@ pub struct Ended {
     pub folder: Option<String>,
     /// What it builds, when its start named it.
     pub serves: Option<Serves>,
+    /// The canonical path of the `.md` file of its work item, none when it has none or the path does not resolve.
+    pub item: Option<PathBuf>,
 }
 
 impl Ended {

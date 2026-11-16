@@ -1608,6 +1608,123 @@ n new · tab library
  n new · P page · tab library · q quit                                                                                                                          
 ```
 
+## Home with a built contract (40 columns)
+
+```text
+Orda  orda  main             1 needs you
+                                        
+? host    no host: start an agent with n
+◉ ship    Add a name option to he…  plan
+◉ ship    Decide the levels…   implement
+✓ ship    orda: agents, a…   not on main
+                                        
+n new · tab library                     
+```
+
+## Home with a built contract (100 columns)
+
+```text
+ Orda   orda  main                                                          1 needs you · 2 at work 
+                                                                                                    
+ ?  host      no host: start an agent with n                                                        
+ ◉  ship      Add a name option to hello.py                                               plan  42m 
+ ◉  ship      Decide the levels and shades                                           implement  42m 
+ ✓  ship      orda: agents, a todo and a view                         judge 1.00 · not on main  42m 
+                                                                                                    
+ n new · P page · tab library · q quit                                                              
+```
+
+## Home with a built contract (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                      1 needs you · 2 at work 
+                                                                                                                                                                
+ ?  host      no host: start an agent with n                                                                                                                    
+ ◉  ship      Add a name option to hello.py                                                                                                           plan  42m 
+ ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
+ ✓  ship      orda: agents, a todo and a view                                                                                     judge 1.00 · not on main  42m 
+                                                                                                                                                                
+ n new · P page · tab library · q quit                                                                                                                          
+```
+
+## Library with a built contract (40 columns)
+
+```text
+Orda  orda  main        library · 2 runs
+                                        
+when        workflow result  in   title 
+11-13 13:00 ship     shipped orda orda:…
+11-13 13:00 ship     shipped orda orda:…
+                                        
+enter open · / filter · tab esc runs    
+```
+
+## Library with a built contract (100 columns)
+
+```text
+ Orda   orda  main                                                                 library · 2 runs 
+                                                                                                    
+ when         workflow  result   in    title                                                        
+ 11-13 13:00  ship      shipped  orda  orda: agents, a todo and a view                              
+ 11-13 13:00  ship      shipped  orda  orda: the map of a run                                       
+                                                                                                    
+ enter open · / filter · tab esc runs                                                               
+```
+
+## Library with a built contract (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                             library · 2 runs 
+                                                                                                                                                                
+ when         workflow  result   in    title                                                                                                                    
+ 11-13 13:00  ship      shipped  orda  orda: agents, a todo and a view                                                                                          
+ 11-13 13:00  ship      shipped  orda  orda: the map of a run                                                                                                   
+                                                                                                                                                                
+ enter open · / filter · tab esc runs                                                                                                                           
+```
+
+## Map of a run from a contract (40 columns)
+
+```text
+ship  orda: agents, a todo and a view   
+                                        
+✓ research                        1m 02s
+✓ plan                            2m 10s
+✓ implement                       4m 31s
+✓ review                            SHIP
+✓ judge                             1.00
+                                        
+enter down · esc up · R resume          
+```
+
+## Map of a run from a contract (100 columns)
+
+```text
+ ship  orda: agents, a todo and a view                            ✓ 1.00 · 11m 00s · commit 1c2d3e4 
+                                                                                                    
+   ┏━━━━━━━━━━━━┓   ╭───────────╮   ╭─────────────╮   ╭───────────╮   ╭───────────╮                 
+   ┃ ✓ research ┃───│ ✓ plan    │───│ ✓ implement │───│ ✓ review  │───│ ✓ judge   │                 
+   ┃   1m 02s   ┃   │   2m 10s  │   │   4m 31s    │   │   SHIP    │   │   1.00    │                 
+   ┗━━━━━━━━━━━━┛   ╰───────────╯   │   +30 −4    │   ╰───────────╯   ╰───────────╯                 
+                                    ╰─────────────╯                                                 
+                                                                                                    
+ ←→ ↑↓ move · enter down · esc up · R resume                                                        
+```
+
+## Map of a run from a contract (160 columns)
+
+```text
+ ship  orda: agents, a todo and a view                                                                                        ✓ 1.00 · 11m 00s · commit 1c2d3e4 
+                                                                                                                                                                
+   ┏━━━━━━━━━━━━━━━━━━━━┓   ╭──────────────────╮   ╭──────────────────────╮   ╭──────────────────╮   ╭──────────────────╮                                       
+   ┃ ✓ research         ┃───│ ✓ plan           │───│ ✓ implement          │───│ ✓ review         │───│ ✓ judge          │                                       
+   ┃   1m 02s           ┃   │   2m 10s         │   │   4m 31s             │   │   SHIP           │   │   1.00           │                                       
+   ┗━━━━━━━━━━━━━━━━━━━━┛   ╰──────────────────╯   │   +30 −4             │   ╰──────────────────╯   ╰──────────────────╯                                       
+                                                   ╰──────────────────────╯                                                                                     
+                                                                                                                                                                
+ ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+```
+
 ## Home with an open rule (40 columns)
 
 ```text

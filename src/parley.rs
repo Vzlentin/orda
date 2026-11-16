@@ -249,8 +249,9 @@ fn parse(path: &Path) -> Option<File> {
     serde_json::from_str(&text).ok()
 }
 
-/// The parley files of the parley folder, in slug order: the slug, the path and the parse of each file with a valid
-/// slug, with the time that the read started. A folder that does not read has none.
+/// The parley files of the parley folder, in slug order: the slug, the path, the canonical path and the parse of each
+/// file with a valid slug, with the time that the read started and the folder of the work item links of the contracts.
+/// A folder that does not read has none.
 pub fn shelf(env: &Env) -> Parleys {
     let started = Instant::now();
     let dir = env.state().join("parley");
@@ -271,6 +272,7 @@ pub fn shelf(env: &Env) -> Parleys {
         .into_iter()
         .map(|(slug, path)| Shelved {
             file: parse(&path),
+            real: std::fs::canonicalize(&path).ok(),
             slug,
             path,
         })
@@ -279,6 +281,7 @@ pub fn shelf(env: &Env) -> Parleys {
     Parleys {
         started,
         dir,
+        items: env.state().join("orda").join("items"),
         files,
     }
 }

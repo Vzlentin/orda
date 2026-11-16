@@ -1,6 +1,7 @@
 //! The map before a run: the entries of `workflows outline`, the outline of a workflow as levels of boxes, the models of
 //! the roles of its steps, and the command that `R` runs.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -8,6 +9,7 @@ use serde::Deserialize;
 
 use super::agent::Note;
 use super::chain::{self, CHAIN, Link, Meta};
+use super::contract::ItemLink;
 use super::edit::Changes;
 use super::map::Move;
 use super::new::NewView;
@@ -641,8 +643,8 @@ pub enum Work {
     Typed(String),
     /// A todo of the host, which the run serves by its ID.
     Todo { id: u64, text: String },
-    /// A contract of a parley file, which the run gets as the path of its file and does not serve.
-    Contract { path: String, title: String },
+    /// A contract of a parley file, which the run gets as the path of the `.md` link to its file and does not serve.
+    Contract { link: ItemLink, title: String },
 }
 
 impl Work {
@@ -654,11 +656,19 @@ impl Work {
         }
     }
 
-    /// The work item, as the run gets it: the typed text, the text of a todo, or the path of a contract.
-    fn text(&self) -> &str {
+    /// The work item, as the run gets it: the typed text, the text of a todo, or the path of the link of a contract.
+    fn text(&self) -> Cow<'_, str> {
         match self {
-            Work::Typed(text) | Work::Todo { text, .. } => text,
-            Work::Contract { path, .. } => path,
+            Work::Typed(text) | Work::Todo { text, .. } => Cow::Borrowed(text),
+            Work::Contract { link, .. } => link.path.to_string_lossy(),
+        }
+    }
+
+    /// The link that the start of the run makes: the link of a contract, else nothing.
+    fn link(&self) -> Option<ItemLink> {
+        match self {
+            Work::Contract { link, .. } => Some(link.clone()),
+            Work::Typed(_) | Work::Todo { .. } => None,
         }
     }
 
@@ -674,11 +684,12 @@ impl Work {
 /// The hint of `R` and `e` on an empty chain.
 const EMPTY: &str = "add a workflow with +";
 
-/// The command of `R`: the arguments of `workflows`, for the map `id`.
+/// The command of `R`: the arguments of `workflows`, for the map `id`, and the link to make before it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
     pub id: u64,
     pub args: Vec<String>,
+    pub link: Option<ItemLink>,
 }
 
 impl Model {
@@ -874,7 +885,8 @@ impl Model {
             self.note = Some(Note::Hint(format!("{workflow} takes no work item")));
             return None;
         };
-        let item = preview.work.text().trim();
+        let work = preview.work.text();
+        let item = work.trim();
 
         if !item.chars().any(char::is_alphanumeric) {
             return None;
@@ -907,7 +919,9 @@ impl Model {
             },
         );
 
-        Some(Open::Run(Launch { id, args }))
+        let link = preview.work.link();
+
+        Some(Open::Run(Launch { id, args, link }))
     }
 
     /// Takes the end of the start of `R` of the map `id` of `project`, and gives whether it is of the selected project.
