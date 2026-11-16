@@ -75,6 +75,8 @@ try {
 				"map/show-20261109T074611-83f4987b.json",
 				"map/show-20261116T070900-5e6f7a8b.json",
 				"map/show-20261116T133947-9f34716b.json",
+				"map/show-20261116T150000-7c0d1e2f.json",
+				"map/show-20261116T151000-3a4b5c6d.json",
 				"recorded/show-20261109T074611-83f4987b.json",
 				"recorded/show-20261111T013051-f7407333.json",
 				"recorded/show-20261111T035447-ee47717c.json",

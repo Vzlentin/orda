@@ -459,7 +459,7 @@ fn the_map_draws_at_any_size() {
         );
     }
 
-    let blocked = blocked(&Sandbox::new());
+    let blocked = blocked(&Sandbox::new(), "20261116T133947-9f34716b");
 
     for (width, height) in [(1, 1), (30, 6), (59, 5), (60, 7), (100, 8), (160, 3)] {
         screen_of(&blocked, width, height);
@@ -607,6 +607,7 @@ pub fn at_work() -> Model {
         workflow: "ship".to_owned(),
         status: status(State::Running),
         steps: steps.map(String::from).to_vec(),
+        runs: 0,
         phases: vec![Phase {
             text: "implement".to_owned(),
             child: None,
@@ -821,6 +822,7 @@ fn failed() -> Model {
         workflow: "ship".to_owned(),
         status: status(State::Failed),
         steps: steps.map(String::from).to_vec(),
+        runs: 0,
         phases: Vec::new(),
         report: Vec::new(),
         items: HashMap::new(),
@@ -875,13 +877,14 @@ fn the_map_of_a_resumable_run_names_r_on_its_key_line() {
     }
 }
 
-/// The app with the map of the blocked chain of the fixtures of `map` open: its recorded line of `workflows list`, with
-/// its show `show-20261116T133947-9f34716b.json`.
-fn blocked(sandbox: &Sandbox) -> App {
+/// The app with the map of the blocked chain `id` of the fixtures of `map` open: the recorded line of `workflows list`
+/// of `20261116T133947-9f34716b` with the run ID `id`, and its show `show-<id>.json`.
+pub fn blocked(sandbox: &Sandbox, id: &str) -> App {
     let fixtures = copy(sandbox, "map");
     fs::write(
         fixtures.join("list.json"),
-        r#"[{"runId":"20261116T133947-9f34716b","workflow":"chain","title":"{","state":"done","result":{"status":"blocked","code":1},"branch":"chain/20261116T133947-9f34716b","startedAt":"2026-11-16T13:39:47.653Z","item":"@STATE@/orda/items/test.md","repository":"@HOME@/orda","steps":["✓ research  13s","✓ plan  18s","✓ implement  17s"]}]"#,
+        r#"[{"runId":"20261116T133947-9f34716b","workflow":"chain","title":"{","state":"done","result":{"status":"blocked","code":1},"branch":"chain/20261116T133947-9f34716b","startedAt":"2026-11-16T13:39:47.653Z","item":"@STATE@/orda/items/test.md","repository":"@HOME@/orda","steps":["✓ research  13s","✓ plan  18s","✓ implement  17s"]}]"#
+            .replace("20261116T133947-9f34716b", id),
     )
     .unwrap();
     let mut app = App::start(sandbox.fake(&sandbox.home_project(), &fixtures), None).unwrap();
@@ -894,7 +897,7 @@ fn blocked(sandbox: &Sandbox) -> App {
 #[test]
 fn the_map_of_a_blocked_run_has_its_word_on_the_top_line_and_its_report_under_the_boxes() {
     let sandbox = Sandbox::new();
-    let app = blocked(&sandbox);
+    let app = blocked(&sandbox, "20261116T133947-9f34716b");
 
     for width in [40, 100, 160] {
         let heading = format!("Map of a blocked run ({width} columns)");
@@ -917,7 +920,7 @@ fn the_map_of_a_blocked_run_has_its_word_on_the_top_line_and_its_report_under_th
 #[test]
 fn the_report_of_a_blocked_run_stops_at_the_key_line() {
     let sandbox = Sandbox::new();
-    let app = blocked(&sandbox);
+    let app = blocked(&sandbox, "20261116T133947-9f34716b");
     let rows = screen_of(&app, 100, 10);
 
     assert_eq!(
@@ -934,5 +937,37 @@ fn the_report_of_a_blocked_run_stops_at_the_key_line() {
             .last()
             .unwrap()
             .clone()
+    );
+}
+
+#[test]
+fn the_map_of_a_chain_that_stopped_has_muted_boxes_for_the_workflows_that_it_did_not_start() {
+    let sandbox = Sandbox::new();
+    let mut app = blocked(&sandbox, "20261116T150000-7c0d1e2f");
+
+    for width in [40, 100, 160] {
+        let heading = format!("Map of a chain that stopped ({width} columns)");
+        let screen = screen(&heading);
+        assert_eq!(
+            screen_of(&app, width, screen.len() as u16),
+            screen,
+            "{heading}"
+        );
+    }
+
+    let mut terminal = terminal(100, 14);
+    draw(&mut terminal, &app);
+    let buffer = terminal.backend().buffer();
+    // `○` of `○ judge`, the top left corner of its box, and the `───` into it.
+    assert_eq!(buffer[(53, 3)].fg, MUTED);
+    assert_eq!(buffer[(51, 2)].fg, MUTED);
+    assert_eq!(buffer[(48, 3)].fg, MUTED);
+
+    // The cursor stops on the last box that ran.
+    presses(&mut app, &[KeyCode::Right; 3]);
+    let rows = screen_of(&app, 100, 14);
+    assert!(
+        rows[3].contains("┃ ✓ implement ┃───│ ○ judge │"),
+        "{rows:#?}"
     );
 }

@@ -705,6 +705,8 @@ fn custom_opens_an_empty_chain_that_plus_and_minus_change_and_r_runs_its_script(
   worktree: true,
 }
 
+log("chain [\"ship\",\"thermoloop\"]")
+
 const { item, start } = args
 
 const step1 = await run("ship", { item, start })

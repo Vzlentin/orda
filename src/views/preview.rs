@@ -166,6 +166,7 @@ fn layout(nodes: &[Node], width: u16) -> Vec<Placed> {
                 tries: Vec::new(),
                 row: 0,
                 column,
+                muted: false,
             }
         })
         .collect()

@@ -21,13 +21,15 @@ pub const GAP: u16 = 3;
 /// The width of the view for which the boxes have their natural width. A wider view makes the boxes wider.
 const NATURAL: usize = 98;
 
-/// A box of a map at its place: its rectangle, its lines, the index of the line of each try, its row and its column.
+/// A box of a map at its place: its rectangle, its lines, the index of the line of each try, its row and its column,
+/// and whether its border and the link into it are muted.
 pub struct Placed {
     pub rect: Rect,
     pub lines: Vec<Line<'static>>,
     pub tries: Vec<usize>,
     pub row: usize,
     pub column: usize,
+    pub muted: bool,
 }
 
 /// The widths of the boxes of the rows of a view of `width` columns, from their `natural` widths: from 98 columns, each
@@ -52,9 +54,10 @@ pub fn scale(natural: Vec<Vec<usize>>, width: u16) -> Vec<Vec<usize>> {
     }
 }
 
-/// Draws the boxes `placed` in `area`, with `───` between two boxes of a row and the `labels` of the rows, at their
-/// places. It draws them in a buffer of their own, and copies the part that keeps the box of `cursor` in view. It gives
-/// the rows of `area` that the boxes take, 0 when no box has the cursor.
+/// Draws the boxes `placed` in `area`, with `───` between two boxes of a row, muted into a muted box, and the `labels`
+/// of the rows, at their places. It draws them in a buffer of their own, and copies the part that keeps the box of
+/// `cursor` in view, or from the top when no box has the cursor, as on a level with only muted boxes. It gives the rows
+/// of `area` that the boxes take, 0 when there is no box.
 pub fn paint(
     frame: &mut Frame,
     area: Rect,
@@ -62,13 +65,13 @@ pub fn paint(
     labels: &[(u16, u16, String)],
     cursor: Cursor,
 ) -> u16 {
-    let Some(selected) = placed
-        .iter()
-        .find(|placed| cursor.on(placed.row, placed.column))
-        .map(|placed| placed.rect)
-    else {
+    if placed.is_empty() {
         return 0;
-    };
+    }
+    let selected = placed
+        .iter()
+        .find(|placed| selected(placed, cursor))
+        .map_or(Rect::default(), |placed| placed.rect);
 
     let right = placed
         .iter()
@@ -94,7 +97,7 @@ pub fn paint(
                 before.rect.right(),
                 before.rect.y + 1,
                 "─".repeat(usize::from(gap)),
-                Style::new(),
+                style(after),
             );
         }
     }
@@ -126,16 +129,19 @@ pub fn paint(
 }
 
 /// Draws `placed` in `buffer`: thick when it has the cursor, with the selected background on the line of the selected
-/// try, else rounded.
+/// try, else rounded, with a muted border when it is muted.
 fn draw_box(buffer: &mut Buffer, placed: &Placed, cursor: Cursor) {
-    let selected = cursor.on(placed.row, placed.column);
+    let selected = selected(placed, cursor);
     let rect = placed.rect;
     let border = if selected {
         BorderType::Thick
     } else {
         BorderType::Rounded
     };
-    Block::bordered().border_type(border).render(rect, buffer);
+    Block::bordered()
+        .border_type(border)
+        .border_style(style(placed))
+        .render(rect, buffer);
 
     let row = |line: usize| rect.y + 1 + u16::try_from(line).unwrap_or(u16::MAX);
 
@@ -146,6 +152,20 @@ fn draw_box(buffer: &mut Buffer, placed: &Placed, cursor: Cursor) {
     if selected && let Some(&line) = placed.tries.get(cursor.attempt) {
         let inside = Rect::new(rect.x + 1, row(line), rect.width.saturating_sub(2), 1);
         buffer.set_style(inside, SELECTED);
+    }
+}
+
+/// Whether `placed` has `cursor`: a muted box never has it.
+fn selected(placed: &Placed, cursor: Cursor) -> bool {
+    !placed.muted && cursor.on(placed.row, placed.column)
+}
+
+/// The style of the border of `placed` and of the link into it: muted when it is muted.
+fn style(placed: &Placed) -> Style {
+    if placed.muted {
+        Style::new().fg(MUTED)
+    } else {
+        Style::new()
     }
 }
 

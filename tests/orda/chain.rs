@@ -174,6 +174,8 @@ fn the_script_of_a_chain_runs_each_workflow_and_stops_on_a_status_that_does_not_
   worktree: true,
 }
 
+log("chain [\"campaign\",\"thermoloop\"]")
+
 const { item, start } = args
 
 const step1 = await run("campaign", { goal: item, start })
@@ -192,5 +194,6 @@ return { ...step2, subject: subjectOf(item) }
     ]);
     assert!(script.contains(r#"await run("a\"b", { "the-item": item, start })"#));
     assert!(script.contains(r#"if (step1.status !== "ok\"") return step1"#));
+    assert!(script.contains(r#"log("chain [\"a\\\"b\",\"ship\"]")"#));
     node_check(&script, &sandbox.temp);
 }

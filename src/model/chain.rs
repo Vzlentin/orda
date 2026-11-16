@@ -1,5 +1,5 @@
-//! A chain of workflows on one work item: the `meta` of their scripts, what a workflow needs to be in a chain, and the
-//! script `chain.js` that runs them in order.
+//! A chain of workflows on one work item: the `meta` of their scripts, what a workflow needs to be in a chain, the
+//! script `chain.js` that runs them in order, and the plan line that the script logs first.
 
 use std::collections::BTreeMap;
 
@@ -119,12 +119,19 @@ pub fn link(workflow: &str, meta: &Meta) -> Result<Link, Note> {
     }
 }
 
-/// The script `chain.js` of `links`, whose meta `usage` gives: one block for each workflow, which runs it on the work item and the start commit,
-/// and stops the chain when its status is not the one that exits 0. The last block gives its result, with the subject
-/// of the work item.
+/// The start of the plan line of a chain: `chain ` and the JSON array of the names of its workflows, in order.
+const PLAN: &str = "chain ";
+
+/// The script `chain.js` of `links`, whose meta `usage` gives. After the meta, it logs the plan line, the names of the
+/// workflows of the chain. Then one block for each workflow runs it on the work item and the start commit, and stops
+/// the chain when its status is not the one that exits 0. The last block gives its result, with the subject of the work
+/// item.
 pub fn script(links: &[Link]) -> String {
-    let mut text = String::from(
-        "export const meta = {\n  args: { item: { type: \"text\", positional: true } },\n  worktree: true,\n}\n\nconst { item, start } = args\n",
+    let names: Vec<&str> = links.iter().map(|link| link.workflow.as_str()).collect();
+    let plan = format!("{PLAN}{}", serde_json::Value::from(names));
+    let mut text = format!(
+        "export const meta = {{\n  args: {{ item: {{ type: \"text\", positional: true }} }},\n  worktree: true,\n}}\n\nlog({})\n\nconst {{ item, start }} = args\n",
+        quote(&plan)
     );
 
     for (index, link) in links.iter().enumerate() {
@@ -152,6 +159,12 @@ pub fn script(links: &[Link]) -> String {
     }
 
     text
+}
+
+/// The names of the workflows of a chain, from the plan line that its script logs first, when `steps[0]` is one.
+pub fn planned(steps: &[String]) -> Option<Vec<String>> {
+    let names = steps.first()?.strip_prefix(PLAN)?;
+    serde_json::from_str(names).ok()
 }
 
 /// `name` as a key of an object literal: as it is when it is a name of JavaScript, else quoted.

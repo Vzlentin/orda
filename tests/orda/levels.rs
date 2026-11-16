@@ -186,6 +186,7 @@ fn steps_with_no_phases_have_rounds_and_the_head_of_the_root_commit() {
         workflow: "ship".to_owned(),
         status: serde_json::from_value(show.clone()).unwrap(),
         steps,
+        runs: 0,
         phases: Vec::new(),
         report: Vec::new(),
         items: HashMap::new(),
@@ -219,6 +220,7 @@ fn the_items_of_a_child_run_take_the_texts_of_its_todos() {
         ]
         .map(String::from)
         .to_vec(),
+        runs: 0,
         phases: vec![
             Phase {
                 text: "campaign".to_owned(),
@@ -366,6 +368,7 @@ fn a_step_with_two_sessions_has_a_level_of_their_agents() {
         steps: ["✓ work  3m05s", "  +5 -1 in 1 file"]
             .map(String::from)
             .to_vec(),
+        runs: 0,
         phases: vec![Phase {
             text: "work".to_owned(),
             child: None,
@@ -454,6 +457,7 @@ fn a_box_at_work_has_its_time_first_and_then_its_diff() {
         ]
         .map(String::from)
         .to_vec(),
+        runs: 0,
         phases: vec![Phase {
             text: "implement".to_owned(),
             child: None,
@@ -477,6 +481,7 @@ fn bare(status: Status, steps: &[&str]) -> Tree {
         workflow: "ship".to_owned(),
         status,
         steps: steps.iter().map(|step| (*step).to_owned()).collect(),
+        runs: 0,
         phases: Vec::new(),
         report: Vec::new(),
         items: HashMap::new(),
@@ -552,4 +557,36 @@ fn an_agent_has_the_model_of_its_agent_row_else_none() {
 
     assert_eq!(agent(&tree.level, "split", 0).model, "claude-opus-4-5");
     assert_eq!(agent(&tree.level, "judge", 0).model, "");
+}
+
+/// The levels of a chain of `state` with the plan line of rpi then judge and `runs` root `run` calls.
+fn planned(state: State, runs: usize) -> Tree {
+    map::tree(&Source {
+        id: "root".to_owned(),
+        workflow: "chain".to_owned(),
+        status: status(state),
+        steps: [r#"chain ["rpi","judge"]"#, "✓ research  13s"]
+            .map(String::from)
+            .to_vec(),
+        runs,
+        phases: Vec::new(),
+        report: Vec::new(),
+        items: HashMap::new(),
+        error: None,
+    })
+}
+
+#[test]
+fn a_chain_that_ended_before_its_last_workflow_has_the_workflows_that_it_did_not_start() {
+    let tree = read("map", "20261116T150000-7c0d1e2f");
+    assert_eq!(labels(&tree.level.row), ["research", "plan", "implement"]);
+    assert_eq!(tree.unstarted, ["judge"]);
+
+    // A chain that started each workflow of its plan has none.
+    assert!(planned(State::Done, 2).unstarted.is_empty());
+    // A chain that runs may still start them.
+    assert!(planned(State::Running, 1).unstarted.is_empty());
+    assert_eq!(planned(State::Done, 1).unstarted, ["judge"]);
+    // A run with no plan line has none.
+    assert!(read("map", "20261116T133947-9f34716b").unstarted.is_empty());
 }

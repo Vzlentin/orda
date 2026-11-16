@@ -1540,6 +1540,63 @@ enter down · esc up · R resume
  ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
 ```
 
+## Map of a chain that stopped (40 columns)
+
+```text
+chain  {                       · blocked
+                                        
+✓ research                           13s
+✓ plan                               18s
+✓ implement                          17s
+○ judge                                 
+                                        
+blocked {                               
+Dry run done. I changed nothing: no     
+file, test, runner or dependency was    
+added, and I made no commit or push. All
+three planned checks passed. `git status
+--short` printed nothing, `git diff     
+enter down · esc up · R resume          
+```
+
+## Map of a chain that stopped (100 columns)
+
+```text
+ chain  {                                                                           · blocked · 48s 
+                                                                                                    
+   ┏━━━━━━━━━━━━┓   ╭────────╮   ╭─────────────╮   ╭─────────╮                                      
+   ┃ ✓ research ┃───│ ✓ plan │───│ ✓ implement │───│ ○ judge │                                      
+   ┃   13s      ┃   │   18s  │   │   17s       │   ╰─────────╯                                      
+   ┗━━━━━━━━━━━━┛   ╰────────╯   ╰─────────────╯                                                    
+                                                                                                    
+   blocked {                                                                                        
+   Dry run done. I changed nothing: no file, test, runner or dependency was added, and I made no    
+   commit or push. All three planned checks passed. `git status --short` printed nothing, `git      
+   diff --check` printed nothing, and `python3 hello.py` printed `hello`. Nothing is unfinished.    
+   A vault note or record is still open: the user must ask for one.                                 
+                                                                                                    
+ ←→ ↑↓ move · enter down · esc up · R resume                                                        
+```
+
+## Map of a chain that stopped (160 columns)
+
+```text
+ chain  {                                                                                                                                       · blocked · 48s 
+                                                                                                                                                                
+   ┏━━━━━━━━━━━━━━━━━━━━┓   ╭──────────────╮   ╭──────────────────────╮   ╭───────────────╮                                                                     
+   ┃ ✓ research         ┃───│ ✓ plan       │───│ ✓ implement          │───│ ○ judge       │                                                                     
+   ┃   13s              ┃   │   18s        │   │   17s                │   ╰───────────────╯                                                                     
+   ┗━━━━━━━━━━━━━━━━━━━━┛   ╰──────────────╯   ╰──────────────────────╯                                                                                         
+                                                                                                                                                                
+   blocked {                                                                                                                                                    
+   Dry run done. I changed nothing: no file, test, runner or dependency was added, and I made no commit or push. All three planned checks passed. `git status   
+   --short` printed nothing, `git diff --check` printed nothing, and `python3 hello.py` printed `hello`. Nothing is unfinished. A vault note or record is       
+   still open: the user must ask for one.                                                                                                                       
+                                                                                                                                                                
+                                                                                                                                                                
+ ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+```
+
 ## Home with a run that starts (40 columns)
 
 ```text

@@ -219,6 +219,11 @@ pub fn tree(env: &Env, project: &Project, id: &str, now: Time) -> Result<Tree, w
         workflow: detail.workflow,
         status: detail.status,
         steps: detail.steps,
+        runs: detail
+            .calls
+            .iter()
+            .filter(|call| matches!(call.kind, Kind::Run { .. }))
+            .count(),
         phases: phases(&detail.agents, &detail.calls, now),
         items,
         report: detail.report,

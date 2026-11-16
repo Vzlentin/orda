@@ -1,6 +1,7 @@
 //! The map of a run: the boxes of the steps of one level in rows, with the tries of each box and the rows of the
-//! rounds, or below 60 columns one line for each box and each try, the report of a run that ended with an exit code
-//! other than 0 under them, and the top line with the outcome and the status word of the run.
+//! rounds, and at the root level the muted boxes of the workflows of a chain that it did not start, or below 60 columns
+//! one line for each box and each try, the report of a run that ended with an exit code other than 0 under them, and
+//! the top line with the outcome and the status word of the run.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -11,6 +12,7 @@ use unicode_width::UnicodeWidthStr;
 use super::boxes::{self, Entry, GAP, PAD, Placed};
 use super::marks;
 use super::{ERROR, MUTED, TEXT, color, cut_spans, reading, tail};
+use crate::model::Mark;
 use crate::model::map::{Level, Stage, Try};
 use crate::model::read::Read;
 use crate::model::walk::{Cursor, Map, Walk};
@@ -122,13 +124,15 @@ pub fn draw(frame: &mut Frame, area: Rect, map: &Map, short: bool) {
         return;
     }
 
+    let root = walk.here().is_empty();
+    let unstarted: &[String] = if root { &walk.tree.unstarted } else { &[] };
     let used = if short {
-        list(frame, area, walk)
+        list(frame, area, walk, unstarted)
     } else {
-        boxes(frame, area, walk)
+        boxes(frame, area, walk, unstarted)
     };
 
-    if walk.here().is_empty() {
+    if root {
         report(frame, body, &walk.tree.report, used);
     }
 }
@@ -153,6 +157,14 @@ fn stage_spans(stage: &Stage) -> [Span<'static>; 2] {
     ]
 }
 
+/// The muted mark `○` and the name of a workflow that the chain did not start.
+fn unstarted_span(name: &str) -> Span<'static> {
+    Span::styled(
+        format!("{} {name}", Mark::Open.symbol()),
+        Style::new().fg(MUTED),
+    )
+}
+
 /// The mark of `attempt` and `try <n>`, with `index` from 0.
 fn try_spans(attempt: &Try, index: usize) -> [Span<'static>; 2] {
     [
@@ -161,9 +173,9 @@ fn try_spans(attempt: &Try, index: usize) -> [Span<'static>; 2] {
     ]
 }
 
-/// The text lines of the box of `stage`: its mark and label, its title, its facts, and its tries after a blank line
-/// when it shows them. It also gives the index of the line of each try.
-fn lines(stage: &Stage) -> (Vec<Line<'static>>, Vec<usize>) {
+/// The box content of `stage`: its mark and label, its title, its facts, and its tries after a blank line when it
+/// shows them, with the index of the line of each try. The box is not muted.
+fn content(stage: &Stage) -> Content {
     let mut lines = vec![Line::from(stage_spans(stage).to_vec())];
     lines.extend(stage.title.clone().map(Line::raw));
     lines.extend(
@@ -190,13 +202,22 @@ fn lines(stage: &Stage) -> (Vec<Line<'static>>, Vec<usize>) {
         }
     }
 
-    (lines, tries)
+    Content {
+        lines,
+        tries,
+        muted: false,
+    }
 }
 
-/// The boxes of `level` at their places from the top left corner of a view of `width` columns, and the labels of the
-/// rows of the rounds. A box is 4 columns wider than its widest line, or than the widest first fact of the boxes that
-/// show no tries and one more column. From 98 columns, the boxes get wider with the view, while the main row fits.
-fn layout(level: &Level, width: u16) -> (Vec<Placed>, Vec<(u16, u16, String)>) {
+/// The boxes of `level` at their places from the top left corner of a view of `width` columns, then the muted boxes of
+/// the workflows `unstarted` at the end of the main row, and the labels of the rows of the rounds. A box is 4
+/// columns wider than its widest line, or than the widest first fact of the boxes that show no tries and one more
+/// column. From 98 columns, the boxes get wider with the view, while the main row fits.
+fn layout(
+    level: &Level,
+    unstarted: &[String],
+    width: u16,
+) -> (Vec<Placed>, Vec<(u16, u16, String)>) {
     let rows: Vec<&[Stage]> = (0..=level.rounds.len())
         .map(|row| level.stages(row))
         .collect();
@@ -207,16 +228,21 @@ fn layout(level: &Level, width: u16) -> (Vec<Placed>, Vec<(u16, u16, String)>) {
         .filter_map(|stage| stage.facts().first().map(|fact| 3 + fact.width()))
         .max()
         .unwrap_or(0);
-    let contents: Vec<Vec<(Vec<Line<'static>>, Vec<usize>)>> = rows
+    let mut contents: Vec<Vec<Content>> = rows
         .iter()
-        .map(|stages| stages.iter().map(lines).collect())
+        .map(|stages| stages.iter().map(content).collect())
         .collect();
+    contents[0].extend(unstarted.iter().map(|name| Content {
+        lines: vec![Line::from(unstarted_span(name))],
+        tries: Vec::new(),
+        muted: true,
+    }));
     let natural: Vec<Vec<usize>> = contents
         .iter()
         .map(|boxes| {
             boxes
                 .iter()
-                .map(|(lines, _)| 4 + lines.iter().map(Line::width).max().unwrap_or(0).max(least))
+                .map(|content| 4 + content.width().max(least))
                 .collect()
         })
         .collect();
@@ -240,9 +266,9 @@ fn layout(level: &Level, width: u16) -> (Vec<Placed>, Vec<(u16, u16, String)>) {
             (anchor, bottom + 1)
         };
 
-        for (column, ((lines, tries), width)) in boxes.into_iter().zip(widths).enumerate() {
+        for (column, (content, width)) in boxes.into_iter().zip(widths).enumerate() {
             let width = u16::try_from(width).unwrap_or(u16::MAX);
-            let height = u16::try_from(lines.len() + 2).unwrap_or(u16::MAX);
+            let height = u16::try_from(content.lines.len() + 2).unwrap_or(u16::MAX);
 
             if row == 0 && column == level.anchor {
                 anchor = x;
@@ -250,10 +276,11 @@ fn layout(level: &Level, width: u16) -> (Vec<Placed>, Vec<(u16, u16, String)>) {
             bottom = bottom.max(y.saturating_add(height));
             placed.push(Placed {
                 rect: Rect::new(x, y, width, height),
-                lines,
-                tries,
+                lines: content.lines,
+                tries: content.tries,
                 row,
                 column,
+                muted: content.muted,
             });
             x = x.saturating_add(width).saturating_add(GAP);
         }
@@ -262,19 +289,35 @@ fn layout(level: &Level, width: u16) -> (Vec<Placed>, Vec<(u16, u16, String)>) {
     (placed, labels)
 }
 
-/// Draws the boxes of the level of `walk` in `area`, with the labels of the rounds. It draws them in a buffer of their
-/// own, and copies the part that keeps the box of the cursor in view. It gives the rows that they take.
-fn boxes(frame: &mut Frame, area: Rect, walk: &Walk) -> u16 {
+/// What a box shows: its lines, the index of the line of each try, and whether it is muted.
+struct Content {
+    lines: Vec<Line<'static>>,
+    tries: Vec<usize>,
+    muted: bool,
+}
+
+impl Content {
+    /// The width of the widest line.
+    fn width(&self) -> usize {
+        self.lines.iter().map(Line::width).max().unwrap_or(0)
+    }
+}
+
+/// Draws the boxes of the level of `walk` in `area`, with the labels of the rounds, and the muted boxes of the
+/// workflows `unstarted` that the chain did not start, which are none below the root level. It draws them in a buffer
+/// of their own, and copies the part that keeps the box of the cursor in view. It gives the rows that they take.
+fn boxes(frame: &mut Frame, area: Rect, walk: &Walk, unstarted: &[String]) -> u16 {
     let cursor = walk.cursor();
-    let (placed, labels) = layout(walk.level(), area.width);
+    let (placed, labels) = layout(walk.level(), unstarted, area.width);
     boxes::paint(frame, area, &placed, &labels, cursor)
 }
 
 /// Draws the level of `walk` as a list in `area`, from the line that keeps the cursor in view: one line for each box of
 /// the main row, with its first fact or the title of a box with tries on the right, and its tries under it, indented
-/// by 3. The boxes of the rounds come after the round anchor, indented by 3. The line of the box of the cursor and the
-/// line of its selected try have the selected background. It gives the rows that the lines take.
-fn list(frame: &mut Frame, area: Rect, walk: &Walk) -> u16 {
+/// by 3. The boxes of the rounds come after the round anchor, indented by 3. A muted `○ <name>` line for each workflow
+/// `unstarted` that the chain did not start, which are none below the root level, ends the list. The line of the box
+/// of the cursor and the line of its selected try have the selected background. It gives the rows that the lines take.
+fn list(frame: &mut Frame, area: Rect, walk: &Walk, unstarted: &[String]) -> u16 {
     let level = walk.level();
     let cursor = walk.cursor();
     let mut entries = Vec::new();
@@ -282,6 +325,10 @@ fn list(frame: &mut Frame, area: Rect, walk: &Walk) -> u16 {
     for (row, column, stage) in level.order() {
         let indent = if row == 0 { 0 } else { 3 };
         entry(&mut entries, stage, indent, row, column, cursor);
+    }
+
+    for name in unstarted {
+        entries.push((vec![unstarted_span(name)], String::new(), false));
     }
 
     boxes::list(frame, area, entries)

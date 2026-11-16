@@ -1,9 +1,10 @@
-//! The map of a run: the levels of its steps as boxes in rows, with the tries and the rounds of each step. The walk
-//! down and up the levels is in `walk`.
+//! The map of a run: the levels of its steps as boxes in rows, with the tries and the rounds of each step, and the
+//! workflows of a chain that ended that it did not start. The walk down and up the levels is in `walk`.
 
 use std::collections::{BTreeMap, HashMap};
 
 use super::agent::Leaf;
+use super::chain;
 use super::{Mark, State, Status};
 
 /// A duration, in whole seconds.
@@ -103,6 +104,8 @@ pub struct Source {
     pub status: Status,
     /// The step and log lines of the progress of the run.
     pub steps: Vec<String>,
+    /// The count of the `run` calls of the run itself, not of its child runs.
+    pub runs: usize,
     /// The phases of the agents of the run and of its child runs, in order.
     pub phases: Vec<Phase>,
     /// The texts of the todos that each run set to `doing`, in order, by run ID: the work items of its item steps.
@@ -156,6 +159,8 @@ pub struct Tree {
     pub word: String,
     /// The lines of the report of a run that ended with a result whose exit code is not 0, else none.
     pub report: Vec<String>,
+    /// The workflows of a chain that ended that it did not start, in order, from its plan line, else none.
+    pub unstarted: Vec<String>,
     /// The error of a run that failed.
     pub error: Option<String>,
 }
@@ -692,8 +697,19 @@ pub fn tree(source: &Source) -> Tree {
         } else {
             Vec::new()
         },
+        unstarted: unstarted(source),
         error: source.error.clone(),
     }
+}
+
+/// The workflows of the plan line of `source` after its first `runs`, when it is a chain that ended, else none.
+fn unstarted(source: &Source) -> Vec<String> {
+    let plan = (source.status.ended() && source.workflow == chain::CHAIN)
+        .then(|| chain::planned(&source.steps))
+        .flatten()
+        .unwrap_or_default();
+
+    plan.into_iter().skip(source.runs).collect()
 }
 
 /// A move of a cursor.
