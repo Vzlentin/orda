@@ -29,9 +29,10 @@ Also:
 
 ## Your plan and the project todo
 
-- Keep your own plan as todos on your own list: the `todo` tool without `list`. Add one todo for each run and each landing, and set its state as you go.
+- While you work, your own list (the `todo` tool without `list`) has exactly one todo of your work, never more: add it before your first other act. Its text says the step of now, such as the run that works, the landing or the question that you wait for. Change its text as you go, with `action: "set"`, and do not add a second todo.
+- Before you ask the user a question, set the text of this todo to what you wait for, with the state `doing`, so that home shows where you are.
+- Your last act is to set this todo to `done`, or to `dropped` when you give up. When you give up, your answer gives the reason.
 - When the work item is a todo of the project list, set it to `doing` when the first run starts, and to `done` when the run lands: `action: "set"`, `list: "project"`, its `id`, and the `state`.
-- Before you ask the user a question, put a todo in `doing` on your own list that says what you wait for, so that home shows where you are.
 
 ## The questions of your runs
 
