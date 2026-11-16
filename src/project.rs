@@ -1,6 +1,7 @@
-//! The store of the project that the host keeps: its persons, rules, terms, threads, parts and held actions, from the
-//! `watch-project` of the host, and the thread that watches it, so that the watch blocks no key and no draw. Also the
-//! requests that change the store or read a thread, and the search of the source of a rule, each on a thread of its own.
+//! The store of the project that the host keeps: its persons, rules, threads, held actions, parleys and asks, and the
+//! degraded states of the host, from the `watch-project` of the host, and the thread that watches it, so that the watch
+//! blocks no key and no draw. Also the requests that change the store or read a thread, and the search of the source of
+//! a rule, each on a thread of its own.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
@@ -69,7 +70,8 @@ pub enum RuleStatus {
     Open,
 }
 
-/// A rule of the project, with who said it and the message that is its source.
+/// A rule of the project, with who said it, the message that is its source, and the thread of that message. A rule
+/// that the user creates or edits has no source and no thread.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rule {
@@ -79,7 +81,10 @@ pub struct Rule {
     pub value: String,
     pub status: RuleStatus,
     pub said_by: Author,
-    pub source: u64,
+    #[serde(default)]
+    pub source: Option<u64>,
+    #[serde(default)]
+    pub thread: Option<u64>,
     #[serde(default)]
     pub replaces: Option<u64>,
     pub at: u64,
@@ -117,20 +122,6 @@ pub fn grouped(rules: &[Rule]) -> Vec<(RuleGroup, &Rule)> {
         .collect();
     grouped.sort_by_key(|(group, rule)| (*group, rule.id));
     grouped
-}
-
-/// A term of the project, its meaning and the words not to use for it.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Term {
-    pub id: u64,
-    pub name: String,
-    pub meaning: String,
-    pub avoid: Vec<String>,
-    pub said_by: Author,
-    pub source: u64,
-    pub at: u64,
-    pub by: String,
 }
 
 /// A thread of messages with one or more persons. `last` is the latest time of its messages, absent while it has none.
@@ -199,31 +190,6 @@ pub enum MessageMark {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum PartKind {
-    Diagram,
-    Table,
-    Example,
-    Widget,
-    /// A kind that Orda does not know. It shows as `other`.
-    #[serde(other)]
-    Unknown,
-}
-
-/// A part of the vault that explains rules and terms.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-pub struct Part {
-    pub id: u64,
-    pub kind: PartKind,
-    pub path: String,
-    pub rules: Vec<u64>,
-    pub terms: Vec<u64>,
-    pub checked: u64,
-    pub stale: bool,
-    pub by: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
 pub enum HeldState {
     Held,
     Approved,
@@ -248,6 +214,156 @@ pub struct Held {
     pub state: HeldState,
     pub at: u64,
     pub by: String,
+}
+
+/// The status of a parley.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ParleyStatus {
+    Open,
+    Contract,
+    Done,
+    Dropped,
+    /// A status that Orda does not know.
+    #[serde(other)]
+    Unknown,
+}
+
+/// A parley of the store: a group of asks with a frame. Each ask names its parley.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct StoreParley {
+    pub id: u64,
+    pub slug: String,
+    pub title: String,
+    pub goal: String,
+    #[serde(default)]
+    pub evidence: Option<Vec<String>>,
+    pub status: ParleyStatus,
+    #[serde(default)]
+    pub design_sense: Option<String>,
+    pub at: u64,
+    pub by: String,
+}
+
+/// The kind of an ask: a choice of the user, or a choice of the asker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum AskKind {
+    #[serde(rename = "your call")]
+    YourCall,
+    #[serde(rename = "my call")]
+    MyCall,
+    /// A kind that Orda does not know.
+    #[serde(other)]
+    Unknown,
+}
+
+/// An option of an ask, with what it gains and what it costs.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct AskOption {
+    pub key: String,
+    pub label: String,
+    #[serde(default)]
+    pub gains: Option<Vec<String>>,
+    #[serde(default)]
+    pub costs: Option<Vec<String>>,
+}
+
+/// The parley that an ask serves, and the number of the ask there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct AskParley {
+    pub id: u64,
+    pub n: u64,
+}
+
+/// The author of the last answer of an ask: the user, the agent of a conversation of the host, or another agent, which
+/// the host knows only by its caller.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum AnswerAuthor {
+    User,
+    Hosted {
+        conversation: u64,
+    },
+    Agent {
+        caller: String,
+    },
+    /// An author that Orda does not know.
+    #[serde(other)]
+    Unknown,
+}
+
+/// The state of an ask: open, answered with its answer and the author of that answer, or dropped.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum AskState {
+    Open,
+    Answered {
+        author: AnswerAuthor,
+        /// The key of an option, `ok` to a read-back, or `own` for an answer in the own words of the user.
+        answer: String,
+        #[serde(default)]
+        label: Option<String>,
+        #[serde(default)]
+        words: Option<Vec<String>>,
+    },
+    Dropped,
+    /// A state that Orda does not know.
+    #[serde(other)]
+    Unknown,
+}
+
+/// A question that someone put to the user, with the parley that it serves and the ID of its note in the vault.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct StoreAsk {
+    pub id: u64,
+    pub title: String,
+    #[serde(default)]
+    pub kind: Option<AskKind>,
+    #[serde(default)]
+    pub tension: Option<String>,
+    #[serde(default)]
+    pub options: Option<Vec<AskOption>>,
+    #[serde(default)]
+    pub plan: Option<String>,
+    #[serde(default)]
+    pub view: Option<String>,
+    #[serde(default)]
+    pub parley: Option<AskParley>,
+    #[serde(default)]
+    pub note: Option<String>,
+    pub asker: String,
+    #[serde(flatten)]
+    pub state: AskState,
+    pub at: u64,
+    pub by: String,
+}
+
+/// The kind of a degraded state of the host.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DegradedKind {
+    GateClassifier,
+    NoClassifier,
+    PackageSkipped,
+    EntrySkipped,
+    PushFailed,
+    ApproveTell,
+    AnswerWaits,
+    AwakeFailed,
+    CatchUpFailed,
+    DigestFailed,
+    ResourcesFailed,
+    /// A kind that Orda does not know.
+    #[serde(other)]
+    Unknown,
+}
+
+/// A degraded state of the host: its kind, a line for the user, and the time of its start.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Degraded {
+    pub kind: DegradedKind,
+    pub line: String,
+    pub since: u64,
 }
 
 /// What the user decides of a held action.
@@ -282,21 +398,9 @@ impl Keyed for Rule {
     }
 }
 
-impl Keyed for Term {
-    fn id(&self) -> u64 {
-        self.id
-    }
-}
-
 impl Keyed for ProjectThread {
     fn id(&self) -> u64 {
         self.thread.id
-    }
-}
-
-impl Keyed for Part {
-    fn id(&self) -> u64 {
-        self.id
     }
 }
 
@@ -306,15 +410,29 @@ impl Keyed for Held {
     }
 }
 
-/// The store of the project, each list in ID order: the reply of `watch-project`.
+impl Keyed for StoreParley {
+    fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+impl Keyed for StoreAsk {
+    fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+/// The store of the project, each list in ID order, and the degraded states of the host, oldest first: the reply of
+/// `watch-project`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Store {
     pub persons: Vec<Person>,
     pub rules: Vec<Rule>,
-    pub terms: Vec<Term>,
     pub threads: Vec<ProjectThread>,
-    pub parts: Vec<Part>,
     pub held: Vec<Held>,
+    pub parleys: Vec<StoreParley>,
+    pub asks: Vec<StoreAsk>,
+    pub degraded: Vec<Degraded>,
 }
 
 /// The IDs of the objects of each kind that went.
@@ -322,13 +440,14 @@ pub struct Store {
 pub struct Removed {
     pub persons: Vec<u64>,
     pub rules: Vec<u64>,
-    pub terms: Vec<u64>,
     pub threads: Vec<u64>,
-    pub parts: Vec<u64>,
     pub held: Vec<u64>,
+    pub parleys: Vec<u64>,
+    pub asks: Vec<u64>,
 }
 
-/// An event of `watch-project`: the objects of each kind that are new or changed, and the IDs of each kind that went.
+/// An event of `watch-project`: the objects of each kind that are new or changed, the IDs of each kind that went, and
+/// the whole list of the degraded states of the host.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Event {
     #[serde(flatten)]
@@ -350,16 +469,17 @@ fn merge<T: Keyed>(list: &mut Vec<T>, changed: Vec<T>, removed: &[u64]) {
 
 impl Store {
     /// Applies `event`: for each kind, its new and changed objects, then the IDs that went of that kind only, as the
-    /// kinds share the IDs 1, 2, 3.
+    /// kinds share the IDs 1, 2, 3. The degraded states of the event replace those of the store.
     pub fn apply(&mut self, event: Event) {
         let Event { changed, removed } = event;
 
         merge(&mut self.persons, changed.persons, &removed.persons);
         merge(&mut self.rules, changed.rules, &removed.rules);
-        merge(&mut self.terms, changed.terms, &removed.terms);
         merge(&mut self.threads, changed.threads, &removed.threads);
-        merge(&mut self.parts, changed.parts, &removed.parts);
         merge(&mut self.held, changed.held, &removed.held);
+        merge(&mut self.parleys, changed.parleys, &removed.parleys);
+        merge(&mut self.asks, changed.asks, &removed.asks);
+        self.degraded = changed.degraded;
     }
 }
 

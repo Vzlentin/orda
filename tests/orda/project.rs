@@ -9,8 +9,8 @@ use orda::host::{self, Error};
 use orda::model::agent::Note;
 use orda::model::{Model, Project};
 use orda::project::{
-    self, Author, Decision, Direction, Event, HeldState, MessageMark, MessageState, PartKind,
-    Request, RuleKind, RuleStatus, Store,
+    self, AnswerAuthor, AskKind, AskState, Author, Decision, DegradedKind, Direction, Event,
+    HeldState, MessageMark, MessageState, ParleyStatus, Request, RuleKind, RuleStatus, Store,
 };
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -62,14 +62,66 @@ fn the_reply_of_watch_project_fills_the_store() {
     assert_eq!(*store, recorded());
     assert_eq!(store.persons[0].name, "Sam");
     assert_eq!(store.rules[0].said_by, Author::User);
-    assert_eq!(store.terms[0].said_by, Author::Person(1));
+    assert_eq!(
+        (store.rules[0].source, store.rules[0].thread),
+        (Some(16), Some(8))
+    );
+    assert_eq!((store.rules[1].source, store.rules[1].thread), (None, None));
     assert_eq!(store.threads[0].thread.id, 8);
     assert_eq!(store.threads[0].thread.last, Some(1_794_575_549_013));
     assert_eq!(store.threads[0].waits[0].direction, Direction::Out);
     assert_eq!(store.threads[0].waits[0].state, MessageState::Sent);
-    assert_eq!(store.parts[0].rules, [1]);
     assert_eq!(store.held[0].state, HeldState::Held);
     assert_eq!(store.held[0].rule, Some(1));
+    assert_eq!(store.parleys[0].status, ParleyStatus::Contract);
+    assert_eq!(
+        store.parleys[0].design_sense.as_deref(),
+        Some("Fewer objects in the store.")
+    );
+    let answers: Vec<(Option<AskKind>, &AskState)> = store
+        .asks
+        .iter()
+        .map(|ask| (ask.kind, &ask.state))
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            (
+                Some(AskKind::YourCall),
+                &AskState::Answered {
+                    author: AnswerAuthor::User,
+                    answer: "a".to_owned(),
+                    label: None,
+                    words: Some(vec!["they just exist in the vault".to_owned()]),
+                }
+            ),
+            (
+                Some(AskKind::MyCall),
+                &AskState::Answered {
+                    author: AnswerAuthor::Hosted { conversation: 42 },
+                    answer: "own".to_owned(),
+                    label: Some("the orda vault".to_owned()),
+                    words: None,
+                }
+            ),
+            (
+                None,
+                &AskState::Answered {
+                    author: AnswerAuthor::Agent {
+                        caller: "019a7f3a".to_owned()
+                    },
+                    answer: "ok".to_owned(),
+                    label: None,
+                    words: None,
+                }
+            ),
+            (None, &AskState::Open),
+            (None, &AskState::Dropped),
+        ]
+    );
+    assert_eq!(store.asks[0].parley.map(|parley| parley.n), Some(1));
+    assert_eq!(store.asks[3].note.as_deref(), Some("note-7"));
+    assert_eq!(store.degraded[0].kind, DegradedKind::GateClassifier);
     assert!(
         host.requests()
             .contains(&json!({ "type": "watch-project" }))
@@ -109,7 +161,7 @@ fn an_event_replaces_changed_objects_inserts_new_ones_in_id_order_and_removes_id
             "ran": { "requestId": "req-1", "at": 1_794_575_580_000_u64 }, "at": 1_794_575_570_000_u64, "by": "orda"
         }],
         "removed": {
-            "persons": [], "rules": [], "terms": [], "threads": [8], "parts": [], "held": [], "parleys": [], "asks": []
+            "persons": [], "rules": [], "threads": [8], "held": [], "parleys": [], "asks": []
         }
     })));
 
@@ -130,15 +182,16 @@ fn an_event_replaces_changed_objects_inserts_new_ones_in_id_order_and_removes_id
 fn a_removed_id_of_one_kind_keeps_the_objects_of_the_other_kinds_with_that_id() {
     let mut store = recorded();
     store.apply(event(json!({
-        "removed": { "persons": [], "rules": [1], "terms": [], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [] }
+        "removed": { "persons": [], "rules": [1], "threads": [], "held": [], "parleys": [], "asks": [] }
     })));
 
     let expected = recorded();
-    assert!(store.rules.is_empty());
+    let rules: Vec<u64> = store.rules.iter().map(|rule| rule.id).collect();
+    assert_eq!(rules, [2]);
     assert_eq!(store.persons, expected.persons);
-    assert_eq!(store.terms, expected.terms);
-    assert_eq!(store.parts, expected.parts);
     assert_eq!(store.held, expected.held);
+    assert_eq!(store.parleys, expected.parleys);
+    assert_eq!(store.asks, expected.asks);
 }
 
 #[test]
@@ -152,8 +205,8 @@ fn an_event_of_the_host_changes_the_store_of_the_app() {
 
     host.push(
         "watch-project", &json!({ "event": {
-            "persons": [{ "id": 2, "name": "Bo" }], "rules": [], "terms": [], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [],
-            "removed": { "persons": [], "rules": [], "terms": [1], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [] }
+            "persons": [{ "id": 2, "name": "Bo" }], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "degraded": [],
+            "removed": { "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [5] }
         } })
         .to_string(),
     );
@@ -164,7 +217,10 @@ fn an_event_of_the_host_changes_the_store_of_the_app() {
 
     let store = watched(&app).unwrap();
     assert_eq!(store.persons[1].name, "Bo");
-    assert!(store.terms.is_empty());
+    let asks: Vec<u64> = store.asks.iter().map(|ask| ask.id).collect();
+    assert_eq!(asks, [1, 2, 3, 4]);
+    // The event gives the whole list of the degraded states, here empty.
+    assert!(store.degraded.is_empty());
     assert_eq!(store.rules, recorded().rules);
 }
 
@@ -178,7 +234,7 @@ fn a_project_change_starts_a_new_watch_and_drops_the_old_store() {
     }
     fs::write(
         other.join("watch-project.jsonl"),
-        "{\"ok\":true,\"value\":{\"persons\":[{\"id\":5,\"name\":\"Lea\"}],\"rules\":[],\"terms\":[],\"threads\":[],\"parts\":[],\"held\":[]}}\n",
+        "{\"ok\":true,\"value\":{\"persons\":[{\"id\":5,\"name\":\"Lea\"}],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"degraded\":[]}}\n",
     )
     .unwrap();
     let other_host = Host::serve(&sandbox, "other", &other);
@@ -461,7 +517,11 @@ fn a_state_a_status_a_kind_or_a_direction_that_orda_does_not_know_parses_in_the_
     let store = &mut reply["value"];
     store["rules"][0]["kind"] = json!("policy");
     store["rules"][0]["status"] = json!("draft");
-    store["parts"][0]["kind"] = json!("video");
+    store["parleys"][0]["status"] = json!("paused");
+    store["asks"][0]["kind"] = json!("their call");
+    store["asks"][0]["author"] = json!({ "kind": "bot" });
+    store["asks"][1]["state"] = json!("snoozed");
+    store["degraded"][0]["kind"] = json!("disk-full");
     store["threads"][0]["waits"][0]["direction"] = json!("sideways");
     store["threads"][0]["waits"][0]["state"] = json!("queued");
     store["held"][0]["state"] = json!("expired");
@@ -470,7 +530,7 @@ fn a_state_a_status_a_kind_or_a_direction_that_orda_does_not_know_parses_in_the_
     changed["state"] = json!("snoozed");
     let lines = format!(
         "{reply}\n{}\n",
-        json!({ "event": store_event(json!({ "held": [changed] })) })
+        json!({ "event": store_event(json!({ "held": [changed], "degraded": store["degraded"] })) })
     );
     let fixtures = fixtures_with(&sandbox, "watch-project", &lines);
     let _host = Host::serve(&sandbox, "orda", &fixtures);
@@ -481,7 +541,17 @@ fn a_state_a_status_a_kind_or_a_direction_that_orda_does_not_know_parses_in_the_
 
     assert_eq!(store.rules[0].kind, RuleKind::Unknown);
     assert_eq!(store.rules[0].status, RuleStatus::Open);
-    assert_eq!(store.parts[0].kind, PartKind::Unknown);
+    assert_eq!(store.parleys[0].status, ParleyStatus::Unknown);
+    assert_eq!(store.asks[0].kind, Some(AskKind::Unknown));
+    assert!(matches!(
+        store.asks[0].state,
+        AskState::Answered {
+            author: AnswerAuthor::Unknown,
+            ..
+        }
+    ));
+    assert_eq!(store.asks[1].state, AskState::Unknown);
+    assert_eq!(store.degraded[0].kind, DegradedKind::Unknown);
     assert_eq!(store.threads[0].waits[0].direction, Direction::In);
     assert_eq!(store.threads[0].waits[0].state, MessageState::Unknown);
     let held: Vec<(u64, HeldState)> = store

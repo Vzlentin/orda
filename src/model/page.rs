@@ -1,6 +1,6 @@
 //! The views of the store: the page of the project, with its held actions and waits, then the rules that changed last,
-//! and the lists of its rules, terms, threads and parts, each with a cursor that it keeps by ID; and the thread view and
-//! the view of a source above it.
+//! and the lists of its rules and threads, each with a cursor that it keeps by ID; and the thread view and the view of
+//! a source above it.
 
 use std::cmp::Reverse;
 
@@ -8,7 +8,7 @@ use super::map::Move;
 use super::store::StoreLine;
 use super::thread::{SourceView, ThreadAbove, ThreadView};
 use super::{HomeKey, Model, Open, View, step};
-use crate::project::{Part, ProjectThread, Rule, RuleStatus, Term, grouped};
+use crate::project::{ProjectThread, Rule, RuleStatus, grouped};
 
 /// The most rules that the page shows.
 const RULES: usize = 5;
@@ -17,9 +17,7 @@ const RULES: usize = 5;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListKind {
     Rules,
-    Terms,
     Threads,
-    Parts,
 }
 
 /// An open list of the page, with the ID of the object of its cursor, until it moves.
@@ -97,9 +95,7 @@ impl PageLine<'_> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListLine<'a> {
     Rule(&'a Rule),
-    Term(&'a Term),
     Thread(&'a ProjectThread),
-    Part(&'a Part),
 }
 
 impl ListLine<'_> {
@@ -107,9 +103,7 @@ impl ListLine<'_> {
     pub fn id(self) -> u64 {
         match self {
             ListLine::Rule(rule) => rule.id,
-            ListLine::Term(term) => term.id,
             ListLine::Thread(thread) => thread.thread.id,
-            ListLine::Part(part) => part.id,
         }
     }
 }
@@ -173,8 +167,8 @@ impl Model {
         self.page().get(self.page_cursor(page)).copied()
     }
 
-    /// The lines of the list `kind`: the rules in their groups, each in ID order, the terms and the parts in ID order,
-    /// and the threads with the newest last message first, then those with no message in ID order.
+    /// The lines of the list `kind`: the rules in their groups, each in ID order, and the threads with the newest last
+    /// message first, then those with no message in ID order.
     pub fn list(&self, kind: ListKind) -> Vec<ListLine<'_>> {
         let Some(store) = self.store.watched() else {
             return Vec::new();
@@ -185,9 +179,7 @@ impl Model {
                 .into_iter()
                 .map(|(_, rule)| ListLine::Rule(rule))
                 .collect(),
-            ListKind::Terms => store.terms.iter().map(ListLine::Term).collect(),
             ListKind::Threads => self.threads().into_iter().map(ListLine::Thread).collect(),
-            ListKind::Parts => store.parts.iter().map(ListLine::Part).collect(),
         }
     }
 
@@ -208,6 +200,11 @@ impl Model {
         list.cursor
             .and_then(|id| self.list(list.kind).iter().position(|line| line.id() == id))
             .unwrap_or(0)
+    }
+
+    /// The line of the cursor of `list`.
+    pub fn list_line(&self, list: &List) -> Option<ListLine<'_>> {
+        self.list(list.kind).get(self.list_cursor(list)).copied()
     }
 
     /// Moves the cursor of the open list, else of the page, to the line above or below, if there is one.
@@ -235,26 +232,20 @@ impl Model {
         self.view = View::Store(Box::new(StoreView::Page(page)));
     }
 
-    /// `enter` on the page: a draft, a sent message or a thread of the list opens the thread view, and a rule opens the
-    /// view of its source. It gives what to read for it, and nothing on a held action, a term and a part.
+    /// `enter` on the page: a draft, a sent message or a thread of the list opens the thread view, and a rule with a
+    /// source opens the view of its source. It gives what to read for it, and nothing on a held action and on a rule
+    /// with no source.
     pub(super) fn open_on_page(&mut self) -> Option<Open> {
         let page = self.store_view().and_then(StoreView::page)?;
         let above = page.clone();
 
         let (thread, title) = match &page.list {
-            Some(list) => match *self.list(list.kind).get(self.list_cursor(list))? {
-                ListLine::Rule(rule) => {
-                    let rule = rule.clone();
-                    return Some(self.open_source(above, rule));
-                }
+            Some(list) => match self.list_line(list)? {
+                ListLine::Rule(rule) => return self.open_source(above, &rule.clone()),
                 ListLine::Thread(thread) => (thread.thread.id, self.thread_title(&thread.thread)),
-                ListLine::Term(_) | ListLine::Part(_) => return None,
             },
             None => match self.page_line(page)? {
-                PageLine::Rule(rule) => {
-                    let rule = rule.clone();
-                    return Some(self.open_source(above, rule));
-                }
+                PageLine::Rule(rule) => return self.open_source(above, &rule.clone()),
                 PageLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
                     (wait.thread.id, wait.title())
                 }

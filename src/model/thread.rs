@@ -23,12 +23,14 @@ pub struct ThreadView {
     pub read: Read<ThreadMessages>,
 }
 
-/// The view of the source of `rule`, with the page that it goes back to, and the search of its message: the message,
-/// or none when no thread has it.
+/// The view of the source `source` of the rule `rule` named `name`, with the page that it goes back to, and the search
+/// of its message: the message, or none when no thread has it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceView {
     pub page: Page,
-    pub rule: Rule,
+    pub rule: u64,
+    pub name: String,
+    pub source: u64,
     pub read: Read<Option<Message>>,
 }
 
@@ -51,8 +53,9 @@ impl Model {
     }
 
     /// Opens the view of the source of `rule` above `page`, and gives its search: the threads of the store that have a
-    /// last message, the newest first.
-    pub(super) fn open_source(&mut self, page: Page, rule: Rule) -> Open {
+    /// last message, the newest first. It opens nothing for a rule with no source.
+    pub(super) fn open_source(&mut self, page: Page, rule: &Rule) -> Option<Open> {
+        let source = rule.source?;
         let threads = self
             .threads()
             .into_iter()
@@ -61,16 +64,18 @@ impl Model {
             .collect();
         let open = Open::Source {
             rule: rule.id,
-            message: rule.source,
+            message: source,
             threads,
         };
 
         self.view = View::Store(Box::new(StoreView::Source(SourceView {
             page,
-            rule,
+            rule: rule.id,
+            name: rule.name.clone(),
+            source,
             read: Read::Reading,
         })));
-        open
+        Some(open)
     }
 
     /// The view of the store that shows, while `project` is the selected project.
@@ -115,7 +120,7 @@ impl Model {
         let Some(StoreView::Source(view)) = self.shown_store(project) else {
             return false;
         };
-        if view.rule.id != rule || view.read != Read::Reading {
+        if view.rule != rule || view.read != Read::Reading {
             return false;
         }
 

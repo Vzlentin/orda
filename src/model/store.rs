@@ -7,7 +7,7 @@ use super::page::PageLine;
 use super::{HomeKey, HomeLine, Mark, Model, View};
 use crate::project::{
     Author, Decision, Held, HeldState, Message, MessageMark, MessageState, Person, Request, Rule,
-    Store, Term, Thread,
+    Store, Thread,
 };
 use crate::watch::Link;
 
@@ -168,15 +168,6 @@ impl Model {
             .rules
             .iter()
             .find(|rule| rule.id == id)
-    }
-
-    /// The term `id` of the store, while it is watched and has it.
-    pub fn term(&self, id: u64) -> Option<&Term> {
-        self.store
-            .watched()?
-            .terms
-            .iter()
-            .find(|term| term.id == id)
     }
 
     /// The persons of the store, while it is watched.

@@ -1,5 +1,5 @@
 //! The page of the project: its held actions and waits as on home, a blank row, and the rules that changed last; and
-//! its lists of the rules, the terms, the threads and the parts.
+//! its lists of the rules and the threads.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -7,32 +7,24 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::home::{Columns, store_keys};
-use super::{MUTED, NOTHING, TEXT, WARNING, draw_empty, draw_rows};
+use super::{MUTED, NOTHING, TEXT, draw_empty, draw_rows};
 use crate::day::day;
 use crate::model::page::{List, ListKind, ListLine, Page, PageLine};
 use crate::model::store::{author_name, thread_title};
 use crate::model::{HomeLine, Mark, Model};
-use crate::project::{Part, PartKind, Rule, RuleKind, RuleStatus};
+use crate::project::{Rule, RuleKind, RuleStatus};
 
 /// The key line of the page with no line, then its short form below `SHORT`.
-const LISTS: [&str; 2] = [
-    "r rules · g terms · c threads · v parts · esc home",
-    "r rules · g terms · c threads · v parts",
-];
+const LISTS: [&str; 2] = ["r rules · c threads · esc home", "r rules · c threads"];
 
 /// The end of the key line of the page after the keys of its line, then its short form below `SHORT`.
-const ENDS: [&str; 2] = [
-    " · r rules · g terms · c threads · v parts · esc home",
-    " · esc home",
-];
+const ENDS: [&str; 2] = [" · r rules · c threads · esc home", " · esc home"];
 
 /// The name of the list `kind`.
 fn name(kind: ListKind) -> &'static str {
     match kind {
         ListKind::Rules => "rules",
-        ListKind::Terms => "terms",
         ListKind::Threads => "threads",
-        ListKind::Parts => "parts",
     }
 }
 
@@ -47,21 +39,23 @@ pub fn right(page: &Page) -> Vec<Span<'static>> {
 }
 
 /// The key line of `page`, in its short form when `short`: the keys of the line of the cursor and those of the lists,
-/// or of the open list.
+/// or of the open list. A rule with no source has no key of its own.
 pub fn keys(model: &Model, page: &Page, short: bool) -> String {
     if let Some(list) = page.list() {
-        return match list.kind {
-            ListKind::Rules => "enter source · esc page",
-            ListKind::Threads => "enter open · esc page",
-            ListKind::Terms | ListKind::Parts => "esc page",
+        return match (list.kind, model.list_line(list)) {
+            (ListKind::Threads, _) => "enter open · esc page",
+            (ListKind::Rules, Some(ListLine::Rule(Rule { source: None, .. }))) => "esc page",
+            (ListKind::Rules, _) => "enter source · esc page",
         }
         .to_owned();
     }
 
     let line = match model.page().get(model.page_cursor(page)) {
         Some(PageLine::Store(line)) => store_keys(*line, short),
+        Some(PageLine::Rule(Rule { source: None, .. })) | None => {
+            return LISTS[usize::from(short)].to_owned();
+        }
         Some(PageLine::Rule(_)) => "enter source".to_owned(),
-        None => return LISTS[usize::from(short)].to_owned(),
     };
 
     format!("{line}{}", ENDS[usize::from(short)])
@@ -151,9 +145,8 @@ impl Cells {
 }
 
 /// The texts of `line` of `model`. A rule has the mark `✓` decided or `○` open, its kind, `<name> · <value>`, and who
-/// said it and the day of its change, muted. A term is its name, its meaning, and `avoid <words>`. A thread is the day
-/// of its last message, its title. A part is its kind, its path, and the names of its rules and its terms, after
-/// `stale · ` in the warning color when it is stale. Only a rule has a mark.
+/// said it and the day of its change, muted. A thread is the day of its last message, its title. Only a rule has a
+/// mark.
 fn cells(line: ListLine, model: &Model) -> Cells {
     let persons = model.persons();
 
@@ -171,13 +164,6 @@ fn cells(line: ListLine, model: &Model) -> Cells {
                 MUTED,
             )),
         },
-        ListLine::Term(term) => Cells {
-            mark: None,
-            what: term.name.clone(),
-            title: term.meaning.clone(),
-            place: (!term.avoid.is_empty())
-                .then(|| (format!("avoid {}", term.avoid.join(", ")), MUTED)),
-        },
         ListLine::Thread(thread) => Cells {
             mark: None,
             what: thread
@@ -187,12 +173,6 @@ fn cells(line: ListLine, model: &Model) -> Cells {
                 .unwrap_or_default(),
             title: thread_title(&thread.thread, persons),
             place: None,
-        },
-        ListLine::Part(part) => Cells {
-            mark: None,
-            what: part_kind(part.kind).to_owned(),
-            title: part.path.clone(),
-            place: Some(explains(part, model)),
         },
     }
 }
@@ -205,42 +185,10 @@ fn rule_mark(rule: &Rule) -> Mark {
     }
 }
 
-/// What `part` explains: the names of its rules, then of its terms, joined with `, ` (`rule <id>` or `term <id>` for
-/// one that the store does not have), muted, or after `stale · ` in the warning color when it is stale.
-fn explains(part: &Part, model: &Model) -> (String, Color) {
-    let rules = part.rules.iter().map(|id| {
-        model
-            .rule(*id)
-            .map_or_else(|| format!("rule {id}"), |rule| rule.name.clone())
-    });
-    let terms = part.terms.iter().map(|id| {
-        model
-            .term(*id)
-            .map_or_else(|| format!("term {id}"), |term| term.name.clone())
-    });
-    let names = rules.chain(terms).collect::<Vec<String>>().join(", ");
-
-    if part.stale {
-        (format!("stale · {names}"), WARNING)
-    } else {
-        (names, MUTED)
-    }
-}
-
 fn kind(kind: RuleKind) -> &'static str {
     match kind {
         RuleKind::Conduct => "conduct",
         RuleKind::Domain => "domain",
         RuleKind::Unknown => "other",
-    }
-}
-
-fn part_kind(kind: PartKind) -> &'static str {
-    match kind {
-        PartKind::Diagram => "diagram",
-        PartKind::Table => "table",
-        PartKind::Example => "example",
-        PartKind::Widget => "widget",
-        PartKind::Unknown => "other",
     }
 }

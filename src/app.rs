@@ -211,7 +211,7 @@ pub struct App {
     model: Model,
     reader: Reader,
     watches: Watches,
-    /// The thread that makes the folders of the projects and writes their vault files.
+    /// The thread that makes the folders of the projects and writes their `rules.md`.
     writer: Writer,
     listener: Option<Listener>,
     /// The folder of the map before a run that shows, with the ID of the map.
@@ -877,7 +877,7 @@ impl App {
     }
 
     /// Takes `report` when it is of the watcher of the store of the selected project, and gives whether it took it. Each
-    /// watched store writes the vault files, and the writer changes only a file whose text differs.
+    /// watched store writes `rules.md`, and the writer changes only a file whose text differs.
     fn take_store(&mut self, report: Report<Link<Store>>) -> bool {
         let Some(store) = self.watches.store.take(report) else {
             return false;

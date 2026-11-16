@@ -1,5 +1,5 @@
 //! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, and the files
-//! `vault/rules.md` and `vault/glossary.md` that Orda writes from the store, on a thread of its own.
+//! `vault/rules.md` that Orda writes from the store, on a thread of its own.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -12,17 +12,16 @@ use crate::day::Day;
 use crate::env::{self, Env};
 use crate::model::agent::{Note, Noted};
 use crate::model::store::author_name;
-use crate::project::{Person, Rule, RuleGroup, Store, Term, grouped};
+use crate::project::{Person, Rule, RuleGroup, Store, grouped};
 
 /// The folders of the folder of a project.
 const FOLDERS: [&str; 3] = ["vault", "memory", ".workflows"];
 
-/// The lists of the store that the files of the vault show.
+/// The lists of the store that `rules.md` shows.
 #[derive(Debug)]
 pub struct Lists {
     pub persons: Vec<Person>,
     pub rules: Vec<Rule>,
-    pub terms: Vec<Term>,
 }
 
 impl Lists {
@@ -30,7 +29,6 @@ impl Lists {
         Lists {
             persons: store.persons.clone(),
             rules: store.rules.clone(),
-            terms: store.terms.clone(),
         }
     }
 }
@@ -50,7 +48,7 @@ pub fn make(env: &Env, project: &str) -> Result<(), String> {
     })
 }
 
-/// The first line of the files of the vault of `project`, then a blank line.
+/// The first line of `rules.md` of `project`, then a blank line.
 fn header(project: &str) -> String {
     format!(
         "Orda writes this file from the store of the project {project}. An edit by hand is lost at the next write.\n\n"
@@ -58,7 +56,7 @@ fn header(project: &str) -> String {
 }
 
 /// The text of `rules.md` of `project`: the rules that are not retired in their groups, each in ID order, with their
-/// value, who said it, the day of their change in UTC and their source. None when no rule is there.
+/// value, who said it, the day of their change in UTC and their source, when they have one. None when no rule is there.
 pub fn rules(project: &str, lists: &Lists) -> Option<String> {
     let rules = grouped(&lists.rules);
     if rules.is_empty() {
@@ -78,53 +76,30 @@ pub fn rules(project: &str, lists: &Lists) -> Option<String> {
         let _ = write!(text, "\n## {heading}\n\n");
 
         for (_, rule) in chunk {
-            let _ = writeln!(
+            let _ = write!(
                 text,
-                "- **{}**: {} ({}, {}, message {})",
+                "- **{}**: {} ({}, {}",
                 rule.name,
                 rule.value,
                 author_name(rule.said_by, &lists.persons),
                 Day::of(rule.at),
-                rule.source
             );
+            if let Some(source) = rule.source {
+                let _ = write!(text, ", message {source}");
+            }
+            text.push_str(")\n");
         }
     }
 
     Some(text)
 }
 
-/// The text of `glossary.md` of `project`: the terms in ID order, with their meaning and the words to avoid. None when
-/// no term is there.
-pub fn glossary(project: &str, lists: &Lists) -> Option<String> {
-    if lists.terms.is_empty() {
-        return None;
-    }
-
-    let mut text = header(project);
-    text.push_str("# Glossary\n\n");
-
-    for term in &lists.terms {
-        let _ = write!(text, "- **{}**: {}", term.name, term.meaning);
-        if !term.avoid.is_empty() {
-            let _ = write!(text, " Avoid: {}.", term.avoid.join(", "));
-        }
-        text.push('\n');
-    }
-
-    Some(text)
-}
-
-/// Makes the folder of `project`, then writes `rules.md` and `glossary.md` of its vault from `lists`. It stops at the
-/// first error, which has the path.
+/// Makes the folder of `project`, then writes `rules.md` of its vault from `lists`. Its error has the path.
 pub fn write(env: &Env, project: &str, lists: &Lists) -> Result<(), String> {
     make(env, project)?;
     let vault = directory(env, project).join("vault");
 
-    write_file(&vault.join("rules.md"), rules(project, lists).as_deref())?;
-    write_file(
-        &vault.join("glossary.md"),
-        glossary(project, lists).as_deref(),
-    )
+    write_file(&vault.join("rules.md"), rules(project, lists).as_deref())
 }
 
 /// Writes `text` to `path` whole and read-only, through a temporary file of its folder that it renames, unless the
@@ -169,11 +144,11 @@ fn write_read_only(path: &Path, text: &str) -> io::Result<()> {
 enum Job {
     /// Make the folder of the project.
     Make(String),
-    /// Write the files of the vault of the project from the lists.
+    /// Write `rules.md` of the vault of the project from the lists.
     Write(String, Lists),
 }
 
-/// The thread that makes the folders of the projects and writes their vault files, one job at a time in order, so that
+/// The thread that makes the folders of the projects and writes their `rules.md`, one job at a time in order, so that
 /// an older text never replaces a newer one. Its drop waits for the job that runs, so that no write stops half way.
 #[derive(Debug)]
 pub struct Writer {
@@ -214,7 +189,7 @@ impl Writer {
         self.send(Job::Make(project.to_owned()));
     }
 
-    /// Writes the files of the vault of `project` from `store` on the thread.
+    /// Writes `rules.md` of the vault of `project` from `store` on the thread.
     pub fn write(&self, project: &str, store: &Store) {
         self.send(Job::Write(project.to_owned(), Lists::of(store)));
     }

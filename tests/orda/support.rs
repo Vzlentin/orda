@@ -366,9 +366,9 @@ pub fn fixtures_from(sandbox: &Sandbox, dir: &str) -> PathBuf {
 /// The event of the store with the lists of `value`, and each list that it does not give empty.
 pub fn store_event(value: Value) -> Value {
     let mut event = json!({
-        "persons": [], "rules": [], "terms": [], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [],
+        "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "degraded": [],
         "removed": {
-            "persons": [], "rules": [], "terms": [], "threads": [], "parts": [], "held": [], "parleys": [], "asks": []
+            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": []
         }
     });
     for (key, value) in value.as_object().unwrap() {

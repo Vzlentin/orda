@@ -9,8 +9,8 @@ use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, fixtures_from, model_screen, page_app, page_app_with, page_model, press,
-    presses, screen, screen_of, shown_page, wait_until,
+    Host, Sandbox, fixtures_from, model_screen, page_app, page_app_with, page_model, page_store,
+    press, presses, screen, screen_of, shown_page, wait_until,
 };
 
 /// The IDs of the `thread` reads that the host got, once `count` came.
@@ -220,16 +220,35 @@ fn the_model_takes_a_search_only_for_the_source_that_shows_and_searches() {
 }
 
 #[test]
-fn enter_does_nothing_on_a_held_action_a_term_and_a_part() {
+fn enter_does_nothing_on_a_held_action_and_on_a_rule_with_no_source() {
     let mut model = page_model();
+    let mut store = page_store();
+    let rule = store.rules.iter_mut().find(|rule| rule.id == 7).unwrap();
+    (rule.source, rule.thread) = (None, None);
+    model.set_store(Link::Watched(store));
     model.open_page();
     assert_eq!(model.open(), None);
 
-    for kind in [ListKind::Terms, ListKind::Parts] {
-        model.open_list(kind);
-        assert_eq!(model.open(), None);
-        model.back();
+    // The fourth line of the page is rule 7, which has no source: no key of its own.
+    for _ in 0..3 {
+        model.move_cursor(Move::Down);
     }
+    assert_eq!(model.open(), None);
+    assert_eq!(
+        model_screen(&model, 100, 13)[12].trim_end(),
+        " r rules · c threads · esc home"
+    );
+
+    // In the list of the rules, the key line follows the cursor: rule 2 has a source, and rule 7 has none.
+    model.open_list(ListKind::Rules);
+    model.move_cursor(Move::Down);
+    assert_eq!(
+        model_screen(&model, 100, 13)[12].trim_end(),
+        " enter source · esc page"
+    );
+    model.move_cursor(Move::Down);
+    assert_eq!(model.open(), None);
+    assert_eq!(model_screen(&model, 100, 13)[12].trim_end(), " esc page");
     assert!(shown_page(&model).is_some());
 }
 

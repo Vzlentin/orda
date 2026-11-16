@@ -37,15 +37,16 @@ fn draws_the_page_and_its_lists_at_40_100_and_160_columns() {
     press(&mut app, KeyCode::Char('P'));
     check_screens(&app, "Page");
 
-    for (key, name) in [
-        ('r', "Rules"),
-        ('g', "Terms"),
-        ('c', "Threads"),
-        ('v', "Parts"),
-    ] {
+    for (key, name) in [('r', "Rules"), ('c', "Threads")] {
         press(&mut app, KeyCode::Char(key));
         check_screens(&app, name);
         press(&mut app, KeyCode::Esc);
+    }
+
+    // The terms and the parts are files of the vault: `g` and `v` open no list.
+    for key in ['g', 'v'] {
+        press(&mut app, KeyCode::Char(key));
+        check_screens(&app, "Page");
     }
 }
 
@@ -90,9 +91,7 @@ fn the_lists_have_their_order() {
     let ids = |kind| -> Vec<u64> { model.list(kind).iter().map(|line| line.id()).collect() };
 
     assert_eq!(ids(ListKind::Rules), [1, 2, 7, 3, 5, 6]);
-    assert_eq!(ids(ListKind::Terms), [1, 2]);
     assert_eq!(ids(ListKind::Threads), [9, 8, 10, 11]);
-    assert_eq!(ids(ListKind::Parts), [1, 2]);
 }
 
 #[test]
@@ -153,7 +152,7 @@ fn the_cursor_of_a_list_moves_scrolls_and_keeps_its_object() {
     let mut store = page_store();
     store.apply(
         serde_json::from_value(store_event(json!({
-            "removed": { "persons": [], "rules": [1], "terms": [], "threads": [], "parts": [], "held": [], "parleys": [], "asks": [] }
+            "removed": { "persons": [], "rules": [1], "threads": [], "held": [], "parleys": [], "asks": [] }
         })))
         .unwrap(),
     );
@@ -179,7 +178,7 @@ fn the_cursor_of_the_page_has_the_selected_background_and_skips_the_blank_row() 
     assert_eq!(buffer[(50, 5)].bg, Color::Reset);
     assert_eq!(
         screen_of(&app, 100, 13)[12].trim_end(),
-        " enter source · r rules · g terms · c threads · v parts · esc home"
+        " enter source · r rules · c threads · esc home"
     );
 }
 
@@ -237,7 +236,7 @@ fn the_key_line_of_the_page_gives_the_keys_of_its_line() {
     press(&mut app, KeyCode::Down);
     assert_eq!(
         key_line(&app, 100),
-        "y mark sent · x drop · enter open · r rules · g terms · c threads · v parts · esc home"
+        "y mark sent · x drop · enter open · r rules · c threads · esc home"
     );
     assert_eq!(key_line(&app, 40), "y mark sent · x drop · esc home");
     press(&mut app, KeyCode::Down);
@@ -254,7 +253,7 @@ fn the_page_shows_no_host_and_the_error_of_the_store() {
     model.set_store(Link::Absent);
     assert_eq!(
         model_screen(&model, 100, 5)[4].trim_end(),
-        " r rules · g terms · c threads · v parts · esc home · no host"
+        " r rules · c threads · esc home · no host"
     );
 
     model.set_store(Link::Error("The store broke".to_owned()));
@@ -314,7 +313,7 @@ fn model_with(change: impl FnOnce(&mut Value)) -> orda::model::Model {
 }
 
 #[test]
-fn a_rule_or_a_part_of_a_kind_or_a_status_that_orda_does_not_know_shows_as_other_and_open() {
+fn a_rule_of_a_kind_or_a_status_that_orda_does_not_know_shows_as_other_and_open() {
     let mut model = model_with(|store| {
         let mut draft = store["rules"][0].clone();
         draft["id"] = json!(8);
@@ -331,7 +330,6 @@ fn a_rule_or_a_part_of_a_kind_or_a_status_that_orda_does_not_know_shows_as_other
             .as_array_mut()
             .unwrap()
             .extend([draft, decided]);
-        store["parts"][1]["kind"] = json!("video");
     });
 
     // The status reads as open: the rule is on the page, with the mark `○` and the kind `other`.
@@ -349,11 +347,6 @@ fn a_rule_or_a_part_of_a_kind_or_a_status_that_orda_does_not_know_shows_as_other
         .map(|line| line.id())
         .collect();
     assert_eq!(ids, [1, 2, 7, 3, 9, 5, 6, 8]);
-
-    model.open_list(ListKind::Parts);
-    let rows = model_screen(&model, 100, 6);
-    let words: Vec<&str> = rows[3].split_whitespace().take(2).collect();
-    assert_eq!(words, ["other", "Orda/gate.md"], "{}", rows[3]);
 }
 
 #[test]

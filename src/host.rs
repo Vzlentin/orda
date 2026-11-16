@@ -19,7 +19,7 @@ use crate::workflows::Id;
 
 /// The version of the protocol that Orda was written for. Orda sends it in `hello`, and goes on with a host of another
 /// version.
-pub const VERSION: u64 = 29;
+pub const VERSION: u64 = 33;
 
 /// The socket of the host of `project`: `<state>/harness/<project>/host.sock`.
 pub fn socket(env: &Env, project: &str) -> PathBuf {
@@ -742,10 +742,14 @@ impl Tree {
         Some(end)
     }
 
-    /// Whether the node `id` or one of its ancestors has an ID that starts with `prefix`. A node that is not in the tree
-    /// has only its own ID. The walk up takes at most one step for each node, also when the parents of the host make a
-    /// loop.
+    /// Whether the node `id` or one of its ancestors has an ID that starts with `prefix`.
     pub fn under(&self, id: &str, prefix: &str) -> bool {
+        self.ancestors(id).any(|id| id.starts_with(prefix))
+    }
+
+    /// The ID `id`, then the IDs of its ancestors, the parent first. A node that is not in the tree has only its own
+    /// ID. The walk up takes at most one step for each node, also when the parents of the host make a loop.
+    pub fn ancestors<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a str> + 'a {
         std::iter::successors(Some(id), |id| {
             self.0
                 .iter()
@@ -753,7 +757,6 @@ impl Tree {
                 .and_then(|node| node.parent.as_deref())
         })
         .take(self.0.len() + 1)
-        .any(|id| id.starts_with(prefix))
     }
 }
 

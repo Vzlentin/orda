@@ -40,7 +40,7 @@ pub fn thread_top(view: &ThreadView, width: usize) -> Line<'static> {
 
 /// The top line of the view of a source in `width` columns: `source` and the name of its rule.
 pub fn source_top(view: &SourceView, width: usize) -> Line<'static> {
-    top("source", &view.rule.name, width)
+    top("source", &view.name, width)
 }
 
 /// Draws the messages of `view` in `area`: for each one, its author in bold, its time, and the state of a message out,
@@ -131,7 +131,7 @@ pub fn draw_source(frame: &mut Frame, area: Rect, model: &Model, view: &SourceVi
         Read::Failed(_) => return,
         Read::Ready(found) => match found.as_ref() {
             None => vec![Line::styled(
-                format!("message {} is in no thread", view.rule.source),
+                format!("message {} is in no thread", view.source),
                 Style::new().fg(MUTED),
             )],
             Some(message) => message_rows(message, model, usize::from(area.width)),

@@ -32,16 +32,6 @@ Orda writes this file from the store of the project orda. An edit by hand is los
 - **own-brand**: Own brand is C+P. (Sam, 2026-11-13, message 99)
 ";
 
-/// The glossary of the store of the fixtures of `page`, written by hand.
-const GLOSSARY: &str = "\
-Orda writes this file from the store of the project orda. An edit by hand is lost at the next write.
-
-# Glossary
-
-- **store**: The lists of the project. Avoid: db.
-- **held action**: A command that the gate stopped.
-";
-
 fn page_lists() -> Lists {
     Lists::of(&page_store())
 }
@@ -80,21 +70,21 @@ fn the_rules_are_in_their_groups_in_id_order_without_the_retired_rule() {
 }
 
 #[test]
-fn the_glossary_has_each_term_and_the_words_to_avoid_only_when_there_are_some() {
-    assert_eq!(
-        vault::glossary("orda", &page_lists()).as_deref(),
-        Some(GLOSSARY)
-    );
+fn no_rule_that_is_not_retired_gives_no_text() {
+    let mut lists = page_lists();
+    lists.rules.retain(|rule| rule.id == 4);
+
+    assert_eq!(vault::rules("orda", &lists), None);
 }
 
 #[test]
-fn no_rule_that_is_not_retired_and_no_term_give_no_text() {
+fn a_rule_with_no_source_has_no_message() {
     let mut lists = page_lists();
-    lists.rules.retain(|rule| rule.id == 4);
-    lists.terms.clear();
+    lists.rules[0].source = None;
+    lists.rules[0].thread = None;
 
-    assert_eq!(vault::rules("orda", &lists), None);
-    assert_eq!(vault::glossary("orda", &lists), None);
+    let rules = vault::rules("orda", &lists).unwrap();
+    assert!(rules.contains("- **no-push**: Do not push without asking. (user, 2026-11-12)\n"));
 }
 
 #[test]
@@ -105,12 +95,10 @@ fn a_write_leaves_read_only_files_and_no_temporary_file() {
 
     vault::write(&env, "orda", &page_lists()).unwrap();
 
-    assert_eq!(names(&vault_dir), ["glossary.md", "rules.md"]);
-    for (name, text) in [("rules.md", RULES), ("glossary.md", GLOSSARY)] {
-        let path = vault_dir.join(name);
-        assert_eq!(fs::read_to_string(&path).unwrap(), text);
-        assert!(fs::metadata(&path).unwrap().permissions().readonly());
-    }
+    assert_eq!(names(&vault_dir), ["rules.md"]);
+    let path = vault_dir.join("rules.md");
+    assert_eq!(fs::read_to_string(&path).unwrap(), RULES);
+    assert!(fs::metadata(&path).unwrap().permissions().readonly());
 }
 
 #[test]
@@ -136,21 +124,23 @@ fn the_same_store_keeps_the_file_and_a_change_replaces_the_read_only_file() {
 }
 
 #[test]
-fn an_event_of_the_store_writes_the_vault_and_the_last_term_removes_the_glossary() {
+fn an_event_of_the_store_writes_rules_md_and_keeps_the_other_files_of_the_vault() {
     let sandbox = Sandbox::new();
     let reply = fs::read_to_string(fixture("project/watch-project.jsonl")).unwrap();
+    let vault_dir = sandbox.state.join("orda/projects/orda/vault");
+    fs::create_dir_all(&vault_dir).unwrap();
+    // A note of an agent or of the user, which Orda does not write.
+    let glossary = vault_dir.join("glossary.md");
+    fs::write(&glossary, "# Glossary\n").unwrap();
     let host = Host::serve(
         &sandbox,
         "orda",
         &fixtures_with(&sandbox, "watch-project", &reply),
     );
     let mut app = start(&sandbox);
-    let vault_dir = sandbox.state.join("orda/projects/orda/vault");
     let rules = vault_dir.join("rules.md");
-    let glossary = vault_dir.join("glossary.md");
     wait_until(&mut app, "rules.md", |_| {
         fs::read_to_string(&rules).is_ok_and(|text| text.contains("Do not push without asking."))
-            && glossary.exists()
     });
     fs::write(vault_dir.join("notes.md"), "mine").unwrap();
 
@@ -158,7 +148,7 @@ fn an_event_of_the_store_writes_the_vault_and_the_last_term_removes_the_glossary
         "watch-project",
         &json!({ "event": store_event(json!({ "rules": [{
             "id": 1, "name": "no-push", "kind": "conduct", "value": "Never push.", "status": "decided",
-            "saidBy": "user", "source": 16, "at": 1794575553325u64, "by": "orda"
+            "saidBy": "user", "source": 16, "thread": 8, "at": 1794575553325u64, "by": "orda"
         }] })) })
         .to_string(),
     );
@@ -166,16 +156,8 @@ fn an_event_of_the_store_writes_the_vault_and_the_last_term_removes_the_glossary
         fs::read_to_string(&rules).is_ok_and(|text| text.contains("- **no-push**: Never push."))
     });
 
-    host.push(
-        "watch-project",
-        &json!({ "event": store_event(json!({ "removed": {
-            "persons": [], "rules": [], "terms": [1], "threads": [], "parts": [], "held": [], "parleys": [], "asks": []
-        } })) })
-        .to_string(),
-    );
-    wait_until(&mut app, "removed glossary.md", |_| !glossary.exists());
-
-    assert_eq!(names(&vault_dir), ["notes.md", "rules.md"]);
+    assert_eq!(names(&vault_dir), ["glossary.md", "notes.md", "rules.md"]);
+    assert_eq!(fs::read_to_string(&glossary).unwrap(), "# Glossary\n");
     assert_eq!(
         fs::read_to_string(vault_dir.join("notes.md")).unwrap(),
         "mine"

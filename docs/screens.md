@@ -859,7 +859,7 @@ y approve · x drop · esc home
  ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                 Benoit · 12 Nov 
  ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.     user · 12 Nov 
                                                                                                     
- y approve · x drop · r rules · g terms · c threads · v parts · esc home                            
+ y approve · x drop · r rules · c threads · esc home                                                
 ```
 
 ## Page (160 columns)
@@ -877,7 +877,7 @@ y approve · x drop · esc home
  ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                                                                             Benoit · 12 Nov 
  ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.                                                                 user · 12 Nov 
                                                                                                                                                                 
- y approve · x drop · r rules · g terms · c threads · v parts · esc home                                                                                        
+ y approve · x drop · r rules · c threads · esc home                                                                                                            
 ```
 
 ## Empty page (40 columns)
@@ -887,7 +887,7 @@ Orda  orda  main                    page
                                         
 Nothing needs you here.                 
                                         
-r rules · g terms · c threads · v parts 
+r rules · c threads                     
 ```
 
 ## Empty page (100 columns)
@@ -897,7 +897,7 @@ r rules · g terms · c threads · v parts
                                                                                                     
  Nothing needs you here.                                                                            
                                                                                                     
- r rules · g terms · c threads · v parts · esc home                                                 
+ r rules · c threads · esc home                                                                     
 ```
 
 ## Empty page (160 columns)
@@ -907,7 +907,7 @@ r rules · g terms · c threads · v parts
                                                                                                                                                                 
  Nothing needs you here.                                                                                                                                        
                                                                                                                                                                 
- r rules · g terms · c threads · v parts · esc home                                                                                                             
+ r rules · c threads · esc home                                                                                                                                 
 ```
 
 ## Rules (40 columns)
@@ -955,39 +955,6 @@ enter source · esc page
  enter source · esc page                                                                                                                                        
 ```
 
-## Terms (40 columns)
-
-```text
-Orda  orda  main                   terms
-                                        
-store        The lists of the…  avoid db
-held action  A command that the gate st…
-                                        
-esc page                                
-```
-
-## Terms (100 columns)
-
-```text
- Orda   orda  main                                                                            terms 
-                                                                                                    
- store        The lists of the project.                                                    avoid db 
- held action  A command that the gate stopped.                                                      
-                                                                                                    
- esc page                                                                                           
-```
-
-## Terms (160 columns)
-
-```text
- Orda   orda  main                                                                                                                                        terms 
-                                                                                                                                                                
- store        The lists of the project.                                                                                                                avoid db 
- held action  A command that the gate stopped.                                                                                                                  
-                                                                                                                                                                
- esc page                                                                                                                                                       
-```
-
 ## Threads (40 columns)
 
 ```text
@@ -1025,39 +992,6 @@ enter open · esc page
            Sam, Benoit · kickoff                                                                                                                                
                                                                                                                                                                 
  enter open · esc page                                                                                                                                          
-```
-
-## Parts (40 columns)
-
-```text
-Orda  orda  main                   parts
-                                        
-table    Orda/store.md    no-push, store
-diagram  Orda/gate.md  stale · go-for-s…
-                                        
-esc page                                
-```
-
-## Parts (100 columns)
-
-```text
- Orda   orda  main                                                                            parts 
-                                                                                                    
- table     Orda/store.md                                                             no-push, store 
- diagram   Orda/gate.md                                 stale · go-for-shared, rule 12, held action 
-                                                                                                    
- esc page                                                                                           
-```
-
-## Parts (160 columns)
-
-```text
- Orda   orda  main                                                                                                                                        parts 
-                                                                                                                                                                
- table     Orda/store.md                                                                                                                         no-push, store 
- diagram   Orda/gate.md                                                                                             stale · go-for-shared, rule 12, held action 
-                                                                                                                                                                
- esc page                                                                                                                                                       
 ```
 
 ## Thread (40 columns)
@@ -1401,7 +1335,7 @@ n new · tab library
 ```text
 Orda  orda  main             1 needs you
                                         
-? host    protocol: Orda 29, host 30    
+? host    protocol: Orda 33, host 30    
                                         
                                         
 n new · tab library                     
@@ -1412,7 +1346,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                      1 needs you 
                                                                                                     
- ?  host      protocol: Orda 29, host 30                                                            
+ ?  host      protocol: Orda 33, host 30                                                            
                                                                                                     
                                                                                                     
  n new · P page · tab library · q quit                                                              
@@ -1423,7 +1357,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                                                                                  1 needs you 
                                                                                                                                                                 
- ?  host      protocol: Orda 29, host 30                                                                                                                        
+ ?  host      protocol: Orda 33, host 30                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
  n new · P page · tab library · q quit                                                                                                                          

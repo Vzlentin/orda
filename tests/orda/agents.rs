@@ -549,6 +549,60 @@ fn a_change_of_a_node_under_a_run_node_reads_the_runs_and_home_takes_the_new_ste
 }
 
 #[test]
+fn the_removal_of_the_children_of_a_run_node_that_just_changed_reads_the_runs_once() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_project();
+    let fixtures = copy(&sandbox, "home");
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
+    wait_until(&mut app, "runs and agents", |model| {
+        model.runs().len() == 4 && model.agents().len() == 2
+    });
+    let before = lists(&sandbox);
+    let read = |app: &mut App, count: usize, what: &str| {
+        until(
+            || {
+                if lists(&sandbox) == count {
+                    return Some(());
+                }
+                app.receive(Duration::from_millis(50));
+                None
+            },
+            || format!("no read after {what}"),
+        );
+    };
+
+    host.push(
+        "watch-tree", &json!({ "event": { "nodes": [
+            { "id": "conversation:42", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/plan", "kind": "agent", "state": "busy", "todos": [] }
+        ] } })
+        .to_string(),
+    );
+    read(&mut app, before + 1, "the conversation");
+    wait_until(&mut app, "the live conversation", |model| model.live() == 3);
+
+    // The run ends: the host sends its run node, then the removal of its children, from one pass.
+    host.push(
+        "watch-tree", &json!({ "event": { "nodes": [
+            { "id": "task:wf:20261110T100001-a1b2c301#1", "name": "wf 20261110T100001-a1b2c301#1", "kind": "run", "state": "completed", "todos": [] }
+        ] } })
+        .to_string(),
+    );
+    read(&mut app, before + 2, "the run node");
+    host.push(
+        "watch-tree",
+        &json!({ "event": { "removed": ["conversation:42"] } }).to_string(),
+    );
+    wait_until(&mut app, "the removal", |model| model.live() == 2);
+
+    let end = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < end {
+        app.receive(Duration::from_millis(50));
+    }
+    assert_eq!(lists(&sandbox), before + 2);
+}
+
+#[test]
 fn no_host_shows_as_the_first_line_of_home_and_orda_tries_again() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox);

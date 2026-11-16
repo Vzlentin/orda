@@ -258,6 +258,7 @@ fn follow<M: From<Report<Update>>>(
 ) -> ControlFlow<(), Error> {
     let mut sorter = Sorter::default();
     let version = connection.version();
+    let mut runs = Vec::new();
 
     loop {
         for node in tree.nodes() {
@@ -293,7 +294,7 @@ fn follow<M: From<Report<Update>>>(
             Ok(event) => event,
             Err(error) => return ControlFlow::Continue(error),
         };
-        if let Some(update) = apply(&mut tree, event) {
+        if let Some(update) = apply(&mut tree, event, &mut runs) {
             outbox.post(update)?;
         }
     }
@@ -302,12 +303,32 @@ fn follow<M: From<Report<Update>>>(
 /// Applies `event` to `tree`, and gives the read that it needs: `Runs` when a touched node is a run node or under one,
 /// else `Parleys` when a touched node is a parley node, else nothing. `Runs` wins, because a read of the runs also
 /// reads the parley folder. A removed node is tested in the tree before the event, and a changed node after it.
-fn apply(tree: &mut Tree, event: TreeEvent) -> Option<Update> {
+/// `runs` has the run nodes that the event just before changed, and after the call those that `event` changed. A
+/// removed node under one of them needs no read: the host sends the changed nodes, then the removed nodes, of one pass,
+/// so the read for the run node covers the removal.
+fn apply(tree: &mut Tree, event: TreeEvent, runs: &mut Vec<String>) -> Option<Update> {
     let removed = match &event {
-        TreeEvent::Removed { removed } => touched(tree, removed),
+        TreeEvent::Removed { removed } => {
+            let removed: Vec<String> = removed
+                .iter()
+                .filter(|id| {
+                    !tree
+                        .ancestors(id)
+                        .skip(1)
+                        .any(|ancestor| runs.iter().any(|run| run == ancestor))
+                })
+                .cloned()
+                .collect();
+            touched(tree, &removed)
+        }
         TreeEvent::Nodes { .. } => None,
     };
     let changed = tree.apply(event);
+    *runs = changed
+        .iter()
+        .filter(|id| id.starts_with(RUN))
+        .cloned()
+        .collect();
     let changed = touched(tree, &changed);
 
     match (removed, changed) {
