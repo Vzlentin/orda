@@ -565,6 +565,30 @@ fn enter_with_khan_adds_a_typed_work_item_to_the_list_then_spawns_khan() {
 }
 
 #[test]
+fn enter_on_khan_starts_on_the_work_item_that_the_key_line_names_at_50_columns() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox);
+    // With an empty typed line, `↓` selects a todo, and the focus then goes to `khan`: the todo keeps `▸`.
+    presses(
+        &mut app,
+        &[KeyCode::Down, KeyCode::Down, KeyCode::Tab, KeyCode::Down],
+    );
+    let rows = screen_of(&app, 50, 14);
+    assert_eq!(rows[5].trim_end(), "▸ ○ todo    Archive librlm and pi-rlm");
+    assert_eq!(rows[13].trim_end(), "tab · enter start on todo · esc back");
+
+    press(&mut app, KeyCode::Enter);
+    check_spawn(
+        &spawned(&host, &mut app),
+        &sandbox,
+        "khan",
+        &["khan"],
+        "todo 3: Archive librlm and pi-rlm",
+    );
+    assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
+}
+
+#[test]
 fn khan_on_a_contract_gets_the_path_of_the_contract() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox);

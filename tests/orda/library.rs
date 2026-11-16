@@ -495,3 +495,26 @@ fn the_result_of_a_run_that_ended_blocked_is_muted() {
         );
     }
 }
+
+#[test]
+fn the_filter_line_shows_on_the_row_above_the_key_line_of_a_tall_terminal() {
+    for width in [50, 100] {
+        let sandbox = Sandbox::new();
+        let mut app = library(&sandbox);
+        let keys = screen_of(&app, width, 34)[33].clone();
+
+        press(&mut app, KeyCode::Char('/'));
+        type_text(&mut app, "j");
+
+        let rows = screen_of(&app, width, 34);
+        assert_eq!(rows[32].trim(), "/ j", "{rows:#?}");
+        assert_eq!(rows[33], keys);
+        assert_eq!(keys.trim(), "enter open · / filter · tab esc runs");
+        assert!(rows.iter().any(|row| row.contains("judge")), "{rows:#?}");
+        assert!(
+            !rows.iter().any(|row| row.contains("Move the ")),
+            "{rows:#?}"
+        );
+        assert!(!rows.iter().any(|row| row.contains("shipped")), "{rows:#?}");
+    }
+}

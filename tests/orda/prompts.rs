@@ -34,6 +34,24 @@ fn the_khan_prompt_keeps_exactly_one_todo_and_closes_it_last() {
 }
 
 #[test]
+fn the_khan_prompt_closes_the_project_todo_also_when_the_work_has_no_run() {
+    let plan = section("khan.md", "Your plan and the project todo");
+
+    assert!(
+        plan.contains("when the work has no run, when the work is done"),
+        "{plan}"
+    );
+    assert!(
+        plan.contains("Set it to `dropped` when you give up."),
+        "{plan}"
+    );
+    assert!(
+        plan.contains("before your last act on your own todo"),
+        "{plan}"
+    );
+}
+
+#[test]
 fn the_parley_prompt_writes_the_views_of_the_page_before_its_build() {
     let page = section("parley.md", "The page");
 
