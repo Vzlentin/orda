@@ -37,7 +37,7 @@ fn a_request_sends_hello_then_the_request_and_gives_the_typed_reply() {
     assert_eq!(
         host.requests(),
         [
-            json!({ "type": "hello", "version": 33, "external": true }),
+            json!({ "type": "hello", "version": 34, "external": true }),
             json!({ "type": "watch", "handle": "7f3a9c01" }),
         ]
     );
@@ -88,7 +88,7 @@ fn a_host_of_another_version_serves_the_requests_and_keeps_its_number() {
         assert_eq!(
             host.requests(),
             [
-                json!({ "type": "hello", "version": 33, "external": true }),
+                json!({ "type": "hello", "version": 34, "external": true }),
                 json!({ "type": "watch-tree" }),
             ]
         );
@@ -259,6 +259,18 @@ fn a_todo_has_the_mark_of_harness_for_its_state() {
         .collect();
 
     assert_eq!(symbols, ["○", "◉", "✓", "✗"]);
+}
+
+#[test]
+fn a_todo_has_the_ask_whose_answer_added_it_when_it_names_one() {
+    let todo: host::Todo = serde_json::from_value(
+        json!({ "id": 2, "text": "Save to the vault: Which shade?", "state": "open", "ask": 12 }),
+    )
+    .unwrap();
+    let plain: host::Todo =
+        serde_json::from_value(json!({ "id": 1, "text": "t", "state": "open" })).unwrap();
+
+    assert_eq!((todo.ask, plain.ask), (Some(12), None));
 }
 
 #[test]

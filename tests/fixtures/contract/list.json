@@ -1,5 +1,5 @@
 [
 {"runId":"20261113T100002-c0c0c002","state":"unstarted","repository":null},
-{"runId":"20261113T100001-c0c0c001","workflow":"ship","title":"@STATE@/parley/fix-the-map.json","state":"done","result":{"status":"shipped","code":0},"resumable":false,"startedAt":"2026-11-13T10:00:01Z","serves":{"parley":"fix-the-map"},"repository":null,"steps":[]},
-{"runId":"20261112T100000-c0c0c000","workflow":"khan","title":"Build the agents of orda","state":"running","resumable":false,"startedAt":"2026-11-12T10:00:00Z","serves":{"parley":"orda-agents-a-todo-and-a-view"},"repository":null,"steps":["◉ implement"]}
+{"runId":"20261113T100001-c0c0c001","workflow":"ship","title":"@STATE@/parley/fix-the-map.json","state":"done","result":{"status":"shipped","code":0},"startedAt":"2026-11-13T10:00:01Z","serves":{"parley":"fix-the-map"},"repository":null,"steps":[]},
+{"runId":"20261112T100000-c0c0c000","workflow":"khan","title":"Build the agents of orda","state":"running","startedAt":"2026-11-12T10:00:00Z","serves":{"parley":"orda-agents-a-todo-and-a-view"},"repository":null,"steps":["◉ implement"]}
 ]

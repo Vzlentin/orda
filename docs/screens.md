@@ -71,7 +71,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
                                                                                                     
                                                                                                     
                                                                                                     
- ←→ ↑↓ move · enter down · esc up                                                                   
+ ←→ ↑↓ move · enter down · esc up · R resume                                                        
 ```
 
 ## Ship map (100 columns)
@@ -91,7 +91,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
                                                         ╰─────────────╯   ╰────────────╯            
                                                                                                     
                                                                                                     
- ←→ ↑↓ move · enter down · esc up                                                                   
+ ←→ ↑↓ move · enter down · esc up · R resume                                                        
 ```
 
 ## Agent (40 columns)
@@ -859,7 +859,7 @@ campaign › item 1 › try 1 › ship
    ✓ implement                    5m 16s
    ✓ review                         SHIP
 ✓ judge                             0.00
-enter down · esc up                     
+enter down · esc up · R resume          
 ```
 
 ## Ship map (160 columns)
@@ -878,7 +878,7 @@ enter down · esc up
                                                                                  │   5m 16s             │   │   SHIP             │                              
                                                                                  ╰──────────────────────╯   ╰────────────────────╯                              
                                                                                                                                                                 
- ←→ ↑↓ move · enter down · esc up                                                                                                                               
+ ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
 ```
 
 ## Campaign map (40 columns)
@@ -897,7 +897,7 @@ campaign  Orda: move to Vite+ and build…
    ✓ try 1                      1.00 25m
 ✓ judge                             1.00
                                         
-enter down · esc up                     
+enter down · esc up · R resume          
 ```
 
 ## Campaign map (160 columns)
@@ -915,7 +915,7 @@ enter down · esc up
                                ┃ ✓ try 3    1.00    10m   ┃                                                                                                     
                                ┗━━━━━━━━━━━━━━━━━━━━━━━━━━┛                                                                                                     
                                                                                                                                                                 
- ←→ ↑↓ move · enter down · esc up                                                                                                                               
+ ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
 ```
 
 ## Page (40 columns)
@@ -1284,7 +1284,7 @@ ship  Follow a running run on home and…
 ✓ plan                           10m 43s
 ◉ implement                      12m 34s
                                         
-enter down · esc up                     
+enter down · esc up · R resume          
 ```
 
 ## Map at work (100 columns)
@@ -1298,7 +1298,7 @@ enter down · esc up
    ╰────────────╯   ╰────────────╯   ┃   +120 −14  ┃                                                
                                      ┗━━━━━━━━━━━━━┛                                                
                                                                                                     
- ←→ ↑↓ move · enter down · esc up                                                                   
+ ←→ ↑↓ move · enter down · esc up · R resume                                                        
 ```
 
 ## Map at work (160 columns)
@@ -1312,7 +1312,7 @@ enter down · esc up
    ╰────────────────────╯   ╰────────────────────╯   ┃   +120 −14           ┃                                                                                   
                                                      ┗━━━━━━━━━━━━━━━━━━━━━━┛                                                                                   
                                                                                                                                                                 
- ←→ ↑↓ move · enter down · esc up                                                                                                                               
+ ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
 ```
 
 ## Map of a failed run (40 columns)
@@ -1472,7 +1472,7 @@ n new · tab library
 ```text
 Orda  orda  main             1 needs you
                                         
-? host    protocol: Orda 33, host 30    
+? host    protocol: Orda 34, host 30    
                                         
                                         
 n new · tab library                     
@@ -1483,7 +1483,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                      1 needs you 
                                                                                                     
- ?  host      protocol: Orda 33, host 30                                                            
+ ?  host      protocol: Orda 34, host 30                                                            
                                                                                                     
                                                                                                     
  n new · P page · tab library · q quit                                                              
@@ -1494,7 +1494,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                                                                                  1 needs you 
                                                                                                                                                                 
- ?  host      protocol: Orda 33, host 30                                                                                                                        
+ ?  host      protocol: Orda 34, host 30                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
  n new · P page · tab library · q quit                                                                                                                          

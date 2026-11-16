@@ -19,7 +19,7 @@ use crate::workflows::Id;
 
 /// The version of the protocol that Orda was written for. Orda sends it in `hello`, and goes on with a host of another
 /// version.
-pub const VERSION: u64 = 33;
+pub const VERSION: u64 = 34;
 
 /// The socket of the host of `project`: `<state>/harness/<project>/host.sock`.
 pub fn socket(env: &Env, project: &str) -> PathBuf {
@@ -556,12 +556,15 @@ impl TodoState {
     }
 }
 
-/// A line of intent with a state.
+/// A line of intent with a state. `ask` is the ID of the ask whose answer added it, for the todo `Save to the vault`
+/// that the host adds.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Todo {
     pub id: u64,
     pub text: String,
     pub state: TodoState,
+    #[serde(default)]
+    pub ask: Option<u64>,
 }
 
 impl Todo {

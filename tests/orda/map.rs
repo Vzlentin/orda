@@ -607,7 +607,6 @@ pub fn at_work() -> Model {
             elapsed: Some(Took(754)),
         }],
         items: HashMap::new(),
-        resumable: false,
         error: None,
     });
     assert!(model.opened("orda", "20261113T120000-0a1b2c3d", Ok(tree)));
@@ -632,8 +631,7 @@ fn a_box_at_work_shows_the_time_since_its_start_as_its_first_fact() {
 }
 
 /// The head of the campaign of the fixtures of `map`, in its list and its show.
-const DONE_HEAD: &str =
-    r#""state":"done","result":{"status":"done","code":0,"score":1},"resumable":false"#;
+const DONE_HEAD: &str = r#""state":"done","result":{"status":"done","code":0,"score":1}"#;
 
 /// The app on home as `home` gives it, with the head of the campaign `head` in its list and its show.
 fn home_with(sandbox: &Sandbox, head: &str) -> App {
@@ -670,9 +668,14 @@ fn press_r(app: &mut App, sandbox: &Sandbox) -> Vec<String> {
 }
 
 #[test]
-fn r_on_the_map_of_a_resumable_run_resumes_it_in_the_background_then_reads_the_runs() {
+fn r_on_the_map_of_a_failed_run_resumes_it_in_the_background_then_reads_the_runs() {
     let sandbox = Sandbox::new();
-    let mut app = home_with(&sandbox, r#""state":"failed","resumable":true"#);
+    // The show of the run has no `resumable`, as the show of workflows `main` has none.
+    let mut app = home_with(&sandbox, r#""state":"failed""#);
+    let show = fs::read_to_string(crate::support::fixture(
+        "map/show-20261109T074611-83f4987b.json",
+    ));
+    assert!(!show.unwrap().contains("resumable"));
     open(&mut app);
     // `R` works on any level of the map, and resumes the root run.
     presses(&mut app, &[KeyCode::Right, KeyCode::Enter]);
@@ -710,7 +713,7 @@ fn r_on_the_map_of_a_resumable_run_resumes_it_in_the_background_then_reads_the_r
 #[test]
 fn a_resume_from_the_map_that_fails_leaves_its_error_on_the_key_line() {
     let sandbox = Sandbox::new();
-    let mut app = home_with(&sandbox, r#""state":"failed","resumable":true"#);
+    let mut app = home_with(&sandbox, r#""state":"failed""#);
     open(&mut app);
     fs::write(
         sandbox.home.join("workflows.fail"),
@@ -732,7 +735,7 @@ fn r_does_not_resume_a_waiting_run_and_its_map_keeps_its_key_line() {
     let sandbox = Sandbox::new();
     let mut app = home_with(
         &sandbox,
-        r#""state":"waiting","question":"question 1 of 1\nWhich shade?","resumable":true"#,
+        r#""state":"waiting","question":"question 1 of 1\nWhich shade?""#,
     );
     open(&mut app);
 
@@ -748,24 +751,32 @@ fn r_does_not_resume_a_waiting_run_and_its_map_keeps_its_key_line() {
 }
 
 #[test]
-fn r_does_not_resume_a_run_that_is_not_resumable() {
-    let sandbox = Sandbox::new();
-    let mut app = home_with(&sandbox, r#""state":"failed","resumable":false"#);
-    open(&mut app);
+fn r_does_not_resume_a_run_of_another_version() {
+    for state in ["earlier-version", "later-version"] {
+        let sandbox = Sandbox::new();
+        let mut app = home_with(&sandbox, &format!(r#""state":"{state}""#));
+        open(&mut app);
 
-    assert_eq!(press_r(&mut app, &sandbox), Vec::<String>::new());
+        let screen = screen_of(&app, 100, 20);
+        assert_eq!(
+            screen[19].trim(),
+            "←→ ↑↓ move · enter down · esc up",
+            "{state}"
+        );
+        assert_eq!(press_r(&mut app, &sandbox), Vec::<String>::new(), "{state}");
+    }
 }
 
 #[test]
 fn r_on_home_resumes_no_run() {
     let sandbox = Sandbox::new();
-    let mut app = home_with(&sandbox, r#""state":"failed","resumable":true"#);
+    let mut app = home_with(&sandbox, r#""state":"failed""#);
 
     assert_eq!(press_r(&mut app, &sandbox), Vec::<String>::new());
     assert_eq!(*app.model().view(), View::Home);
 }
 
-/// The model on the map of a ship that failed at `implement`, which `workflows resume` takes.
+/// The model on the map of a ship that failed at `implement`, which `R` resumes.
 fn failed() -> Model {
     let project = Project {
         name: "orda".to_owned(),
@@ -803,7 +814,6 @@ fn failed() -> Model {
         steps: steps.map(String::from).to_vec(),
         phases: Vec::new(),
         items: HashMap::new(),
-        resumable: true,
         error: None,
     });
     assert!(model.opened("orda", "20261113T120000-0a1b2c3d", Ok(tree)));
@@ -818,7 +828,7 @@ fn the_map_of_a_run_that_failed_at_its_start_shows_its_error_under_the_title() {
     let fixtures = copy(&sandbox, "map");
     fs::write(
         fixtures.join("list.json"),
-        r#"[{"runId":"20261116T070900-5e6f7a8b","workflow":"ship","title":"--version flag for the CLI","state":"failed","resumable":true,"startedAt":"2026-11-16T07:09:00.000Z","repository":"@HOME@/orda","steps":[]}]"#,
+        r#"[{"runId":"20261116T070900-5e6f7a8b","workflow":"ship","title":"--version flag for the CLI","state":"failed","startedAt":"2026-11-16T07:09:00.000Z","repository":"@HOME@/orda","steps":[]}]"#,
     )
     .unwrap();
     let mut app = App::start(sandbox.fake(&sandbox.home_project(), &fixtures), None).unwrap();

@@ -249,7 +249,7 @@ fn a_run_that_ended_is_on_home_only_when_it_has_a_repository_and_no_sweep() {
     let env = sandbox.fake(&sandbox.home, &fixtures);
     let run = |id: &str, swept: &str| {
         format!(
-            r#"{{"runId":"{id}","workflow":"ship","title":"{id}","state":"done","result":{{"status":"shipped","code":0,"score":1}},"resumable":false,{swept}"repository":"{}","steps":[]}}"#,
+            r#"{{"runId":"{id}","workflow":"ship","title":"{id}","state":"done","result":{{"status":"shipped","code":0,"score":1}},{swept}"repository":"{}","steps":[]}}"#,
             folder.display()
         )
     };
@@ -297,7 +297,7 @@ fn a_run_with_any_run_id_has_its_start_from_started_at() {
     let env = sandbox.fake(&sandbox.home, &fixtures);
     fs::write(
         fixtures.join("list.json"),
-        r#"[{"runId":"r-2","workflow":"parley","title":"a","state":"waiting","question":"Which?","resumable":true,"startedAt":"2026-11-10T10:00:02.500Z","repository":null,"steps":[]},{"runId":"r-1","workflow":"ship","title":"b","state":"done","resumable":false,"startedAt":"2026-11-10T10:00:00Z","repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"c","state":"done","resumable":false,"repository":null,"steps":[]}]"#,
+        r#"[{"runId":"r-2","workflow":"parley","title":"a","state":"waiting","question":"Which?","startedAt":"2026-11-10T10:00:02.500Z","repository":null,"steps":[]},{"runId":"r-1","workflow":"ship","title":"b","state":"done","startedAt":"2026-11-10T10:00:00Z","repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"c","state":"done","repository":null,"steps":[]}]"#,
     )
     .unwrap();
 

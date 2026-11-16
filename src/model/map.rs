@@ -107,8 +107,6 @@ pub struct Source {
     pub phases: Vec<Phase>,
     /// The texts of the todos that each run set to `doing`, in order, by run ID: the work items of its item steps.
     pub items: HashMap<String, Vec<String>>,
-    /// Whether `workflows resume` takes the run.
-    pub resumable: bool,
     /// The error of a run that failed.
     pub error: Option<String>,
 }
@@ -149,8 +147,8 @@ pub struct Tree {
     pub outcome: Outcome,
     /// Whether the run ended, so that its map is not read again.
     pub ended: bool,
-    /// Whether `R` resumes the run: `workflows resume` takes it, and it does not wait. A waiting run takes its answer
-    /// with `t`.
+    /// Whether `R` resumes the run: its state is not `earlier-version` or `later-version`, which `workflows resume`
+    /// refuses, and not `waiting`, as a waiting run takes its answer with `t`.
     pub resumable: bool,
     /// The error of a run that failed.
     pub error: Option<String>,
@@ -677,7 +675,10 @@ pub fn tree(source: &Source) -> Tree {
             head,
         },
         ended,
-        resumable: source.resumable && source.status.state != State::Waiting,
+        resumable: !matches!(
+            source.status.state,
+            State::EarlierVersion | State::LaterVersion | State::Waiting
+        ),
         error: source.error.clone(),
     }
 }

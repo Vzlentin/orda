@@ -312,7 +312,7 @@ impl Map {
         }
     }
 
-    /// Whether `R` resumes its run: the map read its run, and the run is resumable.
+    /// Whether `R` resumes its run: the map read its run, and the state of the run lets `R` resume it.
     pub fn resumable(&self) -> bool {
         self.state.ready().is_some_and(|walk| walk.tree.resumable)
     }

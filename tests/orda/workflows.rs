@@ -101,7 +101,7 @@ fn parses_an_unstarted_run_and_what_a_run_serves() {
     let sandbox = Sandbox::new();
     let env = script(
         &sandbox,
-        r#"printf '%s' '[{"runId":"r-2","state":"unstarted","repository":null},{"runId":"r-1","workflow":"ship","title":"t","state":"done","resumable":false,"serves":{"todo":7},"repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","resumable":false,"serves":{"parley":"fix-the-map"},"repository":null,"steps":[]}]'"#,
+        r#"printf '%s' '[{"runId":"r-2","state":"unstarted","repository":null},{"runId":"r-1","workflow":"ship","title":"t","state":"done","serves":{"todo":7},"repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","serves":{"parley":"fix-the-map"},"repository":null,"steps":[]}]'"#,
     );
     let listed = workflows::list(&env, &project("main", &sandbox.home)).unwrap();
 
@@ -121,7 +121,7 @@ fn parses_how_a_run_was_swept() {
     let sandbox = Sandbox::new();
     let env = script(
         &sandbox,
-        r#"printf '%s' '[{"runId":"r-2","workflow":"ship","title":"t","state":"done","resumable":false,"swept":"landed","repository":"/r","steps":[]},{"runId":"r-1","workflow":"ship","title":"t","state":"done","resumable":false,"swept":"dropped","repository":"/r","steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","resumable":false,"repository":"/r","steps":[]}]'"#,
+        r#"printf '%s' '[{"runId":"r-2","workflow":"ship","title":"t","state":"done","swept":"landed","repository":"/r","steps":[]},{"runId":"r-1","workflow":"ship","title":"t","state":"done","swept":"dropped","repository":"/r","steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","repository":"/r","steps":[]}]'"#,
     );
     let listed = workflows::list(&env, &project("main", &sandbox.home)).unwrap();
 
@@ -224,7 +224,7 @@ fn a_call_of_an_unknown_kind_fails_the_detail() {
     let sandbox = Sandbox::new();
     let env = script(
         &sandbox,
-        r#"printf '%s' '{"runId":"r-1","workflow":"ship","title":"t","state":"running","resumable":false,"todos":[],"steps":[],"calls":[{"kind":"later","args":{},"runId":"r-1","label":"x","phase":null,"state":"done","mark":"✓","startedAt":"2026-11-10T10:00:00Z"}],"agents":[]}'"#,
+        r#"printf '%s' '{"runId":"r-1","workflow":"ship","title":"t","state":"running","todos":[],"steps":[],"calls":[{"kind":"later","args":{},"runId":"r-1","label":"x","phase":null,"state":"done","mark":"✓","startedAt":"2026-11-10T10:00:00Z"}],"agents":[]}'"#,
     );
 
     let error = workflows::detail(&env, &project("main", &sandbox.home), "r-1")

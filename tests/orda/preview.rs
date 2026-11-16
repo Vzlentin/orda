@@ -912,7 +912,7 @@ fn r_puts_a_starting_line_on_home_at_once_until_a_read_has_its_run() {
 
     fs::write(
         fixtures.join("list.json"),
-        json!([{ "runId": RUN, "workflow": "ship", "title": TYPED, "state": "running", "resumable": true, "startedAt": "2026-11-11T12:00:00Z", "repository": null, "steps": ["◉ research"] }])
+        json!([{ "runId": RUN, "workflow": "ship", "title": TYPED, "state": "running", "startedAt": "2026-11-11T12:00:00Z", "repository": null, "steps": ["◉ research"] }])
             .to_string(),
     )
     .unwrap();
@@ -932,7 +932,7 @@ fn r_puts_no_starting_line_when_the_last_read_already_has_its_run() {
     let fixtures = copy(&sandbox, "new");
     fs::write(
         fixtures.join("list.json"),
-        json!([{ "runId": RUN, "workflow": "ship", "title": TYPED, "state": "running", "resumable": true, "startedAt": "2026-11-11T12:00:00Z", "repository": null, "steps": ["◉ research"] }])
+        json!([{ "runId": RUN, "workflow": "ship", "title": TYPED, "state": "running", "startedAt": "2026-11-11T12:00:00Z", "repository": null, "steps": ["◉ research"] }])
             .to_string(),
     )
     .unwrap();

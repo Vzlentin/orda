@@ -98,8 +98,6 @@ pub struct Detail {
     /// The agent that `workflows attach` opens, when the run has one.
     #[serde(default)]
     pub agent: Option<RunAgent>,
-    /// Whether `workflows resume` takes the run.
-    pub resumable: bool,
     /// The error of a run that failed.
     #[serde(default)]
     pub error: Option<String>,

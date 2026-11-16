@@ -476,14 +476,14 @@ fn home_shows_a_first_line_when_the_host_speaks_another_protocol_number_and_goes
     let (host, app) = speaking(&sandbox, 30);
 
     assert_eq!(app.model().home()[0].key(), HomeKey::Protocol);
-    assert!(screen_of(&app, 100, 20)[2].contains("protocol: Orda 33, host 30"));
+    assert!(screen_of(&app, 100, 20)[2].contains("protocol: Orda 34, host 30"));
     assert!(host.requests().contains(&json!({ "type": "watch-tree" })));
 }
 
 #[test]
-fn home_shows_no_line_of_the_protocol_when_the_host_speaks_33() {
+fn home_shows_no_line_of_the_protocol_when_the_host_speaks_34() {
     let sandbox = Sandbox::new();
-    let (_host, app) = speaking(&sandbox, 33);
+    let (_host, app) = speaking(&sandbox, 34);
 
     assert!(
         app.model()
