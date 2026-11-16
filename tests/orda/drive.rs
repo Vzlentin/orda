@@ -1,7 +1,7 @@
-//! The script of the drive, `.workflows/scripts/drive.js`: its syntax, the turn of its pending steps and its report
-//! (run by `tests/fixtures/drive-run.mjs`), the store that it seeds from `tools/drive-store.json`, the syntax of its
-//! stack check `tools/stack-check.mjs`, the Pi agent folder that `tools/pi-agent.sh` makes for it, and the folders of
-//! the drive that `tools/drive-folder.sh` makes and removes.
+//! The script of the drive, `.workflows/scripts/drive.js`: its syntax, its environment, the turn of its pending steps
+//! and its report (run by `tests/fixtures/drive-run.mjs`), the store that it seeds from `tools/drive-store.json`, the
+//! syntax of its stack check `tools/stack-check.mjs`, the Pi agent folder that `tools/pi-agent.sh` makes for it, and the
+//! folders of the drive that `tools/drive-folder.sh` makes and removes.
 
 use std::fs;
 use std::os::unix::net::UnixListener;
@@ -513,6 +513,45 @@ fn the_drive_seeds_an_absent_store_with_the_time_of_the_load() {
     assert_eq!(loads.len(), 1);
     assert!(loads[0].contains("seed.json"), "{}", loads[0]);
     assert!(!loads[0].contains("tools/drive-store.json"), "{}", loads[0]);
+}
+
+#[test]
+fn the_agents_of_the_drive_keep_their_memory_in_the_project_and_out_of_git() {
+    let sandbox = Sandbox::new();
+    let run = drive_run(
+        &sandbox,
+        json!({
+            "environment": true,
+            "answers": [path(["pass"; 10])],
+            "clock": [1000],
+            "running": [],
+        }),
+    );
+
+    assert!(run["result"]["failure"].is_null(), "{}", run["result"]);
+    let repo = fs::canonicalize(sandbox.temp.join("drive"))
+        .unwrap()
+        .join("repo");
+    let memory = repo.join(".optmem");
+    assert!(memory.is_dir());
+    let exclude = fs::read_to_string(repo.join(".git/info/exclude")).unwrap();
+    assert!(exclude.lines().any(|line| line == ".optmem/"), "{exclude}");
+
+    let sourced = output(
+        Command::new("sh")
+            .arg("-c")
+            .arg(". \"$1\" && printf '%s' \"$MEMORY_DIR\"")
+            .arg("sh")
+            .arg(sandbox.temp.join("drive/env.sh"))
+            .env("HOME", &sandbox.home)
+            .env("PATH", safe_path())
+            .env_remove("MEMORY_DIR"),
+        "sh",
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&sourced.stdout),
+        memory.to_str().unwrap()
+    );
 }
 
 #[test]

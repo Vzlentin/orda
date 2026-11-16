@@ -1,13 +1,15 @@
 // Runs `.workflows/scripts/drive.js` with stubs of the globals of a workflows script, and prints its result, the prompts
 // of the tester and the shell calls as JSON. It runs no terminal and no model, and of the shell commands only the
-// write of `S/seed.json`, in the folder of the scenario.
+// write of `S/seed.json` and, with `environment`, the commands of the environment, in the folder of the scenario.
 //
 // Usage: node drive-run.mjs <scenario.json>. The scenario has `folder` (where `S` and `T` go), `args`, `answers` (the
 // answers of the tester in order, a string or `{ "error": <message> }`), `clock` (the answers of `date +%s` in order),
-// `running` (the answers of the check that Orda still runs, in order) and `store` (`"absent"` when the store of the
-// project does not exist yet, so that the drive seeds it; by default it exists).
+// `running` (the answers of the check that Orda still runs, in order), `store` (`"absent"` when the store of the
+// project does not exist yet, so that the drive seeds it; by default it exists) and `environment` (when true, it also
+// runs the command that makes the environment file and the command that makes the memory folder of the project, in
+// `S`; the runner does not run `git init`, so it makes `.git/info` of the project before the memory command).
 import { execSync } from "node:child_process"
-import { mkdirSync, readFileSync } from "node:fs"
+import { mkdirSync, readFileSync, realpathSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -20,6 +22,8 @@ const clock = [...scenario.clock]
 const running = [...scenario.running]
 const prompts = []
 const calls = []
+// The project of the drive, `<real path of S>/repo`, known once the drive asks for the real path of `S`.
+let repo = null
 
 const steps = readFileSync(join(root, "docs/drive.md"), "utf8")
 	.split("\n")
@@ -38,6 +42,15 @@ function next(list, name) {
 function sh(cmd) {
 	const text = Array.isArray(cmd) ? cmd.join(" ") : cmd
 	calls.push({ fn: "sh", cmd: text })
+	if (scenario.environment && text.includes("/tools/pi-agent.sh' ")) {
+		execSync(text, { shell: "/bin/sh" })
+		return ""
+	}
+	if (scenario.environment && repo !== null && text.startsWith(`mkdir -p '${repo}/.optmem' `)) {
+		mkdirSync(join(repo, ".git/info"), { recursive: true })
+		execSync(text, { shell: "/bin/sh" })
+		return ""
+	}
 	if (text === "git rev-parse --show-toplevel") return root
 	if (text.includes("drive-folder.sh") && text.includes(" open ")) return `${S}\n${T}`
 	if (text.startsWith("grep -E")) return steps
@@ -47,6 +60,11 @@ function sh(cmd) {
 	if (text.includes("harness/entries.json")) return "{}"
 	if (text.startsWith("cat ") && text.endsWith("/store.json'")) return JSON.stringify(written)
 	if (text.startsWith("cat '")) return readFileSync(text.slice(5, -1), "utf8")
+	if (text.endsWith("&& pwd -P")) {
+		mkdirSync(S, { recursive: true })
+		repo = join(realpathSync(S), "repo")
+		return realpathSync(S)
+	}
 	if (text.startsWith("printf ") && text.endsWith("/seed.json'")) {
 		mkdirSync(S, { recursive: true })
 		execSync(text, { shell: "/bin/sh" })

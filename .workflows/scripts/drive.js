@@ -251,6 +251,7 @@ async function start(inputs) {
 				ENV,
 				[
 					`export XDG_STATE_HOME=${q(`${T}/state`)} XDG_CONFIG_HOME=${q(config)} PATH=${q(`${S}/bin`)}:"$PATH"`,
+					`export MEMORY_DIR=${q(`${repo}/.optmem`)}`,
 					"unset HC_TERMINAL_ID HARNESS_PROJECT ORDA_HARNESS ORDA_WORKFLOWS",
 					"",
 				].join("\n"),
@@ -260,6 +261,12 @@ async function start(inputs) {
 	)
 	await sh(
 		`. ${q(ENV)} && [ -d ${q(`${repo}/.git`)} ] || { mkdir -p ${q(repo)} && cd ${q(repo)} && git init -q -b main && printf 'print("hello")\\n' > hello.py && git add -A && git commit -qm 'chore: start'; }`,
+	)
+	// The memory of the agents of the project: the host gives `MEMORY_DIR` to its sessions only when the folder exists,
+	// and otherwise they write into the memory of the user. Git does not see the folder.
+	const exclude = `${repo}/.git/info/exclude`
+	await sh(
+		`mkdir -p ${q(`${repo}/.optmem`)} && { grep -qx '.optmem/' ${q(exclude)} 2>/dev/null || printf '.optmem/\\n' >> ${q(exclude)}; }`,
 	)
 
 	// The seed is one thread with a received message. The drive loads it before the host starts, because the load needs
