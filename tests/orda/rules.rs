@@ -452,10 +452,16 @@ fn the_keys_of_the_rules_screen_do_nothing_on_the_page_and_on_the_threads() {
     model.rule_key(RuleKey::Delete);
     assert_eq!(model.draft(), None);
     assert_eq!(model.mode(), Mode::Commands);
-    for key in [RuleKey::Decide, RuleKey::Retire, RuleKey::Confirm] {
+    for key in [RuleKey::Decide, RuleKey::Retire] {
         assert_eq!(model.rule_key(key), None);
     }
-    for key in [StoreKey::Yes, StoreKey::Drop, StoreKey::Undo] {
+    assert_eq!(model.confirm(true), None);
+    for key in [
+        StoreKey::Yes,
+        StoreKey::Done,
+        StoreKey::Drop,
+        StoreKey::Undo,
+    ] {
         assert_eq!(model.store_key(key), None);
     }
 }

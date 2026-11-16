@@ -10,7 +10,7 @@ use std::thread;
 use serde::{Deserialize, Serialize};
 
 use crate::env::Env;
-use crate::host::{self, Connection, Error};
+use crate::host::{self, Connection, Error, ParleyEnd};
 use crate::model::agent::{Note, Noted};
 use crate::watch::{Link, Outbox, Report, Watcher};
 
@@ -597,6 +597,8 @@ pub enum Request {
     Mark(u64, MessageMark),
     /// Change a rule.
     Rule(RuleChange),
+    /// End the contract `slug` as `status`.
+    End { slug: String, status: ParleyEnd },
 }
 
 /// Sends `request` to the host of `project`, and waits for its reply. An error goes to `sender` as a failed note, and a
@@ -606,6 +608,7 @@ pub fn send<M: From<Noted>>(env: &Env, project: String, request: Request, sender
         Request::Held(id, decision) => host::held(env, &project, id, decision).err(),
         Request::Mark(id, mark) => host::mark(env, &project, id, mark).err(),
         Request::Rule(change) => host::rule(env, &project, &change).err(),
+        Request::End { slug, status } => host::end_parley(env, &project, &slug, status).err(),
     };
 
     if let Some(error) = error {

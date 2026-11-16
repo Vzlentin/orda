@@ -13,6 +13,8 @@ Your task gives the work item, and the target branch when it is not `main`. The 
 
 Write no goal file and no item file. Give the text of `harness parley show <slug>`, or the todo text, to the workflow as its `args.item` or its `args.goal`. Give each run what it builds with `serves`: the slug of the contract, or the ID of the todo. When the target branch is not `main`, add `args.base: "<target>"`, so that the run starts from the target and the fast-forward merge works.
 
+When every run that you started for a contract is on `main`, end the contract with the `parley` tool: `action: "end"`, its `slug`, and `status: "done"`. You drive the delivery of the contract: do not hold or stop its kurultai.
+
 ## Delegate
 
 You never implement or fix a change yourself. Use the `workflow` tool, with the workflow that fits the size of the task:

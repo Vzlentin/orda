@@ -15,7 +15,8 @@ use orda::model::parley::{ParleyState, Said, Sent, Took, ViewSize};
 use orda::model::reply::{Recipient, Submit};
 use orda::model::todo::Classifier;
 use orda::model::{
-    AgentState, HomeKey, Host as Tree, Model, ParleyNode, Project, Runs, View, Watch,
+    AgentState, HomeKey, HomeLine, Host as Tree, Mark, Model, ParleyNode, Project, Runs, View,
+    Watch,
 };
 use orda::project::Store;
 use orda::watch::Link;
@@ -1865,6 +1866,54 @@ fn the_contract_stops_no_kurultai_that_saves_to_the_vault() {
         app.receive(Duration::from_millis(300));
         assert_eq!(host.requests_of("stop", &mut app, 1).len(), 1, "{state}");
     }
+}
+
+#[test]
+fn d_then_y_on_the_contract_of_a_live_kurultai_stops_it_once_the_store_ends_the_contract() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = read_back(&sandbox, &fixture("host"));
+    host.push("watch-tree", &saving("open"));
+    wait_until(&mut app, "the todo of the save", saves);
+    push_store(&host, contract());
+    wait_until(&mut app, "the contract", at_stage(Stage::Contract));
+
+    press(&mut app, KeyCode::Esc);
+    let needs_you = |model: &Model| {
+        model
+            .home()
+            .iter()
+            .filter(|line| line.mark() == Mark::NeedsYou)
+            .count()
+    };
+    let before = needs_you(app.model());
+    let at = app
+        .model()
+        .home()
+        .iter()
+        .position(|line| matches!(line, HomeLine::Contract(parley, _) if parley.slug == SLUG))
+        .unwrap();
+    for _ in 0..at {
+        press(&mut app, KeyCode::Down);
+    }
+    presses(&mut app, &[KeyCode::Char('d'), KeyCode::Char('y')]);
+    assert_eq!(host.requests_of("parley", &mut app, 1)[0]["action"], "end");
+    assert!(host.requests_of("stop", &mut app, 0).is_empty());
+
+    push_store(&host, json!({ "parleys": [store_parley("done", GOAL)] }));
+    let stops = host.requests_of("stop", &mut app, 1);
+    assert_eq!(stops[0]["handle"], "c0ffee02");
+    assert!(app.model().home().iter().all(|line| !matches!(
+        line,
+        HomeLine::Agent(agent) if agent.id == "c0ffee02"
+    )));
+    assert!(needs_you(app.model()) <= before);
+    for row in screen_of(&app, 100, 10) {
+        assert!(!row.contains(SLUG), "{row}");
+    }
+
+    host.push("watch-tree", &saving("open"));
+    app.receive(Duration::from_millis(300));
+    assert_eq!(host.requests_of("stop", &mut app, 1).len(), 1);
 }
 
 #[test]

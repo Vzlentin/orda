@@ -357,7 +357,7 @@ pub enum Mode {
     /// The list of the rules with no draft: `y`, `x`, `t`, `c` and `d` decide, retire, edit, create and delete a rule,
     /// and the other keys are commands.
     Rules,
-    /// A delete of a rule waits: `y` deletes it, and another key does not.
+    /// The end of a contract or the delete of a rule waits: `y` does it, and another key does not.
     Confirm,
 }
 
@@ -566,6 +566,8 @@ pub struct Model {
     agents: Vec<Agent>,
     /// The kurultais that Orda stopped at their contract.
     stopped: Vec<String>,
+    /// The end of a contract of home that waits for the confirm.
+    ending: Option<store::Ending>,
     error: Option<String>,
     host: Host,
     /// The watch of the store of the host.
@@ -613,6 +615,7 @@ impl Model {
             parleys: Vec::new(),
             agents: Vec::new(),
             stopped: Vec::new(),
+            ending: None,
             error: None,
             host: Link::default(),
             store: Link::default(),
@@ -689,11 +692,12 @@ impl Model {
         library(self.ended())
     }
 
-    /// What the keys do: the draft line first, then the filter line and the new screen, then the parley view, then the
-    /// list of the rules and the delete that waits on it.
+    /// What the keys do: the draft line first, then the end of a contract that waits on home, then the filter line and
+    /// the new screen, then the parley view, then the list of the rules and the delete that waits on it.
     pub fn mode(&self) -> Mode {
         match &self.view {
             _ if self.draft.is_some() => Mode::Draft,
+            View::Home if self.ending.is_some() => Mode::Confirm,
             View::Store(_) if let Some(list) = self.rules_list() => match list.confirm() {
                 Some(_) => Mode::Confirm,
                 None => Mode::Rules,

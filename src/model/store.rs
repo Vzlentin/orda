@@ -1,10 +1,12 @@
 //! The store of the project in the model: the state of its watch, and the lines of home and of the page for the held
-//! actions, the waits and the open rules, with the keys that act on them.
+//! actions, the waits and the open rules, with the keys that act on them and on a contract of home, and the confirm
+//! of the end of a contract and of the delete of a rule.
 
 use std::borrow::Cow;
 
 use super::page::PageLine;
 use super::{HomeKey, HomeLine, Mark, Model, View};
+use crate::host::ParleyEnd;
 use crate::project::{
     Author, Decision, Held, HeldState, Message, MessageMark, MessageState, Person, Request, Rule,
     RuleStatus, Store, Thread,
@@ -104,12 +106,14 @@ impl<'a> StoreLine<'a> {
     }
 }
 
-/// A key that acts on a line of the store on home and on the page.
+/// A key that acts on a line of the store on home and on the page, or on a contract of home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreKey {
     /// `y`: approve a held action, or mark a draft sent.
     Yes,
-    /// `x`: drop a held action or a draft.
+    /// `d`: ask to end a contract as done.
+    Done,
+    /// `x`: drop a held action or a draft, or ask to end a contract as dropped.
     Drop,
     /// `u`: mark a sent message as a draft again.
     Undo,
@@ -186,13 +190,32 @@ impl Model {
         self.store.watched().map_or(&[], |store| &store.persons)
     }
 
+    /// The end of a contract that waits for `y`, while it waits.
+    pub fn ending(&self) -> Option<&Ending> {
+        self.ending.as_ref()
+    }
+
     /// The request of `key` on the line of the cursor of home or of the page: `y` approves a held action and marks a
-    /// draft sent, `x` drops either, and `u` marks a sent message as a draft. It gives nothing on another line, while a
-    /// list of the page is open, and in another view.
-    pub fn store_key(&self, key: StoreKey) -> Option<Request> {
+    /// draft sent, `x` drops either, and `u` marks a sent message as a draft. On a contract of home, `d` and `x` make
+    /// its end as done or as dropped wait for the confirm, and give no request. It gives nothing on another line, while
+    /// a list of the page is open, and in another view.
+    pub fn store_key(&mut self, key: StoreKey) -> Option<Request> {
         let line = match &self.view {
             View::Home => match *self.home().get(self.home_cursor())? {
                 HomeLine::Store(line) => line,
+                HomeLine::Contract(parley, _) => {
+                    let end = match key {
+                        StoreKey::Done => ParleyEnd::Done,
+                        StoreKey::Drop => ParleyEnd::Dropped,
+                        StoreKey::Yes | StoreKey::Undo => return None,
+                    };
+                    self.ending = Some(Ending {
+                        slug: parley.slug.clone(),
+                        title: parley.title.clone(),
+                        end,
+                    });
+                    return None;
+                }
                 HomeLine::Agent(_)
                 | HomeLine::Run(_)
                 | HomeLine::Starting(_)
@@ -232,7 +255,31 @@ impl Model {
             }
             (StoreLine::Held(..), StoreKey::Undo)
             | (StoreLine::Draft(_), StoreKey::Undo)
-            | (StoreLine::Sent(_), StoreKey::Yes | StoreKey::Drop) => None,
+            | (StoreLine::Sent(_), StoreKey::Yes | StoreKey::Drop)
+            | (_, StoreKey::Done) => None,
         }
     }
+
+    /// The answer to the confirm: on home, the end of the contract that waits, as `Request::End` when `yes`, else the
+    /// delete of a rule that waits, as `confirm_delete` gives it. The end or the delete no longer waits.
+    pub fn confirm(&mut self, yes: bool) -> Option<Request> {
+        if matches!(self.view, View::Home)
+            && let Some(ending) = self.ending.take()
+        {
+            return yes.then_some(Request::End {
+                slug: ending.slug,
+                status: ending.end,
+            });
+        }
+
+        self.confirm_delete(yes)
+    }
+}
+
+/// The end of a contract of home that waits for the confirm: its slug, its title, and the status that ends it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ending {
+    pub slug: String,
+    pub title: String,
+    pub end: ParleyEnd,
 }

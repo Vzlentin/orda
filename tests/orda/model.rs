@@ -390,7 +390,12 @@ fn no_host_gives_a_first_line_of_home_on_which_no_key_acts() {
     assert_eq!(model.answer(), None);
     assert_eq!(model.draft(), None);
     assert_eq!(model.pi(), None);
-    for key in [StoreKey::Yes, StoreKey::Drop, StoreKey::Undo] {
+    for key in [
+        StoreKey::Yes,
+        StoreKey::Done,
+        StoreKey::Drop,
+        StoreKey::Undo,
+    ] {
         assert_eq!(model.store_key(key), None);
     }
     assert_eq!(*model.view(), View::Home);

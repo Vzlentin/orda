@@ -23,10 +23,6 @@ pub enum RuleKey {
     New,
     /// `d`: ask to delete the rule of the cursor.
     Delete,
-    /// `y` while a delete waits: delete its rule.
-    Confirm,
-    /// Another key while a delete waits: do not delete.
-    Cancel,
 }
 
 impl Model {
@@ -62,8 +58,8 @@ impl Model {
     /// `key` on the list of the rules. `y` decides an open rule and `x` retires a rule. `t` opens the edit field of the
     /// rule of the cursor, with its kind as the prompt and `<name>: <value>` as its text; a rule of a kind that Orda does
     /// not know starts as `conduct`. `c` opens an empty edit field of a new `conduct` rule. `d` makes the delete of the
-    /// rule of the cursor wait, `Confirm` gives that delete, and `Cancel` drops it. It gives a request only for a decide,
-    /// a retire and a delete, and does nothing while the list of the rules is not open.
+    /// rule of the cursor wait for the confirm. It gives a request only for a decide and a retire, and does nothing while
+    /// the list of the rules is not open.
     pub fn rule_key(&mut self, key: RuleKey) -> Option<Request> {
         let change = match key {
             RuleKey::Decide => {
@@ -93,16 +89,16 @@ impl Model {
                 self.rules_list_mut()?.confirm = Some(asked);
                 return None;
             }
-            RuleKey::Confirm => {
-                let (id, _) = self.rules_list_mut()?.confirm.take()?;
-                RuleChange::Delete { id }
-            }
-            RuleKey::Cancel => {
-                self.rules_list_mut()?.confirm = None;
-                return None;
-            }
         };
         Some(Request::Rule(change))
+    }
+
+    /// The answer to the confirm of the delete of a rule that waits: the delete when `yes`, else nothing. The delete no
+    /// longer waits. It does nothing while the list of the rules is not open.
+    pub(super) fn confirm_delete(&mut self, yes: bool) -> Option<Request> {
+        let (id, _) = self.rules_list_mut()?.confirm.take()?;
+
+        yes.then_some(Request::Rule(RuleChange::Delete { id }))
     }
 
     /// `tab` on the edit field of a rule: it sets the other kind. It does nothing on another draft.

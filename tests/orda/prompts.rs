@@ -61,6 +61,16 @@ fn the_khan_prompt_reads_a_contract_from_the_store_and_serves_it() {
 }
 
 #[test]
+fn the_khan_prompt_ends_a_contract_once_its_runs_are_on_main() {
+    let item = section("khan.md", "The work item");
+
+    assert!(item.contains("`main`"), "{item}");
+    assert!(item.contains("`parley` tool"), "{item}");
+    assert!(item.contains("action: \"end\""), "{item}");
+    assert!(item.contains("status: \"done\""), "{item}");
+}
+
+#[test]
 fn the_kurultai_prompt_takes_an_existing_parley_before_anything_else() {
     let text = fs::read_to_string(format!(
         "{}/.workflows/prompts/kurultai.md",

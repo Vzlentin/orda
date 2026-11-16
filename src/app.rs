@@ -389,6 +389,10 @@ impl App {
                 let request = self.model.rule_key(key);
                 self.change(request);
             }
+            Some(Action::Confirm(yes)) => {
+                let request = self.model.confirm(yes);
+                self.change(request);
+            }
             Some(Action::Page) => self.model.open_page(),
             Some(Action::Log) => {
                 let open = self.model.open_log();

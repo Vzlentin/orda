@@ -1707,11 +1707,13 @@ n new · tab library
 ```text
 Orda  orda  main             1 needs you
                                         
-✓ parley  Decide the levels…   not built
+✓ parley  Decide the levels and…   waits
+✓ parley  orda: agents, a todo…  at work
+✓ parley  orda: the map of a r…  on main
 ? parley  Fix the map           no agent
 ◉ khan    orda: agents, a to…  implement
                                         
-enter open · n new · tab library        
+d done · x drop · tab library           
 ```
 
 ## Home with a contract (100 columns)
@@ -1719,11 +1721,13 @@ enter open · n new · tab library
 ```text
  Orda   orda  main                                                          1 needs you · 1 at work 
                                                                                                     
- ✓  parley    Decide the levels and shades                                 contract · not built     
+ ✓  parley    Decide the levels and shades                                     contract · waits     
+ ✓  parley    orda: agents, a todo and a view                                contract · at work     
+ ✓  parley    orda: the map of a run                                         contract · on main     
  ?  parley    Fix the map                                                              no agent     
  ◉  khan      orda: agents, a todo and a view                                         implement  1d 
                                                                                                     
- enter open · n new · P page · tab library · q quit                                                 
+ d done · x drop · enter open · n new · P page · tab library · q quit                               
 ```
 
 ## Home with a contract (160 columns)
@@ -1731,11 +1735,55 @@ enter open · n new · tab library
 ```text
  Orda   orda  main                                                                                                                      1 needs you · 1 at work 
                                                                                                                                                                 
- ✓  parley    Decide the levels and shades                                                                                             contract · not built     
+ ✓  parley    Decide the levels and shades                                                                                                 contract · waits     
+ ✓  parley    orda: agents, a todo and a view                                                                                            contract · at work     
+ ✓  parley    orda: the map of a run                                                                                                     contract · on main     
  ?  parley    Fix the map                                                                                                                          no agent     
  ◉  khan      orda: agents, a todo and a view                                                                                                     implement  1d 
                                                                                                                                                                 
- enter open · n new · P page · tab library · q quit                                                                                                             
+ d done · x drop · enter open · n new · P page · tab library · q quit                                                                                           
+```
+
+## Home with a contract to end (40 columns)
+
+```text
+Orda  orda  main             1 needs you
+                                        
+✓ parley  Decide the levels and…   waits
+✓ parley  orda: agents, a todo…  at work
+✓ parley  orda: the map of a r…  on main
+? parley  Fix the map           no agent
+◉ khan    orda: agents, a to…  implement
+                                        
+end Decide the levels and shades? y/n   
+```
+
+## Home with a contract to end (100 columns)
+
+```text
+ Orda   orda  main                                                          1 needs you · 1 at work 
+                                                                                                    
+ ✓  parley    Decide the levels and shades                                     contract · waits     
+ ✓  parley    orda: agents, a todo and a view                                contract · at work     
+ ✓  parley    orda: the map of a run                                         contract · on main     
+ ?  parley    Fix the map                                                              no agent     
+ ◉  khan      orda: agents, a todo and a view                                         implement  1d 
+                                                                                                    
+ end Decide the levels and shades? y/n                                                              
+```
+
+## Home with a contract to end (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                      1 needs you · 1 at work 
+                                                                                                                                                                
+ ✓  parley    Decide the levels and shades                                                                                                 contract · waits     
+ ✓  parley    orda: agents, a todo and a view                                                                                            contract · at work     
+ ✓  parley    orda: the map of a run                                                                                                     contract · on main     
+ ?  parley    Fix the map                                                                                                                          no agent     
+ ◉  khan      orda: agents, a todo and a view                                                                                                     implement  1d 
+                                                                                                                                                                
+ end Decide the levels and shades? y/n                                                                                                                          
 ```
 
 ## Home with a built contract (40 columns)
@@ -1743,11 +1791,14 @@ enter open · n new · tab library
 ```text
 Orda  orda  main               2 at work
                                         
+✓ parley  Decide the levels an…  at work
+✓ parley  orda: agents, a…   not on main
+✓ parley  orda: the map of a r…  on main
 ◉ ship    Add a name option to he…  plan
 ◉ ship    Decide the levels…   implement
 ✓ ship    orda: agents, a…   not on main
                                         
-enter open · n new · tab library        
+d done · x drop · tab library           
 ```
 
 ## Home with a built contract (100 columns)
@@ -1755,11 +1806,14 @@ enter open · n new · tab library
 ```text
  Orda   orda  main                                                                        2 at work 
                                                                                                     
+ ✓  parley    Decide the levels and shades                                  contract · at work      
+ ✓  parley    orda: agents, a todo and a view                           contract · not on main      
+ ✓  parley    orda: the map of a run                                        contract · on main      
  ◉  ship      Add a name option to hello.py                                               plan  42m 
  ◉  ship      Decide the levels and shades                                           implement  42m 
  ✓  ship      orda: agents, a todo and a view                         judge 1.00 · not on main  42m 
                                                                                                     
- enter open · n new · P page · o in Pi · tab library · q quit                                       
+ d done · x drop · enter open · n new · P page · tab library · q quit                               
 ```
 
 ## Home with a built contract (160 columns)
@@ -1767,11 +1821,14 @@ enter open · n new · tab library
 ```text
  Orda   orda  main                                                                                                                                    2 at work 
                                                                                                                                                                 
+ ✓  parley    Decide the levels and shades                                                                                              contract · at work      
+ ✓  parley    orda: agents, a todo and a view                                                                                       contract · not on main      
+ ✓  parley    orda: the map of a run                                                                                                    contract · on main      
  ◉  ship      Add a name option to hello.py                                                                                                           plan  42m 
  ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
  ✓  ship      orda: agents, a todo and a view                                                                                     judge 1.00 · not on main  42m 
                                                                                                                                                                 
- enter open · n new · P page · o in Pi · tab library · q quit                                                                                                   
+ d done · x drop · enter open · n new · P page · tab library · q quit                                                                                           
 ```
 
 ## Library with a built contract (40 columns)

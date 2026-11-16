@@ -1,8 +1,9 @@
-//! The new screen: a work item, typed or picked from the open todos of the project and the contracts, and the agent
-//! that starts on it.
+//! The new screen: a work item, typed or picked from the open todos of the project and the contracts that wait, and the
+//! agent that starts on it. Also the start of a kurultai that takes an open parley of home, and the end of a start,
+//! which opens the parley view of a kurultai.
 
 use super::agent::Note;
-use super::contract::Parley;
+use super::contract::{ContractPlace, Parley};
 use super::map::Move;
 use super::preview::{Script, Work};
 use super::{AgentState, Edit, Mark, Model, Open, Role, Todo, View, sort, step};
@@ -75,7 +76,7 @@ impl Row {
     }
 }
 
-/// A work item of the list of the new screen: an open todo of the project, or a contract that no run has built.
+/// A work item of the list of the new screen: an open todo of the project, or a contract that waits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item<'a> {
     Todo(&'a Todo),
@@ -325,7 +326,7 @@ impl Model {
     }
 
     /// The work items of the list of the new screen: the open todos of the project in their order, without those that
-    /// have a parley, then the contracts that no run has built. A todo has a parley when the slug of its text is the
+    /// have a parley, then the contracts that wait. A todo has a parley when the slug of its text is the
     /// slug of a parley of the store or of a kurultai node of the tree.
     pub fn items(&self) -> Vec<Item<'_>> {
         if !matches!(self.view, View::New(_)) {
@@ -342,7 +343,12 @@ impl Model {
             .into_iter()
             .filter(|todo| !has_parley(todo))
             .map(Item::Todo)
-            .chain(self.contracts().into_iter().map(Item::Contract))
+            .chain(
+                self.contracts()
+                    .into_iter()
+                    .filter(|(_, place)| *place == ContractPlace::Waits)
+                    .map(|(parley, _)| Item::Contract(parley)),
+            )
             .collect()
     }
 

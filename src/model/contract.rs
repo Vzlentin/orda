@@ -1,10 +1,10 @@
 //! The parleys of the store: each open parley and each contract of the store of the project, with its numbered asks,
-//! where it is, and its terms; the contracts that no run has built; the lines of the kurultais of home with the title
-//! and the place of their parley; and the kurultais that Orda stops once their parley is not open.
+//! where it is, and its terms; the place of each contract, from the runs that serve it; the lines of the kurultais of
+//! home with the title and the place of their parley; and the kurultais that Orda stops once their parley is not open.
 
 use super::ask::{Answer, Ask, Choice};
 use super::parley::ParleyView;
-use super::{Agent, AgentPlace, Model, Open, ParleyNode, Role, Serves, View};
+use super::{Agent, AgentPlace, Model, Open, ParleyNode, Place, Role, Runs, Serves, View};
 use crate::project::{AskState, ParleyStatus, Store, StoreAsk};
 
 /// The answer `ok` to a read-back.
@@ -40,6 +40,55 @@ pub enum Stage {
     Waiting,
     /// The parley is a contract.
     Contract,
+}
+
+/// Where a contract is, from the runs that serve it, as the run rule `model::place` puts them on home or off it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContractPlace {
+    /// No run on home and no run that ended serves it.
+    Waits,
+    /// A run on home that is not at `Place::NotOnMain` serves it.
+    AtWork,
+    /// Each run on home that serves it is at `Place::NotOnMain`.
+    NotOnMain,
+    /// No run on home serves it, and a run that ended serves it.
+    OnMain,
+}
+
+impl ContractPlace {
+    /// The place of the contract `slug` in `runs`.
+    pub fn of(runs: &Runs, slug: &str) -> ContractPlace {
+        let serves_it =
+            |serves: &Option<Serves>| matches!(serves, Some(Serves::Parley(of)) if of == slug);
+        let home: Vec<_> = runs
+            .home
+            .iter()
+            .filter(|run| serves_it(&run.serves))
+            .collect();
+
+        if home
+            .iter()
+            .any(|run| !matches!(run.place, Place::NotOnMain(_)))
+        {
+            ContractPlace::AtWork
+        } else if !home.is_empty() {
+            ContractPlace::NotOnMain
+        } else if runs.ended.iter().any(|run| serves_it(&run.serves)) {
+            ContractPlace::OnMain
+        } else {
+            ContractPlace::Waits
+        }
+    }
+
+    /// The words of the place.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ContractPlace::Waits => "waits",
+            ContractPlace::AtWork => "at work",
+            ContractPlace::NotOnMain => "not on main",
+            ContractPlace::OnMain => "on main",
+        }
+    }
 }
 
 /// A term of a contract: an ask with options and its answer.
@@ -255,24 +304,15 @@ impl Model {
             .collect()
     }
 
-    /// The contracts of the store that no run has built, in ID order. A run builds a contract when it serves its slug,
-    /// in any state, also when it ended swept. Until the first read of the runs ends, no run has built one.
-    pub fn contracts(&self) -> Vec<&Parley> {
+    /// The contracts of the store, in ID order, each with its place. Until the first read of the runs ends, each
+    /// contract waits.
+    pub fn contracts(&self) -> Vec<(&Parley, ContractPlace)> {
         let runs = self.listed();
-        let built: Vec<&str> = runs
-            .home
-            .iter()
-            .map(|run| &run.serves)
-            .chain(runs.ended.iter().map(|run| &run.serves))
-            .filter_map(|serves| match serves {
-                Some(Serves::Parley(slug)) => Some(slug.as_str()),
-                Some(Serves::Todo(_)) | None => None,
-            })
-            .collect();
 
         self.parleys
             .iter()
-            .filter(|parley| parley.contract && !built.contains(&parley.slug.as_str()))
+            .filter(|parley| parley.contract)
+            .map(|parley| (parley, ContractPlace::of(runs, &parley.slug)))
             .collect()
     }
 

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use super::contract::Parley;
+use super::contract::{ContractPlace, Parley};
 use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::todo::{Todo, sort};
@@ -14,15 +14,15 @@ use crate::watch::Link;
 /// The title of the line of home with no host, 30 columns: the room of a title at 40 columns.
 const NO_HOST: &str = "no host: start an agent with n";
 
-/// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract that no run has
-/// built or an open parley that no kurultai asks, a todo, a held action or a wait of the store, or an open rule of the
-/// store.
+/// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract with its place, an
+/// open parley that no kurultai asks, a todo, a held action or a wait of the store, or an open rule of the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Rule(&'a Rule),
     Agent(&'a Agent),
     Run(&'a Run),
     Starting(&'a RunStart),
+    Contract(&'a Parley, ContractPlace),
     Parley(&'a Parley),
     Todo(&'a Todo),
     Store(StoreLine<'a>),
@@ -125,7 +125,7 @@ impl<'a> HomeLine<'a> {
         match self {
             HomeLine::Agent(agent) => Some(Opens::Agent(agent)),
             HomeLine::Run(run) => Some(Opens::Run(run)),
-            HomeLine::Parley(parley) => Some(Opens::Parley(parley)),
+            HomeLine::Contract(parley, _) | HomeLine::Parley(parley) => Some(Opens::Parley(parley)),
             HomeLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
                 Some(Opens::Wait(wait))
             }
@@ -143,11 +143,11 @@ impl<'a> HomeLine<'a> {
             HomeLine::Run(run) if run.status.state == State::Waiting => Some(Answers::Run(run)),
             HomeLine::Agent(agent) if agent.role == Role::Parley => Some(Answers::Parley),
             HomeLine::Agent(agent) if agent.state == AgentState::Idle => Some(Answers::Khan(agent)),
-            HomeLine::Parley(parley) if !parley.contract => Some(Answers::Parley),
+            HomeLine::Parley(_) => Some(Answers::Parley),
             HomeLine::Run(_)
             | HomeLine::Agent(_)
             | HomeLine::Starting(_)
-            | HomeLine::Parley(_)
+            | HomeLine::Contract(..)
             | HomeLine::Todo(_)
             | HomeLine::Store(_)
             | HomeLine::Rule(_)
@@ -162,7 +162,9 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => HomeKey::Agent(agent.id.clone()),
             HomeLine::Run(run) => HomeKey::Run(run.id.clone()),
             HomeLine::Starting(start) => HomeKey::Starting(start.preview),
-            HomeLine::Parley(parley) => HomeKey::Parley(parley.slug.clone()),
+            HomeLine::Contract(parley, _) | HomeLine::Parley(parley) => {
+                HomeKey::Parley(parley.slug.clone())
+            }
             HomeLine::Todo(todo) => HomeKey::Todo(todo.id),
             HomeLine::Store(line) => line.key(),
             HomeLine::Rule(rule) => HomeKey::Rule(rule.id),
@@ -175,7 +177,7 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => agent.state.mark(),
             HomeLine::Run(run) => run.status.mark(),
             HomeLine::Starting(_) => Mark::Open,
-            HomeLine::Parley(parley) if parley.contract => Mark::EndedWell,
+            HomeLine::Contract(..) => Mark::EndedWell,
             HomeLine::Parley(_) => Mark::NeedsYou,
             HomeLine::Todo(todo) => todo.mark(),
             HomeLine::Store(line) => line.mark(),
@@ -191,7 +193,7 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => agent.role.name(),
             HomeLine::Run(run) => &run.workflow,
             HomeLine::Starting(start) => &start.workflow,
-            HomeLine::Parley(_) => Role::Parley.name(),
+            HomeLine::Contract(..) | HomeLine::Parley(_) => Role::Parley.name(),
             HomeLine::Todo(_) => "todo",
             HomeLine::Store(line) => line.what(),
             HomeLine::Rule(_) => "rule",
@@ -206,7 +208,9 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
             HomeLine::Run(run) => Cow::Borrowed(&run.title),
             HomeLine::Starting(start) => Cow::Borrowed(&start.title),
-            HomeLine::Parley(parley) => Cow::Borrowed(&parley.title),
+            HomeLine::Contract(parley, _) | HomeLine::Parley(parley) => {
+                Cow::Borrowed(&parley.title)
+            }
             HomeLine::Todo(todo) => Cow::Borrowed(&todo.text),
             HomeLine::Store(line) => line.title(),
             HomeLine::Rule(rule) => Cow::Owned(format!("{} · {}", rule.name, rule.value)),
@@ -224,9 +228,11 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => agent.since,
             HomeLine::Store(line) => line.since(),
             HomeLine::Rule(rule) => Some(rule.at),
-            HomeLine::Starting(_) | HomeLine::Parley(_) | HomeLine::Todo(_) | HomeLine::Host(_) => {
-                None
-            }
+            HomeLine::Starting(_)
+            | HomeLine::Contract(..)
+            | HomeLine::Parley(_)
+            | HomeLine::Todo(_)
+            | HomeLine::Host(_) => None,
         }
     }
 }
@@ -260,9 +266,9 @@ impl Model {
         true
     }
 
-    /// The lines of home: the degraded states of the host, the held actions, the open rules, the contracts that no run
-    /// has built, then the drafts, the agents, the open parleys that no kurultai asks, the runs, the sent messages and the todos, those that need you first,
-    /// each in their order.
+    /// The lines of home: the degraded states of the host, the held actions, the open rules, the contracts with their
+    /// places, then the drafts, the agents, the open parleys that no kurultai asks, the runs, the sent messages and the
+    /// todos, those that need you first, each in their order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let mut rest: Vec<HomeLine> = self
             .waits(MessageState::Draft)
@@ -285,7 +291,11 @@ impl Model {
             .map(HomeLine::Host)
             .chain(self.held_lines().map(HomeLine::Store))
             .chain(self.open_rules().map(HomeLine::Rule))
-            .chain(self.contracts().into_iter().map(HomeLine::Parley))
+            .chain(
+                self.contracts()
+                    .into_iter()
+                    .map(|(parley, place)| HomeLine::Contract(parley, place)),
+            )
             .chain(rest)
             .collect()
     }

@@ -1,3 +1,4 @@
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -863,5 +864,49 @@ fn the_agent_view_reads_again_at_each_read_of_the_runs_with_no_watch_of_the_tree
             (watches(&host, "769") > watched).then_some(())
         },
         || "no read of the agent at a read of the runs".to_owned(),
+    );
+}
+
+/// The app with the agent of the step `judge` of the recorded ship `20261116T175218-927f0fc2` open, with no host.
+fn resumed_judge(sandbox: &Sandbox) -> App {
+    let fixtures = copy(sandbox, "map");
+    fs::write(
+        fixtures.join("list.json"),
+        r#"[{"runId":"20261116T175218-927f0fc2","workflow":"ship","title":"{","state":"done","result":{"status":"shipped","code":0,"score":1},"branch":"feat/add-version-flag-and-a-small-readme","startedAt":"2026-11-16T17:52:18.511Z","item":"@STATE@/orda/items/add-a-version-flag-to-the-small-readme.md","repository":"@HOME@/orda","steps":["✓ research  8s","✓ plan  28s","✓ implement  39s","  +29 -1 in 3 files","✓ round 1/3: review  6s","  SHIP","commit 9b3b07c feat: add --version flag and a small README","✓ judge  7s","  judge 1.00"]}]"#,
+    )
+    .unwrap();
+    let mut app = start(sandbox.fake(&sandbox.home_project(), &fixtures));
+    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    wait_until(&mut app, "read of the map", ready);
+    presses(
+        &mut app,
+        &[
+            KeyCode::Right,
+            KeyCode::Right,
+            KeyCode::Right,
+            KeyCode::Right,
+            KeyCode::Enter,
+        ],
+    );
+    assert!(matches!(app.model().view(), View::Agent(_)));
+    app
+}
+
+#[test]
+fn the_prompt_of_the_judge_goes_on_after_its_comma_on_the_next_row_at_120_columns() {
+    let sandbox = Sandbox::new();
+    let app = resumed_judge(&sandbox);
+    let rows = screen_of(&app, 120, 200);
+
+    let comma = rows
+        .iter()
+        .position(|row| row.trim_end().ends_with("list every finding in one pass,"))
+        .unwrap_or_else(|| panic!("no row ends with the comma: {rows:#?}"));
+    assert!(
+        rows[comma + 1]
+            .trim_start()
+            .starts_with("not only the first."),
+        "{}",
+        rows[comma + 1]
     );
 }
