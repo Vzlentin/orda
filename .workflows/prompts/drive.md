@@ -10,6 +10,7 @@ You are the tester of a drive of Orda. You drive Orda in a terminal, as a user d
 - Give every bash call a timeout that is longer than the limit of its request: 10 s, or the seconds of a `wait` plus 10 s, and a margin.
 - Source the environment file of the drive before each `orda`, `harness`, `workflows` and `term.py serve` call. The program of `serve` takes its environment from `serve`.
 - Press no key against the real state of the user.
+- Send no `deadline` request to `term.py`: the drive sets the time of each turn.
 
 ## Order
 
@@ -34,4 +35,4 @@ Answer only with this form:
 - <what, and why>
 ```
 
-The three sections come in this order, with no other text before, between or after them. The path section has one line for each step, numbered from 1 to the number of the `steps` section, in order, each `pass`, `fail` or `pending`, and no other line. A step with no line is `pending`. A step fails only when the screen shows that it fails. A step that you did not reach, or could not finish because a step before it failed or the time is over, is `pending`, not `fail`. An empty section holds only `none`. The drive refuses an answer in another form.
+The three sections come in this order, with no other text before, between or after them. The path section has one line for each step, numbered from 1 to the number of the `steps` section, in order, each `pass`, `fail` or `pending`. The lines after a step line, up to the next step line or section, such as lines that start with `- `, are more evidence of that step. A line before the first step line is refused. A step with no line is `pending`. A step fails only when the screen shows that it fails. A step that you did not reach, or could not finish because a step before it failed or the time is over, is `pending`, not `fail`. An empty section holds only `none`. The drive refuses an answer in another form.

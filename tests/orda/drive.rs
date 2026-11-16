@@ -466,10 +466,7 @@ const ORDA_CHECK: &str = "screen plain 2>/dev/null";
 #[test]
 fn a_drive_with_no_pending_step_asks_the_tester_once() {
     let sandbox = Sandbox::new();
-    let run = drive_run(
-        &sandbox,
-        json!({ "answers": [path(["pass"; 10])], "clock": [1000], "running": [] }),
-    );
+    let run = drive_run(&sandbox, json!({ "answers": [path(["pass"; 10])] }));
 
     assert_eq!(prompts(&run).len(), 1);
     assert!(calls_with(&run, ORDA_CHECK).is_empty());
@@ -496,8 +493,7 @@ fn the_drive_seeds_an_absent_store_with_the_time_of_the_load() {
         json!({
             "store": "absent",
             "answers": [path(["pass"; 10])],
-            "clock": [1_700_000_123, 1000],
-            "running": [],
+            "clock": [1_700_000_123],
         }),
     );
 
@@ -524,8 +520,6 @@ fn the_agents_of_the_drive_keep_their_memory_in_the_project_and_out_of_git() {
         json!({
             "environment": true,
             "answers": [path(["pass"; 10])],
-            "clock": [1000],
-            "running": [],
         }),
     );
 
@@ -558,10 +552,7 @@ fn the_agents_of_the_drive_keep_their_memory_in_the_project_and_out_of_git() {
 #[test]
 fn the_drive_loads_no_seed_into_a_store_that_exists() {
     let sandbox = Sandbox::new();
-    let run = drive_run(
-        &sandbox,
-        json!({ "answers": [path(["pass"; 10])], "clock": [1000], "running": [] }),
-    );
+    let run = drive_run(&sandbox, json!({ "answers": [path(["pass"; 10])] }));
 
     assert!(calls_with(&run, "store load").is_empty());
     assert!(!sandbox.temp.join("drive/seed.json").exists());
@@ -576,7 +567,7 @@ fn the_drive_asks_again_in_the_same_orda_only_for_the_pending_steps_whose_needs_
     let second = answer(&[(8, "pass"), (10, "pending")]);
     let run = drive_run(
         &sandbox,
-        json!({ "answers": [first, second], "clock": [1000, 1600], "running": [true] }),
+        json!({ "answers": [first, second], "running": [true] }),
     );
 
     let asked = prompts(&run);
@@ -612,20 +603,21 @@ fn the_drive_asks_again_in_the_same_orda_only_for_the_pending_steps_whose_needs_
 }
 
 #[test]
-fn an_ended_orda_starts_again_with_the_time_left_and_the_steps_of_the_parley_stay_pending() {
+fn an_ended_orda_starts_again_with_the_time_of_the_turn_and_the_steps_of_the_parley_stay_pending() {
     let sandbox = Sandbox::new();
     let mut words = ["pending"; 10];
     words[0] = "pass";
     let second = answer(&[(8, "pass"), (9, "pass"), (10, "pass")]);
     let run = drive_run(
         &sandbox,
-        json!({ "answers": [path(words), second], "clock": [1000, 1600], "running": [false] }),
+        json!({ "answers": [path(words), second], "running": [false] }),
     );
 
     let serves = calls_with(&run, "nohup");
     assert_eq!(serves.len(), 2);
     assert!(serves[0].contains("--deadline 1800 "), "{}", serves[0]);
-    assert!(serves[1].contains("--deadline 1200 "), "{}", serves[1]);
+    assert!(serves[1].contains("--deadline 1440 "), "{}", serves[1]);
+    assert!(calls_with(&run, "' deadline ").is_empty());
     let asked = prompts(&run);
     assert!(
         asked[1].contains("the steps 8, 9, 10 of the path pending"),
@@ -633,6 +625,11 @@ fn an_ended_orda_starts_again_with_the_time_left_and_the_steps_of_the_parley_sta
         asked[1]
     );
     assert!(asked[1].contains("started `orda qa` again"), "{}", asked[1]);
+    assert!(
+        asked[1].contains("The time of this turn: 24 min."),
+        "{}",
+        asked[1]
+    );
     for step in 2..=5 {
         assert!(
             evidence(&run, step)
@@ -656,7 +653,7 @@ fn with_step_1_asked_again_the_steps_that_need_it_are_asked_again_too() {
     let again: Vec<(u32, &str)> = (1..=7).map(|step| (step, "pass")).collect();
     let run = drive_run(
         &sandbox,
-        json!({ "answers": [path(words), answer(&again)], "clock": [1000, 1300], "running": [false] }),
+        json!({ "answers": [path(words), answer(&again)], "running": [false] }),
     );
 
     assert!(prompts(&run)[1].contains("the steps 1, 2, 3, 4, 5, 6, 7 of the path pending"));
@@ -665,22 +662,62 @@ fn with_step_1_asked_again_the_steps_that_need_it_are_asked_again_too() {
 }
 
 #[test]
-fn with_less_than_3_minutes_left_the_pending_steps_stay_pending() {
+fn the_pending_turn_in_a_live_orda_moves_the_deadline_to_its_own_time() {
     let sandbox = Sandbox::new();
     let mut words = ["pass"; 10];
+    words[7] = "pending";
     words[9] = "pending";
+    let cases = [(json!({}), 960, 16), (json!({ "budget": 10 }), 600, 10)];
+    for (args, seconds, minutes) in cases {
+        let second = answer(&[(8, "pass"), (10, "pass")]);
+        let run = drive_run(
+            &sandbox,
+            json!({ "args": args, "answers": [path(words), second], "running": [true] }),
+        );
+
+        assert_eq!(calls_with(&run, "nohup").len(), 1);
+        let moves = calls_with(&run, "' deadline ");
+        assert_eq!(moves.len(), 1);
+        assert!(
+            moves[0].contains(&format!("' deadline {seconds} ")),
+            "{}",
+            moves[0]
+        );
+        let asked = prompts(&run);
+        assert!(
+            asked[1].contains(&format!("The time of this turn: {minutes} min.")),
+            "{}",
+            asked[1]
+        );
+        assert_eq!(states(&run), ["passed"; 10]);
+    }
+}
+
+#[test]
+fn the_lines_after_a_step_line_are_more_evidence_of_that_step_in_both_turns() {
+    let sandbox = Sandbox::new();
+    let mut first = path(["pass"; 10]).replace(
+        "1 pass: evidence 1 `screen`\n",
+        "1 pass: evidence 1 `screen`\n- more `one`\n- and `two`\n",
+    );
+    first = first.replace("10 pass: evidence 10 `screen`", "10 pending: not reached");
+    let second = "## path\n10 pending: I reached all but the last check:\n- the list `rules`\n## findings\nnone\n## not tested\nnone\n";
     let run = drive_run(
         &sandbox,
-        json!({ "answers": [path(words)], "clock": [1000, 2700], "running": [] }),
+        json!({ "answers": [first, second], "running": [true] }),
     );
 
-    assert_eq!(prompts(&run).len(), 1);
-    assert!(calls_with(&run, ORDA_CHECK).is_empty());
+    assert!(run["result"]["failure"].is_null(), "{}", run["result"]);
+    assert!(run["result"]["findings"].as_array().unwrap().is_empty());
+    assert_eq!(
+        evidence(&run, 1),
+        "evidence 1 `screen` - more `one` - and `two`"
+    );
+    assert_eq!(evidence(&run, 2), "evidence 2 `screen`");
     assert_eq!(
         evidence(&run, 10),
-        "evidence 10 `screen`; not asked again: no time left for a second turn"
+        "I reached all but the last check: - the list `rules`"
     );
-    assert_eq!(run["result"]["status"], "failed");
 }
 
 #[test]
@@ -707,7 +744,6 @@ fn a_bad_pending_turn_is_a_finding_and_the_contract_turn_still_comes() {
             json!({
                 "args": { "contract": contract },
                 "answers": [path(words), second, checked],
-                "clock": [1000, 1600],
                 "running": [true],
             }),
         );
@@ -722,6 +758,30 @@ fn a_bad_pending_turn_is_a_finding_and_the_contract_turn_still_comes() {
 }
 
 #[test]
+fn a_deadline_that_does_not_move_in_a_live_orda_is_a_finding_and_no_pending_turn() {
+    let sandbox = Sandbox::new();
+    let mut words = ["pass"; 10];
+    words[9] = "pending";
+    let run = drive_run(
+        &sandbox,
+        json!({
+            "answers": [path(words)],
+            "running": [true],
+            "deadline": "no server\nat /tmp/term.sock",
+        }),
+    );
+
+    assert_eq!(prompts(&run).len(), 1);
+    assert_eq!(calls_with(&run, "' deadline ").len(), 1);
+    assert_eq!(states(&run)[9], "pending");
+    assert_eq!(evidence(&run, 10), "evidence 10 `screen`");
+    assert_eq!(
+        run["result"]["findings"],
+        json!(["the pending turn did not start: the deadline of term.py did not move: no server"])
+    );
+}
+
+#[test]
 fn a_step_with_no_line_in_the_path_answer_is_pending_and_asked_again() {
     let sandbox = Sandbox::new();
     let first: Vec<(u32, &str)> = (1..=9).map(|step| (step, "pass")).collect();
@@ -729,7 +789,6 @@ fn a_step_with_no_line_in_the_path_answer_is_pending_and_asked_again() {
         &sandbox,
         json!({
             "answers": [answer(&first), answer(&[(10, "pass")])],
-            "clock": [1000, 1600],
             "running": [true],
         }),
     );
@@ -755,7 +814,6 @@ fn a_step_with_no_line_in_the_pending_answer_stays_pending() {
         &sandbox,
         json!({
             "answers": [path(words), answer(&[(10, "pass")])],
-            "clock": [1000, 1600],
             "running": [true],
         }),
     );
@@ -791,15 +849,17 @@ fn a_path_answer_in_another_form_fails_each_step_as_not_reached() {
             "the line `1 skip: evidence 1 `screen`` is not `<n> pass|fail|pending: <evidence>`",
         ),
         (
+            "## path\n- early\n1 pass: evidence\n## findings\nnone\n## not tested\nnone\n"
+                .to_owned(),
+            "the line `- early` is not `<n> pass|fail|pending: <evidence>`",
+        ),
+        (
             "## findings\nnone\n## path\nnone\n## not tested\nnone\n".to_owned(),
             "the section `## findings` comes where `## path` must come",
         ),
     ];
     for (first, why) in cases {
-        let run = drive_run(
-            &sandbox,
-            json!({ "answers": [first], "clock": [1000], "running": [] }),
-        );
+        let run = drive_run(&sandbox, json!({ "answers": [first] }));
 
         assert_eq!(prompts(&run).len(), 1);
         assert_eq!(states(&run), ["failed"; 10]);

@@ -3,9 +3,10 @@
 // write of `S/seed.json` and, with `environment`, the commands of the environment, in the folder of the scenario.
 //
 // Usage: node drive-run.mjs <scenario.json>. The scenario has `folder` (where `S` and `T` go), `args`, `answers` (the
-// answers of the tester in order, a string or `{ "error": <message> }`), `clock` (the answers of `date +%s` in order),
-// `running` (the answers of the check that Orda still runs, in order), `store` (`"absent"` when the store of the
-// project does not exist yet, so that the drive seeds it; by default it exists) and `environment` (when true, it also
+// answers of the tester in order, a string or `{ "error": <message> }`), `clock` (the answers of `date +%s` in order,
+// none by default), `running` (the answers of the check that Orda still runs, in order, none by default), `deadline`
+// (the answer of `term.py` to a new deadline, `ok` by default), `store` (`"absent"` when the store of the project does
+// not exist yet, so that the drive seeds it; by default it exists) and `environment` (when true, it also
 // runs the command that makes the environment file and the command that makes the memory folder of the project, in
 // `S`; the runner does not run `git init`, so it makes `.git/info` of the project before the memory command).
 import { execSync } from "node:child_process"
@@ -18,8 +19,8 @@ const scenario = JSON.parse(readFileSync(process.argv[2], "utf8"))
 const S = join(scenario.folder, "drive")
 const T = join(scenario.folder, "t")
 const answers = [...scenario.answers]
-const clock = [...scenario.clock]
-const running = [...scenario.running]
+const clock = [...(scenario.clock ?? [])]
+const running = [...(scenario.running ?? [])]
 const prompts = []
 const calls = []
 // The project of the drive, `<real path of S>/repo`, known once the drive asks for the real path of `S`.
@@ -57,6 +58,7 @@ function sh(cmd) {
 	if (text.startsWith("git -C")) return "abc1234"
 	if (text === "date +%s") return String(next(clock, "clock values"))
 	if (text.includes("wait 60 'tab library'")) return "seen"
+	if (text.includes("' deadline ")) return scenario.deadline ?? "ok"
 	if (text.includes("harness/entries.json")) return "{}"
 	if (text.startsWith("cat ") && text.endsWith("/store.json'")) return JSON.stringify(written)
 	if (text.startsWith("cat '")) return readFileSync(text.slice(5, -1), "utf8")

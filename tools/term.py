@@ -11,6 +11,7 @@
 - `screen` and `screen plain`: answer the screen, with or without `«»` around coloured cells.
 - `resize <cols> <rows>`: answers `ok`.
 - `wait <seconds> <text>`: answers `seen` when the text is on the screen, or `timeout`.
+- `deadline <seconds>`: moves the deadline of the server to that many seconds from now, and answers `ok`.
 - `quit`: stops the program and the server, and answers `ok`.
 
 A SIGTERM or a SIGHUP to `serve` does the same as `quit`.
@@ -57,8 +58,9 @@ WAIT_POLL = 0.05
 class Term:
     """What the threads of the server share."""
 
-    def __init__(self, pid, fd, cols, rows):
+    def __init__(self, pid, fd, cols, rows, deadline):
         self.pid = pid
+        self.limit = time.monotonic() + deadline
         self.fd = fd
         self.screen = pyte.Screen(cols, rows)
         self.stream = pyte.ByteStream(self.screen)
@@ -178,6 +180,11 @@ def parse_request(request):
         if not text:
             raise BadRequest("wait needs text")
         return verb, (value, text)
+    if verb == "deadline":
+        value = finite_seconds(rest)
+        if not value:
+            raise BadRequest(f"deadline needs a positive number of seconds, not {rest!r}")
+        return verb, (value,)
     if verb == "quit":
         if rest:
             raise BadRequest(f"quit takes nothing, not {rest!r}")
@@ -231,6 +238,9 @@ def handle(request, term):
         return "ok\n"
     if verb == "wait":
         return wait_for(term, *args)
+    if verb == "deadline":
+        term.limit = time.monotonic() + args[0]
+        return "ok\n"
     if verb == "quit":
         term.quit.set()
         return "ok\n"
@@ -293,7 +303,7 @@ def quit_on(term, signum, frame):
     term.quit.set()
 
 
-def start(command, cols, rows):
+def start(command, cols, rows, deadline):
     pid, fd = pty.fork()
     if pid == 0:
         os.environ["TERM"] = "xterm-256color"
@@ -303,7 +313,7 @@ def start(command, cols, rows):
             sys.stderr.write(f"term: {command[0]}: {error}\n")
         os._exit(127)
     set_size(fd, cols, rows)
-    return Term(pid, fd, cols, rows)
+    return Term(pid, fd, cols, rows, deadline)
 
 
 def serve(path, cols, rows, deadline, command):
@@ -314,19 +324,18 @@ def serve(path, cols, rows, deadline, command):
     server.bind(path)
     server.listen()
     server.settimeout(ACCEPT_POLL)
-    term = start(command, cols, rows)
+    term = start(command, cols, rows, deadline)
     for signum in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, functools.partial(quit_on, term))
     pumping = threading.Thread(target=pump, args=(term,), daemon=True)
     pumping.start()
     reaper = threading.Thread(target=reap, args=(term, pumping), daemon=True)
     reaper.start()
-    limit = time.monotonic() + deadline
     while True:
         if term.quit.is_set():
             stop(term, reaper)
             break
-        if time.monotonic() >= limit:
+        if time.monotonic() >= term.limit:
             with open(marker, "w") as file:
                 file.write("deadline\n")
             term.over.set()

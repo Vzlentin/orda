@@ -284,3 +284,25 @@ fn the_deadline_kills_the_process_group_and_send_says_the_time_is_over() {
     let line = failure(&send(&sandbox, &server.socket, &["screen"]));
     assert!(line.contains("time of the drive is over"), "{line}");
 }
+
+#[test]
+fn a_deadline_request_moves_the_deadline_of_the_server() {
+    let sandbox = Sandbox::new();
+    let (mut server, pid) = serve_sleep(&sandbox, "m", "4");
+    let socket = server.socket.clone();
+
+    assert_eq!(answer(&sandbox, &socket, &["deadline", "8"]), "ok\n");
+    thread::sleep(Duration::from_secs(5));
+    // The first deadline passed, and the server still answers.
+    assert_eq!(
+        answer(&sandbox, &socket, &["wait", "0", "never"]),
+        "timeout\n"
+    );
+    let line = failure(&send(&sandbox, &socket, &["deadline", "0"]));
+    assert!(line.contains("bad request"), "{line}");
+
+    let line = failure(&send(&sandbox, &socket, &["wait", "30", "never"]));
+    assert!(line.contains("time of the drive is over"), "{line}");
+    server.ends();
+    gone(pid);
+}

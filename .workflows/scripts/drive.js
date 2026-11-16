@@ -50,8 +50,8 @@ const STEPS = titles.map((_, index) => index + 1)
 // The steps that each step needs, from `docs/drive.md`, and the steps that also need the live parley of step 1.
 const NEEDS = { 2: [1], 3: [2], 4: [3], 5: [4], 6: [4], 7: [6] }
 const PARLEY = [2, 3, 4, 5]
-// The least time of the drive, in seconds, that the turn of the pending steps needs.
-const SECOND_TURN = 180
+// The minutes of the turn of the pending steps for each step that it asks, at most the budget.
+const STEP_MINUTES = 8
 const STATES = { pass: "passed", fail: "failed", pending: "pending" }
 const PID = q(`${S}/serve.pid`)
 const STOP_SERVE = `if [ -f ${PID} ]; then p=$(cat ${PID}); kill -TERM $p 2>/dev/null; i=0; while kill -0 $p 2>/dev/null && [ $i -lt 20 ]; do sleep 0.1; i=$((i+1)); done; kill -KILL $p 2>/dev/null; fi`
@@ -125,7 +125,7 @@ function sections(answer, names) {
 /**
  * The steps `{ step, title, state, evidence }` of the steps `asked`, the findings and the not-tested lines of the
  * answer of the tester. The path has at most one line for each asked step, in order, and an asked step with no line is
- * pending.
+ * pending. Each other line after a step line is more evidence of that step.
  */
 function parsePath(answer, asked) {
 	const { path, findings, "not tested": notTested } = sections(answer, ["path", "findings", "not tested"])
@@ -133,6 +133,10 @@ function parsePath(answer, asked) {
 	let last = 0
 	for (const line of path) {
 		const match = /^(\d+) (pass|fail|pending): (.+)$/.exec(line)
+		if (!match && last > 0) {
+			lines.get(last).evidence += ` ${line}`
+			continue
+		}
 		if (!match) throw new Form(`the line \`${line}\` is not \`<n> pass|fail|pending: <evidence>\``)
 		const step = Number(match[1])
 		if (!asked.includes(step)) throw new Form(`the path has a line for the step ${step}, which was not asked`)
@@ -227,8 +231,7 @@ async function build(inputs) {
 
 /**
  * Makes the state of the project, seeds its store, starts Orda in `term.py serve`, waits until Orda shows home, and
- * returns the repository of the project, the seeded message `{ id, thread, text, from, person }`, and the start of the
- * terminal in seconds since the epoch. The repository is under the real path of `S`, because harness finds the project
+ * returns the repository of the project and the seeded message `{ id, thread, text, from, person }`. The repository is under the real path of `S`, because harness finds the project
  * of a command from the real path of its directory (`/private/tmp` on macOS, not `/tmp`).
  */
 async function start(inputs) {
@@ -317,12 +320,10 @@ async function start(inputs) {
 	const seeded = written.threads.flatMap((thread) => thread.messages).find((m) => m.text === message.text)
 	if (!seeded) throw new Stop(`the store of ${PROJECT} has no seeded message`)
 
-	const started = Number(await sh("date +%s"))
 	await serve(repo, args.budget * 60)
 	return {
 		repo,
 		seeded: { id: seeded.id, thread: seeded.thread, text: message.text, from: person.name, person: person.id },
-		started,
 	}
 }
 
@@ -351,6 +352,12 @@ async function serve(repo, seconds) {
 	}
 }
 
+/** Moves the deadline of the terminal to `seconds` from now, or throws a `Stop` when the server does not take it. */
+async function extend(seconds) {
+	const answer = await sh(`${term} send --timeout 5 ${q(SOCK)} deadline ${seconds} 2>&1 || true`)
+	if (answer !== "ok") throw new Stop(`the deadline of term.py did not move: ${answer.split("\n")[0]}`)
+}
+
 /** Whether Orda still runs in the terminal: the server answers a screen, and not `ended <code>`. */
 async function running() {
 	return await ok(
@@ -360,18 +367,16 @@ async function running() {
 
 /**
  * The pending steps of `steps` to ask again, in order, and the reason why each other pending step is not asked again.
- * No step is asked again when the drive has no time left for a second turn (`time` is false). A step is asked again
- * only when each step that it needs passed or is also asked again. When Orda has ended (`live` is false) and step 1 is
+ * A step is asked again only when each step that it needs passed or is also asked again. When Orda has ended (`live` is false) and step 1 is
  * not asked again, the steps that need the live parley of step 1 are not asked again.
  */
-function select(steps, { time, live }) {
+function select(steps, { live }) {
 	const asked = []
 	const held = new Map()
 	for (const { step, state } of steps) {
 		if (state !== "pending") continue
 		const blocker = (NEEDS[step] ?? []).find((need) => steps[need - 1].state !== "passed" && !asked.includes(need))
-		if (!time) held.set(step, "no time left for a second turn")
-		else if (!live && PARLEY.includes(step) && !asked.includes(1)) {
+		if (!live && PARLEY.includes(step) && !asked.includes(1)) {
 			held.set(step, "Orda had ended, and the parley of step 1 is gone")
 		} else if (blocker !== undefined) held.set(step, `step ${blocker} is ${steps[blocker - 1].state}`)
 		else asked.push(step)
@@ -386,7 +391,7 @@ function hold(steps, held) {
 	)
 }
 
-/** The prompt of the turn of the pending steps `asked`, in an Orda that still ran (`live`) or a new one, with `seconds` left. */
+/** The prompt of the turn of the pending steps `asked`, in an Orda that still ran (`live`) or a new one, in `seconds`. */
 function pendingPrompt(asked, live, seconds) {
 	const orda = live
 		? `Orda still runs at \`${SOCK}\`.`
@@ -407,7 +412,7 @@ function pendingPrompt(asked, live, seconds) {
 		"- <what, and why>",
 		"```",
 		"",
-		"Each step line is `pass`, `fail` or `pending`. An empty section holds `none`.",
+		"Each step line is `pass`, `fail` or `pending`. The lines after a step line, up to the next step line or section, are more evidence of that step. An empty section holds `none`.",
 	].join("\n")
 }
 
@@ -415,20 +420,20 @@ function pendingPrompt(asked, live, seconds) {
  * The steps of the path after the tester did its pending steps once again, with the findings and not-tested lines of
  * that turn. A failure of that turn is a finding, and the steps then keep their state.
  */
-async function again(tester, steps, { repo, started }) {
+async function again(tester, steps, { repo }) {
 	if (!steps.some((step) => step.state === "pending")) return { steps, findings: [], notTested: [] }
 
 	phase("pending")
 
-	const seconds = args.budget * 60 - (Number(await sh("date +%s")) - started)
-	const time = seconds >= SECOND_TURN
-	const live = time && (await running())
-	const { asked, held } = select(steps, { time, live })
+	const live = await running()
+	const { asked, held } = select(steps, { live })
 	const kept = hold(steps, held)
 	if (asked.length === 0) return { steps: kept, findings: [], notTested: [] }
 
+	const seconds = Math.min(asked.length * STEP_MINUTES, args.budget) * 60
 	try {
-		if (!live) await serve(repo, seconds)
+		if (live) await extend(seconds)
+		else await serve(repo, seconds)
 		const turn = parsePath(await ask(tester, "pending", pendingPrompt(asked, live, seconds)), asked)
 		const answered = new Map(turn.steps.map((step) => [step.step, step]))
 		return {
