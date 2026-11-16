@@ -510,7 +510,7 @@ pub struct Watch {
     pub parleys: Vec<ParleyNode>,
     /// The protocol number of the host, from the `hello` of the watch.
     pub version: u64,
-    /// The number of live agents of the tree: its agent nodes that are busy or idle.
+    /// The number of live agents of the tree: its agent nodes that are busy, or idle as a child of the project agent.
     pub live: usize,
 }
 

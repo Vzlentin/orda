@@ -264,13 +264,13 @@ fn since_is_the_time_of_the_first_user_message_when_the_view_starts_the_transcri
 }
 
 #[test]
-fn the_live_agents_are_the_agent_nodes_that_are_busy_or_idle() {
+fn the_live_agents_are_busy_anywhere_or_idle_under_the_project_agent() {
     let nodes: Vec<Node> = ["busy", "idle", "paused", "error", "ended"]
         .iter()
         .enumerate()
         .map(|(index, state)| {
             serde_json::from_value(json!({
-                "id": format!("n{index}"), "name": "helper", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": []
+                "id": format!("n{index}"), "parent": "agent", "name": "helper", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": []
             }))
             .unwrap()
         })
@@ -287,6 +287,20 @@ fn the_live_agents_are_the_agent_nodes_that_are_busy_or_idle() {
     assert_eq!(agents::live(&nodes), 3);
     assert_eq!(agents::live(&nodes[3..]), 0);
     assert_eq!(agents::live(&[project]), 0);
+}
+
+#[test]
+fn the_idle_stage_conversations_of_a_run_are_not_live_agents() {
+    let nodes: Vec<Node> = serde_json::from_value(json!([
+        { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [] },
+        { "id": "task:wf:20261110T100001-a1b2c301#1", "parent": "agent", "name": "wf", "kind": "run", "state": "running", "todos": [] },
+        { "id": "conversation:41", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/plan", "kind": "agent", "state": "idle", "todos": [] },
+        { "id": "conversation:42", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/implement", "kind": "agent", "state": "busy", "todos": [] },
+        { "id": "c0ffee02", "parent": "agent", "name": "parley: header", "kind": "agent", "serves": { "kind": "spawner" }, "state": "idle", "todos": [] }
+    ]))
+    .unwrap();
+
+    assert_eq!(agents::live(&nodes), 2);
 }
 
 #[test]

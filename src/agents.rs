@@ -136,13 +136,18 @@ fn first_user(view: &View) -> Option<&Entry> {
     view.entries.iter().find(|entry| entry.kind == USER)
 }
 
-/// The number of live agents of `nodes`: the agent nodes that are busy or idle, but the project agent, which the host
-/// keeps for as long as it runs. A node in an unknown state reads idle.
+/// The number of live agents of `nodes`: the agent nodes that are busy in any place of the tree, or idle as a child of
+/// the project agent, but the project agent, which the host keeps for as long as it runs. A node in an unknown state
+/// reads idle.
 pub fn live(nodes: &[Node]) -> usize {
     nodes
         .iter()
         .filter(|node| node.id != PROJECT_AGENT)
-        .filter(|node| matches!(state(node), Some(AgentState::Busy | AgentState::Idle)))
+        .filter(|node| match state(node) {
+            Some(AgentState::Busy) => true,
+            Some(AgentState::Idle) => under_project_agent(node),
+            _ => false,
+        })
         .count()
 }
 
@@ -155,14 +160,19 @@ fn task(text: &str) -> Option<String> {
         .map(|line| line.trim().to_owned())
 }
 
+/// Whether `node` is a direct child of the project agent.
+fn under_project_agent(node: &Node) -> bool {
+    node.parent.as_deref() == Some(PROJECT_AGENT)
+}
+
 /// Whether `node` is khan under the project agent.
 fn is_khan(node: &Node) -> bool {
-    node.parent.as_deref() == Some(PROJECT_AGENT) && node.name == KHAN
+    under_project_agent(node) && node.name == KHAN
 }
 
 /// The slug of `node` when it is a parley under the project agent.
 fn parley_slug(node: &Node) -> Option<&str> {
-    if node.parent.as_deref() != Some(PROJECT_AGENT) {
+    if !under_project_agent(node) {
         return None;
     }
 
