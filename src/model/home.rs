@@ -8,16 +8,17 @@ use super::store::{StoreLine, Wait};
 use super::todo::{Todo, sort};
 use super::{Agent, AgentState, Mark, Model, Role, Run, State};
 use crate::host::VERSION;
-use crate::project::MessageState;
+use crate::project::{MessageState, Rule};
 use crate::watch::Link;
 
 /// The title of the line of home with no host, 30 columns: the room of a title at 40 columns.
 const NO_HOST: &str = "no host: start an agent with n";
 
 /// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract of the project,
-/// a todo, or a held action or a wait of the store.
+/// a todo, a held action or a wait of the store, or an open rule of the store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
+    Rule(&'a Rule),
     Agent(&'a Agent),
     Run(&'a Run),
     Starting(&'a RunStart),
@@ -70,8 +71,8 @@ impl HostLine<'_> {
 }
 
 /// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
-/// run, the map before the run of a start, the slug of a contract, the ID of a todo, of a held action, or of the message
-/// of a wait, or the degraded state of the host.
+/// run, the map before the run of a start, the slug of a contract, the ID of a todo, of a held action, of the message
+/// of a wait, or of an open rule, or the degraded state of the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
     Agent(String),
@@ -81,6 +82,7 @@ pub enum HomeKey {
     Todo(u64),
     Held(u64),
     Message(u64),
+    Rule(u64),
     NoHost,
     TreeWatch,
     Protocol,
@@ -95,6 +97,8 @@ pub enum Opens<'a> {
     Contract(&'a Shelved),
     /// A draft or a sent message, which opens its thread.
     Wait(Wait<'a>),
+    /// An open rule, which opens the list of the rules on it.
+    Rule(&'a Rule),
 }
 
 /// What `t` answers on a line of home.
@@ -109,7 +113,7 @@ pub enum Answers<'a> {
 }
 
 impl<'a> HomeLine<'a> {
-    /// What `enter` opens on it: an agent, a run, a contract, a draft or a sent message.
+    /// What `enter` opens on it: an agent, a run, a contract, a draft or a sent message, or an open rule.
     pub fn opens(self) -> Option<Opens<'a>> {
         match self {
             HomeLine::Agent(agent) => Some(Opens::Agent(agent)),
@@ -118,6 +122,7 @@ impl<'a> HomeLine<'a> {
             HomeLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
                 Some(Opens::Wait(wait))
             }
+            HomeLine::Rule(rule) => Some(Opens::Rule(rule)),
             HomeLine::Starting(_)
             | HomeLine::Todo(_)
             | HomeLine::Store(StoreLine::Held(..))
@@ -137,6 +142,7 @@ impl<'a> HomeLine<'a> {
             | HomeLine::Contract(_)
             | HomeLine::Todo(_)
             | HomeLine::Store(_)
+            | HomeLine::Rule(_)
             | HomeLine::Host(_) => None,
         }
     }
@@ -151,6 +157,7 @@ impl HomeLine<'_> {
             HomeLine::Contract(shelved) => HomeKey::Contract(shelved.slug.clone()),
             HomeLine::Todo(todo) => HomeKey::Todo(todo.id),
             HomeLine::Store(line) => line.key(),
+            HomeLine::Rule(rule) => HomeKey::Rule(rule.id),
             HomeLine::Host(line) => line.key(),
         }
     }
@@ -163,12 +170,13 @@ impl HomeLine<'_> {
             HomeLine::Contract(_) => Mark::EndedWell,
             HomeLine::Todo(todo) => todo.mark(),
             HomeLine::Store(line) => line.mark(),
+            HomeLine::Rule(_) => Mark::NeedsYou,
             HomeLine::Host(line) => line.mark(),
         }
     }
 
     /// What runs it: the workflow of a run, the role of an agent, `parley` for a contract, `todo`, `held`, `draft`,
-    /// `sent` or `host`.
+    /// `sent`, `rule` or `host`.
     pub fn what(&self) -> &str {
         match self {
             HomeLine::Agent(agent) => agent.role.name(),
@@ -177,12 +185,13 @@ impl HomeLine<'_> {
             HomeLine::Contract(_) => Role::Parley.name(),
             HomeLine::Todo(_) => "todo",
             HomeLine::Store(line) => line.what(),
+            HomeLine::Rule(_) => "rule",
             HomeLine::Host(line) => line.what(),
         }
     }
 
     /// Its work item: the title of a contract, the text of a todo, the command of a held action, the persons and the
-    /// topic of a wait, or the degraded state of the host.
+    /// topic of a wait, the name and the value of a rule, or the degraded state of the host.
     pub fn title(&self) -> Cow<'_, str> {
         match self {
             HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
@@ -191,18 +200,21 @@ impl HomeLine<'_> {
             HomeLine::Contract(shelved) => Cow::Borrowed(shelved.title()),
             HomeLine::Todo(todo) => Cow::Borrowed(&todo.text),
             HomeLine::Store(line) => line.title(),
+            HomeLine::Rule(rule) => Cow::Owned(format!("{} · {}", rule.name, rule.value)),
             HomeLine::Host(line) => Cow::Owned(line.title()),
         }
     }
 
-    /// Since when it is, in epoch milliseconds: the start of a run, the time of a held action, of the message of a draft
-    /// or a sent message, and the start of the work item of khan. A run that starts, a run with no start, a contract, a
-    /// todo, a line of the host, a parley and a khan with no start have no time.
+    /// Since when it is, in epoch milliseconds: the start of a run, the time of a held action, of the message of a
+    /// draft or a sent message, of the last change of a rule, and the start of the work item of khan. A run that
+    /// starts, a run with no start, a contract, a todo, a line of the host, a parley and a khan with no start have no
+    /// time.
     pub fn since(&self) -> Option<u64> {
         match self {
             HomeLine::Run(run) => run.started,
             HomeLine::Agent(agent) => agent.since,
             HomeLine::Store(line) => line.since(),
+            HomeLine::Rule(rule) => Some(rule.at),
             HomeLine::Starting(_)
             | HomeLine::Contract(_)
             | HomeLine::Todo(_)
@@ -227,9 +239,9 @@ impl Model {
             .chain(self.store.error().map(HostLine::Store))
     }
 
-    /// The lines of home: the degraded states of the host, the held actions, the contracts of the project,
-    /// then the drafts, the agents, the runs, the sent messages and the todos, those that need you first, each in their
-    /// order.
+    /// The lines of home: the degraded states of the host, the held actions, the open rules, the contracts of the
+    /// project, then the drafts, the agents, the runs, the sent messages and the todos, those that need you first, each
+    /// in their order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let mut rest: Vec<HomeLine> = self
             .waits(MessageState::Draft)
@@ -250,6 +262,7 @@ impl Model {
         self.host_lines()
             .map(HomeLine::Host)
             .chain(self.held_lines().map(HomeLine::Store))
+            .chain(self.open_rules().map(HomeLine::Rule))
             .chain(self.contracts().into_iter().map(HomeLine::Contract))
             .chain(rest)
             .collect()

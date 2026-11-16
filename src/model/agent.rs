@@ -204,6 +204,7 @@ impl Model {
                 | HomeLine::Starting(_)
                 | HomeLine::Contract(_)
                 | HomeLine::Store(_)
+                | HomeLine::Rule(_)
                 | HomeLine::Host(_) => None,
             },
             View::Library(_)

@@ -1,6 +1,6 @@
 //! The views of the store: the page of the project, with its held actions and waits, then the rules that changed last,
-//! and the lists of its rules and threads, each with a cursor that it keeps by ID; and the thread view and the view of
-//! a source above it.
+//! and the lists of its rules and threads, each with a cursor that it keeps by ID and the view that `esc` goes back to;
+//! and the thread view and the view of a source above it.
 
 use std::cmp::Reverse;
 
@@ -20,11 +20,27 @@ pub enum ListKind {
     Threads,
 }
 
-/// An open list of the page, with the ID of the object of its cursor, until it moves.
+/// The view that `esc` goes back to from a list: the page, or home for the list of the rules that an open rule of home
+/// opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ListAbove {
+    Page,
+    Home,
+}
+
+/// An open list of the page, with the ID of the object of its cursor, until it moves, and the view above it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct List {
     pub kind: ListKind,
     cursor: Option<u64>,
+    above: ListAbove,
+}
+
+impl List {
+    /// The view that `esc` goes back to.
+    pub fn above(&self) -> ListAbove {
+        self.above
+    }
 }
 
 /// What a line of the page is about, which its cursor keeps across the events of the store.
@@ -122,8 +138,24 @@ impl Model {
             && let StoreView::Page(page) = view.as_mut()
             && page.list.is_none()
         {
-            page.list = Some(List { kind, cursor: None });
+            page.list = Some(List {
+                kind,
+                cursor: None,
+                above: ListAbove::Page,
+            });
         }
+    }
+
+    /// Opens the list of the rules from home, on the rule `id`, with home above it.
+    pub(super) fn show_rule(&mut self, id: u64) {
+        self.view = View::Store(Box::new(StoreView::Page(Page {
+            cursor: None,
+            list: Some(List {
+                kind: ListKind::Rules,
+                cursor: Some(id),
+                above: ListAbove::Home,
+            }),
+        })));
     }
 
     /// The lines of the page: the held actions, the drafts and the sent messages, then up to 5 rules that are not
@@ -264,19 +296,18 @@ impl Model {
         }
     }
 
-    /// `esc` in a view of the store: on the page, it closes the open list, else goes back to home. From a thread, it
-    /// goes back to the view that opened it, and from a source to its page.
+    /// `esc` in a view of the store: on the page, it closes the open list, or goes back to home from a list that home
+    /// opened, else goes back to home. From a thread, it goes back to the view that opened it, and from a source to its
+    /// page.
     pub(super) fn back_store(&mut self) {
         let View::Store(view) = &mut self.view else {
             return;
         };
         let page = match view.as_mut() {
-            StoreView::Page(page) => {
-                if page.list.take().is_some() {
-                    return;
-                }
-                None
-            }
+            StoreView::Page(page) => match page.list.take() {
+                Some(list) if list.above == ListAbove::Page => return,
+                Some(_) | None => None,
+            },
             StoreView::Thread(view) => match &mut view.above {
                 ThreadAbove::Home => None,
                 ThreadAbove::Page(page) => Some(std::mem::take(page)),

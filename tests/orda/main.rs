@@ -26,6 +26,7 @@ mod preview;
 mod project;
 mod projects;
 mod prompts;
+mod rules;
 mod runs;
 mod sources;
 mod store;

@@ -753,9 +753,9 @@ impl Model {
     /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
     /// a run, it goes down into the workflow of the box of the cursor, or adds the workflow of the list of `+` to the
     /// chain and gives the change of its script. A contract of home opens its contract screen, with no agent, and gives
-    /// nothing. A draft and a sent message of home open the thread view, and on the
-    /// page, a line opens as `open_on_page` says. It gives nothing on a todo and a held action of home, on an agent, on a
-    /// parley, on a thread and on a source.
+    /// nothing. A draft and a sent message of home open the thread view, an open rule of home opens the list of the
+    /// rules on it and gives nothing, and on the page, a line opens as `open_on_page` says. It gives nothing on a todo
+    /// and a held action of home, on an agent, on a parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &self.view {
             View::Home => match self.home().get(self.home_cursor())?.opens()? {
@@ -792,6 +792,11 @@ impl Model {
                     let (thread, title) = (wait.thread.id, wait.title());
                     return Some(self.open_thread(ThreadAbove::Home, thread, title));
                 }
+                Opens::Rule(rule) => {
+                    let id = rule.id;
+                    self.show_rule(id);
+                    return None;
+                }
             },
             View::Library(library) => {
                 let lines = library.lines(self.ended());
@@ -819,8 +824,9 @@ impl Model {
     /// line is open, else it goes back to home. On a map, it goes up a level, and from the root level back to the view
     /// that opened the map. From an agent, it goes back to the view above it, and from a parley and the new screen to
     /// home. On a map before a run, it closes the list of `+`, else goes up a level, and from the chain back to the new
-    /// screen. On the page, it closes the open list, else goes back to home. From a thread, it goes back to the view
-    /// that opened it, and from a source to the page. It does nothing on home.
+    /// screen. On the page, it closes the open list, or goes back to home from a list that home opened, else goes back
+    /// to home. From a thread, it goes back to the view that opened it, and from a source to the page. It does nothing
+    /// on home.
     pub fn back(&mut self) {
         if self.draft.take().is_some() {
             return;

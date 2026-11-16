@@ -1,7 +1,7 @@
 //! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number), each
-//! held action, each contract of the project, each wait, each agent, each run and each open todo of the project,
-//! with its mark, what runs it, its work item, where it is and from `SHORT` columns its age, and the counts of the top
-//! line.
+//! held action, each open rule, each contract of the project, each wait, each agent, each run and each open todo of the
+//! project, with its mark, what runs it, its work item, where it is and from `SHORT` columns its age, and the counts of
+//! the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -20,20 +20,23 @@ const HELD_KEYS: &str = "y approve · x drop";
 const DRAFT_KEYS: &str = "y mark sent · x drop";
 const SENT_KEYS: &str = "u mark draft";
 const OPEN: &str = " · enter open";
+/// The key of home on an open rule, before the end of the key line of the store lines.
+const RULES: &str = "enter rules";
 const STORE_END: [&str; 2] = [" · n new · P page · tab library · q quit", " · tab library"];
 
-/// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store
-/// lines, it keeps the order `enter open · n new · P page · t answer · o in Pi · tab library · q quit` with only the
-/// keys that act on the line, and its short form is `[enter open · ]n new · tab library`.
+/// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store lines
+/// and the open rules, it keeps the order `enter open · n new · P page · t answer · o in Pi · tab library · q quit`
+/// with only the keys that act on the line, and its short form is `[enter open · ]n new · tab library`.
 pub fn keys(model: &Model, short: bool) -> String {
     let line = model.home().get(model.home_cursor()).copied();
 
-    if let Some(HomeLine::Store(line)) = line {
-        return format!(
-            "{}{}",
-            store_keys(line, short),
-            STORE_END[usize::from(short)]
-        );
+    let start = match line {
+        Some(HomeLine::Store(line)) => Some(store_keys(line, short)),
+        Some(HomeLine::Rule(_)) => Some(RULES.to_string()),
+        _ => None,
+    };
+    if let Some(start) = start {
+        return format!("{start}{}", STORE_END[usize::from(short)]);
     }
     let keys = [
         (line.and_then(HomeLine::opens).is_some(), "enter open"),
@@ -272,9 +275,9 @@ const NOT_BUILT: &str = "not built";
 
 /// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, for a
 /// run that starts and for a contract, else the color of the mark of the line. A contract is at `contract · not built`,
-/// `not built` in its short form. A todo and a line of the host are nowhere. A held action is at the name of the rule
-/// that it breaks, else at its reason, a draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`,
-/// without `sent` in its short form.
+/// `not built` in its short form. A todo, an open rule and a line of the host are nowhere. A held action is at the name
+/// of the rule that it breaks, else at its reason, a draft is `not sent`, and a sent message is at
+/// `sent <day> <month> <HH:MM>`, without `sent` in its short form.
 fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
     let mark = color(line.mark());
 
@@ -305,7 +308,7 @@ fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
         HomeLine::Starting(_) => (STARTING.to_owned(), MUTED),
         HomeLine::Contract(_) if short => (NOT_BUILT.to_owned(), MUTED),
         HomeLine::Contract(_) => (format!("contract · {NOT_BUILT}"), MUTED),
-        HomeLine::Todo(_) | HomeLine::Host(_) => return None,
+        HomeLine::Todo(_) | HomeLine::Rule(_) | HomeLine::Host(_) => return None,
     };
 
     Some(place)

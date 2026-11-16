@@ -1434,3 +1434,45 @@ n new · tab library
                                                                                                                                                                 
  n new · P page · tab library · q quit                                                                                                                          
 ```
+
+## Home with an open rule (40 columns)
+
+```text
+Orda  orda                   4 needs you
+                                        
+? held    git push origin main   no-push
+? rule    go-for-shared · Get the go of…
+? rule    own-brand · Own brand is C+P. 
+? draft   Benoit · double loy…  not sent
+· sent    Sam · own brand   13 Nov 13:12
+                                        
+enter rules · tab library               
+```
+
+## Home with an open rule (100 columns)
+
+```text
+ Orda   orda                                                                            4 needs you 
+                                                                                                    
+ ?  held      git push origin main                                                     no-push  17m 
+ ?  rule      go-for-shared · Get the go of the user before a write that another person sees.    3h 
+ ?  rule      own-brand · Own brand is C+P.                                                      3h 
+ ?  draft     Benoit · double loyalty                                                 not sent  22m 
+ ·  sent      Sam · own brand                                                sent 13 Nov 13:12  30m 
+                                                                                                    
+ enter rules · n new · P page · tab library · q quit                                                
+```
+
+## Home with an open rule (160 columns)
+
+```text
+ Orda   orda                                                                                                                                        4 needs you 
+                                                                                                                                                                
+ ?  held      git push origin main                                                                                                                 no-push  17m 
+ ?  rule      go-for-shared · Get the go of the user before a write that another person sees.                                                                3h 
+ ?  rule      own-brand · Own brand is C+P.                                                                                                                  3h 
+ ?  draft     Benoit · double loyalty                                                                                                             not sent  22m 
+ ·  sent      Sam · own brand                                                                                                            sent 13 Nov 13:12  30m 
+                                                                                                                                                                
+ enter rules · n new · P page · tab library · q quit                                                                                                            
+```

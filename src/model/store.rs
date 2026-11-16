@@ -1,5 +1,5 @@
 //! The store of the project in the model: the state of its watch, and the lines of home and of the page for the held
-//! actions and the waits, with the keys that act on them.
+//! actions, the waits and the open rules, with the keys that act on them.
 
 use std::borrow::Cow;
 
@@ -7,7 +7,7 @@ use super::page::PageLine;
 use super::{HomeKey, HomeLine, Mark, Model, View};
 use crate::project::{
     Author, Decision, Held, HeldState, Message, MessageMark, MessageState, Person, Request, Rule,
-    Store, Thread,
+    RuleStatus, Store, Thread,
 };
 use crate::watch::Link;
 
@@ -137,6 +137,16 @@ impl Model {
         })
     }
 
+    /// The open rules, in the order of the store, which is ID order.
+    pub fn open_rules(&self) -> impl Iterator<Item = &Rule> {
+        self.store.watched().into_iter().flat_map(|store| {
+            store
+                .rules
+                .iter()
+                .filter(|rule| rule.status == RuleStatus::Open)
+        })
+    }
+
     /// The waits in the state `state`, in thread ID order and oldest first in a thread.
     pub fn waits(&self, state: MessageState) -> impl Iterator<Item = Wait<'_>> {
         self.store.watched().into_iter().flat_map(move |store| {
@@ -187,6 +197,7 @@ impl Model {
                 | HomeLine::Starting(_)
                 | HomeLine::Contract(_)
                 | HomeLine::Todo(_)
+                | HomeLine::Rule(_)
                 | HomeLine::Host(_) => return None,
             },
             View::Store(view) => match self.page_line(view.page()?)? {

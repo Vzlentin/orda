@@ -52,7 +52,8 @@ fn enter_on_a_draft_of_home_reads_and_draws_its_thread_and_esc_goes_back() {
     let sandbox = Sandbox::new();
     let (host, mut app) = page_app(&sandbox);
 
-    press(&mut app, KeyCode::Down);
+    // Below the held action and the open rules 5 and 6, on the draft of thread 9.
+    presses(&mut app, &[KeyCode::Down; 3]);
     press(&mut app, KeyCode::Enter);
     assert!(screen_of(&app, 100, 9)[2].starts_with(" reading… "));
     wait_until(&mut app, "thread", read_ended);
@@ -144,7 +145,7 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
     .unwrap();
     let (_host, mut app) = page_app_with(&sandbox, fixtures);
 
-    press(&mut app, KeyCode::Down);
+    presses(&mut app, &[KeyCode::Down; 3]);
     press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "failed read", read_ended);
     let screen = screen_of(&app, 100, 9);
@@ -170,9 +171,10 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
 #[test]
 fn the_model_takes_a_read_only_for_the_thread_that_shows_and_reads() {
     let mut model = page_model();
-    // Below the line of no host and the held action, on the draft of thread 9.
-    model.move_cursor(Move::Down);
-    model.move_cursor(Move::Down);
+    // Below the line of no host, the held action and the open rules 5 and 6, on the draft of thread 9.
+    for _ in 0..4 {
+        model.move_cursor(Move::Down);
+    }
     assert_eq!(model.open(), Some(Open::Thread(9)));
     let read: Value = serde_json::from_str(
         &fs::read_to_string(crate::support::fixture("page/thread-9.jsonl")).unwrap(),
@@ -255,8 +257,10 @@ fn enter_does_nothing_on_a_held_action_and_on_a_rule_with_no_source() {
 #[test]
 fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
     let mut model = page_model();
-    model.move_cursor(Move::Down);
-    model.open();
+    for _ in 0..4 {
+        model.move_cursor(Move::Down);
+    }
+    assert_eq!(model.open(), Some(Open::Thread(9)));
     assert!(model.select(1, None));
     assert_eq!(*model.view(), View::Home);
 
@@ -274,9 +278,10 @@ fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
 #[test]
 fn a_message_of_a_state_or_a_direction_that_orda_does_not_know_shows_no_state() {
     let mut model = page_model();
-    // Below the line of no host and the held action, on the draft of thread 9.
-    model.move_cursor(Move::Down);
-    model.move_cursor(Move::Down);
+    // Below the line of no host, the held action and the open rules 5 and 6, on the draft of thread 9.
+    for _ in 0..4 {
+        model.move_cursor(Move::Down);
+    }
     assert_eq!(model.open(), Some(Open::Thread(9)));
     let mut read: Value = serde_json::from_str(
         &fs::read_to_string(crate::support::fixture("page/thread-9.jsonl")).unwrap(),

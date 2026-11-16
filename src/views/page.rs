@@ -9,7 +9,7 @@ use ratatui::text::{Line, Span};
 use super::home::{Columns, store_keys};
 use super::{MUTED, NOTHING, TEXT, draw_empty, draw_rows};
 use crate::day::day;
-use crate::model::page::{List, ListKind, ListLine, Page, PageLine};
+use crate::model::page::{List, ListAbove, ListKind, ListLine, Page, PageLine};
 use crate::model::store::{author_name, thread_title};
 use crate::model::{HomeLine, Mark, Model};
 use crate::project::{Rule, RuleKind, RuleStatus};
@@ -39,15 +39,18 @@ pub fn right(page: &Page) -> Vec<Span<'static>> {
 }
 
 /// The key line of `page`, in its short form when `short`: the keys of the line of the cursor and those of the lists,
-/// or of the open list. A rule with no source has no key of its own.
+/// or of the open list, with `esc home` in a list that home opened. A rule with no source has no key of its own.
 pub fn keys(model: &Model, page: &Page, short: bool) -> String {
     if let Some(list) = page.list() {
+        let back = match list.above() {
+            ListAbove::Page => "esc page",
+            ListAbove::Home => "esc home",
+        };
         return match (list.kind, model.list_line(list)) {
-            (ListKind::Threads, _) => "enter open · esc page",
-            (ListKind::Rules, Some(ListLine::Rule(Rule { source: None, .. }))) => "esc page",
-            (ListKind::Rules, _) => "enter source · esc page",
-        }
-        .to_owned();
+            (ListKind::Threads, _) => format!("enter open · {back}"),
+            (ListKind::Rules, Some(ListLine::Rule(Rule { source: None, .. }))) => back.to_owned(),
+            (ListKind::Rules, _) => format!("enter source · {back}"),
+        };
     }
 
     let line = match model.page().get(model.page_cursor(page)) {
