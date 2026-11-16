@@ -190,7 +190,7 @@ fn reply_with(sandbox: &Sandbox, texts: &[&str]) -> PathBuf {
 }
 
 #[test]
-fn a_reply_whose_last_answer_has_no_options_shows_it_above_the_question() {
+fn a_reply_whose_last_answer_has_no_options_shows_it_above_the_options() {
     let sandbox = Sandbox::new();
     let _host = Host::serve(&sandbox, "orda", &reply_with(&sandbox, &[LINK]));
     let mut app = crate::support::start(&sandbox);
@@ -457,7 +457,7 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
     );
     idle(&host, &mut app);
 
-    // `A` asks for the page; its answer shows above the question, and the key line keeps the keys.
+    // `A` asks for the page; its answer shows between the question and the options, and the key line keeps the keys.
     press(&mut app, KeyCode::Char('A'));
     assert_eq!(
         messages(&host.requests_of("input", &mut app, 5))[4],
@@ -478,10 +478,14 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
     );
 
     assert_eq!(app.model().note(), None);
-    assert_eq!(
-        screen_of(&app, 100, 15),
-        screen("Parley with the answer to A (100 columns)")
-    );
+    for (width, height) in [(40, 22), (100, 15), (160, 15)] {
+        let heading = format!("Parley with the answer to A ({width} columns)");
+        assert_eq!(
+            screen_of(&app, width, height),
+            screen(&heading),
+            "{heading}"
+        );
+    }
 
     // A character that is not a letter answers nothing on a question; esc goes back to home.
     press(&mut app, KeyCode::Char('-'));
@@ -493,21 +497,22 @@ fn the_keys_send_letters_own_words_explain_and_artifact_to_the_parley() {
 
 #[test]
 fn a_sent_explain_or_artifact_shows_its_label_and_working_at_once() {
-    let after = screen("Parley after ? (100 columns)");
-
     for key in ['?', 'A'] {
         let sandbox = Sandbox::new();
         let (_host, mut app) = open(&sandbox, KeyCode::Enter);
         press(&mut app, KeyCode::Char(key));
 
-        let expected: Vec<String> = after
-            .iter()
-            .map(|row| {
-                row.replace("answer to ?", &format!("answer to {key}"))
-                    .replace("sent ?", &format!("sent {key}"))
-            })
-            .collect();
-        assert_eq!(screen_of(&app, 100, 15), expected, "{key}");
+        for (width, height) in [(40, 20), (100, 15), (160, 15)] {
+            let heading = format!("Parley after ? ({width} columns)");
+            let expected: Vec<String> = screen(&heading)
+                .iter()
+                .map(|row| {
+                    row.replace("answer to ?", &format!("answer to {key}"))
+                        .replace("sent ?", &format!("sent {key}"))
+                })
+                .collect();
+            assert_eq!(screen_of(&app, width, height), expected, "{heading} {key}");
+        }
     }
 
     // On the read-back, the label and `working…` come above the terms.
@@ -545,13 +550,20 @@ fn the_answer_to_explain_shows_under_its_label() {
 
     let rows = screen_of(&app, 100, 15);
     assert_eq!(
-        rows[2..5].iter().map(|row| row.trim()).collect::<Vec<_>>(),
-        ["answer to ?", "Each level is a depth of the map.", ""]
+        rows[5..11].iter().map(|row| row.trim()).collect::<Vec<_>>(),
+        [
+            "How many levels get a shade in the map?",
+            "",
+            "answer to ?",
+            "Each level is a depth of the map.",
+            "",
+            "a  5 levels, one shade each, as the workflows nest today                                 my plan"
+        ]
     );
     let mut terminal = terminal(100, 15);
     draw(&mut terminal, &app);
-    assert_eq!(terminal.backend().buffer()[(3, 2)].fg, MUTED);
-    assert_eq!(terminal.backend().buffer()[(3, 3)].fg, Color::Reset);
+    assert_eq!(terminal.backend().buffer()[(3, 7)].fg, MUTED);
+    assert_eq!(terminal.backend().buffer()[(3, 8)].fg, Color::Reset);
 }
 
 #[test]
@@ -1352,16 +1364,30 @@ fn the_read_back_shows_the_terms_and_enter_sends_ok() {
         assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
     }
 
-    // A key of an option of the old question answers nothing: it opens the draft of a correction, as any character.
-    press(&mut app, KeyCode::Char('b'));
-    assert_eq!(app.model().draft().unwrap().text, "b");
-    press(&mut app, KeyCode::Esc);
+    // A key of an option of the old question, or another character, opens no draft.
+    presses(&mut app, &[KeyCode::Char('b'), KeyCode::Char('-')]);
+    assert_eq!(app.model().draft(), None);
     // A digit selects a project, as everywhere.
     press(&mut app, KeyCode::Char('1'));
     assert_eq!(app.model().draft(), None);
-    press(&mut app, KeyCode::Char('-'));
-    assert_eq!(app.model().draft().unwrap().text, "-");
+
+    // `t` opens an empty draft, where `A`, `?` and a digit type, send nothing and keep the project.
+    let project = app.model().project().clone();
+    press(&mut app, KeyCode::Char('t'));
+    let draft = app.model().draft().unwrap();
+    assert_eq!(
+        (draft.prompt.as_str(), draft.text.as_str()),
+        ("your own words", "")
+    );
+    presses(
+        &mut app,
+        &[KeyCode::Char('A'), KeyCode::Char('?'), KeyCode::Char('1')],
+    );
+    assert_eq!(app.model().draft().unwrap().text, "A?1");
+    assert_eq!(*app.model().project(), project);
+    assert!(matches!(app.model().view(), View::Parley(_)));
     press(&mut app, KeyCode::Esc);
+    assert!(host.requests_of("input", &mut app, 0).is_empty());
 
     // `?` asks about the terms, with no decision open.
     press(&mut app, KeyCode::Char('?'));
@@ -1409,7 +1435,12 @@ fn a_correction_that_changes_only_the_goal_shows_the_new_goal() {
 
     presses(
         &mut app,
-        &[KeyCode::Char('g'), KeyCode::Char('o'), KeyCode::Enter],
+        &[
+            KeyCode::Char('t'),
+            KeyCode::Char('g'),
+            KeyCode::Char('o'),
+            KeyCode::Enter,
+        ],
     );
     host.requests_of("input", &mut app, 1);
     replace(
@@ -1453,6 +1484,7 @@ fn a_correction_on_the_read_back_shows_under_the_terms() {
     presses(
         &mut app,
         &[
+            KeyCode::Char('t'),
             KeyCode::Char('n'),
             KeyCode::Char('o'),
             KeyCode::Char(' '),
@@ -1686,7 +1718,7 @@ fn a_tree_event_at_the_read_back_reads_the_parley_file_again() {
             assert!(!(rows[0].contains("read-back") && old), "{rows:#?}");
             let read = matches!(app.model().view(), View::Parley(view) if view.stage() == ViewStage::ReadBack);
 
-            (read && rows[29].contains("enter ok · type to correct")).then_some(())
+            (read && rows[29].contains("enter ok · t correct")).then_some(())
         },
         || "no read-back after the tree event".to_owned(),
     );
@@ -1745,21 +1777,136 @@ fn the_text_between_two_stars_is_bold_and_keeps_its_color() {
 
     assert!(rows(&terminal).iter().all(|row| !row.contains("**")));
     assert_eq!(
-        bold_split(buffer, 2),
+        bold_split(buffer, 9),
         (
             "Option a:".to_owned(),
             "    five levels in one file.".to_owned()
         )
     );
     assert_eq!(
-        bold_split(buffer, 3),
+        bold_split(buffer, 10),
         (
             "Gains:".to_owned(),
             "   -  each level of the map gets its own shade.".to_owned()
         )
     );
-    assert_eq!(bold_split(buffer, 5).0, "option");
-    assert_eq!(buffer[(5, 2)].fg, Color::Reset);
+    assert_eq!(bold_split(buffer, 2).0, "option");
+    assert_eq!(buffer[(5, 9)].fg, Color::Reset);
+}
+
+#[test]
+fn artifact_on_the_read_back_sends_artifact() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = read_back(&sandbox, &fixture("host"), "levels-and-shades-read-back");
+
+    press(&mut app, KeyCode::Char('A'));
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(
+        messages(&host.requests_of("input", &mut app, 1)),
+        ["A\nview: 96x27"]
+    );
+}
+
+#[test]
+fn a_long_question_shows_the_answer_to_artifact_and_the_options_and_scrolls() {
+    let sandbox = Sandbox::new();
+    let text: Vec<String> = (1..=35).map(|n| format!("row {n} of the sketch")).collect();
+    let question = format!("{}\n\na  the first way\nb  the second way", text.join("\n"));
+    let (host, mut app) = open_with(&sandbox, &[&question]);
+    app.update(&Event::Resize(120, 34));
+
+    press(&mut app, KeyCode::Char('A'));
+    host.requests_of("input", &mut app, 1);
+    // The event keeps the question, the third entry, and adds the link after it.
+    let event = json!({
+        "event": {
+            "change": { "entries": { "from": 3, "items": [answer(50, LINK)] } },
+            "child": child("idle"),
+        },
+    });
+    host.push_watch("c0ffee02", &event.to_string());
+    wait_until(
+        &mut app,
+        "the link",
+        |model| matches!(model.view(), View::Parley(view) if view.aside.is_some()),
+    );
+
+    let rows: Vec<String> = screen_of(&app, 120, 34)
+        .iter()
+        .map(|row| row.trim().to_owned())
+        .collect();
+    assert_eq!(
+        rows[23..33],
+        [
+            "row 33 of the sketch",
+            "row 34 of the sketch",
+            "row 35 of the sketch",
+            "",
+            "answer to A",
+            LINK,
+            "",
+            "a  the first way",
+            "b  the second way",
+            "c  your own words",
+        ]
+    );
+    assert_eq!(
+        rows[33],
+        "a b c answer · ? explain · A artifact · ↑↓ scroll · esc back"
+    );
+
+    presses(&mut app, &[KeyCode::Up; 40]);
+    assert_eq!(screen_of(&app, 120, 34)[2].trim(), "row 1 of the sketch");
+
+    presses(&mut app, &[KeyCode::Down; 40]);
+    assert_eq!(screen_of(&app, 120, 34)[32].trim(), "c  your own words");
+}
+
+#[test]
+fn the_answer_to_artifact_is_its_own_lines_between_the_question_and_the_options() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open_with(
+        &sandbox,
+        &["Which way?\n\na  the first way\nb  the second way"],
+    );
+
+    press(&mut app, KeyCode::Char('A'));
+    host.requests_of("input", &mut app, 1);
+    let event = json!({
+        "event": {
+            "change": { "entries": { "from": 3, "items": [answer(50, LINK)] } },
+            "child": child("idle"),
+        },
+    });
+    host.push_watch("c0ffee02", &event.to_string());
+    wait_until(
+        &mut app,
+        "the link",
+        |model| matches!(model.view(), View::Parley(view) if view.aside.is_some()),
+    );
+
+    for height in [34, 60] {
+        app.update(&Event::Resize(120, height));
+        let rows: Vec<String> = screen_of(&app, 120, height)
+            .iter()
+            .map(|row| row.trim().to_owned())
+            .collect();
+        assert_eq!(
+            rows[2..11],
+            [
+                "Which way?",
+                "",
+                "answer to A",
+                LINK,
+                "",
+                "a  the first way",
+                "b  the second way",
+                "c  your own words",
+                "",
+            ],
+            "at 120x{height}"
+        );
+    }
 }
 
 /// The plan of finding 14: at 50 columns, a first-row rule puts `my plan` between two of its words.

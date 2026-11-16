@@ -697,7 +697,7 @@ impl Move {
     pub fn scroll(self, at: usize, overflow: usize) -> usize {
         match self {
             Move::Up => at.min(overflow).saturating_sub(1),
-            Move::Down => (at + 1).min(overflow),
+            Move::Down => at.saturating_add(1).min(overflow),
             Move::Left | Move::Right => at,
         }
     }

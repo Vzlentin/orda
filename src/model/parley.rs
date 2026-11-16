@@ -18,8 +18,14 @@ const ARTIFACT: char = 'A';
 /// The key that asks the parley agent to explain its question.
 const EXPLAIN: char = '?';
 
+/// The key that opens the draft of a correction on the read-back.
+const CORRECT: char = 't';
+
 /// The answer of `enter` on the read-back, which confirms the terms.
 const OK: &str = "ok";
+
+/// The scroll of a view that shows its last rows, whatever their number.
+const BOTTOM: usize = usize::MAX;
 
 /// An answer of an agent: the ID of its entry, and its text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -258,7 +264,7 @@ pub struct ParleyView {
     pending: bool,
     /// Its parley file, at its last read.
     pub file: Option<File>,
-    /// The rows of the terms above the view.
+    /// The first row of the view that shows. A value past the last row shows the last rows.
     pub scroll: usize,
 }
 
@@ -388,9 +394,10 @@ impl Model {
     /// took, or nothing when the view is not open. It takes the answers of the reply of the watch, and then a new last
     /// answer only while the agent waits. The question is the last answer with options, else the last answer. A last
     /// answer after the question, such as the link of `A`, is the aside of the view. The view keeps the key of a `?` or
-    /// an `A` that a new answer answers, also when that answer is the question. A new answer gives the parley file to read
-    /// again, and an answer to `A` gives its link. After a send, an idle state with no new last answer comes
-    /// before the turn of the send, so the view stays busy and takes nothing.
+    /// an `A` that a new answer answers, also when that answer is the question. On a question, a new answer scrolls the
+    /// view to its last rows. A new answer gives the parley file to read again, and an answer to `A` gives its link.
+    /// After a send, an idle state with no new last answer comes before the turn of the send, so the view stays busy
+    /// and takes nothing.
     pub fn heard(&mut self, state: ParleyState, answers: Vec<Said>) -> Option<Took> {
         let View::Parley(view) = &mut self.view else {
             return None;
@@ -420,6 +427,9 @@ impl Model {
         view.aside = (said.entry != last.entry).then(|| last.text.clone());
         view.answered = sent.as_ref().and_then(Sent::asked);
         view.ask = Some(ask);
+        if matches!(view.stage(), ViewStage::Question | ViewStage::Behind) {
+            view.scroll = BOTTOM;
+        }
 
         Some(Took {
             load: true,
@@ -430,7 +440,8 @@ impl Model {
     }
 
     /// Takes the parley file `file` of `slug` for the parley view of that slug, and gives what it did with it: it stops
-    /// the parley when the file goes from another stage to the contract.
+    /// the parley when the file goes from another stage to the contract. A new stage scrolls a question to its last
+    /// rows, and the terms to their top.
     pub fn loaded(&mut self, slug: &str, file: Option<File>) -> Kept {
         let View::Parley(view) = &mut self.view else {
             return Kept::No;
@@ -440,7 +451,14 @@ impl Model {
         }
         let before = view.file.is_some().then(|| view.stage());
         view.file = file;
-        let contract = view.stage() == ViewStage::Contract;
+        let stage = view.stage();
+        if before != Some(stage) {
+            view.scroll = match stage {
+                ViewStage::Question | ViewStage::Behind => BOTTOM,
+                ViewStage::ReadBack | ViewStage::Contract => 0,
+            };
+        }
+        let contract = stage == ViewStage::Contract;
 
         match &view.agent {
             Some(agent) if contract && before.is_some_and(|stage| stage != ViewStage::Contract) => {
@@ -466,12 +484,13 @@ impl Model {
         }
     }
 
-    /// `↑` or `↓` in the parley view: scrolls the terms by a row, from the top to `overflow`, the rows that do not fit.
+    /// `↑` or `↓` in the parley view: scrolls the question or the terms by a row, from the top to `overflow`, the rows
+    /// that do not fit. While the view is behind its agent, it does nothing.
     pub fn scroll_parley(&mut self, to: Move, overflow: usize) {
         let View::Parley(view) = &mut self.view else {
             return;
         };
-        if matches!(view.stage(), ViewStage::Question | ViewStage::Behind) {
+        if view.stage() == ViewStage::Behind {
             return;
         }
 
@@ -480,8 +499,8 @@ impl Model {
 
     /// The answer of the key `key` in the parley view, while its agent waits: on a question, see `question_answer`; on
     /// the read-back, see `read_back_answer`; on the contract, no key sends. The view keeps the answer that it sent. A
-    /// send makes the agent busy at once. Each send ends with the line of `size`, the room of the view. While the view
-    /// is behind its agent, no key answers.
+    /// send makes the agent busy at once. Each send ends with the line of `size`, the room of the view. A send of `?`
+    /// or `A` on a question scrolls the view to its last rows. While the view is behind its agent, no key answers.
     pub fn parley_key(&mut self, key: char, size: ViewSize) -> Option<Reply> {
         let View::Parley(view) = &mut self.view else {
             return None;
@@ -498,7 +517,12 @@ impl Model {
         };
 
         match answer {
-            Answer::Send(text, sent) => view.send(sent, &text, size),
+            Answer::Send(text, sent) => {
+                if matches!(sent, Sent::Asked(_)) && view.stage() == ViewStage::Question {
+                    view.scroll = BOTTOM;
+                }
+                view.send(sent, &text, size)
+            }
             Answer::Draft(text) => {
                 self.draft = Some(Draft::new(view.target()?, OWN_WORDS, text));
                 None
@@ -542,11 +566,13 @@ fn question_answer(view: &ParleyView, key: char) -> Answer {
     }
 }
 
-/// What `key` does on the read-back: `?` and `A` send, and another character opens a draft with that character.
+/// What `key` does on the read-back: `?` and `A` send, the key of a correction opens an empty draft, and another
+/// character does nothing.
 fn read_back_answer(key: char) -> Answer {
     match key {
         EXPLAIN => Answer::Send(EXPLAIN.to_string(), Sent::Asked(Asked::Explain)),
         ARTIFACT => Answer::Send(ARTIFACT.to_string(), Sent::Asked(Asked::Page)),
-        key => Answer::Draft(key.to_string()),
+        CORRECT => Answer::Draft(String::new()),
+        _ => Answer::Nothing,
     }
 }

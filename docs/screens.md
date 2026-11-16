@@ -361,10 +361,6 @@ with
 ```text
 parley  Decide the levels and s…  3 of 4
                                         
-  The page:                             
-  http://100.64.0.1:8484/parley/levels-a
-  nd-shades                             
-                                        
   campaign ── ship ── rpi ── implement  
   ── agent                              
   level 4     3       2      1          
@@ -372,6 +368,10 @@ parley  Decide the levels and s…  3 of 4
                                         
   How many levels get a shade in the    
   map?                                  
+                                        
+  The page:                             
+  http://100.64.0.1:8484/parley/levels-a
+  nd-shades                             
                                         
   a  5 levels, one shade each, as the   
      workflows nest today        my plan
@@ -386,12 +386,12 @@ a b c answer · ? explain · A artifact ·
 ```text
  parley  Decide the levels and shades                                               question 3 of 4 
                                                                                                     
-   The page: http://100.64.0.1:8484/parley/levels-and-shades                                        
-                                                                                                    
    campaign ── ship ── rpi ── implement ── agent                                                    
    level 4     3       2      1            0                                                        
                                                                                                     
    How many levels get a shade in the map?                                                          
+                                                                                                    
+   The page: http://100.64.0.1:8484/parley/levels-and-shades                                        
                                                                                                     
    a  5 levels, one shade each, as the workflows nest today                                 my plan 
    b  3 levels: your chain, a workflow, an agent                                                    
@@ -405,12 +405,12 @@ a b c answer · ? explain · A artifact ·
 ```text
  parley  Decide the levels and shades                                                                                                           question 3 of 4 
                                                                                                                                                                 
-   The page: http://100.64.0.1:8484/parley/levels-and-shades                                                                                                    
-                                                                                                                                                                
    campaign ── ship ── rpi ── implement ── agent                                                                                                                
    level 4     3       2      1            0                                                                                                                    
                                                                                                                                                                 
    How many levels get a shade in the map?                                                                                                                      
+                                                                                                                                                                
+   The page: http://100.64.0.1:8484/parley/levels-and-shades                                                                                                    
                                                                                                                                                                 
    a  5 levels, one shade each, as the workflows nest today                                                                                             my plan 
    b  3 levels: your chain, a workflow, an agent                                                                                                                
@@ -419,18 +419,43 @@ a b c answer · ? explain · A artifact ·
  a b c answer · ? explain · A artifact · esc back                                                                                                               
 ```
 
+## Parley after ? (40 columns)
+
+```text
+parley  Decide the levels and s…  3 of 4
+                                        
+  campaign ── ship ── rpi ── implement  
+  ── agent                              
+  level 4     3       2      1          
+  0                                     
+                                        
+  How many levels get a shade in the    
+  map?                                  
+                                        
+  answer to ?                           
+  working…                              
+                                        
+  a  5 levels, one shade each, as the   
+     workflows nest today        my plan
+  b  3 levels: your chain, a workflow,  
+     an agent                           
+  c  your own words                     
+                                        
+sent ? · the parley works · esc back    
+```
+
 ## Parley after ? (100 columns)
 
 ```text
  parley  Decide the levels and shades                                               question 3 of 4 
                                                                                                     
-   answer to ?                                                                                      
-   working…                                                                                         
-                                                                                                    
    campaign ── ship ── rpi ── implement ── agent                                                    
    level 4     3       2      1            0                                                        
                                                                                                     
    How many levels get a shade in the map?                                                          
+                                                                                                    
+   answer to ?                                                                                      
+   working…                                                                                         
                                                                                                     
    a  5 levels, one shade each, as the workflows nest today                                 my plan 
    b  3 levels: your chain, a workflow, an agent                                                    
@@ -439,24 +464,91 @@ a b c answer · ? explain · A artifact ·
  sent ? · the parley works · esc back                                                               
 ```
 
+## Parley after ? (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                           question 3 of 4 
+                                                                                                                                                                
+   campaign ── ship ── rpi ── implement ── agent                                                                                                                
+   level 4     3       2      1            0                                                                                                                    
+                                                                                                                                                                
+   How many levels get a shade in the map?                                                                                                                      
+                                                                                                                                                                
+   answer to ?                                                                                                                                                  
+   working…                                                                                                                                                     
+                                                                                                                                                                
+   a  5 levels, one shade each, as the workflows nest today                                                                                             my plan 
+   b  3 levels: your chain, a workflow, an agent                                                                                                                
+   c  your own words                                                                                                                                            
+                                                                                                                                                                
+ sent ? · the parley works · esc back                                                                                                                           
+```
+
+## Parley with the answer to A (40 columns)
+
+```text
+parley  Decide the levels and s…  3 of 4
+                                        
+  campaign ── ship ── rpi ── implement  
+  ── agent                              
+  level 4     3       2      1          
+  0                                     
+                                        
+  How many levels get a shade in the    
+  map?                                  
+                                        
+  answer to A                           
+  The page:                             
+  http://100.64.0.1:8484/parley/levels-a
+  nd-shades                             
+                                        
+  a  5 levels, one shade each, as the   
+     workflows nest today        my plan
+  b  3 levels: your chain, a workflow,  
+     an agent                           
+  c  your own words                     
+                                        
+a b c answer · ? explain · A artifact · 
+```
+
 ## Parley with the answer to A (100 columns)
 
 ```text
  parley  Decide the levels and shades                                               question 3 of 4 
-                                                                                                    
-   answer to A                                                                                      
-   The page: http://100.64.0.1:8484/parley/levels-and-shades                                        
                                                                                                     
    campaign ── ship ── rpi ── implement ── agent                                                    
    level 4     3       2      1            0                                                        
                                                                                                     
    How many levels get a shade in the map?                                                          
                                                                                                     
+   answer to A                                                                                      
+   The page: http://100.64.0.1:8484/parley/levels-and-shades                                        
+                                                                                                    
    a  5 levels, one shade each, as the workflows nest today                                 my plan 
    b  3 levels: your chain, a workflow, an agent                                                    
    c  your own words                                                                                
                                                                                                     
  a b c answer · ? explain · A artifact · esc back                                                   
+```
+
+## Parley with the answer to A (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                           question 3 of 4 
+                                                                                                                                                                
+   campaign ── ship ── rpi ── implement ── agent                                                                                                                
+   level 4     3       2      1            0                                                                                                                    
+                                                                                                                                                                
+   How many levels get a shade in the map?                                                                                                                      
+                                                                                                                                                                
+   answer to A                                                                                                                                                  
+   The page: http://100.64.0.1:8484/parley/levels-and-shades                                                                                                    
+                                                                                                                                                                
+   a  5 levels, one shade each, as the workflows nest today                                                                                             my plan 
+   b  3 levels: your chain, a workflow, an agent                                                                                                                
+   c  your own words                                                                                                                                            
+                                                                                                                                                                
+ a b c answer · ? explain · A artifact · esc back                                                                                                               
 ```
 
 ## Parley before the read-back (100 columns)
@@ -475,16 +567,16 @@ a b c answer · ? explain · A artifact ·
 ```text
 parley  Decide the levels and s…  3 of 4
                                         
-  Option a: five levels in one file.    
-  - Gains: each level of the map gets   
-    its own shade.                      
-                                        
   option  lines  cost                   
   ──────  ─────  ─────────────────────  
   a       5      none                   
   b       12     a second file to keep  
                                         
   Which one do you keep?                
+                                        
+  Option a: five levels in one file.    
+  - Gains: each level of the map gets   
+    its own shade.                      
                                         
   a  five levels in one file     my plan
   b  twelve lines in two files          
@@ -498,15 +590,15 @@ a b c answer · ? explain · A artifact ·
 ```text
  parley  Decide the levels and shades                                               question 3 of 4 
                                                                                                     
-   Option a: five levels in one file.                                                               
-   - Gains: each level of the map gets its own shade.                                               
-                                                                                                    
    option  lines  cost                                                                              
    ──────  ─────  ─────────────────────                                                             
    a       5      none                                                                              
    b       12     a second file to keep                                                             
                                                                                                     
    Which one do you keep?                                                                           
+                                                                                                    
+   Option a: five levels in one file.                                                               
+   - Gains: each level of the map gets its own shade.                                               
                                                                                                     
    a  five levels in one file                                                               my plan 
    b  twelve lines in two files                                                                     
@@ -520,15 +612,15 @@ a b c answer · ? explain · A artifact ·
 ```text
  parley  Decide the levels and shades                                                                                                           question 3 of 4 
                                                                                                                                                                 
-   Option a: five levels in one file.                                                                                                                           
-   - Gains: each level of the map gets its own shade.                                                                                                           
-                                                                                                                                                                
    option  lines  cost                                                                                                                                          
    ──────  ─────  ─────────────────────                                                                                                                         
    a       5      none                                                                                                                                          
    b       12     a second file to keep                                                                                                                         
                                                                                                                                                                 
    Which one do you keep?                                                                                                                                       
+                                                                                                                                                                
+   Option a: five levels in one file.                                                                                                                           
+   - Gains: each level of the map gets its own shade.                                                                                                           
                                                                                                                                                                 
    a  five levels in one file                                                                                                                           my plan 
    b  twelve lines in two files                                                                                                                                 
@@ -555,7 +647,7 @@ parley  Decide the levels an…  read-back
      selected line                      
      you said  darker on the selected   
                line, so the cursor reads
-enter ok · type to correct · ? explain ·
+enter ok · t correct · ? explain · A art
 ```
 
 ## Parley read-back (100 columns)
@@ -572,7 +664,7 @@ enter ok · type to correct · ? explain ·
    4  The muted color: the muted color of the theme, a step darker on the selected line             
       you said  darker on the selected line, so the cursor reads                                    
                                                                                                     
- enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                         
+ enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back                               
 ```
 
 ## Parley read-back (160 columns)
@@ -589,7 +681,7 @@ enter ok · type to correct · ? explain ·
    4  The muted color: the muted color of the theme, a step darker on the selected line                                                                         
       you said  darker on the selected line, so the cursor reads                                                                                                
                                                                                                                                                                 
- enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                     
+ enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                           
 ```
 
 ## Parley read-back with a goal (40 columns)
@@ -610,7 +702,7 @@ parley  Decide the levels an…  read-back
   3  The accent: the accent of the theme
                                         
   4  The muted color: the muted color of
-enter ok · type to correct · ? explain ·
+enter ok · t correct · ? explain · A art
 ```
 
 ## Parley read-back with a goal (100 columns)
@@ -629,7 +721,7 @@ enter ok · type to correct · ? explain ·
    4  The muted color: the muted color of the theme, a step darker on the selected line             
       you said  darker on the selected line, so the cursor reads                                    
                                                                                                     
- enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                         
+ enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back                               
 ```
 
 ## Parley read-back with a goal (160 columns)
@@ -648,7 +740,7 @@ enter ok · type to correct · ? explain ·
    4  The muted color: the muted color of the theme, a step darker on the selected line                                                                         
       you said  darker on the selected line, so the cursor reads                                                                                                
                                                                                                                                                                 
- enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                     
+ enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back                                                                                           
 ```
 
 ## Parley contract (40 columns)

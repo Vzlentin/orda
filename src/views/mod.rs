@@ -84,7 +84,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         ),
         View::Parley(view) => {
             let (path, place) = parley::top(view, usize::from(width), short);
-            (path, place, parley::keys(view))
+            (path, place, parley::keys(view, parley_size(area.as_size())))
         }
         View::New(view) => (new::top(), Vec::new(), new::keys(view, short)),
         View::Preview(preview) => {

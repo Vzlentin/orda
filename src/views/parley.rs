@@ -1,6 +1,6 @@
-//! The parley view: the sketch and the question of the last answer of a parley agent, then its options, each with its
-//! key, and the key of your own words. On the read-back, the goal of the parley file, then its terms. On the contract,
-//! its terms.
+//! The parley view: the sketch and the question of the last answer of a parley agent, its aside, then its options, each
+//! with its key, and the key of your own words. On the read-back, the goal of the parley file, then its terms. On the
+//! contract, its terms.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -76,19 +76,25 @@ pub fn top(view: &ParleyView, width: usize, short: bool) -> (Line<'static>, Vec<
 }
 
 /// The key line: on the contract, what `enter` and `esc` do. Else the keys that answer while the agent waits, and what
-/// it does while it works, or while the view is behind its agent.
-pub fn keys(view: &ParleyView) -> String {
+/// it does while it works, or while the view is behind its agent. On a question whose lines do not fit in `room`, the
+/// keys that scroll it.
+pub fn keys(view: &ParleyView, room: ViewSize) -> String {
     match (view.stage(), &view.state) {
         (ViewStage::Contract, _) => "enter build · esc back".to_owned(),
         (ViewStage::Behind, ParleyState::Idle) => WORKS.to_owned(),
         (ViewStage::ReadBack, ParleyState::Idle) => {
-            "enter ok · type to correct · ? explain · A artifact · ↑↓ scroll · esc back".to_owned()
+            "enter ok · t correct · ? explain · A artifact · ↑↓ scroll · esc back".to_owned()
         }
         (ViewStage::Question, ParleyState::Idle) => {
             let letters: Vec<String> = view.letters().into_iter().map(String::from).collect();
+            let scroll = if overflow(view, room) > 0 {
+                " · ↑↓ scroll"
+            } else {
+                ""
+            };
 
             format!(
-                "{} answer · ? explain · A artifact · esc back",
+                "{} answer · ? explain · A artifact{scroll} · esc back",
                 letters.join(" ")
             )
         }
@@ -216,35 +222,42 @@ pub(super) fn room(body: Rect) -> ViewSize {
 }
 
 /// The lines of `view` in `width` columns, each with whether it has the background of the cursor. While the view is
-/// behind its agent, only `working…`. While the agent works on a sent `?` or `A`, the label of its answer and
-/// `working…` come first, in place of the aside. Else, while the agent works before its first answer, the first line
-/// says so. The aside comes first: on a question, and on the terms when it answers a `?` or an `A` of the view. The
-/// label of the key that the last answer answers comes above the aside, or above the question when that answer is the
-/// question. On a question, its text lines, a blank line, then the lines of each option and of your own
-/// words, which show the sent draft. On the read-back, the goal and a blank line first. On the read-back and on the
-/// contract, the terms with a blank line between two, then the sent draft.
+/// behind its agent, only `working…`. While the agent works before its first answer, the first line says so. The aside
+/// block is the aside under the label of the key that it answers, then a blank line. While the agent works on a sent
+/// `?` or `A`, the label of its answer and `working…` are the aside block, in place of the aside. On a question, its
+/// text lines, a blank line, the aside block, then the lines of each option and of your own words, which show the sent
+/// draft. When the last answer answers a key and is the question, its label comes above the question. On the read-back
+/// and on the contract, the aside block comes first when it answers a `?` or an `A` of the view. On the read-back, the
+/// goal and a blank line next. On the read-back and on the contract, the terms with a blank line between two, then the
+/// sent draft.
 fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
     let stage = view.stage();
 
     let working_line = || (Line::styled(WORKING, Style::new().fg(MUTED)), false);
     let busy = view.state == ParleyState::Busy;
     let asked = view.sent.as_ref().and_then(Sent::asked).filter(|_| busy);
-    let head: Vec<(Line, bool)> = match asked {
-        Some(asked) => vec![label(asked), working_line(), (Line::default(), false)],
-        None if view.ask.is_none() && busy => vec![working_line()],
+    let (head, aside): (Vec<_>, Vec<_>) = match asked {
+        Some(asked) => (
+            Vec::new(),
+            vec![label(asked), working_line(), (Line::default(), false)],
+        ),
+        None if view.ask.is_none() && busy => (vec![working_line()], Vec::new()),
         None => {
             let shown =
                 stage == ViewStage::Question || (view.aside.is_some() && view.answered.is_some());
-            let answered = view.answered.filter(|_| shown);
-            let aside = view.aside.as_ref().filter(|_| shown);
+            let answered = view.answered.filter(|_| shown).map(label);
 
-            answered
-                .map(label)
-                .into_iter()
-                .chain(aside.into_iter().flat_map(|aside| {
-                    marked_lines(aside.lines(), width).chain([(Line::default(), false)])
-                }))
-                .collect()
+            match view.aside.as_ref().filter(|_| shown) {
+                Some(aside) => (
+                    Vec::new(),
+                    answered
+                        .into_iter()
+                        .chain(marked_lines(aside.lines(), width))
+                        .chain([(Line::default(), false)])
+                        .collect(),
+                ),
+                None => (answered.into_iter().collect(), Vec::new()),
+            }
         }
     };
     let draft = match &view.sent {
@@ -252,17 +265,17 @@ fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
         _ => None,
     };
     let body = match stage {
-        ViewStage::Question => view
-            .ask
-            .as_ref()
-            .map(|ask| question(view, ask, draft, width))
-            .unwrap_or_default(),
+        ViewStage::Question => match &view.ask {
+            Some(ask) => question(view, ask, aside, draft, width),
+            None => aside,
+        },
         ViewStage::Behind => return vec![working_line()],
-        ViewStage::ReadBack => goal(view, width)
+        ViewStage::ReadBack => aside
             .into_iter()
+            .chain(goal(view, width))
             .chain(terms(view, draft, width))
             .collect(),
-        ViewStage::Contract => terms(view, draft, width),
+        ViewStage::Contract => aside.into_iter().chain(terms(view, draft, width)).collect(),
     };
 
     let mut lines: Vec<(Line, bool)> = head.into_iter().chain(body).collect();
@@ -297,12 +310,13 @@ fn terms(view: &ParleyView, draft: Option<&str>, width: usize) -> Vec<(Line<'sta
     lines
 }
 
-/// The lines of the question `ask` of `view` in `width` columns: its text lines, a blank line, then the lines of each
-/// option and of your own words, or of the sent `draft`. The lines of the sent option, or of the sent draft, have the
-/// background of the cursor.
+/// The lines of the question `ask` of `view` in `width` columns: its text lines, a blank line, the lines of `aside`,
+/// then the lines of each option and of your own words, or of the sent `draft`. The lines of the sent option, or of
+/// the sent draft, have the background of the cursor.
 fn question(
     view: &ParleyView,
     ask: &Ask,
+    aside: Vec<(Line<'static>, bool)>,
     draft: Option<&str>,
     width: usize,
 ) -> Vec<(Line<'static>, bool)> {
@@ -338,9 +352,10 @@ fn question(
         );
     }
 
-    if !lines.is_empty() && !options.is_empty() {
+    if !lines.is_empty() && !(aside.is_empty() && options.is_empty()) {
         lines.push((Line::default(), false));
     }
+    lines.extend(aside);
     lines.extend(options);
     lines
 }
@@ -353,16 +368,12 @@ pub fn overflow(view: &ParleyView, room: ViewSize) -> usize {
 }
 
 /// Draws the lines of `view` in `area`, after two columns. The marked lines have the background of the cursor across
-/// the view. On a question, when the lines do not fit, the first ones drop, so the options stay in view. On the terms,
-/// the lines start at the scroll of the view, which stops when the last line shows. While the agent is busy, all the
-/// lines are muted.
+/// the view. The lines start at the scroll of the view, which stops when the last line shows. While the agent is busy,
+/// all the lines are muted.
 pub fn draw(frame: &mut Frame, area: Rect, view: &ParleyView) {
     let lines = lines(view, usize::from(room(area).columns));
     let over = lines.len().saturating_sub(usize::from(area.height));
-    let first = match view.stage() {
-        ViewStage::Question | ViewStage::Behind => over,
-        ViewStage::ReadBack | ViewStage::Contract => view.scroll.min(over),
-    };
+    let first = view.scroll.min(over);
 
     for ((line, mark), y) in lines.into_iter().skip(first).zip(area.top()..area.bottom()) {
         frame.render_widget(
