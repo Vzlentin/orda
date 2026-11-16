@@ -101,7 +101,7 @@ fn the_stack_check_of_the_drive_parses() {
 }
 
 #[test]
-fn the_pi_agent_folder_of_the_drive_links_the_credentials_and_lists_no_package() {
+fn the_pi_agent_folder_of_the_drive_has_no_package_and_the_todo_classifier() {
     let sandbox = Sandbox::new();
     let user = sandbox.home.join(".pi/agent");
     fs::create_dir_all(&user).unwrap();
@@ -156,6 +156,7 @@ fn the_pi_agent_folder_of_the_drive_links_the_credentials_and_lists_no_package()
     let written: Value =
         serde_json::from_str(&fs::read_to_string(folder.join("settings.json")).unwrap()).unwrap();
     assert_eq!(written["packages"], json!([]));
+    assert_eq!(written["todoClassifier"], "openrouter/typesafe/jev-1.14");
     assert_eq!(written["defaultProvider"], "claude-pool");
 
     let auth = folder.join("auth.json");

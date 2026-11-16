@@ -67,7 +67,7 @@ The report starts with `drive <x> passed · <y> failed · <z> pending · orda <c
 
 The environment file `env.sh` is for the programs under test: Orda, the harness host and its sessions. The tester session keeps the Pi of the user. With or without `--harness` and `--workflows`, the file isolates them from the installed stack of the user:
 
-- `PI_CODING_AGENT_DIR` is the folder `pi-agent/` of the state folder, which `tools/pi-agent.sh` makes. Its `settings.json` is the settings of the user with no packages, so Pi and the host load no installed harness or workflows package.
+- `PI_CODING_AGENT_DIR` is the folder `pi-agent/` of the state folder, which `tools/pi-agent.sh` makes. Its `settings.json` is the settings of the user with no packages, so Pi and the host load no installed harness or workflows package, and with the todo classifier `openrouter/typesafe/jev-1.14` in `todoClassifier`, so the host classifies the todos of `qa`.
 - `MEMORY_DIR` is the empty folder `.optmem/` of the repository of `qa`, which `.git/info/exclude` hides from Git. The host gives this folder to the sessions of `qa` because it exists, so the agents of the drive never write into the OptMem memory of the user.
 - `XDG_CONFIG_HOME` holds the drive's `entries.json`, with the entry of the `--workflows` checkout when there is one, and `XDG_STATE_HOME` the drive's state.
 - `PATH` starts with the wrappers of `bin/`.
