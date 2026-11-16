@@ -135,11 +135,13 @@ impl Status {
             .unwrap_or(self.state.as_str())
     }
 
-    /// The mark of a run with this status: a `done` run ended well when its result exits 0 or it has no result.
+    /// The mark of a run with this status: a `done` run with the status `blocked` stopped, whatever its exit code, and
+    /// another `done` run ended well when its result exits 0 or it has no result.
     pub fn mark(&self) -> Mark {
         match self.state {
             State::Running => Mark::AtWork,
             State::Waiting => Mark::NeedsYou,
+            State::Done if self.as_str() == "blocked" => Mark::Stopped,
             State::Done if self.result.as_ref().is_none_or(|result| result.code == 0) => {
                 Mark::EndedWell
             }
@@ -175,7 +177,7 @@ pub enum Mark {
     EndedWell,
     Failed,
     Open,
-    /// A step of a run that was stopped, or a sent message that waits for an answer.
+    /// A step of a run that was stopped, a run that ended blocked, or a sent message that waits for an answer.
     Stopped,
 }
 

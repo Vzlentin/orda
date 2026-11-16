@@ -463,3 +463,35 @@ fn draws_the_library_at_any_size() {
         screen_of(&app, width, height);
     }
 }
+
+#[test]
+fn the_result_of_a_run_that_ended_blocked_is_muted() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "library");
+    replace(
+        &fixtures.join("list.json"),
+        r#"{"status":"judged","code":0}"#,
+        r#"{"status":"blocked","code":1}"#,
+    );
+    let mut app = start(&sandbox, &fixtures);
+    press(&mut app, KeyCode::Tab);
+    let muted = Color::Rgb(0xb2, 0xa4, 0x92);
+
+    for width in [40, 100, 160] {
+        let mut terminal = terminal(width, 16);
+        draw(&mut terminal, &app);
+        let rows = rows(&terminal);
+        let (y, row) = rows
+            .iter()
+            .enumerate()
+            .find(|(_, row)| row.contains("block"))
+            .unwrap();
+        let x = row[..row.find("block").unwrap()].chars().count() as u16;
+
+        assert_eq!(
+            terminal.backend().buffer()[(x, y as u16)].fg,
+            muted,
+            "{width} columns"
+        );
+    }
+}

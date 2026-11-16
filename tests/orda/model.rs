@@ -56,18 +56,39 @@ fn each_state_has_its_mark() {
 }
 
 #[test]
-fn a_done_run_ended_well_when_its_result_exits_0_whatever_its_status() {
+fn a_done_run_ended_well_when_its_result_exits_0_unless_it_ended_blocked() {
     let rejected = done(Some("rejected"), 1, None);
     assert_eq!(rejected.mark(), Mark::Failed);
     assert_eq!(rejected.as_str(), "rejected");
 
-    let blocked = done(Some("blocked"), 0, None);
-    assert_eq!(blocked.mark(), Mark::EndedWell);
-    assert_eq!(blocked.as_str(), "blocked");
+    let failed = done(Some("failed"), 1, None);
+    assert_eq!(failed.mark(), Mark::Failed);
+    assert_eq!(failed.as_str(), "failed");
+
+    let judged = done(Some("judged"), 0, None);
+    assert_eq!(judged.mark(), Mark::EndedWell);
+    assert_eq!(judged.as_str(), "judged");
 
     let exit = done(None, 2, None);
     assert_eq!(exit.mark(), Mark::Failed);
     assert_eq!(exit.as_str(), "done");
+}
+
+#[test]
+fn a_done_run_that_ended_blocked_stopped_whatever_its_exit_code() {
+    for code in [1, 0] {
+        let blocked = done(Some("blocked"), code, None);
+        assert_eq!(blocked.mark(), Mark::Stopped, "code {code}");
+        assert_eq!(blocked.mark().symbol(), "·", "code {code}");
+        assert_eq!(blocked.as_str(), "blocked");
+    }
+}
+
+#[test]
+fn a_waiting_run_with_a_blocked_result_needs_you() {
+    let mut blocked = done(Some("blocked"), 1, None);
+    blocked.state = State::Waiting;
+    assert_eq!(blocked.mark(), Mark::NeedsYou);
 }
 
 #[test]

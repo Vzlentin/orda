@@ -68,8 +68,11 @@ The state of a run comes from `workflows list --json` on home and in the library
 
 - `◉` at work: `running`.
 - `?` needs you: `waiting`.
+- `·` stopped: `done` with the status `blocked`, whatever its exit code.
 - `✓` ended well: `done` with the exit code 0, or with no result.
-- `✗` failed: `done` with another exit code, `failed`, `aborted`, `orphaned`, `earlier-version` and `later-version`.
+- `✗` failed: `done` with another exit code and another status, `failed`, `aborted`, `orphaned`, `earlier-version` and `later-version`.
+
+Home counts a blocked run neither as needs you nor as at work.
 
 A run that ended is on home only when it has a `repository` and no `swept`. Orda runs no Git command for a run.
 

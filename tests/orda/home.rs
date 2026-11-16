@@ -514,3 +514,31 @@ fn home_with_another_protocol_matches_the_screens() {
         assert_eq!(rows(&terminal), screen, "{heading}");
     }
 }
+
+#[test]
+fn a_run_that_ended_blocked_has_the_muted_stopped_mark_and_no_count() {
+    let sandbox = Sandbox::new();
+    let app = start_with_title(
+        &sandbox,
+        r#""result":{"status":"shipped","code":0,"score":1},"branch":"ship/add-the-todo-verbs""#,
+        r#""result":{"status":"blocked","code":1},"branch":"ship/add-the-todo-verbs""#,
+    );
+    let other = Sandbox::new();
+    let shipped = start(&other);
+    let muted = Color::Rgb(0xb2, 0xa4, 0x92);
+
+    for (width, x) in [(40, 0), (100, 1), (160, 1)] {
+        let mut terminal = terminal(width, 8);
+        draw(&mut terminal, &app);
+        let rows = rows(&terminal);
+        let y = rows
+            .iter()
+            .position(|row| row.contains("Add the todo"))
+            .unwrap() as u16;
+        let mark = &terminal.backend().buffer()[(x, y)];
+
+        assert_eq!(mark.symbol(), "·", "{width} columns");
+        assert_eq!(mark.fg, muted, "{width} columns");
+        assert_eq!(rows[0], screen_of(&shipped, width, 8)[0], "{width} columns");
+    }
+}
