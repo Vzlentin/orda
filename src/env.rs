@@ -1,11 +1,13 @@
-//! The process environment, read once, and the run of a child command in it, with its error line.
+//! The process environment, read once, every spawn of a child command with the lock around it, and the run of a child
+//! command in it, with its error line.
 //! Tests build an `Env` with temporary directories.
 
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::PathBuf;
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::day::{Clock, Zone};
@@ -144,16 +146,32 @@ impl Env {
 /// Runs `command`, which `label` names in its errors, with no input, and gives its stdout. A command that does not start
 /// gives `<label>: <error>`, and a command that fails gives its error line.
 pub fn run(mut command: Command, label: &str) -> Result<Vec<u8>, String> {
-    let output = command
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|error| format!("{label}: {error}"))?;
+    let output = spawn(
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )
+    .and_then(Child::wait_with_output)
+    .map_err(|error| format!("{label}: {error}"))?;
 
     if output.status.success() {
         Ok(output.stdout)
     } else {
         Err(failure(label, &output))
     }
+}
+
+/// The lock that each spawn of Orda holds, so that no child inherits the pipe of another child that starts at the same
+/// time, and keeps it open.
+static SPAWN: Mutex<()> = Mutex::new(());
+
+/// Starts `command` with the stdio that the caller set, and holds the spawn lock only while the child starts. A panic
+/// in another spawn does not stop this one.
+pub fn spawn(command: &mut Command) -> io::Result<Child> {
+    let _guard = SPAWN.lock().unwrap_or_else(PoisonError::into_inner);
+
+    command.spawn()
 }
 
 /// The error line of `output` of a command that failed: its stderr lines joined with a space, else `<command> exited

@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
-use crate::env::{Env, Program};
+use crate::env::{self, Env, Program};
 use crate::model::Project;
 use crate::model::agent::{Note, Noted};
 use crate::model::edit::{Changes, Part};
@@ -114,12 +114,14 @@ pub fn prepare(env: &Env, folder: &Folder, part: &Part) -> Result<Option<PathBuf
 pub fn here(env: &Env, editor: &Program, folder: &Path, path: &Path) -> Result<bool, String> {
     let before = fs::read(path).ok();
 
-    env.command(&editor.name)
-        .args(&editor.args)
-        .arg(path)
-        .current_dir(folder)
-        .status()
-        .map_err(|error| format!("{}: {error}", editor.name))?;
+    env::spawn(
+        env.command(&editor.name)
+            .args(&editor.args)
+            .arg(path)
+            .current_dir(folder),
+    )
+    .and_then(|mut child| child.wait())
+    .map_err(|error| format!("{}: {error}", editor.name))?;
 
     Ok(fs::read(path).is_ok_and(|after| Some(after) != before))
 }

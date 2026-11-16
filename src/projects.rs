@@ -5,11 +5,10 @@ use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 
 use serde_json::{Map, Value};
 
-use crate::env::Env;
+use crate::env::{self, Env};
 use crate::model::Project;
 
 /// The project that has the home directory.
@@ -147,16 +146,12 @@ pub fn branch(project: &Project, env: &Env) -> Option<String> {
         return None;
     }
 
-    let output = env
-        .command("git")
+    let mut command = env.command("git");
+    command
         .args(["rev-parse", "--abbrev-ref", "HEAD"])
-        .current_dir(&project.dir)
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
+        .current_dir(&project.dir);
+    let stdout = env::run(command, "git").ok()?;
+    let branch = String::from_utf8(stdout).ok()?.trim().to_owned();
 
-    let branch = String::from_utf8(output.stdout).ok()?.trim().to_owned();
-
-    (output.status.success() && !branch.is_empty()).then_some(branch)
+    (!branch.is_empty()).then_some(branch)
 }

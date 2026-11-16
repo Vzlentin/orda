@@ -6,8 +6,9 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Seek, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{self, Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -101,8 +102,38 @@ fn contents(file: &mut fs::File) -> Vec<u8> {
     bytes
 }
 
-/// A temporary `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and temporary directory.
+/// The longest run of a test that makes a sandbox. The slowest test takes a few seconds.
+const TEST: Duration = Duration::from_secs(120);
+
+/// The watchdog of a test that holds a sandbox. Its thread ends the test process with a failure, and the name of the
+/// test, when the sandbox is not dropped within `TEST`. The drop of the sender ends the thread.
+struct Watch {
+    _sender: mpsc::Sender<()>,
+}
+
+impl Watch {
+    fn new() -> Watch {
+        let name = thread::current().name().unwrap_or("a test").to_owned();
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            if receiver.recv_timeout(TEST) == Err(RecvTimeoutError::Timeout) {
+                // The test harness captures `eprintln!` of the threads that a test starts, and the watchdog is one.
+                let _ = writeln!(
+                    std::io::stderr(),
+                    "{name} did not end in {}s",
+                    TEST.as_secs()
+                );
+                process::exit(1);
+            }
+        });
+        Watch { _sender: sender }
+    }
+}
+
+/// A temporary `HOME`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME` and temporary directory. The watchdog ends the test process
+/// when the test that holds it runs longer than `TEST`.
 pub struct Sandbox {
+    _watch: Watch,
     _root: TempDir,
     pub home: PathBuf,
     pub config: PathBuf,
@@ -123,6 +154,7 @@ impl Sandbox {
         }
 
         Sandbox {
+            _watch: Watch::new(),
             _root: root,
             home,
             config,

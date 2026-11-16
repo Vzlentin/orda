@@ -3,7 +3,7 @@
 use std::process::Stdio;
 use std::thread;
 
-use crate::env::Env;
+use crate::env::{self, Env};
 
 /// The command that opens a link in the default browser: `open` on macOS, `xdg-open` elsewhere.
 const OPEN: &str = if cfg!(target_os = "macos") {
@@ -23,7 +23,7 @@ pub fn open(env: &Env, url: String) {
         .stderr(Stdio::null());
 
     thread::spawn(move || {
-        if let Ok(mut child) = command.spawn() {
+        if let Ok(mut child) = env::spawn(&mut command) {
             // The exit of the command says nothing that the view shows.
             let _ = child.wait();
         }
