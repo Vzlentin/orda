@@ -282,9 +282,12 @@ fn the_new_screen_at_40_and_160_columns() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = open(&sandbox);
     type_text(&mut app, TYPED);
-    presses(&mut app, &[KeyCode::Down, KeyCode::Tab, KeyCode::Down]);
-
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
     assert_eq!(screen_of(&app, 40, 14), screen("New (40 columns)"));
+
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open(&sandbox);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Tab, KeyCode::Down]);
     assert_eq!(screen_of(&app, 160, 13), screen("New (160 columns)"));
 }
 
@@ -305,6 +308,16 @@ fn the_key_line_of_the_new_screen_says_what_enter_does_with_the_selection() {
         "type, or ↑↓ · tab · enter start · esc back"
     );
     assert_eq!(keys(&app, 40), "tab · enter start · esc back");
+
+    // A selected work item names its kind.
+    press(&mut app, KeyCode::Down);
+    assert_eq!(
+        keys(&app, 100),
+        "type, or ↑↓ · tab · enter start on todo · esc back"
+    );
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
+    assert_eq!(keys(&app, 40), "tab · enter start on contract · esc back");
+    presses(&mut app, &[KeyCode::Up, KeyCode::Up, KeyCode::Up]);
 
     press(&mut app, KeyCode::Tab);
     assert_eq!(keys(&app, 100), "↑↓ · tab · enter start · esc back");
@@ -343,7 +356,7 @@ fn the_same_keys_select_the_same_row_of_with_at_any_width_and_the_map_before_a_r
         app.update(&Event::Resize(width, 18));
         typed_at_100(&mut app);
         assert_eq!(with_of(&app), With::Parley);
-        assert!(keys(&app, width).ends_with("tab · enter start · esc back"));
+        assert!(keys(&app, width).ends_with("tab · enter start on text · esc back"));
 
         presses(
             &mut app,
@@ -360,6 +373,82 @@ fn the_same_keys_select_the_same_row_of_with_at_any_width_and_the_map_before_a_r
         assert_eq!(with_of(&app), With::Parley);
         assert_eq!(keys(&app, 50), "tab · enter start · esc back");
     }
+}
+
+#[test]
+fn down_from_a_typed_line_goes_to_with_and_never_to_a_work_item() {
+    let keys = |app: &App, width: u16| screen_of(app, width, 18)[17].trim().to_owned();
+    for (width, x) in [(100, 1), (50, 0)] {
+        let sandbox = Sandbox::new();
+        let (host, mut app) = open_on(&sandbox, Some(&fixture("new")));
+        app.update(&Event::Resize(width, 18));
+        typed_at_100(&mut app);
+
+        press(&mut app, KeyCode::Down);
+        let View::New(view) = app.model().view() else {
+            panic!("not on the new screen: {:?}", app.model().view())
+        };
+        assert_eq!(
+            (view.focus, &view.with, view.cursor(&app.model().items())),
+            (Section::With, &With::Parley, None)
+        );
+        if width == 100 {
+            assert_eq!(
+                screen_of(&app, 100, 18),
+                screen("New, a typed text with the focus on with (100 columns)")
+            );
+        }
+        let mut terminal = terminal(width, 18);
+        draw(&mut terminal, &app);
+        assert_eq!(backgrounds(&terminal), [9]);
+        assert!((4..7).all(|y| !picked(&terminal, x, y)));
+        let short = if width < 60 { "" } else { "↑↓ · " };
+        assert_eq!(
+            keys(&app, width),
+            format!("{short}tab · enter start on text · esc back")
+        );
+
+        // `↑` on the first row of `with` goes back to the typed line.
+        press(&mut app, KeyCode::Up);
+        assert!(
+            matches!(app.model().view(), View::New(view) if view.focus == Section::Item && view.text == TYPED)
+        );
+        let short = if width < 60 {
+            ""
+        } else {
+            "type, or ↑↓ · "
+        };
+        assert_eq!(
+            keys(&app, width),
+            format!("{short}tab · enter start on text · esc back")
+        );
+
+        // `enter` on khan adds the typed text to the list, then spawns khan on it.
+        presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Enter]);
+        check_spawn(
+            &spawned(&host, &mut app),
+            &sandbox,
+            "khan",
+            &["khan"],
+            &format!("todo 7: {TYPED}"),
+        );
+        let sent = requests(&host, &["todo"]);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["text"], TYPED);
+    }
+
+    // From an empty line, `↓` selects the first work item.
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open_on(&sandbox, Some(&fixture("new")));
+    app.update(&Event::Resize(100, 18));
+    press(&mut app, KeyCode::Down);
+    assert!(
+        matches!(app.model().view(), View::New(view) if view.cursor(&app.model().items()) == Some(0))
+    );
+    assert_eq!(
+        keys(&app, 100),
+        "type, or ↑↓ · tab · enter start on todo · esc back"
+    );
 }
 
 #[test]
@@ -1024,22 +1113,26 @@ fn draws_the_styles_of_the_new_screen() {
     assert_eq!(buffer[(91, 6)].fg, MUTED);
     assert_eq!(buffer[(16, 9)].fg, MUTED);
 
-    // `↓` selects the first work item: only its line has the background, and `parley` keeps `▸`.
+    // `↓` from the typed text moves the focus to `with`: the heading of `with` is bold white, `parley` has the
+    // background, and no work item has `▸`.
     press(&mut app, KeyCode::Down);
-    draw(&mut terminal, &app);
-    assert_eq!(backgrounds(&terminal), [4]);
-    assert!(picked(&terminal, 1, 9));
-    assert_eq!(terminal.backend().buffer()[(1, 4)].symbol(), " ");
-
-    // tab moves the focus: the heading of `with` is bold white, `parley` has the background, and the work item `▸`.
-    press(&mut app, KeyCode::Tab);
     draw(&mut terminal, &app);
     let buffer = terminal.backend().buffer();
     assert_eq!(buffer[(1, 2)].fg, MUTED);
     assert_eq!(buffer[(1, 8)].fg, TEXT);
     assert_eq!(backgrounds(&terminal), [9]);
-    assert!(picked(&terminal, 1, 4));
+    assert!((3..8).all(|y| !picked(&terminal, 1, y)));
     assert_eq!(buffer[(1, 9)].symbol(), " ");
+
+    // From an empty line, `↓` selects the first work item, and after tab it has `▸`.
+    presses(
+        &mut app,
+        &[KeyCode::Up, KeyCode::Backspace, KeyCode::Backspace],
+    );
+    presses(&mut app, &[KeyCode::Down, KeyCode::Tab]);
+    draw(&mut terminal, &app);
+    assert_eq!(backgrounds(&terminal), [9]);
+    assert!(picked(&terminal, 1, 4));
 }
 
 #[test]
@@ -1051,7 +1144,6 @@ fn alt_n_on_the_new_screen_is_esc_then_n() {
         "the workflows",
         |model| matches!(model.view(), View::New(view) if view.rows().len() == 7),
     );
-    type_text(&mut app, TYPED);
     presses(&mut app, &[KeyCode::Down, KeyCode::Tab]);
     for _ in 0..5 {
         press(&mut app, KeyCode::Down);
@@ -1059,6 +1151,7 @@ fn alt_n_on_the_new_screen_is_esc_then_n() {
     assert!(
         matches!(app.model().view(), View::New(view) if view.with == With::Custom && view.cursor(&app.model().items()).is_some())
     );
+    type_text(&mut app, TYPED);
 
     app.update(&Event::Key(KeyEvent::new(
         KeyCode::Char('n'),

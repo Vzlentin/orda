@@ -182,7 +182,7 @@ prompt   ## memory
    custom       an empty map                                                                        
    rpi · implement · fix · judge · optimize                                                         
                                                                                                     
- type, or ↑↓ · tab · enter start · esc back                                                         
+ type, or ↑↓ · tab · enter start on text · esc back                                                 
 ```
 
 ## New (40 columns)
@@ -192,7 +192,7 @@ new
                                         
 work item                               
 › …ide the levels and shades of the map▏
-▸ ○ todo    Give workflows the todo ver…
+  ○ todo    Give workflows the todo ver…
   ○ todo    Archive librlm and pi-rlm   
   ✓ parley  orda: agents, a t…  contract
                                         
@@ -201,7 +201,7 @@ with
   khan      it picks the workflows, and…
                                         
                                         
-tab · enter start · esc back            
+tab · enter start on text · esc back    
 ```
 
 ## New (160 columns)
@@ -210,7 +210,7 @@ tab · enter start · esc back
  new                                                                                                                                                            
                                                                                                                                                                 
  work item                                                                                                                                                      
- › Decide the levels and shades of the map▏                                                                                                                     
+ › ▏                                                                                                                                                            
  ▸ ○  todo      Give workflows the todo verbs                                                                                                                   
    ○  todo      Archive librlm and pi-rlm                                                                                                                       
    ✓  parley    orda: agents, a todo and a view                                                                                                        contract 
@@ -219,7 +219,7 @@ tab · enter start · esc back
    parley       the questions first                                                                                                                             
    khan         it picks the workflows, and it lands                                                                                                            
                                                                                                                                                                 
- ↑↓ · tab · enter start · esc back                                                                                                                              
+ ↑↓ · tab · enter start on todo · esc back                                                                                                                      
 ```
 
 ## New (50 columns)
@@ -242,7 +242,30 @@ with
   custom      an empty map                        
   fix · implement · judge · optimize · rpi        
                                                   
-tab · enter start · esc back                      
+tab · enter start on text · esc back              
+```
+
+## New, a typed text with the focus on with (100 columns)
+
+```text
+ new                                                                                                
+                                                                                                    
+ work item                                                                                          
+ › Decide the levels and shades of the map▏                                                         
+   ○  todo      Give workflows the todo verbs                                                       
+   ○  todo      Archive librlm and pi-rlm                                                           
+   ✓  parley    orda: agents, a todo and a view                                            contract 
+                                                                                                    
+ with                                                                                               
+   parley       the questions first                                                                 
+   khan         it picks the workflows, and it lands                                                
+   campaign     split it into items, and ship each one                                              
+   ship         one item, onto a new branch                                                         
+   thermoloop   review a change, and fix it in rounds                                               
+   custom       an empty map                                                                        
+   fix · implement · judge · optimize · rpi                                                         
+                                                                                                    
+ ↑↓ · tab · enter start on text · esc back                                                          
 ```
 
 ## New, a start that fails (40 columns)
@@ -308,7 +331,7 @@ with
    fix · implement · judge · optimize · rpi                                                         
    bad          bad: meta.outline/0/kind must be agent, run or loop                                 
                                                                                                     
- type, or ↑↓ · tab · enter start · esc back                                                         
+ type, or ↑↓ · tab · enter start on text · esc back                                                 
 ```
 
 ## Chain map before the run (100 columns)

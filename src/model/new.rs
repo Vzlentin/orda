@@ -145,8 +145,12 @@ pub struct NewView {
 }
 
 impl NewView {
-    /// The index of the selected work item in `items`: none for the typed line, also while the selected one is gone.
+    /// The index of the selected work item in `items`: none for the typed line, while the typed line is not empty, and
+    /// while the selected one is gone.
     pub fn cursor(&self, items: &[Item]) -> Option<usize> {
+        if !self.text.is_empty() {
+            return None;
+        }
         let key = self.item.as_ref()?;
 
         items.iter().position(|item| item.key() == *key)
@@ -353,12 +357,14 @@ impl Model {
 
     /// `↑`, `↓`, `←` or `→` on the new screen. For `↑` and `↓`, the typed line, the work items and the rows of `with`
     /// are one list: `↓` past the last work item selects the first row of `with`, and `↑` on the first row of `with`
-    /// selects the last work item, or the typed line when there is none. It stops at the typed line and at the last row
-    /// of `with`. A row of `with` is selected by its first workflow. In `with`, `←` and `→` select another workflow in
-    /// the row of the other workflows.
+    /// selects the last work item, or the typed line when there is none. While the typed line is not empty, the list
+    /// has no work items. It stops at the typed line and at the last row of `with`. A row of `with` is selected by its
+    /// first workflow. In `with`, `←` and `→` select another workflow in the row of the other workflows.
     pub(super) fn move_new(&mut self, to: Move) {
+        let typed = matches!(&self.view, View::New(view) if !view.text.is_empty());
+        let listed = if typed { Vec::new() } else { self.items() };
         let items: Vec<Option<Key>> = std::iter::once(None)
-            .chain(self.items().into_iter().map(|item| Some(item.key())))
+            .chain(listed.into_iter().map(|item| Some(item.key())))
             .collect();
         let View::New(view) = &mut self.view else {
             return;

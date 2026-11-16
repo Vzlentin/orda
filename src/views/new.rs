@@ -10,18 +10,29 @@ use unicode_width::UnicodeWidthStr;
 use super::home::Columns;
 use super::{ACCENT, BACKGROUND, ERROR, MUTED, TEXT, cut, cut_spans, tail};
 use crate::model::Model;
-use crate::model::new::{NewView, Row, Section, With};
+use crate::model::new::{Item, NewView, Row, Section, With};
 
 /// The key line of the new screen, in its short form when `short`. `enter` starts an agent, opens the map before the
-/// run of a workflow, which the line names, or opens the empty map of `custom`. Typing only writes the work item, so
-/// the long form names it only while the work item has the focus.
-pub fn keys(view: &NewView, short: bool) -> String {
+/// run of a workflow, which the line names, or opens the empty map of `custom`. The line then names what `enter` works
+/// on: `on text` while the typed line is not empty, else `on todo` or `on contract` for the selected work item. Typing
+/// only writes the work item, so the long form names it only while the work item has the focus.
+pub fn keys(model: &Model, view: &NewView, short: bool) -> String {
     let enter = match &view.with {
         With::Parley | With::Khan => "start".to_owned(),
         With::Workflow(name) => format!("map of {name}"),
         With::Custom => "empty map".to_owned(),
     };
-    let keys = format!("tab · enter {enter} · esc back");
+    let items = model.items();
+    let on = if !view.text.is_empty() {
+        " on text"
+    } else {
+        match view.cursor(&items).map(|index| &items[index]) {
+            Some(Item::Todo(_)) => " on todo",
+            Some(Item::Contract(_)) => " on contract",
+            None => "",
+        }
+    };
+    let keys = format!("tab · enter {enter}{on} · esc back");
 
     match (short, view.focus) {
         (true, _) => keys,
