@@ -29,7 +29,7 @@ fn read_ended(model: &Model) -> bool {
         View::Store(view) => match view.as_ref() {
             StoreView::Thread(view) => view.read.ready().is_some() || view.read.error().is_some(),
             StoreView::Source(view) => view.read.ready().is_some() || view.read.error().is_some(),
-            StoreView::Knowledge(_) | StoreView::Note(_) => false,
+            StoreView::Knowledge(_) | StoreView::Note(_) | StoreView::Breaks(_) => false,
         },
         _ => false,
     }

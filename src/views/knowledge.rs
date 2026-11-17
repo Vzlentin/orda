@@ -112,7 +112,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, knowledge: &Knowledge,
 
 /// The row of `entry` of the vault in `width` columns: the name of its note, muted when the vault does not have it,
 /// then two spaces and the text of its line of the index, muted, cut with `…`.
-fn entry_row(entry: &Entry, width: usize) -> Line<'static> {
+pub(super) fn entry_row(entry: &Entry, width: usize) -> Line<'static> {
     let name = match entry.found {
         true => Span::raw(entry.note.clone()),
         false => Span::styled(entry.note.clone(), MUTED),

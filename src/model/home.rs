@@ -7,6 +7,7 @@ use super::lone::{ASK, LoneAsk};
 use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::todo::{Todo, sort};
+use super::wiki::structure::Break;
 use super::{Agent, AgentState, Mark, Model, Role, Run, State};
 use crate::host::VERSION;
 use crate::project::{MessageState, Rule};
@@ -16,8 +17,8 @@ use crate::watch::Link;
 const NO_HOST: &str = "no host: start an agent with n";
 
 /// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract with its place, an
-/// open parley that no kurultai asks, an open ask with no parley, a todo, a held action or a wait of the store, or an
-/// open rule of the store.
+/// open parley that no kurultai asks, an open ask with no parley, a todo, a held action or a wait of the store, an
+/// open rule of the store, or the notes that break the structure of the vault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Rule(&'a Rule),
@@ -30,6 +31,15 @@ pub enum HomeLine<'a> {
     Todo(&'a Todo),
     Store(StoreLine<'a>),
     Host(HostLine<'a>),
+    Vault(&'a [Break]),
+}
+
+/// The vault of the selected project as home sees it: the error of the last Git step of the folder of the project,
+/// until a Git step succeeds, and the notes that break the structure of the vault, from its last check.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Vault {
+    git: Option<String>,
+    breaks: Vec<Break>,
 }
 
 /// A line of home for a degraded state of the host, which needs you.
@@ -80,8 +90,8 @@ impl HostLine<'_> {
 
 /// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
 /// run, the map before the run of a start, the slug of a parley, the ID of an ask, of a todo, of a held action, of the
-/// message of a wait, or of an open rule, or the degraded state of the host or of the Git repository of the project
-/// folder.
+/// message of a wait, or of an open rule, the degraded state of the host or of the Git repository of the project
+/// folder, or the notes that break the structure of the vault.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
     Agent(String),
@@ -98,6 +108,7 @@ pub enum HomeKey {
     Protocol,
     StoreWatch,
     VaultGit,
+    Vault,
 }
 
 /// What `enter` opens on a line of home.
@@ -113,6 +124,8 @@ pub enum Opens<'a> {
     Wait(Wait<'a>),
     /// An open rule, which opens the rules of the knowledge screen on it.
     Rule(&'a Rule),
+    /// The notes that break the structure of the vault, which open their list.
+    Vault,
 }
 
 /// What `t` answers on a line of home.
@@ -127,7 +140,8 @@ pub enum Answers<'a> {
 }
 
 impl<'a> HomeLine<'a> {
-    /// What `enter` opens on it: an agent, a run, a parley, an ask, a draft or a sent message, or an open rule.
+    /// What `enter` opens on it: an agent, a run, a parley, an ask, a draft or a sent message, an open rule, or the list
+    /// of the notes that break the structure of the vault.
     pub fn opens(self) -> Option<Opens<'a>> {
         match self {
             HomeLine::Agent(agent) => Some(Opens::Agent(agent)),
@@ -138,6 +152,7 @@ impl<'a> HomeLine<'a> {
                 Some(Opens::Wait(wait))
             }
             HomeLine::Rule(rule) => Some(Opens::Rule(rule)),
+            HomeLine::Vault(_) => Some(Opens::Vault),
             HomeLine::Starting(_)
             | HomeLine::Todo(_)
             | HomeLine::Store(StoreLine::Held(..))
@@ -160,7 +175,8 @@ impl<'a> HomeLine<'a> {
             | HomeLine::Todo(_)
             | HomeLine::Store(_)
             | HomeLine::Rule(_)
-            | HomeLine::Host(_) => None,
+            | HomeLine::Host(_)
+            | HomeLine::Vault(_) => None,
         }
     }
 }
@@ -179,6 +195,7 @@ impl HomeLine<'_> {
             HomeLine::Store(line) => line.key(),
             HomeLine::Rule(rule) => HomeKey::Rule(rule.id),
             HomeLine::Host(line) => line.key(),
+            HomeLine::Vault(_) => HomeKey::Vault,
         }
     }
 
@@ -191,13 +208,13 @@ impl HomeLine<'_> {
             HomeLine::Parley(_) | HomeLine::Ask(_) => Mark::NeedsYou,
             HomeLine::Todo(todo) => todo.mark(),
             HomeLine::Store(line) => line.mark(),
-            HomeLine::Rule(_) => Mark::NeedsYou,
+            HomeLine::Rule(_) | HomeLine::Vault(_) => Mark::NeedsYou,
             HomeLine::Host(line) => line.mark(),
         }
     }
 
     /// What runs it: the workflow of a run, the role of an agent, `parley` for a parley, `ask`, `todo`, `held`,
-    /// `draft`, `sent`, `rule` or `host`.
+    /// `draft`, `sent`, `rule`, `host` or `vault`.
     pub fn what(&self) -> &str {
         match self {
             HomeLine::Agent(agent) => agent.role.name(),
@@ -209,12 +226,13 @@ impl HomeLine<'_> {
             HomeLine::Store(line) => line.what(),
             HomeLine::Rule(_) => "rule",
             HomeLine::Host(line) => line.what(),
+            HomeLine::Vault(_) => "vault",
         }
     }
 
     /// Its work item: the title of a parley, the first line of the title of an ask, the text of a todo, the command of a
-    /// held action, the persons and the topic of a wait, the name and the value of a rule, or the degraded state of the
-    /// host.
+    /// held action, the persons and the topic of a wait, the name and the value of a rule, the degraded state of the
+    /// host, or the count and the names of the notes that break the structure of the vault.
     pub fn title(&self) -> Cow<'_, str> {
         match self {
             HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
@@ -228,13 +246,14 @@ impl HomeLine<'_> {
             HomeLine::Store(line) => line.title(),
             HomeLine::Rule(rule) => Cow::Owned(format!("{} · {}", rule.name, rule.value)),
             HomeLine::Host(line) => Cow::Owned(line.title()),
+            HomeLine::Vault(breaks) => Cow::Owned(vault_title(breaks)),
         }
     }
 
     /// Since when it is, in epoch milliseconds: the start of a run, the time of a held action, of an ask, of the message
     /// of a draft or a sent message, of the last change of a rule, and the start of the work item of khan. A run that
-    /// starts, a run with no start, a parley, a todo, a line of the host, a parley and a khan with no start have no
-    /// time.
+    /// starts, a run with no start, a parley, a todo, a line of the host or of the vault, a parley and a khan with no
+    /// start have no time.
     pub fn since(&self) -> Option<u64> {
         match self {
             HomeLine::Run(run) => run.started,
@@ -246,9 +265,22 @@ impl HomeLine<'_> {
             | HomeLine::Contract(..)
             | HomeLine::Parley(_)
             | HomeLine::Todo(_)
-            | HomeLine::Host(_) => None,
+            | HomeLine::Host(_)
+            | HomeLine::Vault(_) => None,
         }
     }
+}
+
+/// The title of the line of the notes `breaks`: `1 note breaks the structure: <name>`, or `<n> notes break the
+/// structure: ` and their names joined with `, `.
+fn vault_title(breaks: &[Break]) -> String {
+    let names: Vec<&str> = breaks.iter().map(|note| note.note.as_str()).collect();
+    let count = match breaks.len() {
+        1 => "1 note breaks".to_owned(),
+        count => format!("{count} notes break"),
+    };
+
+    format!("{count} the structure: {}", names.join(", "))
 }
 
 impl Model {
@@ -266,18 +298,35 @@ impl Model {
 
         tree.into_iter()
             .chain(self.store.error().map(HostLine::Store))
-            .chain(self.vault_git.as_deref().map(HostLine::Git))
+            .chain(self.vault.git.as_deref().map(HostLine::Git))
     }
 
     /// Takes the end of a Git step of the folder of `project`: its error gives the line of home, and none clears it.
     /// Gives whether the line of the selected project changed, so that a Git step that succeeds again ends no wait.
     pub fn vault_git(&mut self, project: &str, error: Option<String>) -> bool {
-        if project != self.project().name || self.vault_git == error {
+        if project != self.project().name || self.vault.git == error {
             return false;
         }
-        self.vault_git = error;
+        self.vault.git = error;
 
         true
+    }
+
+    /// Takes the notes that break the structure of the vault of `project`, from a check, with the cursor of home on its
+    /// line. Gives whether they changed for the selected project.
+    pub fn checked(&mut self, project: &str, breaks: Vec<Break>) -> bool {
+        if project != self.project().name || self.vault.breaks == breaks {
+            return false;
+        }
+        self.keep_cursor();
+        self.vault.breaks = breaks;
+
+        true
+    }
+
+    /// The notes that break the structure of the vault of the selected project, from its last check.
+    pub fn breaks(&self) -> &[Break] {
+        &self.vault.breaks
     }
 
     /// Whether `agent` is an idle khan that asks an open ask with no parley: it only waits for that answer, and the line
@@ -291,10 +340,10 @@ impl Model {
                 .any(|ask| ask.khan.as_deref() == Some(agent.id.as_str()))
     }
 
-    /// The lines of home: the degraded states of the host, the held actions, the open rules, the contracts with their
-    /// places, then the drafts, the agents but an idle khan that asks an open ask, the open parleys that no kurultai
-    /// asks, the open asks with no parley, the runs, the sent messages and the todos, those that need you first, each in
-    /// their order.
+    /// The lines of home: the degraded states of the host, the held actions, the open rules, the line of the notes that
+    /// break the structure of the vault when one does, the contracts with their places, then the drafts, the agents but
+    /// an idle khan that asks an open ask, the open parleys that no kurultai asks, the open asks with no parley, the
+    /// runs, the sent messages and the todos, those that need you first, each in their order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let agents = self
             .agents()
@@ -322,6 +371,7 @@ impl Model {
             .map(HomeLine::Host)
             .chain(self.held_lines().map(HomeLine::Store))
             .chain(self.open_rules().map(HomeLine::Rule))
+            .chain((!self.vault.breaks.is_empty()).then_some(HomeLine::Vault(&self.vault.breaks)))
             .chain(
                 self.contracts()
                     .into_iter()

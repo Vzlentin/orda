@@ -319,10 +319,11 @@ async function start(inputs) {
 	const seeded = written.threads.flatMap((thread) => thread.messages).find((m) => m.text === message.text)
 	if (!seeded) throw new Stop(`the store of ${PROJECT} has no seeded message`)
 
-	// The vault of `qa` has the notes that step 8 walks. A second start in the same `S` keeps the vault as it is.
+	// The vault of `qa` has the notes that step 8 walks, which follow the structure of the vault. A second start in the
+	// same `S` keeps the vault as it is.
 	const vault = `${S}/state/orda/projects/${PROJECT}/vault`
 	await sh(
-		`mkdir -p ${q(vault)} && { [ -e ${q(`${vault}/_index.md`)} ] || cp -R ${q(`${top}/tests/fixtures/vault`)}/. ${q(vault)}/; }`,
+		`mkdir -p ${q(vault)} && { [ -e ${q(`${vault}/decisions/_index.md`)} ] || cp -R ${q(`${top}/tests/fixtures/vault`)}/. ${q(vault)}/; }`,
 	)
 
 	await serve(repo, args.budget * 60)

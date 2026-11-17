@@ -220,7 +220,8 @@ impl Model {
                 | HomeLine::Ask(_)
                 | HomeLine::Todo(_)
                 | HomeLine::Rule(_)
-                | HomeLine::Host(_) => return None,
+                | HomeLine::Host(_)
+                | HomeLine::Vault(_) => return None,
             },
             View::Agent(_) | View::Map(_) => {
                 if key == StoreKey::Drop {

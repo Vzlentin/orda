@@ -13,6 +13,7 @@ mod new;
 pub mod note;
 pub mod parley;
 mod preview;
+mod structure;
 mod thread;
 mod wrap;
 
@@ -131,6 +132,11 @@ pub fn draw(frame: &mut Frame, model: &Model) {
                 Vec::new(),
                 thread::KEYS.to_owned(),
             ),
+            StoreView::Breaks(_) => (
+                structure::top(usize::from(width)),
+                Vec::new(),
+                structure::KEYS.to_owned(),
+            ),
         },
     };
     let keys = model.confirming().map_or(keys, Confirming::question);
@@ -187,6 +193,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
                 StoreView::Note(view) => note::draw(frame, body, view, model.index_open()),
                 StoreView::Thread(view) => thread::draw_thread(frame, body, model, view),
                 StoreView::Source(view) => thread::draw_source(frame, body, model, view),
+                StoreView::Breaks(list) => structure::draw(frame, body, model, list),
             },
         }
     }

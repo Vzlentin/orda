@@ -1,6 +1,6 @@
 //! The knowledge screen: one section at a time, the list of the notes of the vault, the rules, the messages or the
-//! people of the store, each with a cursor that it keeps by key; and the views of the store, with the view that `esc`
-//! goes back to.
+//! people of the store, each with a cursor that it keeps by key; the list of the notes that break the structure of the
+//! vault; and the views of the store, with the view that `esc` goes back to.
 
 use std::cmp::Reverse;
 
@@ -152,13 +152,22 @@ impl KnowledgeLine<'_> {
     }
 }
 
-/// A view of the store: the knowledge screen, a note of the vault, a thread, or the source of a rule.
+/// The list of the notes that break the structure of the vault, with the name of the note of its cursor until it
+/// moves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BreakList {
+    cursor: Option<String>,
+}
+
+/// A view of the store: the knowledge screen, a note of the vault, a thread, the source of a rule, or the list of the
+/// notes that break the structure of the vault.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StoreView {
     Knowledge(Knowledge),
     Note(NoteView),
     Thread(ThreadView),
     Source(SourceView),
+    Breaks(BreakList),
 }
 
 impl StoreView {
@@ -166,7 +175,10 @@ impl StoreView {
     pub fn knowledge(&self) -> Option<&Knowledge> {
         match self {
             StoreView::Knowledge(knowledge) => Some(knowledge),
-            StoreView::Note(_) | StoreView::Thread(_) | StoreView::Source(_) => None,
+            StoreView::Note(_)
+            | StoreView::Thread(_)
+            | StoreView::Source(_)
+            | StoreView::Breaks(_) => None,
         }
     }
 
@@ -174,14 +186,28 @@ impl StoreView {
     pub(super) fn knowledge_mut(&mut self) -> Option<&mut Knowledge> {
         match self {
             StoreView::Knowledge(knowledge) => Some(knowledge),
-            StoreView::Note(_) | StoreView::Thread(_) | StoreView::Source(_) => None,
+            StoreView::Note(_)
+            | StoreView::Thread(_)
+            | StoreView::Source(_)
+            | StoreView::Breaks(_) => None,
+        }
+    }
+
+    /// The list of the notes that break the structure, while it is the view, to change.
+    fn breaks_mut(&mut self) -> Option<&mut BreakList> {
+        match self {
+            StoreView::Breaks(list) => Some(list),
+            StoreView::Knowledge(_)
+            | StoreView::Note(_)
+            | StoreView::Thread(_)
+            | StoreView::Source(_) => None,
         }
     }
 
     /// The error of the read of a thread or of the source of a rule.
     pub fn error(&self) -> Option<&str> {
         match self {
-            StoreView::Knowledge(_) | StoreView::Note(_) => None,
+            StoreView::Knowledge(_) | StoreView::Note(_) | StoreView::Breaks(_) => None,
             StoreView::Thread(view) => view.read.error(),
             StoreView::Source(view) => view.read.error(),
         }
@@ -198,6 +224,21 @@ impl Model {
         self.view = View::Store(Box::new(StoreView::Knowledge(Knowledge::default())));
 
         Some(Open::Notes)
+    }
+
+    /// Opens the list of the notes that break the structure of the vault from home, with the cursor on the first one.
+    pub(super) fn open_breaks(&mut self) -> Option<Open> {
+        self.view = View::Store(Box::new(StoreView::Breaks(BreakList::default())));
+
+        None
+    }
+
+    /// The index of the cursor of `list` in the notes that break the structure: the note of its name, else the first.
+    pub fn break_cursor(&self, list: &BreakList) -> usize {
+        self.breaks()
+            .iter()
+            .position(|note| list.cursor.as_ref() == Some(&note.note))
+            .unwrap_or(0)
     }
 
     /// Opens the knowledge screen from home on the rules, with the cursor on the rule `id`, and gives the read of the
@@ -322,8 +363,41 @@ impl Model {
             .copied()
     }
 
+    /// Moves the cursor of the view of the store to the line above or below, if there is one: of the section of the
+    /// knowledge screen, or of the list of the notes that break the structure.
+    pub(super) fn move_store(&mut self, to: Move) {
+        let View::Store(view) = &self.view else {
+            return;
+        };
+        match view.as_ref() {
+            StoreView::Knowledge(_) => self.move_knowledge(to),
+            StoreView::Breaks(list) => {
+                let list = list.clone();
+                self.move_breaks(&list, to);
+            }
+            StoreView::Note(_) | StoreView::Thread(_) | StoreView::Source(_) => {}
+        }
+    }
+
+    /// Moves the cursor of the list of the notes that break the structure, `list`, to the note above or below, if there
+    /// is one.
+    fn move_breaks(&mut self, list: &BreakList, to: Move) {
+        let Some(note) = step(self.break_cursor(list), to)
+            .and_then(|at| self.breaks().get(at))
+            .map(|note| note.note.clone())
+        else {
+            return;
+        };
+
+        if let View::Store(view) = &mut self.view
+            && let Some(list) = view.breaks_mut()
+        {
+            list.cursor = Some(note);
+        }
+    }
+
     /// Moves the cursor of the section of the knowledge screen to the line above or below, if there is one.
-    pub(super) fn move_knowledge(&mut self, to: Move) {
+    fn move_knowledge(&mut self, to: Move) {
         let Some(knowledge) = self.knowledge() else {
             return;
         };
@@ -349,7 +423,7 @@ impl Model {
         match view.as_mut() {
             StoreView::Knowledge(knowledge) => knowledge.section = knowledge.section.turn(turn),
             StoreView::Note(view) => view.tab(turn),
-            StoreView::Thread(_) | StoreView::Source(_) => {}
+            StoreView::Thread(_) | StoreView::Source(_) | StoreView::Breaks(_) => {}
         }
     }
 
@@ -362,7 +436,7 @@ impl Model {
         match view.as_ref() {
             StoreView::Knowledge(_) => self.open_in_knowledge(),
             StoreView::Note(_) => self.follow_link(),
-            StoreView::Thread(_) | StoreView::Source(_) => None,
+            StoreView::Thread(_) | StoreView::Source(_) | StoreView::Breaks(_) => None,
         }
     }
 
@@ -393,14 +467,15 @@ impl Model {
         Some(self.open_thread(ThreadAbove::Knowledge(above), thread, title))
     }
 
-    /// `esc` in a view of the store: the knowledge screen goes back to home, a note to the note before it, the first
-    /// note to the knowledge screen, a thread to the view that opened it, and a source to the knowledge screen.
+    /// `esc` in a view of the store: the knowledge screen and the list of the notes that break the structure go back to
+    /// home, a note to the note before it, the first note to the knowledge screen, a thread to the view that opened it,
+    /// and a source to the knowledge screen.
     pub(super) fn back_store(&mut self) {
         let View::Store(view) = &mut self.view else {
             return;
         };
         let knowledge = match view.as_mut() {
-            StoreView::Knowledge(_) => None,
+            StoreView::Knowledge(_) | StoreView::Breaks(_) => None,
             StoreView::Note(view) => match view.back() {
                 true => return,
                 false => Some(std::mem::take(&mut view.knowledge)),

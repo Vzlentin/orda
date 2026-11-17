@@ -244,7 +244,8 @@ impl Model {
                 | HomeLine::Ask(_)
                 | HomeLine::Store(_)
                 | HomeLine::Rule(_)
-                | HomeLine::Host(_) => None,
+                | HomeLine::Host(_)
+                | HomeLine::Vault(_) => None,
             },
             View::Library(_)
             | View::Map(_)

@@ -2466,6 +2466,84 @@ n new · tab library
  n new · K knowledge · tab library · q quit                                                                                                                     
 ```
 
+## Home with notes that break the structure (40 columns)
+
+```text
+Orda  orda  main             2 needs you
+                                        
+? host    no host: start an agent with n
+? vault   4 notes break the structure:… 
+                                        
+                                        
+                                        
+n new · tab library                     
+```
+
+## Home with notes that break the structure (100 columns)
+
+```text
+ Orda   orda  main                                                                      2 needs you 
+                                                                                                    
+ ?  host      no host: start an agent with n                                                        
+ ?  vault     4 notes break the structure: loose/_index, markdown-link, no-description, no-type     
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ n new · K knowledge · tab library · q quit                                                         
+```
+
+## Home with notes that break the structure (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                  2 needs you 
+                                                                                                                                                                
+ ?  host      no host: start an agent with n                                                                                                                    
+ ?  vault     4 notes break the structure: loose/_index, markdown-link, no-description, no-type                                                                 
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+ n new · K knowledge · tab library · q quit                                                                                                                     
+```
+
+## Notes that break the structure (40 columns)
+
+```text
+vault › structure                       
+                                        
+loose/_index  missing                   
+markdown-link  a Markdown link          
+no-description  no description          
+no-type  no type                        
+                                        
+↑↓ move · esc back                      
+```
+
+## Notes that break the structure (100 columns)
+
+```text
+ vault › structure                                                                                  
+                                                                                                    
+ loose/_index  missing                                                                              
+ markdown-link  a Markdown link                                                                     
+ no-description  no description                                                                     
+ no-type  no type                                                                                   
+                                                                                                    
+ ↑↓ move · esc back                                                                                 
+```
+
+## Notes that break the structure (160 columns)
+
+```text
+ vault › structure                                                                                                                                              
+                                                                                                                                                                
+ loose/_index  missing                                                                                                                                          
+ markdown-link  a Markdown link                                                                                                                                 
+ no-description  no description                                                                                                                                 
+ no-type  no type                                                                                                                                               
+                                                                                                                                                                
+ ↑↓ move · esc back                                                                                                                                             
+```
+
 ## Home with a contract (40 columns)
 
 ```text

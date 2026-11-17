@@ -1,8 +1,8 @@
 //! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number) and of
-//! the Git repository of the project folder, each held action, each open rule, each contract with its place, each
-//! wait, each agent, each open parley with no agent, each open ask with no parley, each run and each open todo of the
-//! project, with its mark, what runs it, its work item, where it is and from `SHORT` columns its age, and the counts of
-//! the top line.
+//! the Git repository of the project folder, each held action, each open rule, the notes that break the structure of
+//! the vault, each contract with its place, each wait, each agent, each open parley with no agent, each open ask with
+//! no parley, each run and each open todo of the project, with its mark, what runs it, its work item, where it is and
+//! from `SHORT` columns its age, and the counts of the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -336,7 +336,9 @@ fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
         HomeLine::Ask(ask) => (ask_place(ask).to_owned(), mark),
         HomeLine::Contract(_, at) if short => (at.as_str().to_owned(), MUTED),
         HomeLine::Contract(_, at) => (format!("contract · {}", at.as_str()), MUTED),
-        HomeLine::Todo(_) | HomeLine::Rule(_) | HomeLine::Host(_) => return None,
+        HomeLine::Todo(_) | HomeLine::Rule(_) | HomeLine::Host(_) | HomeLine::Vault(_) => {
+            return None;
+        }
     };
 
     Some(place)

@@ -36,6 +36,7 @@ mod runs;
 mod sources;
 mod stop;
 mod store;
+mod structure;
 mod support;
 mod term;
 mod terminal;

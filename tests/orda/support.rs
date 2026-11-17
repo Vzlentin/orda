@@ -638,17 +638,27 @@ pub fn ruled_app(sandbox: &Sandbox) -> (Host, App) {
     (host, app)
 }
 
-/// The app of `ruled_app`, with the notes of `tests/fixtures/vault` in its vault: an index, and the notes
-/// `decisions/knowledge` and `decisions/walk`.
+/// The app of `ruled_app`, with the notes of `tests/fixtures/vault` in its vault: an index, and the folder
+/// `decisions` with its index and the notes `decisions/knowledge` and `decisions/walk`, which follow the structure.
 pub fn vault_app(sandbox: &Sandbox) -> (Host, App) {
     let (host, app) = ruled_app(sandbox);
-    let vault = vault_dir(sandbox);
-    for name in ["_index.md", "decisions/knowledge.md", "decisions/walk.md"] {
-        let path = vault.join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::copy(fixture(&format!("vault/{name}")), path).unwrap();
-    }
+    copy_tree(&fixture("vault"), &vault_dir(sandbox));
     (host, app)
+}
+
+/// Copies each file of the folder `from` and of its subfolders into the folder `to`, at the same path, in place of
+/// the file of the same name.
+pub fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let path = entry.unwrap().path();
+        let target = to.join(path.file_name().unwrap());
+        if path.is_dir() {
+            copy_tree(&path, &target);
+        } else {
+            fs::copy(&path, target).unwrap();
+        }
+    }
 }
 
 /// Checks the screens `<name> (40|100|160 columns)` against the app.

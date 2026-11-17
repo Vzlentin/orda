@@ -622,7 +622,10 @@ fn enter_on_a_selected_link_opens_its_note_in_the_vault_and_a_missing_note_gives
     let sandbox = Sandbox::new();
     let vault = sandbox.state.join("orda/projects/orda/vault");
     fs::create_dir_all(vault.join("items")).unwrap();
-    fs::write(vault.join("items/one.md"), "# Item 1\n").unwrap();
+    // A vault that follows its structure, so that home has no vault line.
+    let front = "---\ntype: note\ndescription: The item.\n---\n";
+    fs::write(vault.join("items/one.md"), format!("{front}# Item 1\n")).unwrap();
+    fs::write(vault.join("items/_index.md"), format!("{front}# Items\n")).unwrap();
     let (host, mut app) = open_linked(&sandbox);
 
     press(&mut app, KeyCode::Tab);

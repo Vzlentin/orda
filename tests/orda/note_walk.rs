@@ -322,11 +322,12 @@ fn the_index_gives_an_entry_for_each_list_line_whose_first_link_is_not_a_file() 
 }
 
 #[test]
-fn a_note_has_the_type_of_its_front_matter_and_the_lines_of_its_body() {
+fn a_note_has_the_type_and_the_description_of_its_front_matter_and_the_lines_of_its_body() {
     assert_eq!(
         NoteText::read("---\ntype: 'decision'\ndescription: \"The walk.\"\n---\n# Walk\n\ntext"),
         NoteText {
             kind: Some("decision".to_owned()),
+            description: Some("The walk.".to_owned()),
             body: ["# Walk", "", "text"].map(str::to_owned).to_vec(),
             charts: Vec::new(),
         }
@@ -335,6 +336,7 @@ fn a_note_has_the_type_of_its_front_matter_and_the_lines_of_its_body() {
         NoteText::read("---\nno end\n# Walk"),
         NoteText {
             kind: None,
+            description: None,
             body: ["---", "no end", "# Walk"].map(str::to_owned).to_vec(),
             charts: Vec::new(),
         }

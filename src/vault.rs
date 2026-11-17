@@ -1,19 +1,22 @@
 //! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, the reads of
-//! the names of the notes of the vault, of its index and of a note, the file `vault/rules.md` that Orda writes from the
-//! store, and the local Git repository of the folder and its commits, on a thread of its own.
+//! the names of the notes of the vault, of its index and of a note, the check of the structure of the vault on a thread
+//! of its own, the file `vault/rules.md` that Orda writes from the store, and the local Git repository of the folder and
+//! its commits, on a thread of its own.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::mpsc::{self, Sender};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, SystemTime};
 
 use crate::day::Day;
 use crate::env::{self, Env};
 use crate::model::agent::{Note, Noted};
 use crate::model::store::author_name;
+use crate::model::wiki::structure::{Break, INDEX, breaks};
 use crate::project::{Person, Rule, RuleGroup, Store, grouped};
 
 /// The folders of the folder of a project.
@@ -44,9 +47,24 @@ pub fn directory(env: &Env, project: &str) -> PathBuf {
 /// too, with no `.md`, sorted. It skips each file and folder whose name starts with `.`. A vault that is not there has
 /// no note. Its error has the path.
 pub fn notes(env: &Env, project: &str) -> Result<Vec<String>, String> {
-    let vault = directory(env, project).join("vault");
-    let mut names = Vec::new();
-    let mut folders = vec![vault.clone()];
+    let found = walk(&directory(env, project).join("vault"))?;
+
+    Ok(found.into_iter().map(|found| found.name).collect())
+}
+
+/// A note of the vault as the walk finds it: its name, its length and the time of its last change, which change when
+/// the note changes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Found {
+    name: String,
+    len: u64,
+    modified: Option<SystemTime>,
+}
+
+/// The notes of the folder `vault`, as `notes` says, sorted by name.
+fn walk(vault: &Path) -> Result<Vec<Found>, String> {
+    let mut found = Vec::new();
+    let mut folders = vec![vault.to_owned()];
 
     while let Some(folder) = folders.pop() {
         let failed = |error: io::Error| format!("{}: {error}", folder.display());
@@ -64,19 +82,80 @@ pub fn notes(env: &Env, project: &str) -> Result<Vec<String>, String> {
             if entry.file_type().map_err(failed)?.is_dir() {
                 folders.push(path);
             } else if path.extension().is_some_and(|extension| extension == "md")
-                && let Ok(name) = path.with_extension("").strip_prefix(&vault)
+                && let Ok(name) = path.with_extension("").strip_prefix(vault)
             {
-                names.push(name.to_string_lossy().into_owned());
+                let metadata = entry.metadata().map_err(failed)?;
+                found.push(Found {
+                    name: name.to_string_lossy().into_owned(),
+                    len: metadata.len(),
+                    modified: metadata.modified().ok(),
+                });
             }
         }
     }
 
-    names.sort();
-    Ok(names)
+    found.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(found)
 }
 
-/// The name of the index of a vault, the note `_index.md` at its root.
-const INDEX: &str = "_index";
+/// The time between two looks at the notes of the vault by the check of its structure.
+const POLL: Duration = Duration::from_secs(1);
+
+/// The notes of the vault of a project that break its structure, after a check.
+#[derive(Debug)]
+pub struct Checked {
+    pub project: String,
+    pub breaks: Vec<Break>,
+}
+
+/// The thread that checks the structure of the vault of one project. It ends with its `Checker`.
+#[derive(Debug)]
+pub struct Checker {
+    /// Its drop ends the wait before the next look.
+    _stop: Sender<()>,
+}
+
+/// Starts the check of the structure of the vault of `project`, which sends each result to `reports`. It looks at the
+/// names, the lengths and the times of the notes every `POLL`, and at the start and after each change, it reads every
+/// note and sends the notes that break the structure. An error of a read skips that look.
+pub fn check<M: From<Checked> + Send + 'static>(
+    env: Env,
+    project: String,
+    reports: Sender<M>,
+) -> Checker {
+    let (stop, stopped) = mpsc::channel::<()>();
+
+    thread::spawn(move || {
+        let vault = directory(&env, &project).join("vault");
+        let mut last = None;
+
+        loop {
+            if let Ok(found) = walk(&vault)
+                && last.as_ref() != Some(&found)
+                && let Ok(notes) = found
+                    .iter()
+                    .map(|note| Ok((note.name.clone(), read(&env, &project, &note.name)?)))
+                    .collect::<Result<Vec<_>, String>>()
+            {
+                last = Some(found);
+                let checked = Checked {
+                    project: project.clone(),
+                    breaks: breaks(&notes),
+                };
+                if reports.send(M::from(checked)).is_err() {
+                    return;
+                }
+            }
+
+            match stopped.recv_timeout(POLL) {
+                Err(RecvTimeoutError::Timeout) => {}
+                Ok(()) | Err(RecvTimeoutError::Disconnected) => return,
+            }
+        }
+    });
+
+    Checker { _stop: stop }
+}
 
 /// The names of the notes of the vault of `project`, as `notes` gives them, and the text of its index, when it has
 /// one. Its error has the path.

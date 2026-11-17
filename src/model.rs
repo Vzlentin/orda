@@ -38,7 +38,7 @@ use ask::Ask;
 use agent::{AgentView, Note, Target, Task};
 use contract::{Parley, Stage};
 use edit::{Changes, Part};
-use home::{Answers, Opens};
+use home::{Answers, Opens, Vault};
 pub use home::{HomeKey, HomeLine};
 use knowledge::StoreView;
 use library::Library;
@@ -600,8 +600,8 @@ pub struct Model {
     host: Host,
     /// The watch of the store of the host.
     store: Link<Store>,
-    /// The error of the last Git step of the folder of the project, until a Git step succeeds.
-    vault_git: Option<String>,
+    /// The Git error and the notes that break the structure of the vault of the project.
+    vault: Vault,
     view: View,
     /// The line of the cursor of home, until it moves.
     cursor: Option<HomeKey>,
@@ -650,7 +650,7 @@ impl Model {
             error: None,
             host: Link::default(),
             store: Link::default(),
-            vault_git: None,
+            vault: Vault::default(),
             view: View::Home,
             cursor: None,
             note: None,
@@ -811,7 +811,7 @@ impl Model {
     pub fn move_cursor(&mut self, to: Move) {
         match &mut self.view {
             View::Agent(_) | View::Parley(_) | View::Log(_) => {}
-            View::Store(_) => self.move_knowledge(to),
+            View::Store(_) => self.move_store(to),
             View::New(_) => self.move_new(to),
             View::Preview(_) => self.move_preview(to),
             View::Map(map) => {
@@ -838,8 +838,8 @@ impl Model {
     /// chain and gives the change of its script. An open parley of home with no agent gives the start of a kurultai that
     /// takes it. A contract of home opens its contract screen, with no agent, and gives nothing. An ask of home opens the
     /// ask view, and gives its khan to watch. A draft and a sent message of home open the thread view, an open rule of
-    /// home opens the rules of the knowledge screen on it and gives the read of the notes, and in a view of the store,
-    /// `enter` acts as `open_store` says.
+    /// home the rules of the knowledge screen on it with the read of the notes, the vault line the list of the notes
+    /// that break the structure, and in a view of the store, `enter` acts as `open_store` says.
     /// It gives nothing on a todo and a held action of home, on an agent, on a parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &self.view {
@@ -868,10 +868,8 @@ impl Model {
                     let (thread, title) = (wait.thread.id, wait.title());
                     return Some(self.open_thread(ThreadAbove::Home, thread, title));
                 }
-                Opens::Rule(rule) => {
-                    let id = rule.id;
-                    return Some(self.show_rule(id));
-                }
+                Opens::Rule(rule) => return Some(self.show_rule(rule.id)),
+                Opens::Vault => return self.open_breaks(),
             },
             View::Library(library) => {
                 let lines = library.lines(self.ended());
@@ -955,11 +953,11 @@ impl Model {
     }
 
     /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change shows the runs of
-    /// the last read of that project, or `reading…` until its first read, empties the starts of `R`, the error and the
-    /// Git error, which are of the other project, has no host and no store until the watches start again, closes the
-    /// draft line, and goes back from an agent and from a map to the view that opened the map, or to home from khan,
-    /// from a parley, from a map before a run and from the views of the store. It does nothing when no project is
-    /// there.
+    /// the last read of that project, or `reading…` until its first read, empties the starts of `R`, the error, the Git
+    /// error and the breaks of the vault, which are of the other project, has no host and no store until the watches
+    /// start again, closes the draft line, and goes back from an agent and from a map to the view that opened the map,
+    /// or to home from khan, from a parley, from a map before a run and from the views of the store. It does nothing
+    /// when no project is there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
         if index >= self.projects.len() {
             return false;
@@ -974,7 +972,7 @@ impl Model {
             self.host = Link::default();
             self.store = Link::default();
             self.derive();
-            self.vault_git = None;
+            self.vault = Vault::default();
             self.draft = None;
             self.close_parley();
             self.close_agent();

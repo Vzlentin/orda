@@ -32,7 +32,7 @@ use crate::projects::{self, Error};
 use crate::queue::Queue;
 use crate::runs::{self, Ask, Logged, Opened, Read, Reader};
 use crate::start::{self, Started};
-use crate::vault::{self, Tracked, Writer};
+use crate::vault::{self, Checked, Tracked, Writer};
 use crate::views;
 use crate::watch::{Link, Report, Watcher};
 
@@ -80,6 +80,14 @@ pub enum Message {
     Edited(Edited),
     /// The end of a Git step of the folder of a project.
     Git(Tracked),
+    /// The end of a check of the structure of the vault of a project.
+    Checked(Checked),
+}
+
+impl From<Checked> for Message {
+    fn from(checked: Checked) -> Message {
+        Message::Checked(checked)
+    }
 }
 
 impl From<Tracked> for Message {
@@ -178,19 +186,21 @@ impl From<Report<Update>> for Message {
     }
 }
 
-/// The watches of the tree and of the store of one project.
+/// The watches of the tree and of the store of one project, and the check of the structure of its vault.
 #[derive(Debug)]
 struct Watches {
     tree: Watcher,
     store: Watcher,
+    _vault: vault::Checker,
 }
 
 impl Watches {
-    /// Starts the watches of `project`, which send their reports to `sender`.
+    /// Starts the watches of `project` and the check of its vault, which send their reports to `sender`.
     fn start(env: &Env, project: &str, sender: &Sender<Message>) -> Watches {
         Watches {
             tree: agents::watch(env.clone(), project.to_owned(), sender.clone()),
             store: project::watch(env.clone(), project.to_owned(), sender.clone()),
+            _vault: vault::check(env.clone(), project.to_owned(), sender.clone()),
         }
     }
 }
@@ -795,6 +805,7 @@ impl App {
                 }
                 Message::Note(noted) => self.model.noted(&noted.project, noted.note),
                 Message::Git(tracked) => self.model.vault_git(&tracked.project, tracked.error),
+                Message::Checked(checked) => self.model.checked(&checked.project, checked.breaks),
                 Message::Heard(heard) => self.heard(heard),
                 Message::Unsent(unsent) => {
                     self.model.unsent(&unsent.project, &unsent.to, unsent.error)

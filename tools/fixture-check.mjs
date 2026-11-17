@@ -143,8 +143,27 @@ try {
 			skip: "a fake command or a test script, not stack output",
 		},
 		{
-			files: ["vault/_index.md", "vault/decisions/knowledge.md", "vault/decisions/walk.md"],
+			files: [
+				"vault/_index.md",
+				"vault/decisions/_index.md",
+				"vault/decisions/knowledge.md",
+				"vault/decisions/walk.md",
+			],
 			skip: "hand-written notes of a project vault, not stack output",
+		},
+		{
+			files: [
+				"_index.md",
+				"_log.md",
+				"README.md",
+				"clean.md",
+				"guide/README.md",
+				"loose/note.md",
+				"markdown-link.md",
+				"no-description.md",
+				"no-type.md",
+			].map((name) => `structure/${name}`),
+			skip: "hand-written notes that break the structure of a vault, not stack output",
 		},
 		{
 			files: [
