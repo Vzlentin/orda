@@ -1993,7 +1993,7 @@ n new · tab library
 ```text
 Orda  orda  main             1 needs you
                                         
-? host    protocol: Orda 34, host 30    
+? host    protocol: Orda 35, host 30    
                                         
                                         
 n new · tab library                     
@@ -2004,7 +2004,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                      1 needs you 
                                                                                                     
- ?  host      protocol: Orda 34, host 30                                                            
+ ?  host      protocol: Orda 35, host 30                                                            
                                                                                                     
                                                                                                     
  n new · P page · tab library · q quit                                                              
@@ -2015,7 +2015,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                                                                                  1 needs you 
                                                                                                                                                                 
- ?  host      protocol: Orda 34, host 30                                                                                                                        
+ ?  host      protocol: Orda 35, host 30                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
  n new · P page · tab library · q quit                                                                                                                          
@@ -2344,10 +2344,10 @@ enter rules · tab library
 ```text
 log › drive › path                      
                                         
-14:08:21  path  9m51s  3 calls  6.2 KB …
-14:08:21    ✓ session tester conversati…
-14:08:21    ✓ ask tester  9m51s  6.2 KB…
-14:18:13    ✓ sh printf '%s' '## path 1…
+14:08:21  [drive] path  9m51s  3 calls …
+14:08:21  [drive] session tester conver…
+14:08:21  [drive] ask tester  9m51s  6.…
+14:18:13  [drive] sh printf '%s' '## pa…
                                         
 ↑↓ move · enter call · esc up           
 ```
@@ -2357,10 +2357,10 @@ log › drive › path
 ```text
  log › drive › path                                                                                 
                                                                                                     
- 14:08:21  path  9m51s  3 calls  6.2 KB  s3                                                         
- 14:08:21    ✓ session tester conversation 418  0s  3 B  3f1528d408ae2424.1                         
- 14:08:21    ✓ ask tester  9m51s  6.2 KB  5fc2dd74dac9ac5c.1                                        
- 14:18:13    ✓ sh printf '%s' '## path 1 pass: `Nothing needs you here.` and `n new · P page · tab… 
+ 14:08:21  [drive] path  9m51s  3 calls  6.2 KB  s3                                                 
+ 14:08:21  [drive] session tester conversation 418  0s  3 B  3f1528d408ae2424.1                     
+ 14:08:21  [drive] ask tester  9m51s  6.2 KB  5fc2dd74dac9ac5c.1                                    
+ 14:18:13  [drive] sh printf '%s' '## path 1 pass: `Nothing needs you here.` and `n new · P page ·… 
                                                                                                     
  ↑↓ move · enter call · esc up                                                                      
 ```
@@ -2370,10 +2370,10 @@ log › drive › path
 ```text
  log › drive › path                                                                                                                                             
                                                                                                                                                                 
- 14:08:21  path  9m51s  3 calls  6.2 KB  s3                                                                                                                     
- 14:08:21    ✓ session tester conversation 418  0s  3 B  3f1528d408ae2424.1                                                                                     
- 14:08:21    ✓ ask tester  9m51s  6.2 KB  5fc2dd74dac9ac5c.1                                                                                                    
- 14:18:13    ✓ sh printf '%s' '## path 1 pass: `Nothing needs you here.` and `n new · P page · tab  0s  exit 0  0 B  5456cd0201ef6713.1                         
+ 14:08:21  [drive] path  9m51s  3 calls  6.2 KB  s3                                                                                                             
+ 14:08:21  [drive] session tester conversation 418  0s  3 B  3f1528d408ae2424.1                                                                                 
+ 14:08:21  [drive] ask tester  9m51s  6.2 KB  5fc2dd74dac9ac5c.1                                                                                                
+ 14:18:13  [drive] sh printf '%s' '## path 1 pass: `Nothing needs you here.` and `n new · P page · tab  0s  exit 0  0 B  5456cd0201ef6713.1                     
                                                                                                                                                                 
  ↑↓ move · enter call · esc up                                                                                                                                  
 ```

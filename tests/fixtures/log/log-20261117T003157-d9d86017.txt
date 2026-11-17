@@ -1,0 +1,6 @@
+01:31:57  [drive] start
+01:31:58  [drive] build  7s  0 calls  0 B  s1
+01:32:05  [drive] start  3s  0 calls  0 B  s2
+01:32:09  [drive] path  7m37s  0 calls  0 B  s3
+01:39:46  [drive] report  3s  0 calls  0 B  s4
+01:39:50  [drive] done  7m52s

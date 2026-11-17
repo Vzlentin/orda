@@ -45,9 +45,23 @@ fn drive_map(sandbox: &Sandbox, fixtures: &std::path::Path) -> App {
     app
 }
 
+/// A copy of the fixtures of `log` in which the log of the step `path` has call lines.
+///
+/// `calls-s3.txt` is hand-written in the shape of `workflows log`: under the stack of `tools/stack.json`, each run of
+/// the project `orda` is of an earlier version, and its recorded log has no call lines.
+fn with_calls(sandbox: &Sandbox) -> PathBuf {
+    let fixtures = copy(sandbox, "log");
+    std::fs::rename(
+        fixtures.join("calls-s3.txt"),
+        fixtures.join(format!("log-{RUN}-s3.txt")),
+    )
+    .unwrap();
+    fixtures
+}
+
 /// The app with the log of the step `path` of the drive open, and read.
 fn path_log(sandbox: &Sandbox) -> App {
-    let mut app = drive_map(sandbox, &fixture("log"));
+    let mut app = drive_map(sandbox, &with_calls(sandbox));
     presses(
         &mut app,
         &[KeyCode::Right, KeyCode::Right, KeyCode::Char('l')],
@@ -172,7 +186,7 @@ fn enter_on_a_line_that_names_no_call_does_nothing() {
 #[test]
 fn esc_goes_back_from_a_call_to_its_step_and_from_the_step_to_the_map_on_its_box() {
     let sandbox = Sandbox::new();
-    let mut app = drive_map(&sandbox, &fixture("log"));
+    let mut app = drive_map(&sandbox, &with_calls(&sandbox));
     presses(&mut app, &[KeyCode::Right, KeyCode::Right]);
     let map = app.model().view().clone();
     press(&mut app, KeyCode::Char('l'));
@@ -213,28 +227,47 @@ fn a_log_that_fails_shows_its_error_on_the_key_line() {
 fn a_call_line_ends_with_the_name_of_a_call() {
     for (line, call) in [
         (
-            "14:08:21    ✓ ask tester  9m51s  6.2 KB  5fc2dd74dac9ac5c.1",
+            "14:08:21  [drive] ask tester  9m51s  6.2 KB  5fc2dd74dac9ac5c.1",
             Some("5fc2dd74dac9ac5c.1"),
         ),
         (
-            "14:08:21    ✗ sh x  0s  exit 1  0 B  20261116T130900-0a1b2c3d/5fc2dd74dac9ac5c.12",
+            "14:08:21  [drive] sh x  failed  0s  exit 1  0 B  20261116T130900-0a1b2c3d/5fc2dd74dac9ac5c.12",
             Some("20261116T130900-0a1b2c3d/5fc2dd74dac9ac5c.12"),
         ),
-        ("14:08:21  path  9m51s  3 calls  6.2 KB  s3", None),
-        ("14:08:21    ✓ ask tester  5fc2dd74dac9ac5c", None),
-        ("14:08:21    ✓ ask tester  5FC2DD74DAC9AC5C.1", None),
-        ("14:08:21    ✓ ask tester  5fc2dd74dac9ac5.1", None),
-        ("14:08:21    ✓ ask tester  5fc2dd74dac9ac5c.", None),
-        ("14:08:21    ✓ ask tester  /5fc2dd74dac9ac5c.1", None),
+        (
+            "14:09:00  [ship/rpi] ask planner  running  20261116T130900-0a1b2c3d/0123456789abcdef.1",
+            Some("20261116T130900-0a1b2c3d/0123456789abcdef.1"),
+        ),
+        ("14:08:21  [drive] start", None),
+        ("14:08:21  [drive] path  9m51s  3 calls  6.2 KB  s3", None),
+        ("14:18:13  [drive] done  6m58s", None),
+        ("14:18:13  [drive] | error: the tester failed", None),
+        ("14:08:21  [drive] ask tester  5fc2dd74dac9ac5c", None),
+        ("14:08:21  [drive] ask tester  5FC2DD74DAC9AC5C.1", None),
+        ("14:08:21  [drive] ask tester  5fc2dd74dac9ac5.1", None),
+        ("14:08:21  [drive] ask tester  5fc2dd74dac9ac5c.", None),
+        ("14:08:21  [drive] ask tester  /5fc2dd74dac9ac5c.1", None),
         ("5fc2dd74dac9ac5c.1", None),
     ] {
         assert_eq!(log::call(line), call, "{line}");
     }
 }
 
-/// A copy of the fixtures of `log` in which the run still runs.
+#[test]
+fn no_line_of_a_recorded_run_or_step_log_names_a_call() {
+    let run = std::fs::read_to_string(fixture("log/log-20261117T003157-d9d86017.txt")).unwrap();
+    let step = std::fs::read_to_string(fixture(&format!("log/log-{RUN}-s3.txt"))).unwrap();
+
+    assert!(run.lines().count() > 2);
+    assert_eq!(step.lines().count(), 1);
+    for line in run.lines().chain(step.lines()) {
+        assert_eq!(log::call(line), None, "{line}");
+    }
+}
+
+/// A copy of the fixtures of `with_calls` in which the run still runs.
 fn running(sandbox: &Sandbox) -> PathBuf {
-    let fixtures = copy(sandbox, "log");
+    let fixtures = with_calls(sandbox);
     let ended = r#""state":"done","result":{"status":"passed","code":0}"#;
     replace(&fixtures.join("list.json"), ended, r#""state":"running""#);
     replace(
@@ -251,7 +284,7 @@ fn add_call_line(fixtures: &Path) {
     let text = std::fs::read_to_string(&log).unwrap();
     std::fs::write(
         &log,
-        format!("{text}14:18:16    ◉ sh true  0s  0 B  0123456789abcdef.1\n"),
+        format!("{text}14:18:16  [drive] sh true  running  0 B  0123456789abcdef.1\n"),
     )
     .unwrap();
 }

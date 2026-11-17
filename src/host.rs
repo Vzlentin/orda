@@ -22,7 +22,7 @@ use crate::workflows::Id;
 
 /// The version of the protocol that Orda was written for. Orda sends it in `hello`, and goes on with a host of another
 /// version.
-pub const VERSION: u64 = 34;
+pub const VERSION: u64 = 35;
 
 /// The socket of the host of `project`: `<state>/harness/<project>/host.sock`.
 pub fn socket(env: &Env, project: &str) -> PathBuf {

@@ -118,8 +118,16 @@ try {
 			skip: "harness has no schema for ConversationView and ChildInfo, only TypeScript types",
 		},
 		{
-			files: ["s3", "3f1528d408ae2424.1"].map((name) => `log/log-20261116T130809-20e6ac23-${name}.txt`),
+			files: ["log/log-20261116T130809-20e6ac23-s3.txt", "log/log-20261117T003157-d9d86017.txt"],
 			skip: "workflows log prints plain text, with no schema",
+		},
+		{
+			files: ["log/calls-s3.txt"],
+			skip: "hand-written step log with call lines: each run of the project orda is of an earlier version for this stack, so its log has no call lines",
+		},
+		{
+			files: ["log/log-20261116T130809-20e6ac23-3f1528d408ae2424.1.txt"],
+			skip: "call log recorded with an earlier workflows, in the shape that callText still prints: this stack prints no call of an earlier-version run",
 		},
 		{
 			files: [
