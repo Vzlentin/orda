@@ -7,6 +7,7 @@ pub mod confirm;
 pub mod contract;
 pub mod edit;
 pub mod home;
+pub mod land;
 pub mod library;
 pub mod log;
 pub mod lone;
@@ -244,6 +245,8 @@ pub struct Run {
     pub started: Option<u64>,
     /// What it builds, when its start named it.
     pub serves: Option<Serves>,
+    /// Its branch, when workflows gives one.
+    pub branch: Option<String>,
 }
 
 /// A line of the library: a run that ended.
@@ -331,6 +334,8 @@ pub enum Open {
     Run(Launch),
     /// The resume of the run with this ID from its map.
     Resume(String),
+    /// The land of the run with this ID on `main` from home.
+    Land(String),
     /// The read of a log of a run, for the log view.
     Log(LogRead),
     /// The write of the model of `role` in the table of the folder of the map before a run `id`.
@@ -704,9 +709,9 @@ impl Model {
         library(self.ended())
     }
 
-    /// What the keys do: the draft line first, then the end of a contract or the stop of an agent that waits on home, the
-    /// agent view or the map, then the filter line and the new screen, then the parley view, then the
-    /// list of the rules and the delete that waits on it.
+    /// What the keys do: the draft line first, then the end of a contract, the land of a run or the stop of an agent
+    /// that waits on home, the agent view or the map, then the filter line and the new screen, then the parley view,
+    /// then the list of the rules and the delete that waits on it.
     pub fn mode(&self) -> Mode {
         match &self.view {
             _ if self.draft.is_some() => Mode::Draft,

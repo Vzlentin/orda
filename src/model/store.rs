@@ -6,6 +6,7 @@ use std::borrow::Cow;
 
 use super::confirm::Confirming;
 use super::page::PageLine;
+use super::reply::Submit;
 use super::{HomeKey, HomeLine, Mark, Model, View};
 use crate::host::ParleyEnd;
 use crate::project::{
@@ -193,7 +194,7 @@ impl Model {
         self.store.watched().map_or(&[], |store| &store.persons)
     }
 
-    /// The end of a contract or the stop of an agent that waits for `y`, while it waits.
+    /// The end of a contract, the land of a run or the stop of an agent that waits for `y`, while it waits.
     pub fn confirming(&self) -> Option<&Confirming> {
         self.confirming.as_ref()
     }
@@ -267,17 +268,17 @@ impl Model {
         }
     }
 
-    /// The answer to the confirm: on home, the agent view or the map, the end of the contract or the stop of the agent
-    /// that waits, as its request when `yes`; else the delete of a rule that waits, as `confirm_delete` gives it. The
-    /// end, the stop or the delete no longer waits.
-    pub fn confirm(&mut self, yes: bool) -> Option<Request> {
+    /// The answer to the confirm: on home, the agent view or the map, the end of the contract, the land of the run or
+    /// the stop of the agent that waits, as `Confirming::answer` gives it when `yes`; else the delete of a rule that
+    /// waits, as the request of `confirm_delete`. The end, the land, the stop or the delete no longer waits.
+    pub fn confirm(&mut self, yes: bool) -> Option<Submit> {
         if matches!(self.view, View::Home | View::Agent(_) | View::Map(_))
             && let Some(confirming) = self.confirming.take()
         {
-            return yes.then(|| confirming.request());
+            return yes.then(|| confirming.answer());
         }
 
-        self.confirm_delete(yes)
+        self.confirm_delete(yes).map(Submit::Request)
     }
 }
 

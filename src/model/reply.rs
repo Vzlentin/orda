@@ -83,9 +83,9 @@ impl Draft {
     }
 }
 
-/// What `enter` on the draft line gives: an answer to send, the answer of the user to an ask of the store for the
-/// kurultai `to`, what to open, such as the write of the model of a role, a change of the store, or the note of the
-/// vault of a link of the parley view, by its name.
+/// What `enter` on the draft line or `y` on a confirm gives: an answer to send, the answer of the user to an ask of the
+/// store for the kurultai `to`, what to open, such as the write of the model of a role or the land of a run, a change
+/// of the store, or the note of the vault of a link of the parley view, by its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Submit {
     Reply(Reply),

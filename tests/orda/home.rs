@@ -432,18 +432,20 @@ fn the_key_line_has_only_the_keys_that_act_on_the_line_of_the_cursor() {
     let mut app = start(&sandbox);
     let all = " enter open · n new · P page · t answer · o in Pi · tab library · q quit";
     let no_answer = " enter open · n new · P page · o in Pi · tab library · q quit";
+    let land = " enter open · L land · n new · P page · o in Pi · tab library · q quit";
     let mut keys = Vec::new();
 
-    // A parley, a busy khan, a running run and a run that ended: only the parley takes `t`.
+    // A parley, a busy khan, a running run and a run that ended with a branch: only the parley takes `t`, and only the
+    // run at `not on main` takes `L`.
     for _ in 0..4 {
         keys.push(screen_of(&app, 100, 8)[7].trim_end().to_owned());
         press(&mut app, KeyCode::Down);
     }
 
-    assert_eq!(keys, [all, no_answer, no_answer, no_answer]);
+    assert_eq!(keys, [all, no_answer, no_answer, land]);
     assert_eq!(
         screen_of(&app, 40, 8)[7],
-        format!("{:40}", "enter open · n new · tab library")
+        format!("{:40}", "enter open · L land · tab library")
     );
 }
 

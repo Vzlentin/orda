@@ -6,6 +6,7 @@ use orda::app::App;
 use orda::model::agent::{Leaf, Target};
 use orda::model::map::{Move, Session};
 use orda::model::read::Read;
+use orda::model::reply::Submit;
 use orda::model::store::StoreKey;
 use orda::model::{Mark, Mode, Model, View};
 use orda::project::Request;
@@ -172,7 +173,9 @@ fn the_map_of_an_agent_at_work_has_x_stop_and_its_confirm_screens() {
     assert_eq!(model.store_key(StoreKey::Drop), None);
     assert_eq!(
         model.confirm(true),
-        Some(Request::Stop(Target::Conversation("5094".to_owned())))
+        Some(Submit::Request(Request::Stop(Target::Conversation(
+            "5094".to_owned()
+        ))))
     );
     assert_eq!(model.mode(), Mode::Commands);
 }

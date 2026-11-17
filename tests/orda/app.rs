@@ -118,3 +118,15 @@ fn a_key_with_alt_and_no_ctrl_splits_into_esc_and_the_key() {
         assert_eq!(keys::action(&alt_left, mode), None);
     }
 }
+
+#[test]
+fn capital_l_lands_in_the_commands_and_types_on_a_line() {
+    let l = KeyEvent::new(KeyCode::Char('L'), KeyModifiers::SHIFT);
+
+    assert_eq!(keys::action(&l, Mode::Commands), Some(Action::Land));
+    assert_eq!(
+        keys::action(&l, Mode::Confirm),
+        Some(Action::Confirm(false))
+    );
+    assert_eq!(keys::action(&l, Mode::Letters), Some(Action::Parley('L')));
+}

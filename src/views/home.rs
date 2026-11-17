@@ -30,8 +30,9 @@ const CONTRACT_KEYS: &str = "d done · x drop";
 
 /// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store lines,
 /// the contracts and the open rules, it keeps the order
-/// `enter open · n new · P page · t answer · o in Pi · tab library · q quit` with only the keys that act on the line,
-/// and its short form is `[enter open · ]n new · tab library`.
+/// `enter open · L land · n new · P page · t answer · o in Pi · tab library · q quit` with only the keys that act on
+/// the line, and its short form is `[enter open · ]n new · tab library`, or `enter open · L land · tab library` on a run
+/// to land.
 pub fn keys(model: &Model, short: bool) -> String {
     let line = model.home().get(model.home_cursor()).copied();
 
@@ -44,9 +45,11 @@ pub fn keys(model: &Model, short: bool) -> String {
     if let Some(start) = start {
         return format!("{start}{}", STORE_END[usize::from(short)]);
     }
+    let land = model.landable().is_some();
     let keys = [
         (line.and_then(HomeLine::opens).is_some(), "enter open"),
-        (true, "n new"),
+        (land, "L land"),
+        (!(short && land), "n new"),
         (!short, "P page"),
         (
             !short && line.and_then(HomeLine::answers).is_some(),

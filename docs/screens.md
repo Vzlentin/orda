@@ -2264,6 +2264,96 @@ d done · x drop · tab library
  d done · x drop · enter open · n new · P page · tab library · q quit                                                                                           
 ```
 
+## Home with a run to land (40 columns)
+
+```text
+Orda  orda  main               2 at work
+                                        
+✓ parley  Decide the levels an…  at work
+✓ parley  orda: agents, a…   not on main
+✓ parley  orda: the map of a r…  on main
+◉ ship    Add a name option to he…  plan
+◉ ship    Decide the levels…   implement
+✓ ship    orda: agents, a…   not on main
+                                        
+enter open · L land · tab library       
+```
+
+## Home with a run to land (100 columns)
+
+```text
+ Orda   orda  main                                                                        2 at work 
+                                                                                                    
+ ✓  parley    Decide the levels and shades                                  contract · at work      
+ ✓  parley    orda: agents, a todo and a view                           contract · not on main      
+ ✓  parley    orda: the map of a run                                        contract · on main      
+ ◉  ship      Add a name option to hello.py                                               plan  42m 
+ ◉  ship      Decide the levels and shades                                           implement  42m 
+ ✓  ship      orda: agents, a todo and a view                         judge 1.00 · not on main  42m 
+                                                                                                    
+ enter open · L land · n new · P page · o in Pi · tab library · q quit                              
+```
+
+## Home with a run to land (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                    2 at work 
+                                                                                                                                                                
+ ✓  parley    Decide the levels and shades                                                                                              contract · at work      
+ ✓  parley    orda: agents, a todo and a view                                                                                       contract · not on main      
+ ✓  parley    orda: the map of a run                                                                                                    contract · on main      
+ ◉  ship      Add a name option to hello.py                                                                                                           plan  42m 
+ ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
+ ✓  ship      orda: agents, a todo and a view                                                                                     judge 1.00 · not on main  42m 
+                                                                                                                                                                
+ enter open · L land · n new · P page · o in Pi · tab library · q quit                                                                                          
+```
+
+## Home with a land to confirm (40 columns)
+
+```text
+Orda  orda  main               2 at work
+                                        
+✓ parley  Decide the levels an…  at work
+✓ parley  orda: agents, a…   not on main
+✓ parley  orda: the map of a r…  on main
+◉ ship    Add a name option to he…  plan
+◉ ship    Decide the levels…   implement
+✓ ship    orda: agents, a…   not on main
+                                        
+land ship/orda-agents on main? y/n      
+```
+
+## Home with a land to confirm (100 columns)
+
+```text
+ Orda   orda  main                                                                        2 at work 
+                                                                                                    
+ ✓  parley    Decide the levels and shades                                  contract · at work      
+ ✓  parley    orda: agents, a todo and a view                           contract · not on main      
+ ✓  parley    orda: the map of a run                                        contract · on main      
+ ◉  ship      Add a name option to hello.py                                               plan  42m 
+ ◉  ship      Decide the levels and shades                                           implement  42m 
+ ✓  ship      orda: agents, a todo and a view                         judge 1.00 · not on main  42m 
+                                                                                                    
+ land ship/orda-agents on main? y/n                                                                 
+```
+
+## Home with a land to confirm (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                    2 at work 
+                                                                                                                                                                
+ ✓  parley    Decide the levels and shades                                                                                              contract · at work      
+ ✓  parley    orda: agents, a todo and a view                                                                                       contract · not on main      
+ ✓  parley    orda: the map of a run                                                                                                    contract · on main      
+ ◉  ship      Add a name option to hello.py                                                                                                           plan  42m 
+ ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
+ ✓  ship      orda: agents, a todo and a view                                                                                     judge 1.00 · not on main  42m 
+                                                                                                                                                                
+ land ship/orda-agents on main? y/n                                                                                                                             
+```
+
 ## Library with a built contract (40 columns)
 
 ```text

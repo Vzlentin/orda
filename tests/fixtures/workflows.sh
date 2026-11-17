@@ -4,6 +4,7 @@
 # `sh workflows.sh <dir> log <run> <name>` prints `<dir>/log-<run>-<name>.txt`, with each `/` of the name as `_`, or
 # exits 2 with `workflows: no step|call <name> in <run>` when that file does not exist.
 # `sh workflows.sh <dir> resume <run> ...` writes its arguments to `$HOME/resume.args`, one on each line.
+# `sh workflows.sh <dir> land <run> ...` writes its arguments to `$HOME/land.args`, one on each line.
 # `sh workflows.sh <dir> outline --json` prints `<dir>/outline.json`, and `sh workflows.sh <dir> outline <workflow> --json`
 # prints `<dir>/outline-<workflow>.json`.
 # `sh workflows.sh <dir> <workflow> --background --json ...` starts a run: it writes its arguments to
@@ -59,6 +60,10 @@ log)
 resume)
 	printf '%s\n' "$@" >"$HOME/resume.args"
 	echo "run $2"
+	exit 0
+	;;
+land)
+	printf '%s\n' "$@" >"$HOME/land.args"
 	exit 0
 	;;
 *)

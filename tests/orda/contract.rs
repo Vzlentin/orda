@@ -304,6 +304,7 @@ fn a_run_at_work_wins_over_a_run_not_on_main_and_a_run_on_main() {
         place,
         started: None,
         serves: serves.clone(),
+        branch: None,
     };
     let ended = |id: &str| Ended {
         id: id.to_owned(),
@@ -471,6 +472,7 @@ fn a_run_that_serves_a_todo_has_the_text_of_the_open_todo_else_its_title() {
         place: Place::Status,
         started: None,
         serves: Some(Serves::Todo(todo)),
+        branch: None,
     };
 
     model.read(
@@ -576,7 +578,7 @@ const BUILT: [&str; 3] = [
 
 /// The app of `start_with` with the runs of the fixtures of `built`, which serve the three contracts, and with no open
 /// parley in the store, once the store had the event.
-fn start_built(sandbox: &Sandbox) -> (Served, App) {
+pub fn start_built(sandbox: &Sandbox) -> (Served, App) {
     let (host, mut app) = start_with(sandbox, "built");
     push(
         &host,

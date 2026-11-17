@@ -392,9 +392,10 @@ impl App {
                 self.change(request);
             }
             Some(Action::Confirm(yes)) => {
-                let request = self.model.confirm(yes);
-                self.change(request);
+                let submit = self.model.confirm(yes);
+                self.submit(submit);
             }
+            Some(Action::Land) => self.model.land(),
             Some(Action::Page) => self.model.open_page(),
             Some(Action::Log) => {
                 let open = self.model.open_log();
@@ -610,6 +611,12 @@ impl App {
                 let reader = self.reader.clone();
                 self.queue.run(move |env, sender| {
                     runs::resume(env, project, &id, &reader, sender);
+                });
+            }
+            Some(Open::Land(id)) => {
+                let reader = self.reader.clone();
+                self.queue.run(move |env, sender| {
+                    runs::land(env, project, &id, &reader, sender);
                 });
             }
             Some(Open::Run(launch)) => {

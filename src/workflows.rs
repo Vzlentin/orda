@@ -45,6 +45,9 @@ pub struct ListedRun {
     pub swept: Option<Swept>,
     /// The Git repository of the worktree of the run, if it has one.
     pub repository: Option<PathBuf>,
+    /// The branch of the run, from its result or its worktree, if it has one.
+    #[serde(default)]
+    pub branch: Option<String>,
     /// The step and log lines of the progress of the run.
     pub steps: Vec<String>,
 }
@@ -433,6 +436,12 @@ pub fn resume(env: &Env, project: &Project, id: &str, answer: Option<&str>) -> R
     args.push("--background");
 
     output(env, project, &project.dir, &args).map(|_| ())
+}
+
+/// Lands the branch of the run `id` on `main` in the background, with `workflows land <id> --background`. Its output,
+/// plain text, is not read.
+pub fn land(env: &Env, project: &Project, id: &str) -> Result<(), Error> {
+    output(env, project, &project.dir, &["land", id, "--background"]).map(|_| ())
 }
 
 /// The entries of `workflows outline --json` in `dir`, one for each script, in its order.

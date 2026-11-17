@@ -79,6 +79,7 @@ fn parses_the_recorded_list() {
             serves: None,
             swept: None,
             repository: Some(PathBuf::from("/home/vzl/Dev/orda")),
+            branch: None,
             steps: Vec::new(),
         }
     );

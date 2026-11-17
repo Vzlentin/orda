@@ -86,6 +86,7 @@ fn line(run: ListedRun, started: Option<u64>) -> Option<Run> {
         place,
         started,
         serves: run.serves,
+        branch: run.branch,
     })
 }
 
@@ -436,7 +437,32 @@ pub fn resume<M: From<Noted>>(
     reader: &Reader,
     sender: &Sender<M>,
 ) {
-    match workflows::resume(env, &project, id, None) {
+    let started = workflows::resume(env, &project, id, None);
+    background(started, project, reader, sender);
+}
+
+/// Lands the run `id` of `project` in the background, and waits for the end of `workflows land`. When the land
+/// starts, it asks `reader` to read the runs again. When it fails, it sends the error to `sender`.
+pub fn land<M: From<Noted>>(
+    env: &Env,
+    project: Project,
+    id: &str,
+    reader: &Reader,
+    sender: &Sender<M>,
+) {
+    let started = workflows::land(env, &project, id);
+    background(started, project, reader, sender);
+}
+
+/// Asks `reader` to read the runs again when the run of `project` `started` in the background, else sends the error
+/// to `sender`.
+fn background<M: From<Noted>>(
+    started: Result<(), workflows::Error>,
+    project: Project,
+    reader: &Reader,
+    sender: &Sender<M>,
+) {
+    match started {
         Ok(()) => reader.ask(Ask::Again),
         Err(error) => {
             // The send fails only when the app ended, and then no one waits for the failure.

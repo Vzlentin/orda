@@ -62,7 +62,10 @@ pub enum Action {
     Rule(RuleKey),
     /// Open the log of the step of the box of the cursor of a map.
     Log,
-    /// Answer the confirm of the end of a contract or of the delete of a rule: `true` does it.
+    /// Land the run of the line of the cursor of home on `main`, once confirmed.
+    Land,
+    /// Answer the confirm of the end of a contract, of the land of a run, of the stop of an agent or of the delete of
+    /// a rule: `true` does it.
     Confirm(bool),
 }
 
@@ -89,17 +92,18 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 }
 
 /// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, `tab` sets the other
-/// kind of the edit field of a rule, a character types and `backspace` erases. While the end of a contract, the stop of
-/// an agent or the delete of a rule waits, `y` does it and every other key with no Ctrl and no Alt cancels. On the list
-/// of the rules, `y`, `x`, `t`, `c` and `d` decide, retire, edit, create and delete a rule, and the other keys are
-/// commands. In the other modes, `tab`, `enter`, `esc` and the arrows always give their action. On the filter line and
-/// the work item line, a character types and `backspace` erases. In the parley view, `enter` submits, `1` to `9` select
-/// a project, and another character answers. Else `q` quits, `1` to `9` select a project, `/` opens the filter line,
-/// `o` opens an agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow of the map before a run, `+`
-/// and `-` add a workflow to its chain and remove its last one, `m` sets the model of a role, `p` and `e` open a prompt
-/// and a script in the editor, `s` saves the changes, `y`, `x` and `u` act on a held action or a wait, `d` and `x` end
-/// a contract, `x` stops an agent, `P` opens the page, `r` and `c` open the lists of the rules and the threads, and `l`
-/// opens the log of a box of a map. `Ctrl-C` quits in each mode. Another key with Ctrl or Alt has no action.
+/// kind of the edit field of a rule, a character types and `backspace` erases. While the end of a contract, the land
+/// of a run, the stop of an agent or the delete of a rule waits, `y` does it and every other key with no Ctrl and no
+/// Alt cancels. On the list of the rules, `y`, `x`, `t`, `c` and `d` decide, retire, edit, create and delete a rule,
+/// and the other keys are commands. In the other modes, `tab`, `enter`, `esc` and the arrows always give their action.
+/// On the filter line and the work item line, a character types and `backspace` erases. In the parley view, `enter`
+/// submits, `1` to `9` select a project, and another character answers. Else `q` quits, `1` to `9` select a project,
+/// `/` opens the filter line, `o` opens an agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow
+/// of the map before a run, `+` and `-` add a workflow to its chain and remove its last one, `m` sets the model of a
+/// role, `p` and `e` open a prompt and a script in the editor, `s` saves the changes, `y`, `x` and `u` act on a held
+/// action or a wait, `d` and `x` end a contract, `L` lands a run of home, `x` stops an agent, `P` opens the page, `r`
+/// and `c` open the lists of the rules and the threads, and `l` opens the log of a box of a map. `Ctrl-C` quits in
+/// each mode. Another key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press {
         return None;
@@ -180,6 +184,7 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('r'), Mode::Commands) => Some(Action::List(ListKind::Rules)),
         (KeyCode::Char('c'), Mode::Commands) => Some(Action::List(ListKind::Threads)),
         (KeyCode::Char('l'), Mode::Commands) => Some(Action::Log),
+        (KeyCode::Char('L'), Mode::Commands) => Some(Action::Land),
         _ => None,
     }
 }

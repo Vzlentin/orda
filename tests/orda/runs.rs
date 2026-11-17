@@ -28,6 +28,7 @@ fn run(id: &str, workflow: &str, title: &str, status: Status, place: Place) -> R
         place,
         started: Some(TEN + second * 1000),
         serves: None,
+        branch: None,
     }
 }
 
@@ -93,13 +94,16 @@ fn reads_the_runs_of_home() {
                 status(State::Running),
                 Place::Steps(vec!["research".to_owned()]),
             ),
-            run(
-                "20261110T100002-a1b2c302",
-                "ship",
-                "Add the todo verbs to a script",
-                result(State::Done, Some("shipped"), Some(1.0)),
-                Place::NotOnMain(Some("judge 1.00".to_owned())),
-            ),
+            Run {
+                branch: Some("ship/add-the-todo-verbs".to_owned()),
+                ..run(
+                    "20261110T100002-a1b2c302",
+                    "ship",
+                    "Add the todo verbs to a script",
+                    result(State::Done, Some("shipped"), Some(1.0)),
+                    Place::NotOnMain(Some("judge 1.00".to_owned())),
+                )
+            },
         ]
     );
 }

@@ -190,6 +190,7 @@ fn run(id: &str) -> Run {
         place: Place::Steps(vec!["research".to_owned()]),
         started: None,
         serves: None,
+        branch: None,
     }
 }
 
