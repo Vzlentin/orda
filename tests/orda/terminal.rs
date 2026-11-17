@@ -406,6 +406,49 @@ fn ctrl_c_quits_the_binary_from_the_draft_line() {
 }
 
 #[test]
+fn the_binary_turns_bracketed_paste_on_and_off_at_exit() {
+    let sandbox = Sandbox::new();
+    let mut pty = Pty::spawn(orda_on(&sandbox, "map"));
+
+    pty.wait("home", |rows| rows[0].contains("Orda"));
+    pty.send("q");
+    exits_well(&mut pty);
+
+    let output = String::from_utf8_lossy(&pty.output.lock().unwrap()).into_owned();
+    let on = output.find("\x1b[?2004h").expect("no bracketed paste on");
+    assert!(
+        output[on..].contains("\x1b[?2004l"),
+        "no bracketed paste off after on"
+    );
+}
+
+#[test]
+fn a_paste_in_the_draft_line_types_its_text_and_no_key_of_it_acts() {
+    let sandbox = Sandbox::new();
+    let mut pty = Pty::spawn(orda_on(&sandbox, "home"));
+
+    pty.wait("the waiting run on home", |rows| {
+        rows.iter().any(|row| row.contains("question 3 of 4"))
+    });
+    // The waiting run is below the line of no host.
+    pty.send("\x1b[Bt");
+    pty.wait("the draft line", |rows| {
+        rows[usize::from(HEIGHT) - 1].starts_with(" question 3 of 4")
+    });
+    pty.send("\x1b[200~one\r\ntwo\rq\x1b[201~");
+    pty.wait("the pasted text", |rows| {
+        rows[usize::from(HEIGHT) - 1].contains("question 3 of 4  one two q")
+    });
+    assert_eq!(
+        pty.child.try_wait().unwrap(),
+        None,
+        "orda quit on the paste"
+    );
+    pty.send("\x03");
+    exits_well(&mut pty);
+}
+
+#[test]
 fn an_alt_arrow_and_an_option_character_keep_the_new_screen_open() {
     let sandbox = Sandbox::new();
     let mut pty = Pty::spawn(orda_on(&sandbox, "map"));

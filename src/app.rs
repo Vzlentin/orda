@@ -280,7 +280,8 @@ impl App {
         self.size = size;
     }
 
-    /// Applies the action of `event`. A resize keeps the size of the terminal. A key clears the note. A digit selects
+    /// Applies the action of `event`. A resize keeps the size of the terminal. A paste types in the open field, as
+    /// `Model::paste` says, and is never held. A key clears the note. A digit selects
     /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
     /// the project asks for a read of its runs, watches its tree and its store, and makes its folder. `enter` on a run reads its map on a thread,
     /// `l` on a map and `enter` on a call line of a log read a log on a thread,
@@ -302,6 +303,10 @@ impl App {
             Event::Key(key) => key,
             Event::Resize(columns, rows) => {
                 self.resize(Size::new(*columns, *rows));
+                return Flow::Continue;
+            }
+            Event::Paste(text) => {
+                self.model.paste(text);
                 return Flow::Continue;
             }
             _ => return Flow::Continue,

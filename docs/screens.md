@@ -2978,3 +2978,47 @@ conversation 418: workflows attach 2026…
  418                                                                                                                                                            
  ↑↓ scroll · esc up                                                                                                                                             
 ```
+
+## Field grown (40 columns)
+
+```text
+you said  Keep the old run.             
+          Then land the branch on main, 
+          and close the parley that     
+          asked for it.                 
+```
+
+## Field grown (100 columns)
+
+```text
+you said  Keep the old run.                                                                         
+          Then land the branch on main, and close the parley that asked for it.                     
+```
+
+## Field grown (160 columns)
+
+```text
+you said  Keep the old run.                                                                                                                                     
+          Then land the branch on main, and close the parley that asked for it.                                                                                 
+```
+
+## Field scrolled (40 columns)
+
+```text
+you said  Write the note of the land in 
+          the vault, under decisions.   
+```
+
+## Field scrolled (100 columns)
+
+```text
+you said  Then land the branch on main, and close the parley that asked for it.                     
+          Write the note of the land in the vault, under decisions.                                 
+```
+
+## Field scrolled (160 columns)
+
+```text
+you said  Then land the branch on main, and close the parley that asked for it.                                                                                 
+          Write the note of the land in the vault, under decisions.                                                                                             
+```

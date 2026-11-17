@@ -219,12 +219,7 @@ impl NewView {
 
     /// Applies `edit` to the typed line, and selects the typed line.
     pub(super) fn edit(&mut self, edit: Edit) {
-        match edit {
-            Edit::Type(char) => self.text.push(char),
-            Edit::Erase => {
-                self.text.pop();
-            }
-        }
+        edit.apply(&mut self.text);
         self.item = None;
     }
 }

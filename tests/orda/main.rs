@@ -26,6 +26,7 @@ mod model;
 mod new;
 mod note_walk;
 mod parley;
+mod paste;
 mod pi;
 mod preview;
 mod project;

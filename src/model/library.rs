@@ -1,7 +1,7 @@
 //! The library: the runs that ended, with the cursor and the filter line of its view.
 
 use super::map::Move;
-use super::{Ended, Model, View, library, step};
+use super::{Edit, Ended, Model, View, library, step};
 
 /// The library: the run ID of its cursor, and the text of its filter line while the line is open.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -56,17 +56,10 @@ impl Library {
         self.filter = None;
     }
 
-    /// Types `char` at the end of the open filter line.
-    pub(super) fn type_char(&mut self, char: char) {
+    /// Applies `edit` to the open filter line. It does nothing when the filter line is closed.
+    pub(super) fn edit(&mut self, edit: Edit) {
         if let Some(filter) = &mut self.filter {
-            filter.push(char);
-        }
-    }
-
-    /// Erases the last character of the open filter line.
-    pub(super) fn erase(&mut self) {
-        if let Some(filter) = &mut self.filter {
-            filter.pop();
+            edit.apply(filter);
         }
     }
 }

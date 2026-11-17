@@ -6,6 +6,7 @@ pub mod chain;
 pub mod confirm;
 pub mod contract;
 pub mod edit;
+pub mod field;
 pub mod home;
 pub mod knowledge;
 pub mod land;
@@ -781,20 +782,12 @@ impl Model {
     /// line of the new screen. It does nothing in another view.
     pub fn edit(&mut self, edit: Edit) {
         if let Some(draft) = &mut self.draft {
-            match edit {
-                Edit::Type(char) => draft.text.push(char),
-                Edit::Erase => {
-                    draft.text.pop();
-                }
-            }
+            edit.apply(&mut draft.text);
             return;
         }
 
         match &mut self.view {
-            View::Library(library) => match edit {
-                Edit::Type(char) => library.type_char(char),
-                Edit::Erase => library.erase(),
-            },
+            View::Library(library) => library.edit(edit),
             View::New(view) => view.edit(edit),
             View::Home
             | View::Map(_)

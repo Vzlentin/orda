@@ -8,9 +8,11 @@ use std::time::Duration;
 use orda::app::{App, Flow};
 use orda::env::Env;
 use orda::views;
-use ratatui::DefaultTerminal;
+use ratatui::backend::CrosstermBackend;
+use ratatui::crossterm::event::{DisableBracketedPaste, EnableBracketedPaste};
 use ratatui::crossterm::terminal::{Clear, ClearType, EnterAlternateScreen, enable_raw_mode};
 use ratatui::crossterm::{event, execute};
+use ratatui::{DefaultTerminal, Terminal};
 
 /// The usage line, the same as in `README.md` and `docs/spec.md`.
 const USAGE: &str = "usage: orda [<project>]";
@@ -49,14 +51,43 @@ fn main() -> ExitCode {
     }
 }
 
-/// Checks the projects before the terminal changes, and restores the terminal before an error of the loop returns.
+/// Checks the projects before the terminal changes, and gives the terminal back before an error of the loop returns,
+/// also on a panic.
 fn start(arg: Option<&str>) -> Result<(), Box<dyn Error>> {
     let mut app = App::start(Env::read()?, arg)?;
 
-    let result = ratatui::try_init().and_then(|mut terminal| run(&mut terminal, &mut app));
-    ratatui::restore();
+    leave_on_panic();
+    let result = take().and_then(|()| {
+        let mut terminal = Terminal::new(CrosstermBackend::new(stdout()))?;
+        run(&mut terminal, &mut app)
+    });
+    let left = leave();
+    result?;
 
-    Ok(result?)
+    Ok(left?)
+}
+
+/// Takes the terminal: raw mode, the alternate screen, and bracketed paste on.
+fn take() -> io::Result<()> {
+    enable_raw_mode()?;
+    execute!(stdout(), EnterAlternateScreen, EnableBracketedPaste)
+}
+
+/// Gives the terminal back: bracketed paste off, then the restore of ratatui, which it does also when paste off fails.
+fn leave() -> io::Result<()> {
+    let paste = execute!(stdout(), DisableBracketedPaste);
+    ratatui::try_restore()?;
+    paste
+}
+
+/// Gives the terminal back on a panic, before the hook that was set before prints the panic.
+fn leave_on_panic() {
+    let before = std::panic::take_hook();
+
+    std::panic::set_hook(Box::new(move |info| {
+        let _ = leave();
+        before(info);
+    }));
 }
 
 fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
@@ -76,13 +107,14 @@ fn run(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
     }
 }
 
-/// Leaves the screen to the editor of `Flow::Edit`, then takes it again, clears it, and empties the last frame so that
-/// the next draw draws it all. `Terminal::clear` is not used, as it asks the terminal for the cursor position.
+/// Gives the terminal to the editor of `Flow::Edit`, then takes it again, clears the screen, and empties the last frame
+/// so that the next draw draws it all. `Terminal::clear` is not used, as it asks the terminal for the cursor position.
+/// Bracketed paste is off while the editor runs.
 fn edit(terminal: &mut DefaultTerminal, app: &mut App) -> io::Result<()> {
-    ratatui::try_restore()?;
+    leave()?;
     app.edit();
-    enable_raw_mode()?;
-    execute!(stdout(), EnterAlternateScreen, Clear(ClearType::All))?;
+    take()?;
+    execute!(stdout(), Clear(ClearType::All))?;
     terminal.swap_buffers();
 
     Ok(())
