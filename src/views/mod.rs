@@ -2,6 +2,7 @@
 
 pub mod agent;
 mod boxes;
+mod flowchart;
 mod home;
 mod knowledge;
 mod library;

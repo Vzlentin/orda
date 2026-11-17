@@ -11,6 +11,7 @@ mod contract;
 mod day;
 mod drive;
 mod edit;
+mod flowchart;
 mod frame;
 mod git;
 mod home;

@@ -1,5 +1,5 @@
 //! The boxes of a level of a map in a row, or below 60 columns the lines of a list: what the map of a run and the map
-//! before a run share.
+//! before a run share, and the border of a box that a flowchart of a note shares with them.
 
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -138,10 +138,7 @@ fn draw_box(buffer: &mut Buffer, placed: &Placed, cursor: Cursor) {
     } else {
         BorderType::Rounded
     };
-    Block::bordered()
-        .border_type(border)
-        .border_style(style(placed))
-        .render(rect, buffer);
+    outline(buffer, rect, border, style(placed));
 
     let row = |line: usize| rect.y + 1 + u16::try_from(line).unwrap_or(u16::MAX);
 
@@ -153,6 +150,14 @@ fn draw_box(buffer: &mut Buffer, placed: &Placed, cursor: Cursor) {
         let inside = Rect::new(rect.x + 1, row(line), rect.width.saturating_sub(2), 1);
         buffer.set_style(inside, SELECTED);
     }
+}
+
+/// Draws the border of a box at `rect` in `buffer`, of the type `border` and in the style `style`.
+pub(super) fn outline(buffer: &mut Buffer, rect: Rect, border: BorderType, style: Style) {
+    Block::bordered()
+        .border_type(border)
+        .border_style(style)
+        .render(rect, buffer);
 }
 
 /// Whether `placed` has `cursor`: a muted box never has it.

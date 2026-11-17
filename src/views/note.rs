@@ -1,11 +1,13 @@
-//! A note of the vault: its place in the vault and its type on the top line, and its body with its marks and its links, wrapped at 96 columns at most and scrolled, with the index of the
-//! vault on its left when it is unfolded and the view is not short.
+//! A note of the vault: its place in the vault and its type on the top line, and its body with its marks, its links and
+//! its flowcharts, wrapped at 96 columns at most and scrolled, with the index of the vault on its left when it is
+//! unfolded and the view is not short.
 
 use ratatui::Frame;
 use ratatui::layout::{Rect, Size};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
+use super::flowchart;
 use super::marks::{self, Links};
 use super::{MUTED, SHORT, cut, draw_rows, path_spans, reading, tail_spans};
 use crate::model::note_walk::NoteView;
@@ -119,12 +121,27 @@ fn draw_index(frame: &mut Frame, area: Rect, view: &NoteView) {
 }
 
 /// The lines of the note of `view` in `width` columns, wrapped at `WRAP` columns at most: `reading…` until its text
-/// comes, else its body.
+/// comes, else its body, with each flowchart that `flowchart::draw` draws in place of its block.
 fn lines(view: &NoteView, width: usize) -> Vec<Line<'static>> {
     let Some(text) = &view.page.text else {
         return vec![reading()];
     };
     let width = width.min(WRAP);
     let links = &mut Links::among(view.page.link, view.knowledge.notes());
-    marks::note(text.body.iter().map(String::as_str), width, links)
+    let marked = |lines: &[String], links: &mut Links| {
+        marks::note(lines.iter().map(String::as_str), width, links)
+    };
+    let mut rows = Vec::new();
+    let mut at = 0;
+
+    for chart in &text.charts {
+        rows.extend(marked(&text.body[at..chart.lines.start], links));
+        rows.extend(
+            flowchart::draw(&chart.flowchart, width)
+                .unwrap_or_else(|| marked(&text.body[chart.lines.clone()], links)),
+        );
+        at = chart.lines.end;
+    }
+    rows.extend(marked(&text.body[at..], links));
+    rows
 }

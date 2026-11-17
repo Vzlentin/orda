@@ -13,8 +13,8 @@ use ratatui::layout::Size;
 use ratatui::style::{Modifier, Style};
 
 use crate::support::{
-    Sandbox, check_screens, draw, press, presses, ruled_app, screen_of, shift_tab, shown_knowledge,
-    terminal, vault_app, vault_dir,
+    Sandbox, check_screens, draw, fixture, press, presses, ruled_app, screen_of, shift_tab,
+    shown_knowledge, terminal, vault_app, vault_dir,
 };
 
 /// The note of the walk that `app` shows.
@@ -328,6 +328,7 @@ fn a_note_has_the_type_of_its_front_matter_and_the_lines_of_its_body() {
         NoteText {
             kind: Some("decision".to_owned()),
             body: ["# Walk", "", "text"].map(str::to_owned).to_vec(),
+            charts: Vec::new(),
         }
     );
     assert_eq!(
@@ -335,6 +336,132 @@ fn a_note_has_the_type_of_its_front_matter_and_the_lines_of_its_body() {
         NoteText {
             kind: None,
             body: ["---", "no end", "# Walk"].map(str::to_owned).to_vec(),
+            charts: Vec::new(),
         }
     );
+}
+
+/// The app of `note_app` on the note `decisions/walk` with the body `body` after its heading, then its link back.
+fn chart_app(sandbox: &Sandbox, body: &str) -> App {
+    let mut app = note_app(sandbox);
+    fs::write(
+        vault_dir(sandbox).join("decisions/walk.md"),
+        format!("# Walk\n\n{body}\nBack to [[decisions/knowledge]].\n"),
+    )
+    .unwrap();
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Enter]);
+    assert_eq!(walk(&app).page.name, "decisions/walk");
+    app
+}
+
+/// The text of the fixture `flowchart/<name>.md`.
+fn chart_fixture(name: &str) -> String {
+    fs::read_to_string(fixture(&format!("flowchart/{name}.md"))).unwrap()
+}
+
+#[test]
+fn a_flowchart_draws_as_boxes_when_the_note_has_60_columns() {
+    let sandbox = Sandbox::new();
+    let mut app = note_app(&sandbox);
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Enter]);
+    assert_eq!(walk(&app).page.name, "decisions/walk");
+    check_screens(&app, "Note with a flowchart");
+
+    // With the index, the note of 100 columns has 68, and the chart needs more: it shows as typed.
+    press(&mut app, KeyCode::Char('B'));
+    let rows = screen_of(&app, 100, 40);
+    assert!(
+        rows.iter().any(|row| row.contains("flowchart LR")),
+        "{rows:#?}"
+    );
+    assert!(!rows.iter().any(|row| row.contains('╭')), "{rows:#?}");
+}
+
+#[test]
+fn a_flowchart_from_top_to_bottom_draws_its_layers_as_rows() {
+    let sandbox = Sandbox::new();
+    let app = chart_app(&sandbox, &chart_fixture("parley"));
+    let rows = screen_of(&app, 100, 60);
+    let row = |text: &str| {
+        rows.iter()
+            .position(|row| row.contains(text))
+            .unwrap_or_else(|| panic!("no {text} in {rows:#?}"))
+    };
+
+    assert!(
+        !rows
+            .iter()
+            .any(|row| row.contains("flowchart TB") || row.contains("```"))
+    );
+    assert!(row("│ record.md in the │") < row("│ render.mjs │"));
+    assert!(row("│ render.mjs │") < row("│ one HTML page with │"));
+    assert!(row("│ one HTML page with │") < row("│ Radius: Copy │"));
+    assert_eq!(row("│ Radius: Copy │"), row("│ tmp and open: Copy │"));
+}
+
+#[test]
+fn a_diagram_that_does_not_draw_shows_as_typed() {
+    let cycle = "```mermaid\nflowchart LR\n  A --> B\n  B --> A\n```\n";
+    let blocks = [
+        chart_fixture("parley-sequence"),
+        chart_fixture("pi-install"),
+        cycle.to_owned(),
+    ];
+
+    for block in blocks {
+        let sandbox = Sandbox::new();
+        let app = chart_app(&sandbox, &block);
+        let rows = screen_of(&app, 100, 40);
+
+        for line in block.lines() {
+            assert!(
+                rows.iter().any(|row| row.trim_end() == format!(" {line}")),
+                "no {line:?} in {rows:#?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn arrows_scroll_a_note_to_the_last_row_of_its_flowchart() {
+    let sandbox = Sandbox::new();
+    let mut app = note_app(&sandbox);
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Enter]);
+    app.resize(Size::new(100, 12));
+    presses(&mut app, &[KeyCode::Down; 30]);
+
+    let rows = screen_of(&app, 100, 12);
+    assert!(
+        rows.iter().any(|row| row.contains("╰───── hs.charge ─┤")),
+        "{rows:#?}"
+    );
+    assert!(
+        rows.iter()
+            .any(|row| row.contains("Back to decisions/knowledge.")),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn wide_characters_in_a_box_and_in_a_link_text_keep_the_borders_in_line() {
+    let sandbox = Sandbox::new();
+    let block =
+        "```mermaid\nflowchart LR\n  A[日本語 text] -->|ラベル| B[ok]\n  C[éa] --> B\n```\n";
+    let app = chart_app(&sandbox, block);
+    let rows = screen_of(&app, 100, 20);
+    // Each cell of the screen is one character of its row, also the cell that a wide character hides.
+    let cells: Vec<Vec<char>> = rows.iter().map(|row| row.chars().collect()).collect();
+    let at = |row: usize, glyph: char| cells[row].iter().position(|&cell| cell == glyph);
+    let text = rows
+        .iter()
+        .position(|row| row.contains('日'))
+        .unwrap_or_else(|| panic!("no box in {rows:#?}"));
+
+    assert!(rows[text].contains("ラ"), "{rows:#?}");
+    assert_eq!(at(text, '├'), at(text - 1, '╮'), "{rows:#?}");
+    assert_eq!(at(text, '├'), at(text + 1, '╯'), "{rows:#?}");
+    let into = at(text, '┤').unwrap_or_else(|| panic!("no port into ok in {rows:#?}"));
+    let top = cells[text - 1][into..].iter().position(|&cell| cell == '╭');
+    assert_eq!(top, Some(0), "{rows:#?}");
+    assert!(rows[text].trim_end().ends_with("┤ ok │"), "{rows:#?}");
 }

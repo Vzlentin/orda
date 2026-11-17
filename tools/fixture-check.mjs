@@ -147,6 +147,18 @@ try {
 			skip: "hand-written notes of a project vault, not stack output",
 		},
 		{
+			files: [
+				"flowchart/headstart-v2.md",
+				"flowchart/ipython-toolkit.md",
+				"flowchart/parley-sequence.md",
+				"flowchart/parley.md",
+				"flowchart/pi-install.md",
+				"flowchart/stack-delivery-plan.md",
+				"flowchart/subagent-push.md",
+			],
+			skip: "Mermaid blocks copied from notes of the vault, not stack output",
+		},
+		{
 			files: ["campaign", "fix", "implement", "judge", "optimize", "rpi", "ship", "thermoloop"].map(
 				(name) => `scripts/${name}.js`,
 			),

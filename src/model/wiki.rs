@@ -1,7 +1,9 @@
 //! The text of a note of the vault and its wiki links: `[[note]]`, `[[note|text]]` and `[[note\|text]]` in a note, an
 //! ask, a goal or a term, the note of the vault that each one names, and the text that it shows; the front matter and
 //! the body of a note, the entries of the index `_index.md`, the note that a link names among the notes of the vault,
-//! and the selected link of a view after `tab`.
+//! the selected link of a view after `tab`, and the flowcharts of a note (see `flowchart`).
+
+pub mod flowchart;
 
 use std::ops::Range;
 use std::path::Path;
@@ -165,16 +167,19 @@ pub fn note_links<'a>(body: impl IntoIterator<Item = &'a str>, notes: &[String])
         .collect()
 }
 
-/// A note of the vault: the type of its front matter, when it has one, and the lines of its body.
+/// A note of the vault: the type of its front matter, when it has one, the lines of its body, and the flowcharts of
+/// its body.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NoteText {
     pub kind: Option<String>,
     pub body: Vec<String>,
+    pub charts: Vec<flowchart::Chart>,
 }
 
 impl NoteText {
     /// The note of `text`. Its front matter is the lines between a first line `---` and the next line `---`, its `type:`
-    /// line gives the type, with no quotes around it. The body is the lines after it.
+    /// line gives the type, with no quotes around it. The body is the lines after it, and its flowcharts are the
+    /// blocks that `flowchart::charts` reads.
     pub fn read(text: &str) -> NoteText {
         let lines: Vec<&str> = text.lines().collect();
         let end = (lines.first() == Some(&"---"))
@@ -182,10 +187,7 @@ impl NoteText {
             .flatten()
             .map(|at| at + 1);
         let Some(end) = end else {
-            return NoteText {
-                kind: None,
-                body: lines.into_iter().map(str::to_owned).collect(),
-            };
+            return NoteText::of(None, &lines);
         };
 
         let field = |key: &str| {
@@ -198,12 +200,17 @@ impl NoteText {
                 )
             })
         };
+        NoteText::of(field("type:"), &lines[end + 1..])
+    }
+
+    /// The note of the type `kind` and the body `body`, with its flowcharts.
+    fn of(kind: Option<String>, body: &[&str]) -> NoteText {
+        let body: Vec<String> = body.iter().map(|line| (*line).to_owned()).collect();
+
         NoteText {
-            kind: field("type:"),
-            body: lines[end + 1..]
-                .iter()
-                .map(|line| (*line).to_owned())
-                .collect(),
+            kind,
+            charts: flowchart::charts(&body),
+            body,
         }
     }
 }
