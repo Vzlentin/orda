@@ -649,7 +649,7 @@ fn enter_on_a_selected_link_opens_its_note_in_the_vault_and_a_missing_note_gives
     let View::Store(view) = app.model().view() else {
         panic!("no note: {:?}", app.model().view());
     };
-    let StoreView::Note(view) = view.as_ref() else {
+    let StoreView::Note(view) = view.top() else {
         panic!("no note: {view:?}");
     };
     assert_eq!(view.page.name, "items/one");

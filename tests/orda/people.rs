@@ -38,7 +38,7 @@ fn page_body(model: &Model) -> Vec<String> {
     let View::Store(view) = model.view() else {
         return Vec::new();
     };
-    let StoreView::Note(walk) = view.as_ref() else {
+    let StoreView::Note(walk) = view.top() else {
         return Vec::new();
     };
     walk.page
@@ -184,7 +184,7 @@ fn tab_on_a_person_page_selects_its_threads_and_esc_from_a_thread_goes_back_to_t
     wait_until(
         &mut app,
         "the thread",
-        |model| matches!(model.view(), View::Store(view) if matches!(view.as_ref(), StoreView::Thread(_))),
+        |model| matches!(model.view(), View::Store(view) if matches!(view.top(), StoreView::Thread(_))),
     );
     assert_eq!(trimmed(&app)[0], " thread  Sam, Benoit · send window");
 
@@ -199,7 +199,7 @@ fn tab_on_a_person_page_selects_its_threads_and_esc_from_a_thread_goes_back_to_t
     wait_until(
         &mut app,
         "the thread",
-        |model| matches!(model.view(), View::Store(view) if matches!(view.as_ref(), StoreView::Thread(_))),
+        |model| matches!(model.view(), View::Store(view) if matches!(view.top(), StoreView::Thread(_))),
     );
     assert_eq!(trimmed(&app)[0], " thread  Sam, Benoit · kickoff");
     presses(&mut app, &[KeyCode::Esc, KeyCode::Esc]);
@@ -329,7 +329,7 @@ fn shown_thread(model: &Model) -> Option<&ThreadView> {
     let View::Store(view) = model.view() else {
         return None;
     };
-    match view.as_ref() {
+    match view.top() {
         StoreView::Thread(view) => Some(view),
         _ => None,
     }

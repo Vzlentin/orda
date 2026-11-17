@@ -1,12 +1,10 @@
 //! The thread view, with the messages of a thread that a read gives, its list of persons: those to add to it with `+`,
 //! or those of the thread to pick the author of a message with `r`, and the open of a thread that a `thread add`
-//! started; and the view of the source of a rule, with its message from the read of the thread of the rule, each with
-//! the view that it goes back to.
+//! started; and the view of the source of a rule, with its message from the read of the thread of the rule.
 
 use super::agent::Note;
-use super::knowledge::{Knowledge, StoreView};
+use super::knowledge::StoreView;
 use super::map::Move;
-use super::note_walk::NoteView;
 use super::read::Read;
 use super::store::thread_title;
 use super::{Model, Open, View, step};
@@ -15,20 +13,10 @@ use crate::project::{Author, Message, Person, Rule, Thread, ThreadMessages};
 /// The hint of `+` on a thread that has every person of the store.
 const NO_PERSON: &str = "no person to add";
 
-/// The view that the thread view goes back to.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ThreadAbove {
-    Home,
-    Knowledge(Knowledge),
-    /// The walk on a person page, which shows the thread among the threads of its person.
-    Note(Box<NoteView>),
-}
-
 /// The thread view: the thread `thread`, with its title from the store, the read of its messages, and its list of
 /// persons while it is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThreadView {
-    pub above: ThreadAbove,
     pub thread: u64,
     pub title: String,
     pub read: Read<ThreadMessages>,
@@ -52,12 +40,10 @@ pub struct PersonList {
     pub cursor: Option<u64>,
 }
 
-/// The view of the source `source` of the rule named `name`, with the knowledge screen that it goes back to, the thread of
-/// the source when the rule has one, and the read of its message: the message, or none when the rule has no thread or
+/// The view of the source `source` of the rule named `name`, with the thread of the source when the rule has one, and the read of its message: the message, or none when the rule has no thread or
 /// its thread does not have it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceView {
-    pub knowledge: Knowledge,
     pub name: String,
     pub source: u64,
     pub thread: Option<u64>,
@@ -70,15 +56,15 @@ impl Model {
         thread_title(thread, self.persons())
     }
 
-    /// Opens the thread view of the thread `thread` with `title`, above `above`, and gives its read.
-    pub(super) fn open_thread(&mut self, above: ThreadAbove, thread: u64, title: String) -> Open {
-        self.view = View::Store(Box::new(StoreView::Thread(ThreadView {
-            above,
+    /// Opens the thread view of the thread `thread` with `title` above the view of the store that shows, or from home
+    /// alone, and gives its read.
+    pub(super) fn open_thread(&mut self, thread: u64, title: String) -> Open {
+        self.push_store(StoreView::Thread(ThreadView {
             thread,
             title,
             read: Read::Reading,
             list: None,
-        })));
+        }));
 
         Open::Thread(thread)
     }
@@ -89,14 +75,13 @@ impl Model {
         if self.draft.is_some() || self.confirming.is_some() {
             return None;
         }
-        let above = match self.shown_store(project)? {
-            StoreView::Knowledge(knowledge) => ThreadAbove::Knowledge(knowledge.clone()),
-            StoreView::Note(walk) => ThreadAbove::Note(Box::new(walk.clone())),
+        match self.shown_store(project)? {
+            StoreView::Knowledge(_) | StoreView::Note(_) => {}
             StoreView::Thread(_) | StoreView::Source(_) | StoreView::Breaks(_) => return None,
-        };
+        }
         let title = self.thread_title(thread);
 
-        Some(self.open_thread(above, thread.id, title))
+        Some(self.open_thread(thread.id, title))
     }
 
     /// `+`: on the chain of a map before a run, opens the list of the workflows to add, as `open_adding` says, and on
@@ -111,17 +96,11 @@ impl Model {
 
     /// The thread view, while it is the view.
     pub(super) fn thread_view(&self) -> Option<&ThreadView> {
-        match &self.view {
-            View::Store(view) => view.thread(),
-            _ => None,
-        }
+        self.store_view()?.thread()
     }
 
     pub(super) fn thread_view_mut(&mut self) -> Option<&mut ThreadView> {
-        match &mut self.view {
-            View::Store(view) => view.thread_mut(),
-            _ => None,
-        }
+        self.store_view_mut()?.thread_mut()
     }
 
     /// The persons of the store for `purpose` on the thread of `view`, in the order of the people: for `Join` those
@@ -234,22 +213,22 @@ impl Model {
         }
     }
 
-    /// Opens the view of the source of `rule` above `knowledge`, and gives the read of the thread of the rule. A rule with a
-    /// source and no thread opens the view with no message and gives nothing, and a rule with no source opens nothing.
-    pub(super) fn open_source(&mut self, knowledge: Knowledge, rule: &Rule) -> Option<Open> {
+    /// Opens the view of the source of `rule` above the view of the store that shows, and gives the read of the thread
+    /// of the rule. A rule with a source and no thread opens the view with no message and gives nothing, and a rule
+    /// with no source opens nothing.
+    pub(super) fn open_source(&mut self, rule: &Rule) -> Option<Open> {
         let source = rule.source?;
         let read = match rule.thread {
             Some(_) => Read::Reading,
             None => Read::Ready(Box::new(None)),
         };
 
-        self.view = View::Store(Box::new(StoreView::Source(SourceView {
-            knowledge,
+        self.push_store(StoreView::Source(SourceView {
             name: rule.name.clone(),
             source,
             thread: rule.thread,
             read,
-        })));
+        }));
         rule.thread.map(Open::Thread)
     }
 
@@ -258,11 +237,8 @@ impl Model {
         if project != self.project().name {
             return None;
         }
-        let View::Store(view) = &mut self.view else {
-            return None;
-        };
 
-        Some(view.as_mut())
+        self.store_view_mut()
     }
 
     /// Takes the read of the thread `thread` of `project`: its messages, or its error. It takes it only while the

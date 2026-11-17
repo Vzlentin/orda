@@ -25,6 +25,7 @@ pub mod reply;
 pub mod rules;
 pub mod runs;
 pub mod scroll;
+pub mod stack;
 pub mod stop;
 pub mod store;
 pub mod thread;
@@ -43,7 +44,6 @@ use contract::{Parley, Stage};
 use edit::{Changes, Part};
 use home::{Answers, Opens, Vault};
 pub use home::{HomeKey, HomeLine};
-use knowledge::StoreView;
 use library::Library;
 use log::{LogRead, LogView};
 use lone::LoneAsk;
@@ -53,7 +53,7 @@ use parley::{ParleyState, ParleyView, ViewStage};
 use preview::{Fields, Launch, Preview};
 use reply::Draft;
 use runs::{Kept, RunStart};
-use thread::ThreadAbove;
+use stack::Stack;
 use todo::{Classifier, Todo, sort};
 use walk::{Map, Origin};
 
@@ -313,8 +313,8 @@ pub enum View {
     New(Box<NewView>),
     /// The map before a run of a workflow, from the new screen.
     Preview(Box<Preview>),
-    /// The knowledge screen, a thread or the source of a rule.
-    Store(Box<StoreView>),
+    /// The views of the store: the knowledge screen, a note, a thread, the source of a rule or the breaks of the vault.
+    Store(Box<Stack>),
 }
 
 /// What `enter` opens, for the app to read.
@@ -868,7 +868,7 @@ impl Model {
                 }
                 Opens::Wait(wait) => {
                     let (thread, title) = (wait.thread.id, wait.title());
-                    return Some(self.open_thread(ThreadAbove::Home, thread, title));
+                    return Some(self.open_thread(thread, title));
                 }
                 Opens::Rule(rule) => return Some(self.show_rule(rule.id)),
                 Opens::Vault => return self.open_breaks(),
@@ -945,7 +945,7 @@ impl Model {
                 ParleyState::Opening | ParleyState::Idle | ParleyState::Busy => None,
             },
             View::Preview(preview) => preview.state.error(),
-            View::Store(view) => view.error(),
+            View::Store(stack) => stack.top().error(),
             View::Home | View::Library(_) | View::Agent(_) | View::New(_) => None,
         };
 

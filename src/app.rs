@@ -477,7 +477,7 @@ impl App {
                     let (first, overflow) = views::agent::shown(view, self.size);
                     self.model.scroll_agent(to, first, overflow);
                 }
-                View::Store(view) if let StoreView::Note(view) = view.as_ref() => {
+                View::Store(stack) if let StoreView::Note(view) = stack.top() => {
                     let (first, overflow) = views::note::shown(&self.model, view, self.size);
                     self.model.scroll_note(to, first, overflow);
                 }

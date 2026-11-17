@@ -4,7 +4,7 @@
 //! the edit field of the topic of a new thread with a person for `n`.
 
 use super::agent::Note;
-use super::knowledge::{Knowledge, KnowledgeLine, Section};
+use super::knowledge::{KnowledgeLine, Section};
 use super::new::slug;
 use super::reply::{Draft, To};
 use super::wiki::NoteText;
@@ -100,30 +100,30 @@ impl Model {
         })
     }
 
-    /// Opens the person page of `person` above `knowledge`, and gives the read of its note.
-    pub(super) fn open_person(&mut self, knowledge: Knowledge, person: Person) -> Open {
-        self.open_page(knowledge, note_name(&person), Some(person));
+    /// Opens the person page of `person` above the view of the store that shows, and gives the read of its note.
+    pub(super) fn open_person(&mut self, person: Person) -> Open {
+        self.open_person_page(note_name(&person), person);
 
         Open::Person
     }
 
-    /// The name of the note of the person page of the walk, while the walk on a person shows, to read it again.
+    /// The name of the note of the person page, while it shows or a note shows above it, to read it again.
     pub fn person_note(&self) -> Option<String> {
-        Some(self.walk()?.person_first()?.name.clone())
+        Some(self.person_page()?.page.name.clone())
     }
 
-    /// Takes the text of the note of the person page of the walk, as the vault has it now: an empty text when the vault
-    /// does not have it. A read that failed keeps the text, and with no text yet goes back as `esc` does, with the
-    /// error as a failed note.
+    /// Takes the text of the note of the person page, as `person_note` gives it, as the vault has it now: an empty
+    /// text when the vault does not have it. A read that failed keeps the text, and with no text yet goes back as `esc`
+    /// does, with the error as a failed note.
     pub fn reread_person(&mut self, text: Result<String, String>) {
-        let Some(view) = self.walk_mut() else {
+        let Some(view) = self.person_page_mut() else {
             return;
         };
 
         match text {
-            Ok(text) => view.set_person_text(NoteText::read(&text)),
+            Ok(text) => view.page.text = Some(NoteText::read(&text)),
             Err(error) => {
-                if view.person_first().is_some_and(|page| page.text.is_none()) {
+                if view.page.text.is_none() {
                     self.back_store();
                     let project = self.project().name.clone();
                     self.noted(&project, Note::Failed(error));

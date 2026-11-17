@@ -20,7 +20,7 @@ use crate::support::{
 /// The note of the walk that `app` shows.
 fn walk(app: &App) -> &NoteView {
     match app.model().view() {
-        View::Store(view) => match view.as_ref() {
+        View::Store(view) => match view.top() {
             StoreView::Note(view) => view,
             view => panic!("no note: {view:?}"),
         },
@@ -139,15 +139,15 @@ fn enter_follows_a_link_and_esc_goes_back_one_note_then_to_the_list_and_home() {
     presses(&mut app, &[KeyCode::Tab, KeyCode::Enter]);
     let note = walk(&app);
     assert_eq!(note.page.name, "decisions/walk");
-    assert_eq!(note.page.link, None);
+    assert_eq!(note.link(), None);
     assert_eq!(
-        note.links(),
+        note.links(app.model().store_notes()),
         [NoteLink::Note("decisions/knowledge".to_owned())]
     );
 
     press(&mut app, KeyCode::Esc);
     assert_eq!(walk(&app).page.name, "decisions/knowledge");
-    assert_eq!(walk(&app).page.link, Some(0));
+    assert_eq!(walk(&app).link(), Some(0));
     press(&mut app, KeyCode::Esc);
     assert_eq!(vault_cursor(&app), "decisions/knowledge");
     press(&mut app, KeyCode::Esc);
@@ -162,7 +162,7 @@ fn a_link_to_a_file_is_plain_text_and_tab_skips_it_and_a_missing_link_is_muted()
     let sandbox = Sandbox::new();
     let mut app = note_app(&sandbox);
     assert_eq!(
-        walk(&app).links(),
+        walk(&app).links(app.model().store_notes()),
         [
             NoteLink::Note("decisions/walk".to_owned()),
             NoteLink::Missing("decisions/page".to_owned()),
@@ -186,11 +186,11 @@ fn a_link_to_a_file_is_plain_text_and_tab_skips_it_and_a_missing_link_is_muted()
     let mut seen = Vec::new();
     for _ in 0..3 {
         press(&mut app, KeyCode::Tab);
-        seen.push(walk(&app).page.link);
+        seen.push(walk(&app).link());
     }
     assert_eq!(seen, [Some(0), Some(1), Some(0)]);
     shift_tab(&mut app);
-    assert_eq!(walk(&app).page.link, Some(1));
+    assert_eq!(walk(&app).link(), Some(1));
 
     press(&mut app, KeyCode::Enter);
     assert_eq!(

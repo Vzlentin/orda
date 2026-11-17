@@ -55,10 +55,10 @@ pub fn right(view: &NoteView) -> Vec<Span<'static>> {
 pub fn keys(model: &Model, view: &NoteView, short: bool) -> String {
     let mut keys = Vec::new();
 
-    if view.page.link.is_some() {
+    if view.selected().is_some() {
         keys.push("enter open");
     }
-    if !view.links().is_empty() || !model.page_threads(view).is_empty() {
+    if !view.links(model.store_notes()).is_empty() || !model.page_threads(view).is_empty() {
         keys.push("tab link");
     }
     if view.person_page().is_some() {
@@ -105,7 +105,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NoteView, wide:
     let (pane, note) = split(area, model.index_open());
 
     if let Some(pane) = pane {
-        draw_index(frame, pane, view);
+        draw_index(frame, pane, model, view);
     }
     super::draw_scrolled(
         frame,
@@ -117,8 +117,8 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NoteView, wide:
 
 /// Draws the entries of the list of the vault in `area`: the note that shows in bold, and a note that the vault does
 /// not have muted, from the row that keeps the note that shows in view.
-fn draw_index(frame: &mut Frame, area: Rect, view: &NoteView) {
-    let entries = view.knowledge.entries();
+fn draw_index(frame: &mut Frame, area: Rect, model: &Model, view: &NoteView) {
+    let entries = model.store_entries();
     let rows = entries
         .iter()
         .map(|entry| {
@@ -146,7 +146,7 @@ fn lines(model: &Model, view: &NoteView, width: usize, wide: bool) -> Vec<Line<'
         return vec![reading()];
     };
     let width = width.min(WRAP);
-    let links = &mut Links::among(view.page.link, view.knowledge.notes());
+    let links = &mut Links::among(view.link(), model.store_notes());
     let marked = |lines: &[String], links: &mut Links| {
         marks::note(lines.iter().map(String::as_str), width, links)
     };
@@ -179,7 +179,6 @@ fn threads(
     wide: bool,
 ) -> Vec<Line<'static>> {
     let threads = model.page_threads(view);
-    let first = view.links().len();
 
     if !note.is_empty() {
         note.push(Line::default());
@@ -196,11 +195,13 @@ fn threads(
     let width = u16::try_from(width).unwrap_or(u16::MAX);
     let rows = knowledge::rows(lines, model, width, wide);
 
-    note.extend(rows.into_iter().enumerate().map(|(at, row)| {
-        match view.page.link == Some(first + at) {
-            true => row.style(Style::new().bg(BACKGROUND)),
-            false => row,
-        }
-    }));
+    note.extend(
+        rows.into_iter()
+            .enumerate()
+            .map(|(at, row)| match view.thread() == Some(at) {
+                true => row.style(Style::new().bg(BACKGROUND)),
+                false => row,
+            }),
+    );
     note
 }

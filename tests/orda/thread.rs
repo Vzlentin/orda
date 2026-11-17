@@ -26,7 +26,7 @@ fn reads(host: &Host, app: &mut App, count: usize) -> Vec<u64> {
 /// Whether the view of `model` is a thread or a source whose read ended.
 fn read_ended(model: &Model) -> bool {
     match model.view() {
-        View::Store(view) => match view.as_ref() {
+        View::Store(view) => match view.top() {
             StoreView::Thread(view) => view.read.ready().is_some() || view.read.error().is_some(),
             StoreView::Source(view) => view.read.ready().is_some() || view.read.error().is_some(),
             StoreView::Knowledge(_) | StoreView::Note(_) | StoreView::Breaks(_) => false,
@@ -200,7 +200,7 @@ fn the_model_takes_a_read_for_a_source_only_from_its_thread_and_keeps_its_messag
     let View::Store(view) = model.view() else {
         panic!("no view of the store");
     };
-    let StoreView::Source(source) = view.as_ref() else {
+    let StoreView::Source(source) = view.top() else {
         panic!("no source");
     };
     let message = source.read.ready().cloned().flatten().expect("a message");
@@ -259,7 +259,7 @@ fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
     }
     assert_eq!(model.open(), Some(Open::Thread(8)));
     assert!(
-        matches!(model.view(), View::Store(view) if matches!(view.as_ref(), StoreView::Source(_)))
+        matches!(model.view(), View::Store(view) if matches!(view.top(), StoreView::Source(_)))
     );
     assert!(model.select(1, None));
     assert_eq!(*model.view(), View::Home);

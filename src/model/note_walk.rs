@@ -1,123 +1,152 @@
-//! The walk through the notes of the vault: the note that shows, with its text, its selected link and its scroll, the
-//! notes before it that `esc` goes back to, the knowledge screen under the first note, the person that the walk starts
-//! on when its first note is a person page, and the fold of the index beside the note.
+//! A note page of the views of the store: the note that shows, with its text, its scroll and its selected target, the
+//! person of a person page, whose targets are the links of its note and then its threads, and the fold of the index
+//! beside the note.
 
 use super::agent::Note;
 use super::knowledge::{Knowledge, StoreView};
 use super::map::Move;
 use super::scroll::Scroll;
-use super::thread::ThreadAbove;
+use super::stack::Stack;
 use super::wiki::{self, NoteLink, NoteText, Target};
 use super::{Model, Open, Turn, View};
 use crate::project::{Person, ProjectThread};
 
-/// A note of the walk: its name, its text once read, the number of its selected link and its scroll. The links of a
-/// person page are the links of its note, then its threads.
+/// A note of a note page: its name, its text once read, and its scroll.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
     pub name: String,
     pub text: Option<NoteText>,
-    pub link: Option<usize>,
     pub scroll: Scroll,
 }
 
-impl Page {
-    fn new(name: String) -> Page {
-        Page {
-            name,
-            text: None,
-            link: None,
-            scroll: Scroll::Row(0),
-        }
-    }
+/// A target of a person page that `tab` selects: the number of a link of its note, or of a thread of its person.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Selected {
+    Link(usize),
+    Thread(usize),
 }
 
-/// The walk: the knowledge screen under it, the note that shows, the notes before it, the first one first, and the
-/// person that it starts on, whose person page is its first note.
+/// The kind of a note page: a note of the vault with the number of its selected link, or the person page of a person
+/// with its selected target.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PageKind {
+    Note {
+        link: Option<usize>,
+    },
+    Person {
+        person: Person,
+        selected: Option<Selected>,
+    },
+}
+
+/// A note page: its note and its kind.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoteView {
-    pub knowledge: Knowledge,
     pub page: Page,
-    before: Vec<Page>,
-    person: Option<Person>,
+    pub kind: PageKind,
 }
 
 impl NoteView {
-    /// The links of the note that shows, in the order of its text, as `wiki::note_links` gives them.
-    pub fn links(&self) -> Vec<NoteLink> {
-        let body = self.page.text.iter().flat_map(|text| &text.body);
-
-        wiki::note_links(body.map(String::as_str), self.knowledge.notes())
-    }
-
-    /// The person of the person page, while it shows.
-    pub fn person_page(&self) -> Option<&Person> {
-        self.person.as_ref().filter(|_| self.before.is_empty())
-    }
-
-    /// The person page of the walk, while the walk starts on a person, also under other notes.
-    pub(super) fn person_first(&self) -> Option<&Page> {
-        self.person.as_ref()?;
-
-        Some(self.before.first().unwrap_or(&self.page))
-    }
-
-    /// Takes `text` as the text of the person page of the walk, while the walk starts on a person.
-    pub(super) fn set_person_text(&mut self, text: NoteText) {
-        if self.person.is_some() {
-            self.before.first_mut().unwrap_or(&mut self.page).text = Some(text);
+    /// The page of the note `name` of `kind`, with no text yet.
+    fn new(name: String, kind: PageKind) -> NoteView {
+        NoteView {
+            page: Page {
+                name,
+                text: None,
+                scroll: Scroll::Row(0),
+            },
+            kind,
         }
     }
 
-    /// Goes back to the note before, and gives whether there is one.
-    pub(super) fn back(&mut self) -> bool {
-        match self.before.pop() {
-            Some(page) => {
-                self.page = page;
-                true
-            }
-            None => false,
+    /// The links of the note, in the order of its text, among the notes `notes`, as `wiki::note_links` gives them.
+    pub fn links(&self, notes: &[String]) -> Vec<NoteLink> {
+        let body = self.page.text.iter().flat_map(|text| &text.body);
+
+        wiki::note_links(body.map(String::as_str), notes)
+    }
+
+    /// The person of the page, when it is a person page.
+    pub fn person_page(&self) -> Option<&Person> {
+        match &self.kind {
+            PageKind::Person { person, .. } => Some(person),
+            PageKind::Note { .. } => None,
+        }
+    }
+
+    /// The selected target of the page: a link of its note, or on a person page a thread.
+    pub fn selected(&self) -> Option<Selected> {
+        match &self.kind {
+            PageKind::Note { link } => link.map(Selected::Link),
+            PageKind::Person { selected, .. } => *selected,
+        }
+    }
+
+    /// The number of the selected link of the note.
+    pub fn link(&self) -> Option<usize> {
+        match self.selected()? {
+            Selected::Link(at) => Some(at),
+            Selected::Thread(_) => None,
+        }
+    }
+
+    /// The number of the selected thread of a person page.
+    pub fn thread(&self) -> Option<usize> {
+        match self.selected()? {
+            Selected::Thread(at) => Some(at),
+            Selected::Link(_) => None,
         }
     }
 }
 
 impl Model {
-    /// Opens the note `name` on `knowledge`, and gives its read.
-    pub(super) fn open_note(&mut self, knowledge: Knowledge, name: String) -> Open {
-        self.open_page(knowledge, name.clone(), None);
+    /// Opens the note `name` above the view of the store that shows, and gives its read.
+    pub(super) fn open_note(&mut self, name: String) -> Open {
+        let page = NoteView::new(name.clone(), PageKind::Note { link: None });
+        self.push_store(StoreView::Note(page));
 
         Open::Note(name)
     }
 
-    /// Opens the walk on `knowledge` with the note `name` as its first note, the person page of `person` when it has
-    /// one.
-    pub(super) fn open_page(&mut self, knowledge: Knowledge, name: String, person: Option<Person>) {
-        let view = NoteView {
-            knowledge,
-            page: Page::new(name),
-            before: Vec::new(),
+    /// Opens the person page of `person`, with its note `name`, above the view of the store that shows.
+    pub(super) fn open_person_page(&mut self, name: String, person: Person) {
+        let kind = PageKind::Person {
             person,
+            selected: None,
         };
-        self.view = View::Store(Box::new(StoreView::Note(view)));
+        self.push_store(StoreView::Note(NoteView::new(name, kind)));
     }
 
-    /// The threads of the page of `view` when it is a person page, as `threads_of` gives them, else none.
+    /// The threads of `view` when it is a person page, as `threads_of` gives them, else none.
     pub fn page_threads(&self, view: &NoteView) -> Vec<&ProjectThread> {
         view.person_page()
             .map(|person| self.threads_of(person.id))
             .unwrap_or_default()
     }
 
-    /// `tab` and `shift tab` on a note: the next link or the link before, the threads of a person page after the links
-    /// of its note.
+    /// `tab` and `shift tab` on a note: the next target or the target before, the links of its note, then on a person
+    /// page its threads.
     pub(super) fn tab_note(&mut self, turn: Turn) {
         let Some(view) = self.walk() else {
             return;
         };
-        let count = view.links().len() + self.page_threads(view).len();
+        let links = (0..view.links(self.store_notes()).len()).map(Selected::Link);
+        let threads = (0..self.page_threads(view).len()).map(Selected::Thread);
+        let targets: Vec<Selected> = links.chain(threads).collect();
+        let at = view
+            .selected()
+            .and_then(|selected| targets.iter().position(|target| *target == selected));
+        let selected = wiki::cycle(at, targets.len(), turn).map(|at| targets[at]);
 
-        if let Some(view) = self.walk_mut() {
-            view.page.link = wiki::cycle(view.page.link, count, turn);
+        match self.walk_mut().map(|view| &mut view.kind) {
+            Some(PageKind::Note { link }) => {
+                *link = selected.and_then(|selected| match selected {
+                    Selected::Link(at) => Some(at),
+                    Selected::Thread(_) => None,
+                });
+            }
+            Some(PageKind::Person { selected: kept, .. }) => *kept = selected,
+            None => {}
         }
     }
 
@@ -135,8 +164,9 @@ impl Model {
             return None;
         };
         let knowledge = Knowledge::vault(notes, index, Some(note.clone()));
+        self.view = View::Store(Box::new(Stack::new(StoreView::Knowledge(knowledge))));
 
-        Some(self.open_note(knowledge, note))
+        Some(self.open_note(note))
     }
 
     /// Gives the hint of the note `name` that the vault does not have.
@@ -145,24 +175,18 @@ impl Model {
         self.noted(&project, Note::Hint(wiki::missing(name)));
     }
 
-    /// The walk, while it is the view.
+    /// The note page, while it is the view.
     pub(super) fn walk(&self) -> Option<&NoteView> {
-        match &self.view {
-            View::Store(view) => match view.as_ref() {
-                StoreView::Note(view) => Some(view),
-                _ => None,
-            },
+        match self.store_view()? {
+            StoreView::Note(view) => Some(view),
             _ => None,
         }
     }
 
-    /// The walk, while it is the view, to change.
+    /// The note page, while it is the view, to change.
     pub(super) fn walk_mut(&mut self) -> Option<&mut NoteView> {
-        match &mut self.view {
-            View::Store(view) => match view.as_mut() {
-                StoreView::Note(view) => Some(view),
-                _ => None,
-            },
+        match self.store_view_mut()? {
+            StoreView::Note(view) => Some(view),
             _ => None,
         }
     }
@@ -187,30 +211,24 @@ impl Model {
         }
     }
 
-    /// `enter` on a note: the note of the selected link opens on top of it, and gives its read. A note that the vault
-    /// does not have gives a hint. On a person page, a selected thread opens the thread view above the page, and gives
-    /// its read. It gives nothing with no selected link.
+    /// `enter` on a note: the note of the selected link opens above it, and gives its read. A note that the vault does
+    /// not have gives a hint. On a person page, a selected thread opens the thread view above the page, and gives its
+    /// read. It gives nothing with no selected target.
     pub(super) fn follow_link(&mut self) -> Option<Open> {
         let view = self.walk()?;
-        let at = view.page.link?;
-        let links = view.links();
-        let Some(link) = links.get(at).cloned() else {
-            let thread = &self.page_threads(view).get(at - links.len())?.thread;
-            let (id, title) = (thread.id, self.thread_title(thread));
-            let above = ThreadAbove::Note(Box::new(view.clone()));
-            return Some(self.open_thread(above, id, title));
-        };
-        let view = self.walk_mut()?;
 
-        match link {
-            NoteLink::Note(note) => {
-                let page = std::mem::replace(&mut view.page, Page::new(note.clone()));
-                view.before.push(page);
-                Some(Open::Note(note))
-            }
-            NoteLink::Missing(name) => {
-                self.no_note(&name);
-                None
+        match view.selected()? {
+            Selected::Link(at) => match view.links(self.store_notes()).get(at)?.clone() {
+                NoteLink::Note(note) => Some(self.open_note(note)),
+                NoteLink::Missing(name) => {
+                    self.no_note(&name);
+                    None
+                }
+            },
+            Selected::Thread(at) => {
+                let thread = &self.page_threads(view).get(at)?.thread;
+                let (id, title) = (thread.id, self.thread_title(thread));
+                Some(self.open_thread(id, title))
             }
         }
     }

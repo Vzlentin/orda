@@ -1,12 +1,12 @@
 //! The knowledge screen: one section at a time, the list of the notes of the vault, the rules, the messages or the
 //! people of the store, each with a cursor that it keeps by key, and the threads of each person; the list of the notes
-//! that break the structure of the vault; and the views of the store, with the view that `esc` goes back to.
+//! that break the structure of the vault; and the views of the store, and the keys that act on the one that shows.
 
 use std::cmp::Reverse;
 
 use super::map::Move;
 use super::note_walk::NoteView;
-use super::thread::{SourceView, ThreadAbove, ThreadView};
+use super::thread::{SourceView, ThreadView};
 use super::wiki::{self, Entry};
 use super::{Model, Open, Turn, View, step};
 use crate::project::{Person, ProjectThread, Rule, RuleStatus};
@@ -243,14 +243,14 @@ impl Model {
         if self.view != View::Home {
             return None;
         }
-        self.view = View::Store(Box::new(StoreView::Knowledge(Knowledge::default())));
+        self.push_store(StoreView::Knowledge(Knowledge::default()));
 
         Some(Open::Notes)
     }
 
     /// Opens the list of the notes that break the structure of the vault from home, with the cursor on the first one.
     pub(super) fn open_breaks(&mut self) -> Option<Open> {
-        self.view = View::Store(Box::new(StoreView::Breaks(BreakList::default())));
+        self.push_store(StoreView::Breaks(BreakList::default()));
 
         None
     }
@@ -271,7 +271,7 @@ impl Model {
             ..Knowledge::default()
         };
         knowledge.cursors[Section::Rules as usize] = Some(Key::Rule(id));
-        self.view = View::Store(Box::new(StoreView::Knowledge(knowledge)));
+        self.push_store(StoreView::Knowledge(knowledge));
 
         Open::Notes
     }
@@ -287,17 +287,11 @@ impl Model {
 
     /// The knowledge screen, while it is the view.
     pub(super) fn knowledge(&self) -> Option<&Knowledge> {
-        match &self.view {
-            View::Store(view) => view.knowledge(),
-            _ => None,
-        }
+        self.store_view()?.knowledge()
     }
 
     pub(super) fn knowledge_mut(&mut self) -> Option<&mut Knowledge> {
-        match &mut self.view {
-            View::Store(view) => view.knowledge_mut(),
-            _ => None,
-        }
+        self.store_view_mut()?.knowledge_mut()
     }
 
     /// The lines of the section of `knowledge`: the entries of the vault in their order; the rules that are not retired,
@@ -389,10 +383,10 @@ impl Model {
     /// Moves the cursor of the view of the store to the line above or below, if there is one: of the section of the
     /// knowledge screen, of the list of the notes that break the structure, or of the list of persons of a thread.
     pub(super) fn move_store(&mut self, to: Move) {
-        let View::Store(view) = &self.view else {
+        let Some(view) = self.store_view() else {
             return;
         };
-        match view.as_ref() {
+        match view {
             StoreView::Knowledge(_) => self.move_knowledge(to),
             StoreView::Breaks(list) => {
                 let list = list.clone();
@@ -413,9 +407,7 @@ impl Model {
             return;
         };
 
-        if let View::Store(view) = &mut self.view
-            && let Some(list) = view.breaks_mut()
-        {
+        if let Some(list) = self.store_view_mut().and_then(StoreView::breaks_mut) {
             list.cursor = Some(note);
         }
     }
@@ -441,10 +433,10 @@ impl Model {
     /// `tab` and `shift tab` in a view of the store: on the knowledge screen the next or the section before, and on a
     /// note the next link or the link before, as `tab_note` says.
     pub(super) fn tab_store(&mut self, turn: Turn) {
-        let View::Store(view) = &mut self.view else {
+        let Some(view) = self.store_view_mut() else {
             return;
         };
-        match view.as_mut() {
+        match view {
             StoreView::Knowledge(knowledge) => knowledge.section = knowledge.section.turn(turn),
             StoreView::Note(_) => self.tab_note(turn),
             StoreView::Thread(_) | StoreView::Source(_) | StoreView::Breaks(_) => {}
@@ -455,10 +447,7 @@ impl Model {
     /// opens its note, as `follow_link` says, and on a thread the list of persons picks its person, as `pick` says. It
     /// does nothing on a source.
     pub(super) fn open_store(&mut self) -> Option<Open> {
-        let View::Store(view) = &self.view else {
-            return None;
-        };
-        match view.as_ref() {
+        match self.store_view()? {
             StoreView::Knowledge(_) => self.open_in_knowledge(),
             StoreView::Note(_) => self.follow_link(),
             StoreView::Thread(_) => self.pick(),
@@ -467,64 +456,32 @@ impl Model {
     }
 
     /// `enter` on the knowledge screen: a note of the vault opens, a thread of the messages opens the thread view, a
-    /// rule with a source opens the view of its source, and a person opens its person page. It gives what to read for
-    /// it, and nothing on a rule with no source. A note that the vault does not have gives a hint.
+    /// rule with a source opens the view of its source, and a person opens its person page, each above the knowledge
+    /// screen. It gives what to read for it, and nothing on a rule with no source. A note that the vault does not have
+    /// gives a hint.
     fn open_in_knowledge(&mut self) -> Option<Open> {
-        let above = self.knowledge()?.clone();
-
-        let (thread, title) = match self.knowledge_line(&above)? {
+        match self.knowledge_line(self.knowledge()?)? {
             KnowledgeLine::Rule(rule) => {
                 let rule = rule.clone();
-                return self.open_source(above, &rule);
+                self.open_source(&rule)
             }
-            KnowledgeLine::Thread(thread) => (thread.thread.id, self.thread_title(&thread.thread)),
+            KnowledgeLine::Thread(thread) => {
+                let (id, title) = (thread.thread.id, self.thread_title(&thread.thread));
+                Some(self.open_thread(id, title))
+            }
             KnowledgeLine::Note(entry) if entry.found => {
                 let note = entry.note.clone();
-                return Some(self.open_note(above, note));
+                Some(self.open_note(note))
             }
             KnowledgeLine::Note(entry) => {
                 let note = entry.note.clone();
                 self.no_note(&note);
-                return None;
+                None
             }
             KnowledgeLine::Person(line) => {
                 let person = line.person.clone();
-                return Some(self.open_person(above, person));
+                Some(self.open_person(person))
             }
-        };
-
-        Some(self.open_thread(ThreadAbove::Knowledge(above), thread, title))
-    }
-
-    /// `esc` in a view of the store: the knowledge screen and the list of the notes that break the structure go back to
-    /// home, a note to the note before it, the first note to the knowledge screen, a thread with its list of persons
-    /// open closes it, another thread goes to the view that opened it, and a source to the knowledge screen.
-    pub(super) fn back_store(&mut self) {
-        let View::Store(view) = &mut self.view else {
-            return;
-        };
-        let above = match view.as_mut() {
-            StoreView::Knowledge(_) | StoreView::Breaks(_) => None,
-            StoreView::Note(view) => match view.back() {
-                true => return,
-                false => Some(StoreView::Knowledge(std::mem::take(&mut view.knowledge))),
-            },
-            StoreView::Thread(view) if view.list.is_some() => {
-                view.list = None;
-                return;
-            }
-            StoreView::Thread(view) => {
-                match std::mem::replace(&mut view.above, ThreadAbove::Home) {
-                    ThreadAbove::Home => None,
-                    ThreadAbove::Knowledge(knowledge) => Some(StoreView::Knowledge(knowledge)),
-                    ThreadAbove::Note(walk) => Some(StoreView::Note(*walk)),
-                }
-            }
-            StoreView::Source(view) => {
-                Some(StoreView::Knowledge(std::mem::take(&mut view.knowledge)))
-            }
-        };
-
-        self.view = above.map_or(View::Home, |above| View::Store(Box::new(above)));
+        }
     }
 }

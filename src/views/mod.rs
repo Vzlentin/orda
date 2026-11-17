@@ -113,7 +113,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             let (path, repo) = preview::top(preview, usize::from(width), short);
             (path, repo, preview::keys(preview, short).to_owned())
         }
-        View::Store(view) => match view.as_ref() {
+        View::Store(stack) => match stack.top() {
             StoreView::Knowledge(knowledge) => (
                 orda(model, wide),
                 knowledge::right(knowledge, short),
@@ -151,8 +151,8 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     let mut above = 0;
     if area.height > 1 {
         let notice = match (model.view(), model.host()) {
-            (View::Store(view), _)
-                if view.knowledge().is_some() && *model.store() == Link::Absent =>
+            (View::Store(stack), _)
+                if stack.top().knowledge().is_some() && *model.store() == Link::Absent =>
             {
                 Some(NO_HOST)
             }
@@ -206,7 +206,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             View::Parley(view) => parley::draw(frame, body, view),
             View::New(view) => new::draw(frame, body, model, view, wide),
             View::Preview(preview) => preview::draw(frame, body, preview, short),
-            View::Store(view) => match view.as_ref() {
+            View::Store(stack) => match stack.top() {
                 StoreView::Knowledge(knowledge) => {
                     knowledge::draw(frame, body, model, knowledge, wide);
                 }

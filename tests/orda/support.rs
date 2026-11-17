@@ -688,7 +688,7 @@ pub fn knowledge_store() -> Store {
 /// The knowledge screen that `model` shows, if it shows it.
 pub fn shown_knowledge(model: &Model) -> Option<&Knowledge> {
     match model.view() {
-        View::Store(view) => view.knowledge(),
+        View::Store(stack) => stack.top().knowledge(),
         _ => None,
     }
 }

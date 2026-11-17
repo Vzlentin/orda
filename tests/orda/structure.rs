@@ -252,7 +252,7 @@ fn the_vault_line_opens_the_list_of_the_notes_that_break_the_structure_and_esc_g
     let View::Store(view) = model.view() else {
         panic!("no list: {:?}", model.view());
     };
-    let StoreView::Breaks(list) = view.as_ref() else {
+    let StoreView::Breaks(list) = view.top() else {
         panic!("no list: {view:?}");
     };
     assert_eq!(model.break_cursor(list), 1);
