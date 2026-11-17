@@ -10,8 +10,8 @@ use orda::vault::{self, Lists};
 use serde_json::json;
 
 use crate::support::{
-    NOW, Sandbox, fixture, model_screen, output, page_app, page_store, screen, start, start_on,
-    store_event, wait_until,
+    NOW, Sandbox, fixture, knowledge_app, knowledge_store, model_screen, output, screen, start,
+    start_on, store_event, wait_until,
 };
 
 /// The error of `git init` with no `git` on `PATH`.
@@ -74,7 +74,7 @@ fn a_write_gives_a_commit_that_names_rules_md() {
     let env = sandbox.env(&sandbox.home);
     let directory = vault::directory(&env, "orda");
 
-    vault::write(&env, "orda", &Lists::of(&page_store())).unwrap();
+    vault::write(&env, "orda", &Lists::of(&knowledge_store())).unwrap();
     vault::commit(&env, "orda").unwrap();
 
     assert_eq!(commits(&env, &directory), ["A  vault/rules.md"]);
@@ -201,7 +201,7 @@ fn an_event_of_the_store_gives_a_commit_that_names_rules_md() {
     let sandbox = Sandbox::new();
     let env = sandbox.env(&sandbox.home);
     let directory = vault::directory(&env, "orda");
-    let (host, mut app) = page_app(&sandbox);
+    let (host, mut app) = knowledge_app(&sandbox);
     wait_until(&mut app, "the commit of rules.md", |_| {
         commits(&env, &directory).first().map(String::as_str) == Some("A  vault/rules.md")
     });

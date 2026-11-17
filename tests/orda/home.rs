@@ -9,8 +9,8 @@ use ratatui::style::{Color, Modifier};
 use serde_json::json;
 
 use crate::support::{
-    Host, READ, Sandbox, aged, copy, draw, fixture, fixtures_with, page_app_with, press, replace,
-    rows, screen, screen_of, terminal, through, wait_until,
+    Host, READ, Sandbox, aged, copy, draw, fixture, fixtures_with, knowledge_app_with, press,
+    replace, rows, screen, screen_of, terminal, through, wait_until,
 };
 
 /// The app on the project `orda` of the fixtures of `home`, with its first read taken, and the cursor on the first line
@@ -47,7 +47,7 @@ fn split(row: &str) -> (&str, &str) {
 
 /// The home screen of `width` columns, 100 or 160, without the lines of the store, with the line of no host first and
 /// the data of the fixtures: the counts, the steps of the running runs, the age of each run, and the keys
-/// `enter open · n new · P page · t answer · o in Pi · tab library · q quit`.
+/// `enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit`.
 fn expected(width: usize) -> Vec<String> {
     let screen = screen(&format!("Home ({width} columns)"));
     let mut rows = vec![
@@ -65,7 +65,7 @@ fn expected(width: usize) -> Vec<String> {
     }
     rows.push(format!(
         "{:width$}",
-        " enter open · n new · P page · t answer · o in Pi · tab library · q quit"
+        " enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit"
     ));
     rows
 }
@@ -430,9 +430,9 @@ fn the_cursor_has_the_selected_background_and_the_lines_scroll_to_keep_it_in_vie
 fn the_key_line_has_only_the_keys_that_act_on_the_line_of_the_cursor() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox);
-    let all = " enter open · n new · P page · t answer · o in Pi · tab library · q quit";
-    let no_answer = " enter open · n new · P page · o in Pi · tab library · q quit";
-    let land = " enter open · L land · n new · P page · o in Pi · tab library · q quit";
+    let all = " enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit";
+    let no_answer = " enter open · n new · K knowledge · o in Pi · tab library · q quit";
+    let land = " enter open · L land · n new · K knowledge · o in Pi · tab library · q quit";
     let mut keys = Vec::new();
 
     // A parley, a busy khan, a running run and a run that ended with a branch: only the parley takes `t`, and only the
@@ -507,7 +507,7 @@ fn home_with_another_protocol_matches_the_screens() {
     .unwrap();
     // A store with no parley.
     fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"degraded\":[]}}\n").unwrap();
-    let (_host, mut app) = page_app_with(&sandbox, fixtures);
+    let (_host, mut app) = knowledge_app_with(&sandbox, fixtures);
     wait_until(&mut app, "first read", |model| !model.reading());
 
     for width in [40, 100, 160] {

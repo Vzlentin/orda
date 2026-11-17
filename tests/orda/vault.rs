@@ -7,10 +7,10 @@ use orda::vault::{self, Lists};
 use serde_json::json;
 
 use crate::support::{
-    Host, Sandbox, fixture, fixtures_with, page_store, start, store_event, wait_until,
+    Host, Sandbox, fixture, fixtures_with, knowledge_store, start, store_event, wait_until,
 };
 
-/// The rules file of the store of the fixtures of `page`, written by hand.
+/// The rules file of the store of the fixtures of `knowledge`, written by hand.
 const RULES: &str = "\
 Orda writes this file from the store of the project orda. An edit by hand is lost at the next write.
 
@@ -32,8 +32,8 @@ Orda writes this file from the store of the project orda. An edit by hand is los
 - **own-brand**: Own brand is C+P. (Sam, 2026-11-13, message 99)
 ";
 
-fn page_lists() -> Lists {
-    Lists::of(&page_store())
+fn knowledge_lists() -> Lists {
+    Lists::of(&knowledge_store())
 }
 
 /// The files of `dir`, by name, in order.
@@ -66,12 +66,15 @@ fn make_gives_the_missing_folders_and_keeps_the_files_of_a_folder_that_exists() 
 
 #[test]
 fn the_rules_are_in_their_groups_in_id_order_without_the_retired_rule() {
-    assert_eq!(vault::rules("orda", &page_lists()).as_deref(), Some(RULES));
+    assert_eq!(
+        vault::rules("orda", &knowledge_lists()).as_deref(),
+        Some(RULES)
+    );
 }
 
 #[test]
 fn no_rule_that_is_not_retired_gives_no_text() {
-    let mut lists = page_lists();
+    let mut lists = knowledge_lists();
     lists.rules.retain(|rule| rule.id == 4);
 
     assert_eq!(vault::rules("orda", &lists), None);
@@ -79,7 +82,7 @@ fn no_rule_that_is_not_retired_gives_no_text() {
 
 #[test]
 fn a_rule_with_no_source_has_no_message() {
-    let mut lists = page_lists();
+    let mut lists = knowledge_lists();
     lists.rules[0].source = None;
     lists.rules[0].thread = None;
 
@@ -93,7 +96,7 @@ fn a_write_leaves_read_only_files_and_no_temporary_file() {
     let env = sandbox.env(&sandbox.home);
     let vault_dir = vault::directory(&env, "orda").join("vault");
 
-    vault::write(&env, "orda", &page_lists()).unwrap();
+    vault::write(&env, "orda", &knowledge_lists()).unwrap();
 
     assert_eq!(names(&vault_dir), ["rules.md"]);
     let path = vault_dir.join("rules.md");
@@ -106,7 +109,7 @@ fn the_same_store_keeps_the_file_and_a_change_replaces_the_read_only_file() {
     let sandbox = Sandbox::new();
     let env = sandbox.env(&sandbox.home);
     let rules = vault::directory(&env, "orda").join("vault/rules.md");
-    let mut lists = page_lists();
+    let mut lists = knowledge_lists();
     vault::write(&env, "orda", &lists).unwrap();
     let inode = fs::metadata(&rules).unwrap().ino();
 
@@ -183,7 +186,7 @@ fn a_vault_that_is_a_file_gives_a_failed_note_with_its_path() {
 #[test]
 fn a_decided_rule_of_a_kind_that_orda_does_not_know_has_its_section_after_the_decided_domain_rules()
 {
-    let mut store = page_store();
+    let mut store = knowledge_store();
     store.rules[0].kind = orda::project::RuleKind::Unknown;
     let rules = vault::rules("orda", &Lists::of(&store)).unwrap();
 

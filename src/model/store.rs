@@ -1,11 +1,10 @@
-//! The store of the project in the model: the state of its watch, and the lines of home and of the page for the held
-//! actions, the waits and the open rules, with the keys that act on them, on a contract of home and on a live agent,
+//! The store of the project in the model: the state of its watch, and the lines of home for the held actions, the
+//! waits and the open rules, with the keys that act on them, on a contract of home and on a live agent,
 //! the end of a contract that waits for the confirm, and the answer to the confirm.
 
 use std::borrow::Cow;
 
 use super::confirm::Confirming;
-use super::page::PageLine;
 use super::reply::Submit;
 use super::{HomeKey, HomeLine, Mark, Model, View};
 use crate::host::ParleyEnd;
@@ -108,7 +107,7 @@ impl<'a> StoreLine<'a> {
     }
 }
 
-/// A key that acts on a line of the store on home and on the page, or on a contract of home.
+/// A key that acts on a line of the store on home, or on a contract of home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreKey {
     /// `y`: approve a held action, or mark a draft sent.
@@ -173,13 +172,6 @@ impl Model {
         })
     }
 
-    /// The lines of the store on the page: the held actions, the drafts, then the sent messages, each in their order.
-    pub fn store_lines(&self) -> impl Iterator<Item = StoreLine<'_>> {
-        self.held_lines()
-            .chain(self.waits(MessageState::Draft).map(StoreLine::Draft))
-            .chain(self.waits(MessageState::Sent).map(StoreLine::Sent))
-    }
-
     /// The rule `id` of the store, while it is watched and has it.
     pub fn rule(&self, id: u64) -> Option<&Rule> {
         self.store
@@ -199,11 +191,11 @@ impl Model {
         self.confirming.as_ref()
     }
 
-    /// The request of `key` on the line of the cursor of home or of the page: `y` approves a held action and marks a
+    /// The request of `key` on the line of the cursor of home: `y` approves a held action and marks a
     /// draft sent, `x` drops either, and `u` marks a sent message as a draft. On a contract of home, `d` and `x` make
     /// its end as done or as dropped wait for the confirm, and give no request. On the agent view and the map, `x` makes
-    /// the stop of the live agent wait for the confirm, and gives no request. It gives nothing on another line, while
-    /// a list of the page is open, and in another view.
+    /// the stop of the live agent wait for the confirm, and gives no request. It gives nothing on another line and in
+    /// another view.
     pub fn store_key(&mut self, key: StoreKey) -> Option<Request> {
         let line = match &self.view {
             View::Home => match *self.home().get(self.home_cursor())? {
@@ -230,19 +222,18 @@ impl Model {
                 | HomeLine::Rule(_)
                 | HomeLine::Host(_) => return None,
             },
-            View::Store(view) => match self.page_line(view.page()?)? {
-                PageLine::Store(line) => line,
-                PageLine::Rule(_) => return None,
-            },
             View::Agent(_) | View::Map(_) => {
                 if key == StoreKey::Drop {
                     self.confirming = self.stoppable().map(Confirming::Stop);
                 }
                 return None;
             }
-            View::Library(_) | View::Log(_) | View::Parley(_) | View::New(_) | View::Preview(_) => {
-                return None;
-            }
+            View::Library(_)
+            | View::Log(_)
+            | View::Parley(_)
+            | View::New(_)
+            | View::Preview(_)
+            | View::Store(_) => return None,
         };
 
         match (line, key) {
@@ -268,17 +259,12 @@ impl Model {
         }
     }
 
-    /// The answer to the confirm: on home, the agent view or the map, the end of the contract, the land of the run or
-    /// the stop of the agent that waits, as `Confirming::answer` gives it when `yes`; else the delete of a rule that
-    /// waits, as the request of `confirm_delete`. The end, the land, the stop or the delete no longer waits.
+    /// The answer to the confirm: the end of the contract, the land of the run, the stop of the agent or the delete of
+    /// the rule that waits, as `Confirming::answer` gives it when `yes`. It no longer waits.
     pub fn confirm(&mut self, yes: bool) -> Option<Submit> {
-        if matches!(self.view, View::Home | View::Agent(_) | View::Map(_))
-            && let Some(confirming) = self.confirming.take()
-        {
-            return yes.then(|| confirming.answer());
-        }
+        let confirming = self.confirming.take()?;
 
-        self.confirm_delete(yes).map(Submit::Request)
+        yes.then(|| confirming.answer())
     }
 }
 

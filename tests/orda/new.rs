@@ -9,7 +9,7 @@ use orda::model::agent::Note;
 use orda::model::map::Move;
 use orda::model::new::{self, Begun, Item, Khan, Row, Section, Start, With};
 use orda::model::parley::ParleyState;
-use orda::model::{AgentState, Model, Open, Project, Runs, View};
+use orda::model::{AgentState, Model, Open, Project, Runs, Turn, View};
 use orda::project::Store;
 use orda::views;
 use orda::watch::Link;
@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use crate::preview::{add, pick, start_args};
 use crate::support::{
     BAD, Host, NOW, Sandbox, bad_fixtures, copy, draw, fake_calls, fixture, press, presses, rows,
-    screen, screen_of, scripts, store_event, terminal, until, wait_until,
+    screen, screen_of, scripts, shift_tab, store_event, terminal, until, wait_until,
 };
 
 const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
@@ -255,6 +255,22 @@ fn a_script_with_a_bad_meta_shows_its_error_last_in_with_and_takes_no_selection(
     assert!(
         matches!(app.model().view(), View::New(view) if view.with == With::Workflow("rpi".to_owned()))
     );
+}
+
+#[test]
+fn shift_tab_moves_the_focus_between_the_work_item_and_with_as_tab_does() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = open(&sandbox);
+    let focus = |app: &App| match app.model().view() {
+        View::New(view) => view.focus,
+        _ => panic!("not on the new screen"),
+    };
+    assert_eq!(focus(&app), Section::Item);
+
+    shift_tab(&mut app);
+    assert_eq!(focus(&app), Section::With);
+    shift_tab(&mut app);
+    assert_eq!(focus(&app), Section::Item);
 }
 
 #[test]
@@ -896,12 +912,12 @@ fn down_past_the_last_work_item_moves_to_with_and_up_moves_back() {
 #[test]
 fn down_into_with_selects_parley_whatever_was_selected() {
     let mut model = model();
-    model.tab();
+    model.tab(Turn::Next);
     model.move_cursor(Move::Down);
     assert_eq!(selection(&model), (Section::With, With::Khan, None));
 
     // After `tab` back to the work item, the arrows move in the work items.
-    model.tab();
+    model.tab(Turn::Next);
     assert_eq!(selection(&model), (Section::Item, With::Khan, None));
     model.move_cursor(Move::Down);
     assert_eq!(selection(&model), (Section::Item, With::Khan, Some(0)));
@@ -923,7 +939,7 @@ fn outlined(mut model: Model) -> Model {
 #[test]
 fn after_tab_the_arrows_move_in_with_and_up_from_its_first_row_leaves_it() {
     let mut model = outlined(model());
-    model.tab();
+    model.tab(Turn::Next);
     assert_eq!(selection(&model), (Section::With, With::Parley, None));
 
     // The first row: `↓` moves to the next row.
@@ -969,7 +985,7 @@ fn with_no_work_item_the_arrows_move_between_the_typed_line_and_with() {
     assert_eq!(selection(&model), (Section::Item, With::Parley, None));
 
     // After `tab`, `↑` from the first row of `with` selects the typed line.
-    model.tab();
+    model.tab(Turn::Next);
     model.move_cursor(Move::Down);
     assert_eq!(selection(&model), (Section::With, With::Khan, None));
     model.move_cursor(Move::Up);
@@ -999,7 +1015,7 @@ fn enter_starts_once_until_the_start_ends() {
     assert!(!model.starting());
     assert_eq!(model.note(), None);
 
-    model.tab();
+    model.tab(Turn::Next);
     model.move_cursor(orda::model::map::Move::Down);
     assert_eq!(
         model.open(),
@@ -1162,7 +1178,7 @@ fn alt_n_on_the_new_screen_is_esc_then_n() {
 fn one_other_workflow_draws_as_the_row_of_the_other_workflows() {
     let mut model = model();
     assert!(model.outlined("orda", Ok(scripts(&["fix"]))));
-    model.tab();
+    model.tab(Turn::Next);
     model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);

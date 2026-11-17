@@ -545,7 +545,7 @@ fn expected(width: usize) -> Vec<String> {
     rows.extend([" ".repeat(width), " ".repeat(width), " ".repeat(width)]);
     rows.push(format!(
         "{:width$}",
-        " enter open · n new · P page · t answer · o in Pi · tab library · q quit"
+        " enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit"
     ));
     rows
 }
@@ -823,7 +823,7 @@ fn no_host_shows_as_the_first_line_of_home_and_orda_tries_again() {
     assert_eq!(rows[2], screen("Home with no host (100 columns)")[2]);
     assert_eq!(
         rows[7],
-        format!("{:100}", " n new · P page · tab library · q quit")
+        format!("{:100}", " n new · K knowledge · tab library · q quit")
     );
 
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
@@ -868,7 +868,7 @@ fn an_error_of_the_host_shows_as_a_line_of_home() {
     );
     assert_eq!(
         rows[7],
-        format!("{:160}", " n new · P page · tab library · q quit")
+        format!("{:160}", " n new · K knowledge · tab library · q quit")
     );
     assert_eq!(
         terminal.backend().buffer()[(1, 7)].fg,

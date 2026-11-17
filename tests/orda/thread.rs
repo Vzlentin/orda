@@ -2,16 +2,17 @@ use std::fs;
 use std::time::Duration;
 
 use orda::app::App;
+use orda::model::knowledge::{Section, StoreView};
 use orda::model::map::Move;
-use orda::model::page::{ListKind, StoreView};
-use orda::model::{Model, Open, View};
+use orda::model::{Model, Open, Turn, View};
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, fixtures_from, model_screen, page_app, page_app_with, page_model, page_store,
-    press, presses, screen, screen_of, shown_page, wait_until,
+    Host, Sandbox, fixtures_from, knowledge_app, knowledge_app_with, knowledge_model,
+    knowledge_store, model_screen, open_section, press, presses, screen, screen_of, shown_section,
+    wait_until,
 };
 
 /// The IDs of the `thread` reads that the host got, once `count` came.
@@ -28,7 +29,7 @@ fn read_ended(model: &Model) -> bool {
         View::Store(view) => match view.as_ref() {
             StoreView::Thread(view) => view.read.ready().is_some() || view.read.error().is_some(),
             StoreView::Source(view) => view.read.ready().is_some() || view.read.error().is_some(),
-            StoreView::Page(_) => false,
+            StoreView::Knowledge(_) => false,
         },
         _ => false,
     }
@@ -51,7 +52,7 @@ fn check_screens(app: &App, name: &str) {
 #[test]
 fn enter_on_a_draft_of_home_reads_and_draws_its_thread_and_esc_goes_back() {
     let sandbox = Sandbox::new();
-    let (host, mut app) = page_app(&sandbox);
+    let (host, mut app) = knowledge_app(&sandbox);
 
     // Below the held action and the open rules 5 and 6, on the draft of thread 9.
     presses(&mut app, &[KeyCode::Down; 3]);
@@ -67,15 +68,16 @@ fn enter_on_a_draft_of_home_reads_and_draws_its_thread_and_esc_goes_back() {
 }
 
 #[test]
-fn enter_on_a_thread_of_the_list_opens_it_and_esc_goes_back_to_the_list() {
+fn enter_on_a_thread_of_the_messages_opens_it_and_esc_goes_back_to_the_messages() {
     let sandbox = Sandbox::new();
-    let (host, mut app) = page_app(&sandbox);
+    let (host, mut app) = knowledge_app(&sandbox);
 
     presses(
         &mut app,
         &[
-            KeyCode::Char('P'),
-            KeyCode::Char('c'),
+            KeyCode::Char('K'),
+            KeyCode::Tab,
+            KeyCode::Tab,
             KeyCode::Down,
             KeyCode::Down,
             KeyCode::Enter,
@@ -86,22 +88,17 @@ fn enter_on_a_thread_of_the_list_opens_it_and_esc_goes_back_to_the_list() {
     assert!(screen_of(&app, 100, 9)[0].starts_with(" thread  Sam, Benoit · send window "));
 
     press(&mut app, KeyCode::Esc);
-    assert!(
-        shown_page(app.model())
-            .and_then(|page| page.list())
-            .map(|list| list.kind)
-            == Some(ListKind::Threads)
-    );
+    assert_eq!(shown_section(app.model()), Some(Section::Messages));
 }
 
 #[test]
 fn enter_on_a_rule_reads_only_the_thread_of_the_rule_and_shows_its_source() {
     let sandbox = Sandbox::new();
-    let (host, mut app) = page_app(&sandbox);
+    let (host, mut app) = knowledge_app(&sandbox);
 
-    // Rule 7, the last of the list of the rules, has its source, message 16, in thread 8. Thread 9 has the newest
+    // Rule 7, the last of the rules, has its source, message 16, in thread 8. Thread 9 has the newest
     // message.
-    presses(&mut app, &[KeyCode::Char('P'), KeyCode::Char('r')]);
+    presses(&mut app, &[KeyCode::Char('K'), KeyCode::Tab]);
     presses(&mut app, &[KeyCode::Down; 5]);
     press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "source", read_ended);
@@ -112,24 +109,16 @@ fn enter_on_a_rule_reads_only_the_thread_of_the_rule_and_shows_its_source() {
     check_screens(&app, "Source");
 
     press(&mut app, KeyCode::Esc);
-    assert!(
-        shown_page(app.model())
-            .and_then(|page| page.list())
-            .map(|list| list.kind)
-            == Some(ListKind::Rules)
-    );
+    assert_eq!(shown_section(app.model()), Some(Section::Rules));
 }
 
 #[test]
 fn a_rule_with_a_source_and_no_thread_says_so_with_no_read() {
     let sandbox = Sandbox::new();
-    let (host, mut app) = page_app(&sandbox);
+    let (host, mut app) = knowledge_app(&sandbox);
 
-    // Rule 6, the second rule of the list, has the source 99 and no thread.
-    presses(
-        &mut app,
-        &[KeyCode::Char('P'), KeyCode::Char('r'), KeyCode::Down],
-    );
+    // Rule 6, the second rule, has the source 99 and no thread.
+    presses(&mut app, &[KeyCode::Char('K'), KeyCode::Tab, KeyCode::Down]);
     press(&mut app, KeyCode::Enter);
     assert!(read_ended(app.model()));
     assert_eq!(
@@ -148,7 +137,7 @@ fn a_rule_with_a_source_and_no_thread_says_so_with_no_read() {
 #[test]
 fn a_read_that_fails_shows_its_error_on_the_key_line() {
     let sandbox = Sandbox::new();
-    let fixtures = fixtures_from(&sandbox, "page");
+    let fixtures = fixtures_from(&sandbox, "knowledge");
     for id in [8, 9] {
         fs::write(
             fixtures.join(format!("thread-{id}.jsonl")),
@@ -156,7 +145,7 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
         )
         .unwrap();
     }
-    let (_host, mut app) = page_app_with(&sandbox, fixtures);
+    let (_host, mut app) = knowledge_app_with(&sandbox, fixtures);
 
     presses(&mut app, &[KeyCode::Down; 3]);
     press(&mut app, KeyCode::Enter);
@@ -165,11 +154,8 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
     assert_eq!(screen[2].trim(), "");
     assert_eq!(screen[8].trim(), "Unknown thread: 9");
 
-    // The read of the thread of rule 7, the last of the list of the rules, fails.
-    presses(
-        &mut app,
-        &[KeyCode::Esc, KeyCode::Char('P'), KeyCode::Char('r')],
-    );
+    // The read of the thread of rule 7, the last of the rules, fails.
+    presses(&mut app, &[KeyCode::Esc, KeyCode::Char('K'), KeyCode::Tab]);
     presses(&mut app, &[KeyCode::Down; 5]);
     press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "failed source", read_ended);
@@ -178,14 +164,14 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
 
 #[test]
 fn the_model_takes_a_read_only_for_the_thread_that_shows_and_reads() {
-    let mut model = page_model();
+    let mut model = knowledge_model();
     // Below the line of no host, the held action and the open rules 5 and 6, on the draft of thread 9.
     for _ in 0..4 {
         model.move_cursor(Move::Down);
     }
     assert_eq!(model.open(), Some(Open::Thread(9)));
     let read: Value = serde_json::from_str(
-        &fs::read_to_string(crate::support::fixture("page/thread-9.jsonl")).unwrap(),
+        &fs::read_to_string(crate::support::fixture("knowledge/thread-9.jsonl")).unwrap(),
     )
     .unwrap();
     let read = || serde_json::from_value(read["value"].clone()).unwrap();
@@ -203,9 +189,8 @@ fn the_model_takes_a_read_only_for_the_thread_that_shows_and_reads() {
 
 #[test]
 fn the_model_takes_a_read_for_a_source_only_from_its_thread_and_keeps_its_message() {
-    let mut model = page_model();
-    model.open_page();
-    model.open_list(ListKind::Rules);
+    let mut model = knowledge_model();
+    open_section(&mut model, Section::Rules);
     // Rules 5 and 6 are open, then rule 1, whose source is message 16 of thread 8.
     model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);
@@ -213,7 +198,10 @@ fn the_model_takes_a_read_for_a_source_only_from_its_thread_and_keeps_its_messag
     assert_eq!(model.open(), Some(Open::Thread(8)));
     let read = |thread: &str| -> Value {
         serde_json::from_str(
-            &fs::read_to_string(crate::support::fixture(&format!("page/{thread}.jsonl"))).unwrap(),
+            &fs::read_to_string(crate::support::fixture(&format!(
+                "knowledge/{thread}.jsonl"
+            )))
+            .unwrap(),
         )
         .unwrap()
     };
@@ -233,68 +221,46 @@ fn the_model_takes_a_read_for_a_source_only_from_its_thread_and_keeps_its_messag
     assert_eq!((message.id, message.thread), (16, 8));
 
     model.back();
-    assert!(
-        shown_page(&model)
-            .and_then(|page| page.list())
-            .map(|list| list.kind)
-            == Some(ListKind::Rules)
-    );
+    assert_eq!(shown_section(&model), Some(Section::Rules));
 }
 
 #[test]
-fn enter_does_nothing_on_a_rule_of_the_page() {
-    let mut model = page_model();
-    model.open_page();
-    // The fourth line of the page is rule 7, which has a source.
-    for _ in 0..3 {
-        model.move_cursor(Move::Down);
-    }
-
-    assert_eq!(model.open(), None);
-    assert!(shown_page(&model).is_some_and(|page| page.list().is_none()));
-}
-
-#[test]
-fn enter_does_nothing_on_a_held_action_and_on_a_rule_with_no_source() {
-    let mut model = page_model();
-    let mut store = page_store();
+fn enter_does_nothing_on_a_rule_with_no_source_a_note_and_a_person() {
+    let mut model = knowledge_model();
+    let mut store = knowledge_store();
     let rule = store.rules.iter_mut().find(|rule| rule.id == 7).unwrap();
     (rule.source, rule.thread) = (None, None);
     model.set_store(Link::Watched(store));
-    model.open_page();
-    assert_eq!(model.open(), None);
+    open_section(&mut model, Section::Rules);
 
-    // The fourth line of the page is rule 7, which has no source: no key of its own.
-    for _ in 0..3 {
-        model.move_cursor(Move::Down);
-    }
-    assert_eq!(model.open(), None);
-    assert_eq!(
-        model_screen(&model, 100, 13)[12].trim_end(),
-        " r rules · c threads · esc home"
-    );
-
-    // In the list of the rules, the key line follows the cursor: rule 3 has a source, and rule 7, the last, has none.
-    model.open_list(ListKind::Rules);
+    // The key line follows the cursor: rule 3 has a source, and rule 7, the last, has none.
     for _ in 0..4 {
         model.move_cursor(Move::Down);
     }
     assert_eq!(
         model_screen(&model, 100, 13)[12].trim_end(),
-        " x retire · t edit · d delete · enter source · c new · esc back"
+        " x retire · t edit · d delete · enter source · c new · tab · esc back"
     );
     model.move_cursor(Move::Down);
     assert_eq!(model.open(), None);
     assert_eq!(
         model_screen(&model, 100, 13)[12].trim_end(),
-        " x retire · t edit · d delete · c new · esc back"
+        " x retire · t edit · d delete · c new · tab · esc back"
     );
-    assert!(shown_page(&model).is_some());
+    assert_eq!(shown_section(&model), Some(Section::Rules));
+
+    model.set_notes(vec!["rules".to_owned()]);
+    for section in [Section::Vault, Section::People] {
+        model.tab(Turn::Back);
+        assert_eq!(shown_section(&model), Some(section));
+        assert_eq!(model.open(), None);
+        assert_eq!(shown_section(&model), Some(section));
+    }
 }
 
 #[test]
 fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
-    let mut model = page_model();
+    let mut model = knowledge_model();
     for _ in 0..4 {
         model.move_cursor(Move::Down);
     }
@@ -302,9 +268,8 @@ fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
     assert!(model.select(1, None));
     assert_eq!(*model.view(), View::Home);
 
-    let mut model = page_model();
-    model.open_page();
-    model.open_list(ListKind::Rules);
+    let mut model = knowledge_model();
+    open_section(&mut model, Section::Rules);
     for _ in 0..5 {
         model.move_cursor(Move::Down);
     }
@@ -319,14 +284,14 @@ fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
 
 #[test]
 fn a_message_of_a_state_or_a_direction_that_orda_does_not_know_shows_no_state() {
-    let mut model = page_model();
+    let mut model = knowledge_model();
     // Below the line of no host, the held action and the open rules 5 and 6, on the draft of thread 9.
     for _ in 0..4 {
         model.move_cursor(Move::Down);
     }
     assert_eq!(model.open(), Some(Open::Thread(9)));
     let mut read: Value = serde_json::from_str(
-        &fs::read_to_string(crate::support::fixture("page/thread-9.jsonl")).unwrap(),
+        &fs::read_to_string(crate::support::fixture("knowledge/thread-9.jsonl")).unwrap(),
     )
     .unwrap();
     let messages = &mut read["value"]["messages"];
@@ -347,14 +312,14 @@ fn a_message_of_a_state_or_a_direction_that_orda_does_not_know_shows_no_state() 
 
 #[test]
 fn a_tab_in_a_message_shows_as_four_spaces_and_the_wrap_counts_it() {
-    let mut model = page_model();
+    let mut model = knowledge_model();
     // Below the line of no host, the held action and the open rules 5 and 6, on the draft of thread 9.
     for _ in 0..4 {
         model.move_cursor(Move::Down);
     }
     assert_eq!(model.open(), Some(Open::Thread(9)));
     let mut read: Value = serde_json::from_str(
-        &fs::read_to_string(crate::support::fixture("page/thread-9.jsonl")).unwrap(),
+        &fs::read_to_string(crate::support::fixture("knowledge/thread-9.jsonl")).unwrap(),
     )
     .unwrap();
     read["value"]["messages"][0]["text"] =

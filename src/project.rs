@@ -91,7 +91,7 @@ pub struct Rule {
     pub by: String,
 }
 
-/// The group of a rule that is not retired, in the order of the list of the rules.
+/// The group of a rule that is not retired, in the order of `rules.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RuleGroup {
     DecidedConduct,

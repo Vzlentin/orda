@@ -12,7 +12,7 @@ use super::lone::LoneAsk;
 use super::map::Move;
 use super::reply::{Draft, Recipient, Reply, Submit, To};
 use super::wiki;
-use super::{Model, Open, View};
+use super::{Model, Open, Turn, View};
 use crate::host::{AnswerPick, AskAnswer, AskRef};
 use crate::workflows::Id;
 
@@ -342,11 +342,17 @@ impl ParleyView {
         texts.iter().flat_map(|text| wiki::notes(text)).collect()
     }
 
-    /// `tab`: selects the next link, and the first one after the last one or with none selected.
-    pub(super) fn tab(&mut self) {
+    /// `tab`: selects the next link, and the first one after the last one or with none selected. `shift tab`: selects
+    /// the link before, and the last one before the first one or with none selected.
+    pub(super) fn tab(&mut self, turn: Turn) {
         let count = self.links().len();
         if count > 0 {
-            self.link = Some(self.link.map_or(0, |link| (link + 1) % count));
+            self.link = Some(match (self.link, turn) {
+                (None, Turn::Next) => 0,
+                (None, Turn::Back) => count - 1,
+                (Some(link), Turn::Next) => (link + 1) % count,
+                (Some(link), Turn::Back) => (link + count - 1) % count,
+            });
         }
     }
 

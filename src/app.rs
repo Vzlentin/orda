@@ -279,9 +279,10 @@ impl App {
     /// of its workflow, on a thread. `R` on that map starts the run on a thread, `enter` in its list of `+` and `-`
     /// write the script of its chain, `enter` on the draft line of `m` writes the table of the models of its roles, and
     /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
-    /// `Flow::Edit`. `y`, `x` and `u` on a held action or a wait of home or of the page send its request to the store on
-    /// the thread of the queue. `P` opens the page, and its keys its lists. `enter` on a wait or a thread reads the thread on a thread,
-    /// and on a rule with a thread reads that thread for its source. On the list of the rules, `y` and `x` decide and
+    /// `Flow::Edit`. `y`, `x` and `u` on a held action or a wait of home send its request to the store on the thread of
+    /// the queue. `K`, and `enter` on an open rule of home, open the knowledge screen and read the names of the notes of
+    /// the vault. `enter` on a wait or a thread reads the thread on a thread,
+    /// and on a rule with a thread reads that thread for its source. On the rules of the knowledge screen, `y` and `x` decide and
     /// retire a rule, `d` then `y` deletes it, and `enter` on the edit field of `t` or `c` edits or creates it, each
     /// request to the store on the thread of the queue. A terminal key acts as the keys of `keys::split`, in order, until one gives a
     /// flow other than `Flow::Continue`.
@@ -331,7 +332,7 @@ impl App {
                     self.reader.ask(Ask::Project(project));
                 }
             }
-            Some(Action::Tab) => self.model.tab(),
+            Some(Action::Tab(turn)) => self.model.tab(turn),
             Some(Action::Open) => {
                 let open = self.model.open();
                 self.read(open);
@@ -396,12 +397,14 @@ impl App {
                 self.submit(submit);
             }
             Some(Action::Land) => self.model.land(),
-            Some(Action::Page) => self.model.open_page(),
+            Some(Action::Knowledge) => {
+                let open = self.model.open_knowledge();
+                self.read(open);
+            }
             Some(Action::Log) => {
                 let open = self.model.open_log();
                 self.read(open);
             }
-            Some(Action::List(kind)) => self.model.open_list(kind),
             Some(Action::Back) => self.model.back(),
             Some(Action::Move(to)) => match self.model.view() {
                 View::Parley(view) => {
@@ -538,8 +541,8 @@ impl App {
     /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a kurultai, the read of
     /// a thread, also for the source of a rule, the resume of a run, which asks the reader to read the runs again when
     /// it succeeds, or the start of an agent, which first starts the host when none runs. The new screen on a
-    /// contract reads the workflows on a thread. The script of a chain goes into the folder of its
-    /// map at once.
+    /// contract reads the workflows on a thread. The script of a chain goes into the folder of its map, and the names
+    /// of the notes of the vault into the knowledge screen, at once.
     fn read(&mut self, open: Option<Open>) {
         let project = self.model.project().clone();
 
@@ -553,6 +556,12 @@ impl App {
             Some(Open::Thread(id)) => {
                 project::read(self.env.clone(), project.name, id, self.sender.clone());
             }
+            Some(Open::Notes) => match vault::notes(&self.env, &project.name) {
+                Ok(notes) => self.model.set_notes(notes),
+                Err(error) => {
+                    self.model.noted(&project.name, Note::Failed(error));
+                }
+            },
             Some(Open::Agent(target)) => {
                 pi::look(self.env.clone(), project.name, target, self.sender.clone());
             }

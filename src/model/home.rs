@@ -111,7 +111,7 @@ pub enum Opens<'a> {
     Ask(&'a LoneAsk),
     /// A draft or a sent message, which opens its thread.
     Wait(Wait<'a>),
-    /// An open rule, which opens the list of the rules on it.
+    /// An open rule, which opens the rules of the knowledge screen on it.
     Rule(&'a Rule),
 }
 

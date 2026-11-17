@@ -5,26 +5,27 @@ use orda::app::App;
 
 use orda::host::VERSION;
 use orda::model::agent::Note;
+use orda::model::knowledge::{KnowledgeLine, Section};
 use orda::model::map::Move;
-use orda::model::page::{ListAbove, ListKind, ListLine};
 use orda::model::rules::RuleKey;
 use orda::model::store::StoreKey;
 use orda::model::todo::Classifier;
-use orda::model::{HomeKey, Host, Mode, Model, Runs, View, Watch};
+use orda::model::{HomeKey, Host, Mode, Model, Open, Runs, View, Watch};
 use orda::project::RuleKind;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host as FakeHost, Sandbox, fixture, fixtures_from, model_screen, page_app, page_app_with,
-    page_model, page_store, press, presses, screen, screen_of, shown_page, store_event, wait_until,
+    Host as FakeHost, Sandbox, fixture, fixtures_from, knowledge_app, knowledge_app_with,
+    knowledge_model, knowledge_store, model_screen, open_section, press, presses, screen,
+    screen_of, shown_knowledge, shown_section, store_event, wait_until,
 };
 
-/// The model of `page_model` with a watched tree of the protocol of Orda and no agent, and the first read of the runs,
+/// The model of `knowledge_model` with a watched tree of the protocol of Orda and no agent, and the first read of the runs,
 /// with no run.
 fn watched_model() -> Model {
-    let mut model = page_model();
+    let mut model = knowledge_model();
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
         todos: Vec::new(),
@@ -91,24 +92,20 @@ fn draws_home_with_an_open_rule_at_40_100_and_160_columns() {
 }
 
 #[test]
-fn enter_on_an_open_rule_opens_the_list_of_the_rules_on_it_and_esc_goes_back_to_home() {
+fn enter_on_an_open_rule_opens_the_rules_of_knowledge_on_it_and_esc_goes_back_to_home() {
     let mut model = watched_model();
     down(&mut model, 2);
 
-    assert_eq!(model.open(), None);
-    let list = shown_page(&model)
-        .and_then(|page| page.list())
-        .expect("a list")
-        .clone();
-    assert_eq!(list.kind, ListKind::Rules);
-    assert_eq!(list.above(), ListAbove::Home);
+    assert_eq!(model.open(), Some(Open::Notes));
+    let knowledge = shown_knowledge(&model).expect("knowledge").clone();
+    assert_eq!(knowledge.section, Section::Rules);
     assert!(matches!(
-        model.list_line(&list),
-        Some(ListLine::Rule(rule)) if rule.id == 6
+        model.knowledge_line(&knowledge),
+        Some(KnowledgeLine::Rule(rule)) if rule.id == 6
     ));
     assert_eq!(
         model_screen(&model, 100, 13)[12].trim_end(),
-        " y validate · x retire · t edit · d delete · enter source · c new · esc back"
+        " y validate · x retire · t edit · d delete · enter source · c new · tab · esc back"
     );
 
     model.back();
@@ -119,14 +116,15 @@ fn enter_on_an_open_rule_opens_the_list_of_the_rules_on_it_and_esc_goes_back_to_
 #[test]
 fn a_rule_that_is_decided_leaves_home_and_the_cursor_keeps_its_line() {
     let sandbox = Sandbox::new();
-    let (host, mut app) = page_app(&sandbox);
+    let (host, mut app) = knowledge_app(&sandbox);
     presses(&mut app, &[KeyCode::Down; 2]);
     let at = |model: &Model| model.home()[model.home_cursor()].key();
     assert_eq!(at(app.model()), HomeKey::Rule(6));
 
-    let line: Value =
-        serde_json::from_str(&fs::read_to_string(fixture("page/watch-project.jsonl")).unwrap())
-            .unwrap();
+    let line: Value = serde_json::from_str(
+        &fs::read_to_string(fixture("knowledge/watch-project.jsonl")).unwrap(),
+    )
+    .unwrap();
     let mut rule = line["value"]["rules"][4].clone();
     assert_eq!(rule["id"], 5);
     rule["status"] = json!("decided");
@@ -144,7 +142,7 @@ fn a_rule_that_is_decided_leaves_home_and_the_cursor_keeps_its_line() {
 #[test]
 fn the_keys_of_the_store_t_and_o_do_nothing_on_an_open_rule() {
     let sandbox = Sandbox::new();
-    let (host, mut app) = page_app(&sandbox);
+    let (host, mut app) = knowledge_app(&sandbox);
     press(&mut app, KeyCode::Down);
     assert!(app.model().pi().is_none());
 
@@ -175,10 +173,10 @@ fn the_keys_of_the_store_t_and_o_do_nothing_on_an_open_rule() {
     );
 }
 
-/// The app of `page_app` on the list of the rules, with its cursor on the first line, the open rule 5.
+/// The app of `knowledge_app` on the rules of knowledge, with its cursor on the first line, the open rule 5.
 fn rules_app(sandbox: &Sandbox) -> (FakeHost, App) {
-    let (host, mut app) = page_app(sandbox);
-    presses(&mut app, &[KeyCode::Char('P'), KeyCode::Char('r')]);
+    let (host, mut app) = knowledge_app(sandbox);
+    presses(&mut app, &[KeyCode::Char('K'), KeyCode::Tab]);
     (host, app)
 }
 
@@ -213,7 +211,7 @@ fn y_decides_an_open_rule_and_x_retires_a_rule_on_the_rules_screen() {
     presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
     assert_eq!(
         key_line(&app),
-        "x retire · t edit · d delete · enter source · c new · esc back"
+        "x retire · t edit · d delete · enter source · c new · tab · esc back"
     );
     presses(
         &mut app,
@@ -330,11 +328,7 @@ fn c_creates_a_rule_from_its_name_and_its_value() {
             "name": "no-force", "kind": "conduct", "value": "Do not force a push: ask."
         })]
     );
-    assert!(
-        shown_page(app.model())
-            .and_then(|page| page.list())
-            .is_some()
-    );
+    assert_eq!(shown_section(app.model()), Some(Section::Rules));
 }
 
 #[test]
@@ -377,13 +371,10 @@ fn d_deletes_a_rule_only_after_y() {
 
         press(&mut app, cancel);
         assert_eq!(app.model().mode(), Mode::Rules, "{cancel:?}");
-        let list = shown_page(app.model())
-            .and_then(|page| page.list())
-            .expect("the list of the rules")
-            .clone();
+        let knowledge = shown_knowledge(app.model()).expect("the rules").clone();
         assert!(matches!(
-            app.model().list_line(&list),
-            Some(ListLine::Rule(rule)) if rule.id == 5
+            app.model().knowledge_line(&knowledge),
+            Some(KnowledgeLine::Rule(rule)) if rule.id == 5
         ));
     }
     app.receive(Duration::from_millis(100));
@@ -404,16 +395,16 @@ fn d_deletes_a_rule_only_after_y() {
 #[test]
 fn the_error_of_a_rule_request_is_a_failed_note() {
     let sandbox = Sandbox::new();
-    let fixtures = fixtures_from(&sandbox, "page");
+    let fixtures = fixtures_from(&sandbox, "knowledge");
     fs::write(
         fixtures.join("rule.jsonl"),
         "{\"ok\":false,\"error\":\"Rule 5 is decided, not open\"}\n",
     )
     .unwrap();
-    let (_host, mut app) = page_app_with(&sandbox, fixtures);
+    let (_host, mut app) = knowledge_app_with(&sandbox, fixtures);
     presses(
         &mut app,
-        &[KeyCode::Char('P'), KeyCode::Char('r'), KeyCode::Char('y')],
+        &[KeyCode::Char('K'), KeyCode::Tab, KeyCode::Char('y')],
     );
 
     wait_until(&mut app, "failed note", |model| {
@@ -423,12 +414,11 @@ fn the_error_of_a_rule_request_is_a_failed_note() {
 
 #[test]
 fn the_edit_of_a_rule_of_a_kind_that_orda_does_not_know_starts_as_conduct() {
-    let mut model = page_model();
-    let mut store = page_store();
+    let mut model = knowledge_model();
+    let mut store = knowledge_store();
     store.rules[4].kind = RuleKind::Unknown;
     model.set_store(Link::Watched(store));
-    model.open_page();
-    model.open_list(ListKind::Rules);
+    open_section(&mut model, Section::Rules);
 
     model.rule_key(RuleKey::Edit);
     let draft = model.draft().expect("an edit field");
@@ -437,31 +427,27 @@ fn the_edit_of_a_rule_of_a_kind_that_orda_does_not_know_starts_as_conduct() {
 }
 
 #[test]
-fn the_keys_of_the_rules_screen_do_nothing_on_the_page_and_on_the_threads() {
-    let mut model = page_model();
-    model.open_page();
-    model.rule_key(RuleKey::Edit);
-    model.rule_key(RuleKey::New);
-    model.rule_key(RuleKey::Delete);
-    assert_eq!(model.draft(), None);
-    assert_eq!(model.mode(), Mode::Commands);
+fn the_keys_of_the_rules_and_of_the_store_do_nothing_in_the_other_sections() {
+    for section in [Section::Vault, Section::Messages, Section::People] {
+        let mut model = knowledge_model();
+        open_section(&mut model, section);
 
-    model.open_list(ListKind::Threads);
-    model.rule_key(RuleKey::Edit);
-    model.rule_key(RuleKey::New);
-    model.rule_key(RuleKey::Delete);
-    assert_eq!(model.draft(), None);
-    assert_eq!(model.mode(), Mode::Commands);
-    for key in [RuleKey::Decide, RuleKey::Retire] {
-        assert_eq!(model.rule_key(key), None);
-    }
-    assert_eq!(model.confirm(true), None);
-    for key in [
-        StoreKey::Yes,
-        StoreKey::Done,
-        StoreKey::Drop,
-        StoreKey::Undo,
-    ] {
-        assert_eq!(model.store_key(key), None);
+        for key in [RuleKey::Edit, RuleKey::New, RuleKey::Delete] {
+            assert_eq!(model.rule_key(key), None);
+        }
+        assert_eq!(model.draft(), None);
+        assert_eq!(model.mode(), Mode::Commands);
+        for key in [RuleKey::Decide, RuleKey::Retire] {
+            assert_eq!(model.rule_key(key), None);
+        }
+        assert_eq!(model.confirm(true), None);
+        for key in [
+            StoreKey::Yes,
+            StoreKey::Done,
+            StoreKey::Drop,
+            StoreKey::Undo,
+        ] {
+            assert_eq!(model.store_key(key), None);
+        }
     }
 }

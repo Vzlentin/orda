@@ -16,9 +16,9 @@ use std::time::{Duration, Instant};
 use orda::app::{App, Flow};
 use orda::day::{Clock, Zone};
 use orda::env::{Env, Program};
-use orda::model::page::Page;
+use orda::model::knowledge::{Knowledge, Section};
 use orda::model::preview::Script;
-use orda::model::{Model, Project, State, Status, View};
+use orda::model::{Model, Open, Project, State, Status, Turn, View};
 use orda::project::Store;
 use orda::views;
 use orda::watch::Link;
@@ -603,7 +603,7 @@ pub fn start_on(sandbox: &Sandbox, path: Option<OsString>) -> App {
 
 /// The app on the project `orda`, a repository on `main` with no run, and a host with the store of the fixtures of
 /// `fixtures`, with its store and its tree taken.
-pub fn page_app_with(sandbox: &Sandbox, fixtures: PathBuf) -> (Host, App) {
+pub fn knowledge_app_with(sandbox: &Sandbox, fixtures: PathBuf) -> (Host, App) {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
@@ -616,35 +616,57 @@ pub fn page_app_with(sandbox: &Sandbox, fixtures: PathBuf) -> (Host, App) {
     (host, app)
 }
 
-/// The app of `page_app_with` with the store of the fixtures of `page`.
-pub fn page_app(sandbox: &Sandbox) -> (Host, App) {
-    page_app_with(sandbox, fixtures_from(sandbox, "page"))
+/// The app of `knowledge_app_with` with the store of the fixtures of `knowledge`.
+pub fn knowledge_app(sandbox: &Sandbox) -> (Host, App) {
+    knowledge_app_with(sandbox, fixtures_from(sandbox, "knowledge"))
 }
 
-/// The store of the fixtures of `page`.
-pub fn page_store() -> Store {
-    let line: Value =
-        serde_json::from_str(&fs::read_to_string(fixture("page/watch-project.jsonl")).unwrap())
-            .unwrap();
+/// The store of the fixtures of `knowledge`.
+pub fn knowledge_store() -> Store {
+    let line: Value = serde_json::from_str(
+        &fs::read_to_string(fixture("knowledge/watch-project.jsonl")).unwrap(),
+    )
+    .unwrap();
     serde_json::from_value(line["value"].clone()).unwrap()
 }
 
-/// The page that `model` shows, if it shows one.
-pub fn shown_page(model: &Model) -> Option<&Page> {
+/// The knowledge screen that `model` shows, if it shows it.
+pub fn shown_knowledge(model: &Model) -> Option<&Knowledge> {
     match model.view() {
-        View::Store(view) => view.page(),
+        View::Store(view) => view.knowledge(),
         _ => None,
     }
 }
 
-/// A model of the projects `orda` and `other` on `orda`, with the store of the fixtures of `page`.
-pub fn page_model() -> Model {
+/// The section of the knowledge screen that `model` shows, if it shows it.
+pub fn shown_section(model: &Model) -> Option<Section> {
+    shown_knowledge(model).map(|knowledge| knowledge.section)
+}
+
+/// Opens the knowledge screen of `model` from home, and shows `section` with `tab`.
+pub fn open_section(model: &mut Model, section: Section) {
+    assert_eq!(model.open_knowledge(), Some(Open::Notes));
+    while shown_section(model) != Some(section) {
+        model.tab(Turn::Next);
+    }
+}
+
+/// Presses `shift tab` in `app`.
+pub fn shift_tab(app: &mut App) -> Flow {
+    app.update(&Event::Key(KeyEvent::new(
+        KeyCode::BackTab,
+        KeyModifiers::SHIFT,
+    )))
+}
+
+/// A model of the projects `orda` and `other` on `orda`, with the store of the fixtures of `knowledge`.
+pub fn knowledge_model() -> Model {
     let projects = ["orda", "other"].map(|name| Project {
         name: name.to_owned(),
         dir: PathBuf::from("/tmp").join(name),
     });
     let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0), NOW);
-    model.set_store(Link::Watched(page_store()));
+    model.set_store(Link::Watched(knowledge_store()));
     model
 }
 

@@ -151,7 +151,7 @@ fn home_shows_the_open_todos_sorted_by_the_classifier_at_100_columns() {
         row("", 100),
         row("", 100),
         row(
-            "enter open · n new · P page · t answer · o in Pi · tab library · q quit",
+            "enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit",
             100,
         ),
     ];
@@ -190,7 +190,7 @@ fn the_key_line_of_a_todo_has_no_key_that_opens_or_answers() {
     ));
     assert_eq!(
         screen_of(&app, 100, 7)[6],
-        row("n new · P page · tab library · q quit", 100)
+        row("n new · K knowledge · tab library · q quit", 100)
     );
     assert_eq!(screen_of(&app, 40, 7)[6], row("n new · tab library", 40));
 }
@@ -255,7 +255,7 @@ fn with_no_classifier_the_todos_stay_in_id_order_and_orda_asks_again_only_for_ne
     assert_eq!(
         screen[8],
         row(
-            "enter open · n new · P page · t answer · o in Pi · tab library · q quit · no classifier",
+            "enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit · no classifier",
             100
         )
     );
@@ -284,7 +284,7 @@ fn with_no_classifier_the_todos_stay_in_id_order_and_orda_asks_again_only_for_ne
     assert_eq!(
         screen_of(&app, 100, 9)[8],
         row(
-            "enter open · n new · P page · t answer · o in Pi · tab library · q quit",
+            "enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit",
             100
         )
     );

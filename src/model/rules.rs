@@ -1,10 +1,11 @@
-//! The rules screen: the keys of the list of the rules that decide, retire, edit, create and delete a rule, the edit
-//! field of a rule on the draft line, and the confirm of a delete.
+//! The rules section of the knowledge screen: the keys that decide, retire, edit, create and delete a rule, and the
+//! edit field of a rule on the draft line.
 
+use super::Model;
 use super::agent::Note;
-use super::page::{List, ListKind, ListLine};
+use super::confirm::Confirming;
+use super::knowledge::{Knowledge, KnowledgeLine, Section};
 use super::reply::{Draft, To};
-use super::{Model, View};
 use crate::project::{Request, Rule, RuleChange, RuleStatus, WriteKind};
 
 /// The note of a text of the edit field that is not a rule.
@@ -26,40 +27,25 @@ pub enum RuleKey {
 }
 
 impl Model {
-    /// The list of the rules, while it is open.
-    pub(super) fn rules_list(&self) -> Option<&List> {
-        let View::Store(view) = &self.view else {
-            return None;
-        };
-
-        view.page()?
-            .list()
-            .filter(|list| list.kind == ListKind::Rules)
+    /// The knowledge screen, while it shows the rules.
+    pub(super) fn rules_shown(&self) -> Option<&Knowledge> {
+        self.knowledge()
+            .filter(|knowledge| knowledge.section == Section::Rules)
     }
 
-    fn rules_list_mut(&mut self) -> Option<&mut List> {
-        let View::Store(view) = &mut self.view else {
-            return None;
-        };
-
-        view.page_mut()?
-            .list_mut()
-            .filter(|list| list.kind == ListKind::Rules)
-    }
-
-    /// The rule of the cursor of the list of the rules, while it is open.
-    fn cursor_rule(&self) -> Option<&Rule> {
-        match self.list_line(self.rules_list()?)? {
-            ListLine::Rule(rule) => Some(rule),
-            ListLine::Thread(_) => None,
+    /// The rule of the cursor of the rules, while they show.
+    pub fn cursor_rule(&self) -> Option<&Rule> {
+        match self.knowledge_line(self.rules_shown()?)? {
+            KnowledgeLine::Rule(rule) => Some(rule),
+            KnowledgeLine::Note(_) | KnowledgeLine::Thread(_) | KnowledgeLine::Person(_) => None,
         }
     }
 
-    /// `key` on the list of the rules. `y` decides an open rule and `x` retires a rule. `t` opens the edit field of the
-    /// rule of the cursor, with its kind as the prompt and `<name>: <value>` as its text; a rule of a kind that Orda does
-    /// not know starts as `conduct`. `c` opens an empty edit field of a new `conduct` rule. `d` makes the delete of the
-    /// rule of the cursor wait for the confirm. It gives a request only for a decide and a retire, and does nothing while
-    /// the list of the rules is not open.
+    /// `key` on the rules of the knowledge screen. `y` decides an open rule and `x` retires a rule. `t` opens the edit
+    /// field of the rule of the cursor, with its kind as the prompt and `<name>: <value>` as its text; a rule of a kind
+    /// that Orda does not know starts as `conduct`. `c` opens an empty edit field of a new `conduct` rule. `d` makes the
+    /// delete of the rule of the cursor wait for the confirm. It gives a request only for a decide and a retire, and does
+    /// nothing while the rules do not show.
     pub fn rule_key(&mut self, key: RuleKey) -> Option<Request> {
         let change = match key {
             RuleKey::Decide => {
@@ -79,29 +65,23 @@ impl Model {
                 return None;
             }
             RuleKey::New => {
-                self.rules_list()?;
+                self.rules_shown()?;
                 self.draft = Some(Draft::rule(None, WriteKind::Conduct, String::new()));
                 return None;
             }
             RuleKey::Delete => {
                 let rule = self.cursor_rule()?;
-                let asked = (rule.id, rule.name.clone());
-                self.rules_list_mut()?.confirm = Some(asked);
+                self.confirming = Some(Confirming::Delete {
+                    id: rule.id,
+                    name: rule.name.clone(),
+                });
                 return None;
             }
         };
         Some(Request::Rule(change))
     }
 
-    /// The answer to the confirm of the delete of a rule that waits: the delete when `yes`, else nothing. The delete no
-    /// longer waits. It does nothing while the list of the rules is not open.
-    pub(super) fn confirm_delete(&mut self, yes: bool) -> Option<Request> {
-        let (id, _) = self.rules_list_mut()?.confirm.take()?;
-
-        yes.then_some(Request::Rule(RuleChange::Delete { id }))
-    }
-
-    /// `tab` on the edit field of a rule: it sets the other kind. It does nothing on another draft.
+    /// `tab` and `shift tab` on the edit field of a rule: it sets the other kind. It does nothing on another draft.
     pub(super) fn switch_kind(&mut self) {
         if let Some(draft) = &mut self.draft
             && let To::Rule { kind, .. } = &mut draft.to

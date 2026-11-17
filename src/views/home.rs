@@ -24,13 +24,16 @@ const SENT_KEYS: &str = "u mark draft";
 const OPEN: &str = " · enter open";
 /// The key of home on an open rule, before the end of the key line of the store lines.
 const RULES: &str = "enter rules";
-const STORE_END: [&str; 2] = [" · n new · P page · tab library · q quit", " · tab library"];
+const STORE_END: [&str; 2] = [
+    " · n new · K knowledge · tab library · q quit",
+    " · tab library",
+];
 /// The keys of home on a contract, before `enter open` and the end of the key line of the store lines.
 const CONTRACT_KEYS: &str = "d done · x drop";
 
 /// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store lines,
 /// the contracts and the open rules, it keeps the order
-/// `enter open · L land · n new · P page · t answer · o in Pi · tab library · q quit` with only the keys that act on
+/// `enter open · L land · n new · K knowledge · t answer · o in Pi · tab library · q quit` with only the keys that act on
 /// the line, and its short form is `[enter open · ]n new · tab library`, or `enter open · L land · tab library` on a run
 /// to land.
 pub fn keys(model: &Model, short: bool) -> String {
@@ -50,7 +53,7 @@ pub fn keys(model: &Model, short: bool) -> String {
         (line.and_then(HomeLine::opens).is_some(), "enter open"),
         (land, "L land"),
         (!(short && land), "n new"),
-        (!short, "P page"),
+        (!short, "K knowledge"),
         (
             !short && line.and_then(HomeLine::answers).is_some(),
             "t answer",
@@ -68,7 +71,7 @@ pub fn keys(model: &Model, short: bool) -> String {
 }
 
 /// The keys of `line`, with `enter open` on a wait unless `short`.
-pub(super) fn store_keys(line: StoreLine, short: bool) -> String {
+fn store_keys(line: StoreLine, short: bool) -> String {
     let (keys, open) = match line {
         StoreLine::Held(..) => (HELD_KEYS, false),
         StoreLine::Draft(_) => (DRAFT_KEYS, true),
@@ -149,7 +152,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
 /// The spaces before the column of the ages of home.
 const AGE_GAP: usize = 2;
 
-/// The columns of the lines of home, of the page and its lists, and of the work items of the new screen.
+/// The columns of the lines of home, of the knowledge screen, and of the work items of the new screen.
 pub(super) struct Columns {
     /// The spaces between the mark and what runs it, or none when the lines have no mark column.
     gap: Option<usize>,

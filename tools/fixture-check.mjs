@@ -94,7 +94,7 @@ try {
 		{ files: ["host/message.jsonl"], schema: P.Message, unwrap: "reply" },
 		{ files: ["host/rule.jsonl"], schema: P.Rule, unwrap: "reply" },
 		{
-			files: ["host/thread.jsonl", "page/thread-8.jsonl", "page/thread-9.jsonl", "page/thread-10.jsonl"],
+			files: ["host/thread.jsonl", "knowledge/thread-8.jsonl", "knowledge/thread-9.jsonl", "knowledge/thread-10.jsonl"],
 			schema: P.ThreadMessages,
 			unwrap: "reply",
 		},
@@ -103,11 +103,11 @@ try {
 		{ files: ["host/parley-take.jsonl"], schema: P.ParleyAsks, unwrap: "reply" },
 		{ files: ["host/parley-end.jsonl"], schema: P.Parley, unwrap: "reply" },
 		{
-			files: ["ask", "contract", "host", "page", "preview", "project", "store"].map((dir) => `${dir}/watch-project.jsonl`),
+			files: ["ask", "contract", "host", "knowledge", "preview", "project", "store"].map((dir) => `${dir}/watch-project.jsonl`),
 			schema: P.ProjectState,
 			unwrap: "reply",
 		},
-		{ files: ["contract", "host", "page", "preview", "store"].map((dir) => `${dir}/watch-tree.jsonl`), schema: P.TreeReply, unwrap: "reply" },
+		{ files: ["contract", "host", "knowledge", "preview", "store"].map((dir) => `${dir}/watch-tree.jsonl`), schema: P.TreeReply, unwrap: "reply" },
 		{ files: ["project/events.jsonl", "parley/page-answers.jsonl", "parley/corrected.jsonl"], schema: P.ProjectEvent, unwrap: "event" },
 		{
 			files: ["hello", "spawn", "input", "stop"].map((name) => `host/${name}.jsonl`),

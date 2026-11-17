@@ -7,13 +7,13 @@ pub mod confirm;
 pub mod contract;
 pub mod edit;
 pub mod home;
+pub mod knowledge;
 pub mod land;
 pub mod library;
 pub mod log;
 pub mod lone;
 pub mod map;
 pub mod new;
-pub mod page;
 pub mod parley;
 pub mod preview;
 pub mod read;
@@ -39,12 +39,12 @@ use contract::{Parley, Stage};
 use edit::{Changes, Part};
 use home::{Answers, Opens};
 pub use home::{HomeKey, HomeLine};
+use knowledge::StoreView;
 use library::Library;
 use log::{LogRead, LogView};
 use lone::LoneAsk;
 use map::Move;
 use new::{NewView, Start};
-use page::StoreView;
 use parley::{ParleyState, ParleyView, ViewStage};
 use preview::{Fields, Launch, Preview};
 use reply::Draft;
@@ -309,7 +309,7 @@ pub enum View {
     New(Box<NewView>),
     /// The map before a run of a workflow, from the new screen.
     Preview(Box<Preview>),
-    /// The page of the project, a thread or the source of a rule.
+    /// The knowledge screen, a thread or the source of a rule.
     Store(Box<StoreView>),
 }
 
@@ -350,6 +350,8 @@ pub enum Open {
     Save { id: u64, changes: Changes },
     /// The read of the thread with this ID.
     Thread(u64),
+    /// The read of the names of the notes of the vault, for the knowledge screen.
+    Notes,
 }
 
 /// What the keys do.
@@ -364,11 +366,18 @@ pub enum Mode {
     /// The parley view with no draft: a character answers the parley, and `enter` confirms the read-back or opens the
     /// new screen on the contract.
     Letters,
-    /// The list of the rules with no draft: `y`, `x`, `t`, `c` and `d` decide, retire, edit, create and delete a rule,
+    /// The rules of the knowledge screen with no draft: `y`, `x`, `t`, `c` and `d` decide, retire, edit, create and delete a rule,
     /// and the other keys are commands.
     Rules,
     /// The end of a contract, the stop of an agent or the delete of a rule waits: `y` does it, and another key does not.
     Confirm,
+}
+
+/// The way of `tab`, to the next item, and of `shift tab`, to the item before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    Next,
+    Back,
 }
 
 /// The index after `index` for `↓`, the index before it for `↑`, if there is one. `←` and `→` give none.
@@ -709,19 +718,18 @@ impl Model {
         library(self.ended())
     }
 
-    /// What the keys do: the draft line first, then the end of a contract, the land of a run or the stop of an agent
-    /// that waits on home, the agent view or the map, then the filter line and the new screen, then the parley view,
-    /// then the list of the rules and the delete that waits on it.
+    /// What the keys do: the draft line first, then the end of a contract, the land of a run, the stop of an agent or
+    /// the delete of a rule that waits on home, the agent view, the map or the rules, then the filter line and the new
+    /// screen, then the parley view, then the rules of the knowledge screen.
     pub fn mode(&self) -> Mode {
         match &self.view {
             _ if self.draft.is_some() => Mode::Draft,
-            View::Home | View::Map(_) | View::Agent(_) if self.confirming.is_some() => {
+            View::Home | View::Map(_) | View::Agent(_) | View::Store(_)
+                if self.confirming.is_some() =>
+            {
                 Mode::Confirm
             }
-            View::Store(_) if let Some(list) = self.rules_list() => match list.confirm() {
-                Some(_) => Mode::Confirm,
-                None => Mode::Rules,
-            },
+            View::Store(_) if self.rules_shown().is_some() => Mode::Rules,
             View::Library(library) if library.filter().is_some() => Mode::Line,
             View::New(_) => Mode::Line,
             View::Parley(_) => Mode::Letters,
@@ -735,11 +743,12 @@ impl Model {
         }
     }
 
-    /// Opens the library on its first line with no filter, or goes back to home from the library. On the new screen, it
-    /// moves the focus to the other section. On the draft line, it sets the other kind of the edit field of a rule, and
-    /// does nothing on another draft. On a parley, it selects the next link. It does nothing on a map, on an agent and
-    /// on the views of the store.
-    pub fn tab(&mut self) {
+    /// `tab` with `Turn::Next`, `shift tab` with `Turn::Back`: opens the library on its first line with no filter, or
+    /// goes back to home from the library. On the new screen, it moves the focus to the other section. On the draft
+    /// line, it sets the other kind of the edit field of a rule, and does nothing on another draft. On a parley, it
+    /// selects the next link, or the link before. On the knowledge screen, it shows the next section, or the section
+    /// before. It does nothing on a map, on an agent, on a thread and on a source.
+    pub fn tab(&mut self, turn: Turn) {
         if self.draft.is_some() {
             self.switch_kind();
             return;
@@ -749,8 +758,9 @@ impl Model {
             View::Home => self.view = View::Library(Library::default()),
             View::Library(_) => self.view = View::Home,
             View::New(view) => view.switch(),
-            View::Parley(view) => view.tab(),
-            View::Map(_) | View::Log(_) | View::Agent(_) | View::Preview(_) | View::Store(_) => {}
+            View::Parley(view) => view.tab(turn),
+            View::Store(_) => self.turn_knowledge(turn),
+            View::Map(_) | View::Log(_) | View::Agent(_) | View::Preview(_) => {}
         }
     }
 
@@ -790,12 +800,12 @@ impl Model {
         }
     }
 
-    /// Moves the cursor of the view: of home, the library, the new screen, the page and its lists with `↑` and `↓`, and
+    /// Moves the cursor of the view: of home, the library, the new screen and the knowledge screen with `↑` and `↓`, and
     /// of the map with the four arrows.
     pub fn move_cursor(&mut self, to: Move) {
         match &mut self.view {
             View::Agent(_) | View::Parley(_) | View::Log(_) => {}
-            View::Store(_) => self.move_page(to),
+            View::Store(_) => self.move_knowledge(to),
             View::New(_) => self.move_new(to),
             View::Preview(_) => self.move_preview(to),
             View::Map(map) => {
@@ -822,7 +832,8 @@ impl Model {
     /// chain and gives the change of its script. An open parley of home with no agent gives the start of a kurultai that
     /// takes it. A contract of home opens its contract screen, with no agent, and gives nothing. An ask of home opens the
     /// ask view, and gives its khan to watch. A draft and a sent message of home open the thread view, an open rule of
-    /// home opens the list of the rules on it and gives nothing, and on the page, a line opens as `open_on_page` says.
+    /// home opens the rules of the knowledge screen on it and gives the read of the notes, and on the knowledge screen,
+    /// a line opens as `open_in_knowledge` says.
     /// It gives nothing on a todo and a held action of home, on an agent, on a parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &self.view {
@@ -853,8 +864,7 @@ impl Model {
                 }
                 Opens::Rule(rule) => {
                     let id = rule.id;
-                    self.show_rule(id);
-                    return None;
+                    return Some(self.show_rule(id));
                 }
             },
             View::Library(library) => {
@@ -871,7 +881,7 @@ impl Model {
             View::Log(_) => return self.open_call(),
             View::New(_) => return self.start(),
             View::Preview(_) => return self.descend_preview(),
-            View::Store(_) => return self.open_on_page(),
+            View::Store(_) => return self.open_in_knowledge(),
             View::Agent(_) | View::Parley(_) => return None,
         };
 
@@ -884,9 +894,9 @@ impl Model {
     /// line is open, else it goes back to home. On a map, it goes up a level, and from the root level back to the view
     /// that opened the map. From an agent, it goes back to the view above it, and from a parley and the new screen to
     /// home, but on a parley with a selected link, it clears the selection. On a map before a run, it closes the list
-    /// of `+`, else goes up a level, and from the chain back to the new screen. On the page, it closes the open list,
-    /// or goes back to home from a list that home opened, else goes back to home. From a thread, it goes back to the
-    /// view that opened it, and from a source to the page. It does nothing on home.
+    /// of `+`, else goes up a level, and from the chain back to the new screen. From the knowledge screen, it goes back
+    /// to home, from a thread to the view that opened it, and from a source to the knowledge screen. It does nothing on
+    /// home.
     pub fn back(&mut self) {
         if self.draft.take().is_some() {
             return;
@@ -918,8 +928,8 @@ impl Model {
 
     /// The alert of the view: on a map, on a map before a run, on a thread and on a source, the error of its read first,
     /// and on a parley, the error that ended its watch, except on a contract, whose parley stops.
-    /// Then the error of the last read of the runs, else on the page the error that ended the watch of the store. Home
-    /// shows the errors of its watches as lines.
+    /// Then the error of the last read of the runs, else on the knowledge screen the error that ended the watch of the
+    /// store. Home shows the errors of its watches as lines.
     pub fn alert(&self) -> Option<&str> {
         let map = match &self.view {
             View::Map(map) => map.walk.state.error(),
@@ -934,12 +944,9 @@ impl Model {
             View::Home | View::Library(_) | View::Agent(_) | View::New(_) => None,
         };
 
-        let page = match &self.view {
-            View::Store(view) if view.page().is_some() => self.store.error(),
-            _ => None,
-        };
+        let knowledge = self.knowledge().and_then(|_| self.store.error());
 
-        map.or(self.error()).or(page)
+        map.or(self.error()).or(knowledge)
     }
 
     /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change shows the runs of

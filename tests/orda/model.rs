@@ -13,7 +13,7 @@ use orda::model::todo::{Classifier, Todo};
 use orda::model::walk::Origin;
 use orda::model::{
     self, Ended, HomeKey, HomeLine, Host, Mark, Model, Open, Place, Project, Run, RunResult, Runs,
-    Score, State, Status, View, Watch,
+    Score, State, Status, Turn, View, Watch,
 };
 
 use crate::support::{NOW, status};
@@ -305,7 +305,7 @@ fn cursor(model: &Model) -> (usize, &str) {
 fn a_read_keeps_the_cursor_on_its_run() {
     let mut model = model();
     model.read("orda", Ok(library(&["3", "2", "1"])));
-    model.tab();
+    model.tab(Turn::Next);
     model.move_cursor(Move::Down);
     assert_eq!(cursor(&model).1, "2");
 

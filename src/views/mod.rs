@@ -3,12 +3,12 @@
 pub mod agent;
 mod boxes;
 mod home;
+mod knowledge;
 mod library;
 pub mod log;
 mod map;
 mod marks;
 mod new;
-mod page;
 pub mod parley;
 mod preview;
 mod thread;
@@ -22,7 +22,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::model::agent::Note;
 use crate::model::confirm::Confirming;
-use crate::model::page::StoreView;
+use crate::model::knowledge::StoreView;
 use crate::model::parley::ViewSize;
 use crate::model::reply::Draft;
 use crate::model::scroll::Scroll;
@@ -36,7 +36,7 @@ pub const WIDE: u16 = 100;
 /// Below this width, the views have their short forms: the short places of home, and the map as a list.
 const SHORT: u16 = 60;
 
-/// What the key line of the page adds after the keys when no host runs.
+/// What the key line of the knowledge screen adds after the keys when no host runs.
 const NO_HOST: &str = "no host";
 
 /// What the key line of home adds after the keys when the last request to the classifier of the todos failed.
@@ -109,10 +109,10 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             (path, repo, preview::keys(preview, short).to_owned())
         }
         View::Store(view) => match view.as_ref() {
-            StoreView::Page(page) => (
+            StoreView::Knowledge(knowledge) => (
                 orda(model, wide),
-                page::right(page),
-                page::keys(model, page, short),
+                knowledge::right(knowledge, short),
+                knowledge::keys(model, knowledge, short),
             ),
             StoreView::Thread(view) => (
                 thread::thread_top(view, usize::from(width)),
@@ -134,7 +134,9 @@ pub fn draw(frame: &mut Frame, model: &Model) {
 
     if area.height > 1 {
         let notice = match (model.view(), model.host()) {
-            (View::Store(view), _) if view.page().is_some() && *model.store() == Link::Absent => {
+            (View::Store(view), _)
+                if view.knowledge().is_some() && *model.store() == Link::Absent =>
+            {
                 Some(NO_HOST)
             }
             (View::Home, Host::Watched(watch)) if watch.classifier == Classifier::Missing => {
@@ -172,7 +174,9 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             View::New(view) => new::draw(frame, body, model, view, wide),
             View::Preview(preview) => preview::draw(frame, body, preview, short),
             View::Store(view) => match view.as_ref() {
-                StoreView::Page(page) => page::draw(frame, body, model, page, wide),
+                StoreView::Knowledge(knowledge) => {
+                    knowledge::draw(frame, body, model, knowledge, wide);
+                }
                 StoreView::Thread(view) => thread::draw_thread(frame, body, model, view),
                 StoreView::Source(view) => thread::draw_source(frame, body, model, view),
             },
@@ -180,7 +184,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     }
 }
 
-/// The line of home and of the page when they have nothing for the user.
+/// The line of home when it has nothing for the user.
 const NOTHING: &str = "Nothing needs you here.";
 
 /// Draws `text` muted on the first row of `area`.
@@ -318,7 +322,7 @@ fn tail(text: &str, width: usize) -> String {
     format!("…{}", &text[start..])
 }
 
-/// The left part of the top line of home, the library and the page: `Orda`, the project, and its branch.
+/// The left part of the top line of home, the library and the knowledge screen: `Orda`, the project, and its branch.
 fn orda(model: &Model, wide: bool) -> Line<'static> {
     let mut top = vec![
         Span::styled("Orda", Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),

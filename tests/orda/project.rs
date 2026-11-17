@@ -302,7 +302,7 @@ fn an_error_of_the_store_watch_shows_as_a_line_of_home_after_an_error_of_the_tre
     );
     assert_eq!(app.model().alert(), None);
 
-    press(&mut app, KeyCode::Char('P'));
+    press(&mut app, KeyCode::Char('K'));
     assert_eq!(
         app.model().alert(),
         Some("A project watch needs a connection")

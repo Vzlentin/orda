@@ -13,8 +13,8 @@ use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, draw, fixtures_from, opened, press, replace, screen, screen_of, store_event,
-    terminal, wait_until,
+    Host, Sandbox, draw, fixtures_from, opened, press, replace, screen, screen_of, shift_tab,
+    store_event, terminal, wait_until,
 };
 
 /// The handle of khan in the fixtures of `host`, whose conversation is `31`.
@@ -590,7 +590,21 @@ fn the_links_of_an_ask_show_their_text_underlined_and_tab_selects_the_next_one()
     press(&mut app, KeyCode::Tab);
     assert_eq!(selected(&app), Some(0));
 
+    // `shift tab` goes back, and from the first link to the last one.
+    shift_tab(&mut app);
+    assert_eq!(selected(&app), Some(2));
+    shift_tab(&mut app);
+    assert_eq!(selected(&app), Some(1));
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(selected(&app), Some(0));
+
     // `esc` clears the selection and stays, and the next `esc` goes back to home.
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(selected(&app), None);
+    // With no link selected, `shift tab` selects the last one.
+    shift_tab(&mut app);
+    assert_eq!(selected(&app), Some(2));
     press(&mut app, KeyCode::Esc);
     assert_eq!(selected(&app), None);
     assert!(matches!(app.model().view(), View::Parley(_)));

@@ -1,6 +1,6 @@
-//! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, the notes of
-//! the vault that a link opens, the file `vault/rules.md` that Orda writes from the store, and the local Git repository
-//! of the folder and its commits, on a thread of its own.
+//! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, the names of
+//! the notes of the vault and the note that a link opens, the file `vault/rules.md` that Orda writes from the store,
+//! and the local Git repository of the folder and its commits, on a thread of its own.
 
 use std::fmt::Write as _;
 use std::fs;
@@ -59,6 +59,41 @@ pub fn note(env: &Env, project: &str, name: &str) -> Option<PathBuf> {
 /// The hint of a link to the note `name` that the vault does not have.
 pub fn missing(name: &str) -> String {
     format!("no note {name} in the vault")
+}
+
+/// The names of the notes of the vault of `project`: the paths of its `.md` files under `vault/`, in its subfolders
+/// too, with no `.md`, sorted. It skips each file and folder whose name starts with `.`. A vault that is not there has
+/// no note. Its error has the path.
+pub fn notes(env: &Env, project: &str) -> Result<Vec<String>, String> {
+    let vault = directory(env, project).join("vault");
+    let mut names = Vec::new();
+    let mut folders = vec![vault.clone()];
+
+    while let Some(folder) = folders.pop() {
+        let failed = |error: io::Error| format!("{}: {error}", folder.display());
+        let entries = match fs::read_dir(&folder) {
+            Err(error) if error.kind() == ErrorKind::NotFound => continue,
+            entries => entries.map_err(failed)?,
+        };
+
+        for entry in entries {
+            let entry = entry.map_err(failed)?;
+            let path = entry.path();
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            if entry.file_type().map_err(failed)?.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|extension| extension == "md")
+                && let Ok(name) = path.with_extension("").strip_prefix(&vault)
+            {
+                names.push(name.to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    names.sort();
+    Ok(names)
 }
 
 /// Makes the folder of `project` and its folders that are missing. It changes nothing in a folder that exists.

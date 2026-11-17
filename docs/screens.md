@@ -15,7 +15,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
  ✓  ship      Add the todo verbs to a script                          judge 1.00 · not on main   3d 
  ·  sent      Sam · own brand                                                sent 13 Nov 13:12  30m 
                                                                                                     
- y approve · x drop · n new · P page · tab library · q quit                                         
+ y approve · x drop · n new · K knowledge · tab library · q quit                                    
 ```
 
 ## Home (160 columns)
@@ -31,7 +31,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
  ✓  ship      Add the todo verbs to a script                                                                                      judge 1.00 · not on main   3d 
  ·  sent      Sam · own brand                                                                                                            sent 13 Nov 13:12  30m 
                                                                                                                                                                 
- y approve · x drop · n new · P page · tab library · q quit                                                                                                     
+ y approve · x drop · n new · K knowledge · tab library · q quit                                                                                                
 ```
 
 ## Library (100 columns)
@@ -964,7 +964,7 @@ enter open · n new · tab library
  ?  ask       Ship item 2 before the review of item 1 ends?                               khan  30m 
  ◉  khan      orda: agents, a todo and a view                           campaign · item 2 of 2   1h 
                                                                                                     
- enter open · n new · P page · t answer · o in Pi · tab library · q quit                            
+ enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                       
 ```
 
 ## Home with an ask (160 columns)
@@ -976,7 +976,7 @@ enter open · n new · tab library
  ?  ask       Ship item 2 before the review of item 1 ends?                                                                                           khan  30m 
  ◉  khan      orda: agents, a todo and a view                                                                                       campaign · item 2 of 2   1h 
                                                                                                                                                                 
- enter open · n new · P page · t answer · o in Pi · tab library · q quit                                                                                        
+ enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                                                                                   
 ```
 
 ## Home with an ask of an idle khan (40 columns)
@@ -998,7 +998,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                     question 3 of 4      
  ?  ask       Ship item 2 before the review of item 1 ends?                               khan  30m 
                                                                                                     
- enter open · n new · P page · t answer · o in Pi · tab library · q quit                            
+ enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                       
 ```
 
 ## Home with an ask of an idle khan (160 columns)
@@ -1009,7 +1009,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                                                                                 question 3 of 4      
  ?  ask       Ship item 2 before the review of item 1 ends?                                                                                           khan  30m 
                                                                                                                                                                 
- enter open · n new · P page · t answer · o in Pi · tab library · q quit                                                                                        
+ enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                                                                                   
 ```
 
 ## Ask (40 columns)
@@ -1333,88 +1333,37 @@ enter down · l log · esc up
  ←→ ↑↓ move · enter down · l log · esc up                                                                                                                       
 ```
 
-## Page (40 columns)
+## Vault (40 columns)
 
 ```text
-Orda  orda  main                    page
+Orda  orda  main                   vault
                                         
-? held     git push origin main  no-push
-? draft    Benoit · double lo…  not sent
-· sent     Sam · own brand  13 Nov 13:12
+decisions/knowledge                     
+rules                                   
                                         
-✓ conduct  no-squash · D…  user · 13 Nov
-○ domain   own-brand · Ow…  Sam · 13 Nov
-○ conduct  go-for-shared…  user · 13 Nov
-✓ domain   send-window…   Benoit · 12 N…
-✓ conduct  read-the-mr ·…  user · 12 Nov
-                                        
-y approve · x drop · esc home           
+tab · esc back                          
 ```
 
-## Page (100 columns)
+## Vault (100 columns)
 
 ```text
- Orda   orda  main                                                                             page 
+ Orda   orda  main                                                vault · rules · messages · people 
                                                                                                     
- ?  held      git push origin main                                                          no-push 
- ?  draft     Benoit · double loyalty                                                      not sent 
- ·  sent      Sam · own brand                                                     sent 13 Nov 13:12 
+ decisions/knowledge                                                                                
+ rules                                                                                              
                                                                                                     
- ✓  conduct   no-squash · Do not squash a merge without asking.                       user · 13 Nov 
- ○  domain    own-brand · Own brand is C+P.                                            Sam · 13 Nov 
- ○  conduct   go-for-shared · Get the go of the user before a write that another pe…  user · 13 Nov 
- ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                 Benoit · 12 Nov 
- ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.     user · 12 Nov 
-                                                                                                    
- y approve · x drop · r rules · c threads · esc home                                                
+ tab · esc back                                                                                     
 ```
 
-## Page (160 columns)
+## Vault (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                                         page 
+ Orda   orda  main                                                                                                            vault · rules · messages · people 
                                                                                                                                                                 
- ?  held      git push origin main                                                                                                                      no-push 
- ?  draft     Benoit · double loyalty                                                                                                                  not sent 
- ·  sent      Sam · own brand                                                                                                                 sent 13 Nov 13:12 
+ decisions/knowledge                                                                                                                                            
+ rules                                                                                                                                                          
                                                                                                                                                                 
- ✓  conduct   no-squash · Do not squash a merge without asking.                                                                                   user · 13 Nov 
- ○  domain    own-brand · Own brand is C+P.                                                                                                        Sam · 13 Nov 
- ○  conduct   go-for-shared · Get the go of the user before a write that another person sees.                                                     user · 13 Nov 
- ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                                                                             Benoit · 12 Nov 
- ✓  conduct   read-the-mr · Read the text of a merge request before you merge it.                                                                 user · 12 Nov 
-                                                                                                                                                                
- y approve · x drop · r rules · c threads · esc home                                                                                                            
-```
-
-## Empty page (40 columns)
-
-```text
-Orda  orda  main                    page
-                                        
-Nothing needs you here.                 
-                                        
-r rules · c threads                     
-```
-
-## Empty page (100 columns)
-
-```text
- Orda   orda  main                                                                             page 
-                                                                                                    
- Nothing needs you here.                                                                            
-                                                                                                    
- r rules · c threads · esc home                                                                     
-```
-
-## Empty page (160 columns)
-
-```text
- Orda   orda  main                                                                                                                                         page 
-                                                                                                                                                                
- Nothing needs you here.                                                                                                                                        
-                                                                                                                                                                
- r rules · c threads · esc home                                                                                                                                 
+ tab · esc back                                                                                                                                                 
 ```
 
 ## Rules (40 columns)
@@ -1435,7 +1384,7 @@ y validate · x retire · t edit · d delet
 ## Rules (100 columns)
 
 ```text
- Orda   orda  main                                                                            rules 
+ Orda   orda  main                                                vault · rules · messages · people 
                                                                                                     
  ○  conduct   go-for-shared · Get the go of the user before a write that another pe…  user · 13 Nov 
  ○  domain    own-brand · Own brand is C+P.                                            Sam · 13 Nov 
@@ -1444,13 +1393,13 @@ y validate · x retire · t edit · d delet
  ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                 Benoit · 12 Nov 
  ✓  conduct   no-squash · Do not squash a merge without asking.                       user · 13 Nov 
                                                                                                     
- y validate · x retire · t edit · d delete · enter source · c new · esc back                        
+ y validate · x retire · t edit · d delete · enter source · c new · tab · esc back                  
 ```
 
 ## Rules (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                                        rules 
+ Orda   orda  main                                                                                                            vault · rules · messages · people 
                                                                                                                                                                 
  ○  conduct   go-for-shared · Get the go of the user before a write that another person sees.                                                     user · 13 Nov 
  ○  domain    own-brand · Own brand is C+P.                                                                                                        Sam · 13 Nov 
@@ -1459,7 +1408,7 @@ y validate · x retire · t edit · d delet
  ✓  domain    send-window · Daily, sales that start in J+1 to J+35.                                                                             Benoit · 12 Nov 
  ✓  conduct   no-squash · Do not squash a merge without asking.                                                                                   user · 13 Nov 
                                                                                                                                                                 
- y validate · x retire · t edit · d delete · enter source · c new · esc back                                                                                    
+ y validate · x retire · t edit · d delete · enter source · c new · tab · esc back                                                                              
 ```
 
 ## Rules edit (40 columns)
@@ -1480,7 +1429,7 @@ conduct  …rite that another person sees.
 ## Rules edit (100 columns)
 
 ```text
- Orda   orda  main                                                                            rules 
+ Orda   orda  main                                                vault · rules · messages · people 
                                                                                                     
  ○  conduct   go-for-shared · Get the go of the user before a write that another pe…  user · 13 Nov 
  ○  domain    own-brand · Own brand is C+P.                                            Sam · 13 Nov 
@@ -1495,7 +1444,7 @@ conduct  …rite that another person sees.
 ## Rules edit (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                                        rules 
+ Orda   orda  main                                                                                                            vault · rules · messages · people 
                                                                                                                                                                 
  ○  conduct   go-for-shared · Get the go of the user before a write that another person sees.                                                     user · 13 Nov 
  ○  domain    own-brand · Own brand is C+P.                                                                                                        Sam · 13 Nov 
@@ -1507,43 +1456,76 @@ conduct  …rite that another person sees.
  conduct  go-for-shared: Get the go of the user before a write that another person sees.                                                                        
 ```
 
-## Threads (40 columns)
+## Messages (40 columns)
 
 ```text
-Orda  orda  main                 threads
+Orda  orda  main                messages
                                         
 13 Nov  Benoit · double loyalty         
 13 Nov  Sam · own brand                 
 11 Nov  Sam, Benoit · send window       
         Sam, Benoit · kickoff           
                                         
-enter open · esc page                   
+enter open · tab · esc back             
 ```
 
-## Threads (100 columns)
+## Messages (100 columns)
 
 ```text
- Orda   orda  main                                                                          threads 
+ Orda   orda  main                                                vault · rules · messages · people 
                                                                                                     
  13 Nov    Benoit · double loyalty                                                                  
  13 Nov    Sam · own brand                                                                          
  11 Nov    Sam, Benoit · send window                                                                
            Sam, Benoit · kickoff                                                                    
                                                                                                     
- enter open · esc page                                                                              
+ enter open · tab · esc back                                                                        
 ```
 
-## Threads (160 columns)
+## Messages (160 columns)
 
 ```text
- Orda   orda  main                                                                                                                                      threads 
+ Orda   orda  main                                                                                                            vault · rules · messages · people 
                                                                                                                                                                 
  13 Nov    Benoit · double loyalty                                                                                                                              
  13 Nov    Sam · own brand                                                                                                                                      
  11 Nov    Sam, Benoit · send window                                                                                                                            
            Sam, Benoit · kickoff                                                                                                                                
                                                                                                                                                                 
- enter open · esc page                                                                                                                                          
+ enter open · tab · esc back                                                                                                                                    
+```
+
+## People (40 columns)
+
+```text
+Orda  orda  main                  people
+                                        
+Benoit           3 threads · last 13 Nov
+Sam              3 threads · last 13 Nov
+                                        
+tab · esc back                          
+```
+
+## People (100 columns)
+
+```text
+ Orda   orda  main                                                vault · rules · messages · people 
+                                                                                                    
+ Benoit                                                                     3 threads · last 13 Nov 
+ Sam                                                                        3 threads · last 13 Nov 
+                                                                                                    
+ tab · esc back                                                                                     
+```
+
+## People (160 columns)
+
+```text
+ Orda   orda  main                                                                                                            vault · rules · messages · people 
+                                                                                                                                                                
+ Benoit                                                                                                                                 3 threads · last 13 Nov 
+ Sam                                                                                                                                    3 threads · last 13 Nov 
+                                                                                                                                                                
+ tab · esc back                                                                                                                                                 
 ```
 
 ## Thread (40 columns)
@@ -1642,7 +1624,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                      question 3 of 4     
  ◉  khan      orda: agents, a todo and a view                            campaign · item 2 of 2  1h 
                                                                                                     
- enter open · n new · P page · t answer · o in Pi · tab library · q quit                            
+ enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                       
 ```
 
 ## Home while it reads (160 columns)
@@ -1654,7 +1636,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                                                                                  question 3 of 4     
  ◉  khan      orda: agents, a todo and a view                                                                                        campaign · item 2 of 2  1h 
                                                                                                                                                                 
- enter open · n new · P page · t answer · o in Pi · tab library · q quit                                                                                        
+ enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                                                                                   
 ```
 
 ## Library while it reads (40 columns)
@@ -1987,7 +1969,7 @@ n new · tab library
                                                                                                     
  ○  ship      Decide the levels and shades of the map                                     starting… 
                                                                                                     
- n new · P page · tab library · q quit                                                              
+ n new · K knowledge · tab library · q quit                                                         
 ```
 
 ## Home with a run that starts (160 columns)
@@ -1997,7 +1979,7 @@ n new · tab library
                                                                                                                                                                 
  ○  ship      Decide the levels and shades of the map                                                                                                 starting… 
                                                                                                                                                                 
- n new · P page · tab library · q quit                                                                                                                          
+ n new · K knowledge · tab library · q quit                                                                                                                     
 ```
 
 ## Empty home (40 columns)
@@ -2019,7 +2001,7 @@ n new · tab library
  Nothing needs you here.                                                                            
                                                                                                     
                                                                                                     
- n new · P page · tab library · q quit                                                              
+ n new · K knowledge · tab library · q quit                                                         
 ```
 
 ## Empty home (160 columns)
@@ -2030,7 +2012,7 @@ n new · tab library
  Nothing needs you here.                                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
- n new · P page · tab library · q quit                                                                                                                          
+ n new · K knowledge · tab library · q quit                                                                                                                     
 ```
 
 ## Home with another protocol (40 columns)
@@ -2052,7 +2034,7 @@ n new · tab library
  ?  host      protocol: Orda 35, host 30                                                            
                                                                                                     
                                                                                                     
- n new · P page · tab library · q quit                                                              
+ n new · K knowledge · tab library · q quit                                                         
 ```
 
 ## Home with another protocol (160 columns)
@@ -2063,7 +2045,7 @@ n new · tab library
  ?  host      protocol: Orda 35, host 30                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
- n new · P page · tab library · q quit                                                                                                                          
+ n new · K knowledge · tab library · q quit                                                                                                                     
 ```
 
 ## Home with no host (40 columns)
@@ -2085,7 +2067,7 @@ n new · tab library
  ?  host      no host: start an agent with n                                                        
                                                                                                     
                                                                                                     
- n new · P page · tab library · q quit                                                              
+ n new · K knowledge · tab library · q quit                                                         
 ```
 
 ## Home with no host (160 columns)
@@ -2096,7 +2078,7 @@ n new · tab library
  ?  host      no host: start an agent with n                                                                                                                    
                                                                                                                                                                 
                                                                                                                                                                 
- n new · P page · tab library · q quit                                                                                                                          
+ n new · K knowledge · tab library · q quit                                                                                                                     
 ```
 
 ## Home with a Git failure (40 columns)
@@ -2120,7 +2102,7 @@ n new · tab library
  ?  host      vault git: git init: No such file or directory (os error 2)                           
                                                                                                     
                                                                                                     
- n new · P page · tab library · q quit                                                              
+ n new · K knowledge · tab library · q quit                                                         
 ```
 
 ## Home with a Git failure (160 columns)
@@ -2132,7 +2114,7 @@ n new · tab library
  ?  host      vault git: git init: No such file or directory (os error 2)                                                                                       
                                                                                                                                                                 
                                                                                                                                                                 
- n new · P page · tab library · q quit                                                                                                                          
+ n new · K knowledge · tab library · q quit                                                                                                                     
 ```
 
 ## Home with a contract (40 columns)
@@ -2160,7 +2142,7 @@ d done · x drop · tab library
  ?  parley    Fix the map                                                              no agent     
  ◉  khan      orda: agents, a todo and a view                                         implement  1d 
                                                                                                     
- d done · x drop · enter open · n new · P page · tab library · q quit                               
+ d done · x drop · enter open · n new · K knowledge · tab library · q quit                          
 ```
 
 ## Home with a contract (160 columns)
@@ -2174,7 +2156,7 @@ d done · x drop · tab library
  ?  parley    Fix the map                                                                                                                          no agent     
  ◉  khan      orda: agents, a todo and a view                                                                                                     implement  1d 
                                                                                                                                                                 
- d done · x drop · enter open · n new · P page · tab library · q quit                                                                                           
+ d done · x drop · enter open · n new · K knowledge · tab library · q quit                                                                                      
 ```
 
 ## Home with a contract to end (40 columns)
@@ -2246,7 +2228,7 @@ d done · x drop · tab library
  ◉  ship      Decide the levels and shades                                           implement  42m 
  ✓  ship      orda: agents, a todo and a view                         judge 1.00 · not on main  42m 
                                                                                                     
- d done · x drop · enter open · n new · P page · tab library · q quit                               
+ d done · x drop · enter open · n new · K knowledge · tab library · q quit                          
 ```
 
 ## Home with a built contract (160 columns)
@@ -2261,7 +2243,7 @@ d done · x drop · tab library
  ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
  ✓  ship      orda: agents, a todo and a view                                                                                     judge 1.00 · not on main  42m 
                                                                                                                                                                 
- d done · x drop · enter open · n new · P page · tab library · q quit                                                                                           
+ d done · x drop · enter open · n new · K knowledge · tab library · q quit                                                                                      
 ```
 
 ## Home with a run to land (40 columns)
@@ -2291,7 +2273,7 @@ enter open · L land · tab library
  ◉  ship      Decide the levels and shades                                           implement  42m 
  ✓  ship      orda: agents, a todo and a view                         judge 1.00 · not on main  42m 
                                                                                                     
- enter open · L land · n new · P page · o in Pi · tab library · q quit                              
+ enter open · L land · n new · K knowledge · o in Pi · tab library · q quit                         
 ```
 
 ## Home with a run to land (160 columns)
@@ -2306,7 +2288,7 @@ enter open · L land · tab library
  ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
  ✓  ship      orda: agents, a todo and a view                                                                                     judge 1.00 · not on main  42m 
                                                                                                                                                                 
- enter open · L land · n new · P page · o in Pi · tab library · q quit                                                                                          
+ enter open · L land · n new · K knowledge · o in Pi · tab library · q quit                                                                                     
 ```
 
 ## Home with a land to confirm (40 columns)
@@ -2457,7 +2439,7 @@ enter rules · tab library
  ?  draft     Benoit · double loyalty                                                 not sent  22m 
  ·  sent      Sam · own brand                                                sent 13 Nov 13:12  30m 
                                                                                                     
- enter rules · n new · P page · tab library · q quit                                                
+ enter rules · n new · K knowledge · tab library · q quit                                           
 ```
 
 ## Home with an open rule (160 columns)
@@ -2471,7 +2453,7 @@ enter rules · tab library
  ?  draft     Benoit · double loyalty                                                                                                             not sent  22m 
  ·  sent      Sam · own brand                                                                                                            sent 13 Nov 13:12  30m 
                                                                                                                                                                 
- enter rules · n new · P page · tab library · q quit                                                                                                            
+ enter rules · n new · K knowledge · tab library · q quit                                                                                                       
 ```
 
 ## Log of a step (40 columns)

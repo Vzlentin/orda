@@ -43,7 +43,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
     let keys = if width < 60 {
         "n new · tab library"
     } else {
-        "n new · P page · tab library · q quit"
+        "n new · K knowledge · tab library · q quit"
     };
     frame.push(format!("{:width$.width$}", format!("{margin}{keys}")));
     frame
