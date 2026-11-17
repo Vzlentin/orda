@@ -50,8 +50,8 @@ pub fn right(view: &NoteView) -> Vec<Span<'static>> {
 }
 
 /// The key line, in its short form when `short`: `enter open` with a selected link, `tab link` when the note has
-/// links or the person page has threads, `e edit` on a person page, then `↑↓ scroll`, `B index` and `esc back`. The
-/// short form has no `B index`.
+/// links or the person page has threads, `e edit` and `n thread` on a person page, then `↑↓ scroll`, `B index` and
+/// `esc back`. The short form has no `B index`.
 pub fn keys(model: &Model, view: &NoteView, short: bool) -> String {
     let mut keys = Vec::new();
 
@@ -62,7 +62,7 @@ pub fn keys(model: &Model, view: &NoteView, short: bool) -> String {
         keys.push("tab link");
     }
     if view.person_page().is_some() {
-        keys.push("e edit");
+        keys.extend(["e edit", "n thread"]);
     }
     keys.push("↑↓ scroll");
     if !short {

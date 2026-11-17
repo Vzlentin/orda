@@ -1,5 +1,6 @@
 //! The boxes of a level of a map in a row, or below 60 columns the lines of a list: what the map of a run and the map
-//! before a run share, and the border of a box that a flowchart of a note shares with them.
+//! before a run share, and the border of a box that a flowchart of a note shares with them. Also the list of `+` and its
+//! key line, which the map before a run and the thread view share.
 
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
@@ -17,6 +18,9 @@ pub const PAD: u16 = 2;
 
 /// The columns between two boxes of a row.
 pub const GAP: u16 = 3;
+
+/// The key line of a list of `+`: of the workflows to add to a chain, or of the persons to add to a thread.
+pub const LIST_KEYS: &str = "↑↓ select · enter add · esc back";
 
 /// The width of the view for which the boxes have their natural width. A wider view makes the boxes wider.
 const NATURAL: usize = 98;

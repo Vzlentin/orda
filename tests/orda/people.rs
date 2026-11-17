@@ -5,6 +5,7 @@ use orda::env::{Env, Program};
 use orda::model::agent::Note;
 use orda::model::knowledge::StoreView;
 use orda::model::people::{note_name, note_text};
+use orda::model::thread::ThreadView;
 use orda::model::{Model, View};
 use orda::project::Person;
 use ratatui::crossterm::event::KeyCode;
@@ -204,7 +205,7 @@ fn tab_on_a_person_page_selects_its_threads_and_esc_from_a_thread_goes_back_to_t
     presses(&mut app, &[KeyCode::Esc, KeyCode::Esc]);
     let rows = trimmed(&app);
     assert!(rows[2].starts_with(" Benoit"), "{}", rows[2]);
-    assert_eq!(rows[12], " enter open · c new · tab · esc back");
+    assert_eq!(rows[12], " enter open · n thread · c new · tab · esc back");
 }
 
 #[test]
@@ -321,4 +322,157 @@ fn in_hc_e_opens_the_note_beside_orda_and_the_page_follows_the_file() {
         page_body(model) == ["Likes points."]
     });
     assert_eq!(trimmed(&app)[2], " Likes points.");
+}
+
+/// The thread view that `model` shows, if it shows one.
+fn shown_thread(model: &Model) -> Option<&ThreadView> {
+    let View::Store(view) = model.view() else {
+        return None;
+    };
+    match view.as_ref() {
+        StoreView::Thread(view) => Some(view),
+        _ => None,
+    }
+}
+
+/// The `thread` requests of `host` with the action `action`, once `count` of them came.
+fn thread_requests(
+    host: &Host,
+    app: &mut App,
+    action: &str,
+    count: usize,
+) -> Vec<serde_json::Value> {
+    let of_action = || -> Vec<serde_json::Value> {
+        host.requests()
+            .into_iter()
+            .filter(|request| request["type"] == "thread" && request["action"] == action)
+            .collect()
+    };
+    wait_until(app, &format!("{count} thread {action}"), |_| {
+        of_action().len() >= count
+    });
+    of_action()
+}
+
+/// Types `text` in the open field of `app`.
+fn type_text(app: &mut App, text: &str) {
+    for char in text.chars() {
+        press(app, KeyCode::Char(char));
+    }
+}
+
+#[test]
+fn n_on_a_person_starts_a_thread_with_him_and_opens_it() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = people_app(&sandbox, |env| env);
+
+    // `n` starts no thread on the vault and on the messages.
+    press(&mut app, KeyCode::Char('K'));
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(app.model().draft(), None);
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Tab]);
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(app.model().draft(), None);
+
+    // On the people, the cursor is on Benoit.
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, "pricing");
+    check_screens(&app, "New thread");
+
+    presses(&mut app, &[KeyCode::Char(' '), KeyCode::Enter]);
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(
+        thread_requests(&host, &mut app, "add", 1),
+        [
+            json!({ "type": "thread", "action": "add", "caller": "orda", "topic": "pricing", "persons": [2] })
+        ]
+    );
+    wait_until(&mut app, "the new thread", |model| {
+        shown_thread(model).is_some_and(|view| view.thread == 12 && view.read.ready().is_some())
+    });
+    assert_eq!(trimmed(&app)[0], " thread  Benoit · pricing");
+
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(
+        trimmed(&app)[12],
+        " enter open · n thread · c new · tab · esc back"
+    );
+}
+
+#[test]
+fn a_blank_topic_closes_the_field_with_a_hint_and_sends_nothing() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = people_app(&sandbox, |env| env);
+    open_person(&mut app, 0);
+    assert!(trimmed(&app)[12].contains(" · e edit · n thread · "));
+
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(
+        app.model().draft().map(|draft| draft.prompt.as_str()),
+        Some("thread with Benoit")
+    );
+    presses(&mut app, &[KeyCode::Char(' '), KeyCode::Enter]);
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Hint("a thread needs a topic".to_owned()))
+    );
+    assert_eq!(trimmed(&app)[0], " people › Benoit");
+
+    // The add of a thread from the page opens it above the page.
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, "pricing");
+    press(&mut app, KeyCode::Enter);
+    wait_until(&mut app, "the new thread", |model| {
+        shown_thread(model).is_some_and(|view| view.thread == 12)
+    });
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(trimmed(&app)[0], " people › Benoit");
+    assert_eq!(thread_requests(&host, &mut app, "add", 1).len(), 1);
+}
+
+#[test]
+fn plus_on_a_thread_lists_the_persons_not_in_it_and_enter_adds_one() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = people_app(&sandbox, |env| env);
+
+    // Benoit alone is in his first thread, `double loyalty`.
+    open_person(&mut app, 0);
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Enter]);
+    wait_until(&mut app, "the thread", |model| {
+        shown_thread(model).is_some_and(|view| view.thread == 9 && view.read.ready().is_some())
+    });
+    assert_eq!(trimmed(&app)[12], " + add · esc back");
+
+    press(&mut app, KeyCode::Char('+'));
+    check_screens(&app, "Add to thread");
+
+    // `esc` closes the list and keeps the thread.
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(trimmed(&app)[12], " + add · esc back");
+    assert_eq!(trimmed(&app)[0], " thread  Benoit · double loyalty");
+
+    presses(
+        &mut app,
+        &[KeyCode::Char('+'), KeyCode::Down, KeyCode::Enter],
+    );
+    assert_eq!(trimmed(&app)[12], " + add · esc back");
+    assert_eq!(
+        thread_requests(&host, &mut app, "join", 1),
+        [json!({ "type": "thread", "action": "join", "caller": "orda", "id": 9, "person": 1 })]
+    );
+
+    // Each person is in `send window`: `+` gives a hint and opens no list.
+    press(&mut app, KeyCode::Esc);
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Enter]);
+    wait_until(&mut app, "the thread", |model| {
+        shown_thread(model).is_some_and(|view| view.thread == 10)
+    });
+    press(&mut app, KeyCode::Char('+'));
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Hint("no person to add".to_owned()))
+    );
+    assert!(shown_thread(app.model()).is_some_and(|view| view.joining.is_none()));
 }

@@ -603,11 +603,28 @@ pub enum Request {
     Stop(Target),
     /// Add the person `name`.
     Person { name: String },
+    /// Start a thread on `topic` with `persons`.
+    Thread { topic: String, persons: Vec<u64> },
+    /// Add the person `person` to the thread `id`.
+    Join { id: u64, person: u64 },
 }
 
-/// Sends `request` to the host of `project`, and waits for its reply. An error goes to `sender` as a failed note, and a
-/// success sends nothing: the event of the watch brings the change.
-pub fn send<M: From<Noted>>(env: &Env, project: String, request: Request, sender: &Sender<M>) {
+/// The thread that a `thread add` of `project` started.
+#[derive(Debug)]
+pub struct AddedThread {
+    pub project: String,
+    pub thread: Thread,
+}
+
+/// Sends `request` to the host of `project`, and waits for its reply. An error goes to `sender` as a failed note. A
+/// started thread goes to `sender` as an `AddedThread`, so that it opens, and another success sends nothing: the event
+/// of the watch brings the change.
+pub fn send<M: From<Noted> + From<AddedThread>>(
+    env: &Env,
+    project: String,
+    request: Request,
+    sender: &Sender<M>,
+) {
     let error = match request {
         Request::Held(id, decision) => host::held(env, &project, id, decision).err(),
         Request::Mark(id, mark) => host::mark(env, &project, id, mark).err(),
@@ -615,6 +632,17 @@ pub fn send<M: From<Noted>>(env: &Env, project: String, request: Request, sender
         Request::End { slug, status } => host::end_parley(env, &project, &slug, status).err(),
         Request::Stop(target) => host::stop(env, &project, host::CLI, &target).err(),
         Request::Person { name } => host::person_add(env, &project, &name).err(),
+        Request::Thread { topic, persons } => {
+            match host::thread_add(env, &project, &topic, &persons) {
+                Ok(thread) => {
+                    // The send fails only when the app ended, and then no one waits for the result.
+                    let _ = sender.send(M::from(AddedThread { project, thread }));
+                    return;
+                }
+                Err(error) => Some(error),
+            }
+        }
+        Request::Join { id, person } => host::thread_join(env, &project, id, person).err(),
     };
 
     if let Some(error) = error {

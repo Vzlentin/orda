@@ -35,13 +35,14 @@ pub fn right(knowledge: &Knowledge, short: bool) -> Vec<Span<'static>> {
 }
 
 /// The key line of `knowledge`, in its short form when `short`: the keys of the rules, or `enter open` on a thread of
-/// the messages, on a note of the vault and on a person, and `c new` on the people, then `tab · esc back`.
+/// the messages, on a note of the vault and on a person, `n thread` on a person, and `c new` on the people, then
+/// `tab · esc back`.
 pub fn keys(model: &Model, knowledge: &Knowledge, short: bool) -> String {
     let open = model.knowledge_line(knowledge).is_some();
 
     match knowledge.section {
         Section::Rules => rules_keys(model.cursor_rule(), short),
-        Section::People if open => format!("enter open · c new · {END}"),
+        Section::People if open => format!("enter open · n thread · c new · {END}"),
         Section::People => format!("c new · {END}"),
         Section::Vault | Section::Messages if open => format!("enter open · {END}"),
         Section::Vault | Section::Messages => END.to_owned(),

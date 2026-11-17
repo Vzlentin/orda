@@ -1,5 +1,6 @@
 //! The thread view: the messages of a thread, oldest first, each with its author, its time and the state of a message
-//! out; and the view of the source of a rule: its message, drawn as in a thread.
+//! out, or the list of `+` of the persons to add; and the view of the source of a rule: its message, drawn as in a
+//! thread.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -7,16 +8,20 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
+use super::boxes::{self, LIST_KEYS};
 use super::{MUTED, TEXT, cut, draw_rows, marks, reading};
 use crate::day::day_time;
 use crate::model::Model;
 use crate::model::read::Read;
 use crate::model::store::author_name;
 use crate::model::thread::{SourceView, ThreadView};
-use crate::project::{Direction, Message, MessageState};
+use crate::project::{Direction, Message, MessageState, Person};
 
-/// The key line of the thread view and of the view of a source.
+/// The key line of the view of a source.
 pub const KEYS: &str = "esc back";
+
+/// The key line of the thread view with the list of `+` closed.
+const THREAD_KEYS: &str = "+ add · esc back";
 
 /// The columns before the text of a message.
 const INDENT: usize = 2;
@@ -42,10 +47,42 @@ pub fn source_top(view: &SourceView, width: usize) -> Line<'static> {
     top("source", &view.name, width)
 }
 
-/// Draws the messages of `view` in `area`: for each one, its author in bold, its time, and the state of a message out,
-/// muted, then the lines of its text wrapped `INDENT` columns in, with a blank row between two messages. When they do
-/// not fit, the first rows drop. A thread that reads draws a muted `reading…`, and one that failed draws nothing.
+/// The key line of the thread view: of the list of `+` while it is open.
+pub fn thread_keys(view: &ThreadView) -> &'static str {
+    match view.joining {
+        Some(_) => LIST_KEYS,
+        None => THREAD_KEYS,
+    }
+}
+
+/// Draws the list of `+` in `area`: a line for each person to add of `persons`, with its name and the description of
+/// its note at the end, muted, and the selected background on the line `at` of the cursor.
+fn draw_join(frame: &mut Frame, area: Rect, model: &Model, persons: Vec<&Person>, at: usize) {
+    let entries = persons
+        .into_iter()
+        .enumerate()
+        .map(|(index, person)| {
+            let about = model.person_description(person).unwrap_or_default();
+            (
+                vec![Span::raw(person.name.clone())],
+                about.to_owned(),
+                index == at,
+            )
+        })
+        .collect();
+
+    boxes::list(frame, area, entries);
+}
+
+/// Draws the list of `+` of `view` in `area` while it is open, else the messages of `view`: for each one, its author in
+/// bold, its time, and the state of a message out, muted, then the lines of its text wrapped `INDENT` columns in, with
+/// a blank row between two messages. When they do not fit, the first rows drop. A thread that reads draws a muted
+/// `reading…`, and one that failed draws nothing.
 pub fn draw_thread(frame: &mut Frame, area: Rect, model: &Model, view: &ThreadView) {
+    if let Some((persons, at)) = model.join_list(view) {
+        draw_join(frame, area, model, persons, at);
+        return;
+    }
     let messages = match &view.read {
         Read::Reading => {
             draw_rows(frame, area, vec![reading()], 0, None);

@@ -7,16 +7,15 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::boxes::{self, GAP, PAD, Placed};
+use super::boxes::{self, GAP, LIST_KEYS, PAD, Placed};
 use super::{MUTED, TEXT, cut_spans};
 use crate::model::preview::{Node, Outline, Preview};
 use crate::model::walk::Cursor;
 
-/// The key line of the chain of a map before a run, of the list of `+`, and of a level under the chain, with the short
-/// forms of the chain and of a level below 60 columns.
+/// The key line of the chain of a map before a run and of a level under the chain, with the short forms of the chain and
+/// of a level below 60 columns.
 const CHAIN_KEYS: &str = "+ add · - remove · enter down · R run · s save";
 const SHORT_CHAIN_KEYS: &str = "+ add · - remove · R run · s save";
-const LIST_KEYS: &str = "↑↓ select · enter add · esc back";
 const LEVEL_KEYS: &str = "m model · p prompt · e editor · esc up · R run · s save";
 const SHORT_LEVEL_KEYS: &str = "m model · p prompt · e editor · s save";
 

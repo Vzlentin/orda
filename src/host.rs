@@ -854,6 +854,30 @@ pub fn person_add(env: &Env, project: &str, name: &str) -> Result<project::Perso
     }))
 }
 
+/// Starts a thread on `topic` with `persons`, from a `thread add` that closes after its reply, and gives the thread.
+pub fn thread_add(
+    env: &Env,
+    project: &str,
+    topic: &str,
+    persons: &[u64],
+) -> Result<project::Thread, Error> {
+    Connection::open(env, project)?.request(&json!({
+        "type": "thread", "action": "add", "caller": CALLER, "topic": topic, "persons": persons,
+    }))
+}
+
+/// Adds the person `person` to the thread `id`, from a `thread join` that closes after its reply, and gives the thread.
+pub fn thread_join(
+    env: &Env,
+    project: &str,
+    id: u64,
+    person: u64,
+) -> Result<project::Thread, Error> {
+    Connection::open(env, project)?.request(&json!({
+        "type": "thread", "action": "join", "caller": CALLER, "id": id, "person": person,
+    }))
+}
+
 /// The thread `id` and its messages, from a `thread read` that closes after its reply.
 pub fn read_thread(env: &Env, project: &str, id: u64) -> Result<ThreadMessages, Error> {
     Connection::open(env, project)?

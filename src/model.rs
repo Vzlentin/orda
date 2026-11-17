@@ -353,6 +353,8 @@ pub enum Open {
     Save { id: u64, changes: Changes },
     /// The read of the thread with this ID.
     Thread(u64),
+    /// The add of the person `person` to the thread `id`, from the list of `+` of the thread view.
+    Join { id: u64, person: u64 },
     /// The read of the names of the notes of the vault and of its index, for the knowledge screen.
     Notes,
     /// The read of the note of the vault with this name.

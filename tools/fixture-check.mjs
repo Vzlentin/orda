@@ -94,8 +94,15 @@ try {
 		{ files: ["host/message.jsonl"], schema: P.Message, unwrap: "reply" },
 		{ files: ["host/rule.jsonl"], schema: P.Rule, unwrap: "reply" },
 		{ files: ["host/person-add.jsonl"], schema: P.Person, unwrap: "reply" },
+		{ files: ["knowledge/thread-add.jsonl", "knowledge/thread-join.jsonl"], schema: P.Thread, unwrap: "reply" },
 		{
-			files: ["host/thread.jsonl", "knowledge/thread-8.jsonl", "knowledge/thread-9.jsonl", "knowledge/thread-10.jsonl"],
+			files: [
+				"host/thread.jsonl",
+				"knowledge/thread-8.jsonl",
+				"knowledge/thread-9.jsonl",
+				"knowledge/thread-10.jsonl",
+				"knowledge/thread-12.jsonl",
+			],
 			schema: P.ThreadMessages,
 			unwrap: "reply",
 		},

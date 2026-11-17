@@ -1,20 +1,27 @@
 //! The people of the knowledge screen: the edit field of a new person, the note of a person in the vault,
 //! `persons/<slug>`, with the text of a new note and the description that its line shows, the person page that `enter`
-//! opens, the one take of its note, at the open and after a change, and the open of its note in the editor for `e`.
+//! opens, the one take of its note, at the open and after a change, the open of its note in the editor for `e`, and
+//! the edit field of the topic of a new thread with a person for `n`.
 
 use super::agent::Note;
-use super::knowledge::{Knowledge, Section};
+use super::knowledge::{Knowledge, KnowledgeLine, Section};
 use super::new::slug;
 use super::reply::{Draft, To};
 use super::wiki::NoteText;
 use super::{Model, Open};
-use crate::project::Person;
+use crate::project::{Person, Request};
 
 /// The folder of the notes of the persons in the vault.
 const FOLDER: &str = "persons";
 
 /// The prompt of the edit field of a new person.
 const PROMPT: &str = "name";
+
+/// The start of the prompt of the edit field of the topic of a new thread, before the name of the person.
+const TOPIC: &str = "thread with";
+
+/// The hint of a blank topic.
+const NO_TOPIC: &str = "a thread needs a topic";
 
 /// The name of the note of `person`: `persons/<slug of its name>`, or `persons/person-<id>` when its name gives an
 /// empty slug.
@@ -53,6 +60,44 @@ impl Model {
         if people && self.draft.is_none() {
             self.draft = Some(Draft::new(To::Person, PROMPT, String::new()));
         }
+    }
+
+    /// `n` on a person of the people, or on the first page of a person page: opens the empty edit field of the topic of
+    /// a new thread with that person on the draft line, with the prompt `thread with <name>`. It does nothing
+    /// elsewhere.
+    pub fn open_thread_line(&mut self) {
+        let person = match self.knowledge() {
+            Some(knowledge) if knowledge.section == Section::People => {
+                match self.knowledge_line(knowledge) {
+                    Some(KnowledgeLine::Person(line)) => Some(line.person),
+                    _ => None,
+                }
+            }
+            _ => self.walk().and_then(|walk| walk.person_page()),
+        };
+
+        if let Some(person) = person
+            && self.draft.is_none()
+        {
+            let prompt = format!("{TOPIC} {}", person.name);
+            let to = To::Thread { person: person.id };
+            self.draft = Some(Draft::new(to, &prompt, String::new()));
+        }
+    }
+
+    /// `enter` on the edit field of the topic of a new thread with the person `person`: the `thread add` of the trimmed
+    /// topic, or with a blank topic, nothing and the hint that a thread needs a topic.
+    pub(super) fn submit_thread(&mut self, person: u64, topic: &str) -> Option<Request> {
+        let topic = topic.trim();
+
+        if topic.is_empty() {
+            self.note = Some(Note::Hint(NO_TOPIC.to_owned()));
+            return None;
+        }
+        Some(Request::Thread {
+            topic: topic.to_owned(),
+            persons: vec![person],
+        })
     }
 
     /// Opens the person page of `person` above `knowledge`, and gives the read of its note.

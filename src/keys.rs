@@ -31,7 +31,7 @@ pub enum Action {
     Pi,
     /// Answer the line of the cursor of home.
     Answer,
-    /// Open the new screen.
+    /// Open the new screen from home, or the edit field of the topic of a new thread with a person.
     New,
     /// Send the draft line, or in the parley view confirm the read-back or open the new screen on the contract.
     Submit,
@@ -39,7 +39,7 @@ pub enum Action {
     Parley(char),
     /// Run the workflow of the map before a run, or resume the run of a map.
     Run,
-    /// Open the list of the workflows to add to the chain of the map before a run.
+    /// Open the list of the workflows to add to the chain of the map before a run, or of the persons to add to a thread.
     Add,
     /// Remove the last workflow from the chain of the map before a run.
     Remove,
@@ -100,8 +100,9 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 /// always give their action.
 /// On the filter line and the work item line, a character types and `backspace` erases. In the parley view, `enter`
 /// submits, `1` to `9` select a project, and another character answers. Else `q` quits, `1` to `9` select a project,
-/// `/` opens the filter line, `o` opens an agent in Pi, `t` answers, `n` opens the new screen, `R` runs the workflow
-/// of the map before a run, `+` and `-` add a workflow to its chain and remove its last one, `m` sets the model of a
+/// `/` opens the filter line, `o` opens an agent in Pi, `t` answers, `n` opens the new screen or starts a thread with a
+/// person, `R` runs the workflow of the map before a run, `+` and `-` add a workflow to its chain and remove its last
+/// one, `+` adds a person to a thread, `m` sets the model of a
 /// role, `p` and `e` open a prompt and a script or the note of a person in the editor, `s` saves the changes, `y`,
 /// `x` and `u` act on a held action or a wait, `d` and `x` end a contract, `L` lands a run of home, `x` stops an
 /// agent, `K` opens the knowledge screen, `c` adds a person, `B` folds the index beside a note, and `l` opens the log

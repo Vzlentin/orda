@@ -1852,7 +1852,7 @@ Orda  orda  main                  people
 Benoit           3 threads · last 13 Nov
 Sam     Checks each p…  3 threads · las…
                                         
-enter open · c new · tab · esc back     
+enter open · n thread · c new · tab · es
 ```
 
 ## People (100 columns)
@@ -1863,7 +1863,7 @@ enter open · c new · tab · esc back
  Benoit                                                                     3 threads · last 13 Nov 
  Sam       Checks each push to main.                                        3 threads · last 13 Nov 
                                                                                                     
- enter open · c new · tab · esc back                                                                
+ enter open · n thread · c new · tab · esc back                                                     
 ```
 
 ## People (160 columns)
@@ -1874,7 +1874,7 @@ enter open · c new · tab · esc back
  Benoit                                                                                                                                 3 threads · last 13 Nov 
  Sam       Checks each push to main.                                                                                                    3 threads · last 13 Nov 
                                                                                                                                                                 
- enter open · c new · tab · esc back                                                                                                                            
+ enter open · n thread · c new · tab · esc back                                                                                                                 
 ```
 
 ## Person page (40 columns)
@@ -1892,7 +1892,7 @@ threads
 11 Nov  Sam, Benoit · send window       
         Sam, Benoit · kickoff           
                                         
-tab link · e edit · ↑↓ scroll · esc back
+tab link · e edit · n thread · ↑↓ scroll
 ```
 
 ## Person page (100 columns)
@@ -1910,7 +1910,7 @@ tab link · e edit · ↑↓ scroll · esc back
            Sam, Benoit · kickoff                                                                    
                                                                                                     
                                                                                                     
- tab link · e edit · ↑↓ scroll · B index · esc back                                                 
+ tab link · e edit · n thread · ↑↓ scroll · B index · esc back                                      
 ```
 
 ## Person page (160 columns)
@@ -1928,7 +1928,7 @@ tab link · e edit · ↑↓ scroll · esc back
            Sam, Benoit · kickoff                                                                                                                                
                                                                                                                                                                 
                                                                                                                                                                 
- tab link · e edit · ↑↓ scroll · B index · esc back                                                                                                             
+ tab link · e edit · n thread · ↑↓ scroll · B index · esc back                                                                                                  
 ```
 
 ## New person (40 columns)
@@ -1964,6 +1964,39 @@ name  Ana
  name  Ana                                                                                                                                                      
 ```
 
+## New thread (40 columns)
+
+```text
+Orda  orda  main                  people
+                                        
+Benoit           3 threads · last 13 Nov
+Sam     Checks each p…  3 threads · las…
+                                        
+thread with Benoit  pricing             
+```
+
+## New thread (100 columns)
+
+```text
+ Orda   orda  main                                                vault · rules · messages · people 
+                                                                                                    
+ Benoit                                                                     3 threads · last 13 Nov 
+ Sam       Checks each push to main.                                        3 threads · last 13 Nov 
+                                                                                                    
+ thread with Benoit  pricing                                                                        
+```
+
+## New thread (160 columns)
+
+```text
+ Orda   orda  main                                                                                                            vault · rules · messages · people 
+                                                                                                                                                                
+ Benoit                                                                                                                                 3 threads · last 13 Nov 
+ Sam       Checks each push to main.                                                                                                    3 threads · last 13 Nov 
+                                                                                                                                                                
+ thread with Benoit  pricing                                                                                                                                    
+```
+
 ## Person page with no note (40 columns)
 
 ```text
@@ -1974,7 +2007,7 @@ threads
 11 Nov  Sam, Benoit · send window       
         Sam, Benoit · kickoff           
                                         
-tab link · e edit · ↑↓ scroll · esc back
+tab link · e edit · n thread · ↑↓ scroll
 ```
 
 ## Person page with no note (100 columns)
@@ -1987,7 +2020,7 @@ tab link · e edit · ↑↓ scroll · esc back
  11 Nov    Sam, Benoit · send window                                                                
            Sam, Benoit · kickoff                                                                    
                                                                                                     
- tab link · e edit · ↑↓ scroll · B index · esc back                                                 
+ tab link · e edit · n thread · ↑↓ scroll · B index · esc back                                      
 ```
 
 ## Person page with no note (160 columns)
@@ -2000,7 +2033,7 @@ tab link · e edit · ↑↓ scroll · esc back
  11 Nov    Sam, Benoit · send window                                                                                                                            
            Sam, Benoit · kickoff                                                                                                                                
                                                                                                                                                                 
- tab link · e edit · ↑↓ scroll · B index · esc back                                                                                                             
+ tab link · e edit · n thread · ↑↓ scroll · B index · esc back                                                                                                  
 ```
 
 ## Thread (40 columns)
@@ -2014,7 +2047,7 @@ Benoit  12 Nov 10:45
 user  13 Nov 13:20  draft               
   Double loyalty points in May?         
                                         
-esc back                                
++ add · esc back                        
 ```
 
 ## Thread (100 columns)
@@ -2028,7 +2061,7 @@ esc back
  user  13 Nov 13:20  draft                                                                          
    Double loyalty points in May?                                                                    
                                                                                                     
- esc back                                                                                           
+ + add · esc back                                                                                   
 ```
 
 ## Thread (160 columns)
@@ -2042,7 +2075,40 @@ esc back
  user  13 Nov 13:20  draft                                                                                                                                      
    Double loyalty points in May?                                                                                                                                
                                                                                                                                                                 
- esc back                                                                                                                                                       
+ + add · esc back                                                                                                                                               
+```
+
+## Add to thread (40 columns)
+
+```text
+thread  Benoit · double loyalty         
+                                        
+Sam            Checks each push to main.
+                                        
+                                        
+↑↓ select · enter add · esc back        
+```
+
+## Add to thread (100 columns)
+
+```text
+ thread  Benoit · double loyalty                                                                    
+                                                                                                    
+ Sam                                                                      Checks each push to main. 
+                                                                                                    
+                                                                                                    
+ ↑↓ select · enter add · esc back                                                                   
+```
+
+## Add to thread (160 columns)
+
+```text
+ thread  Benoit · double loyalty                                                                                                                                
+                                                                                                                                                                
+ Sam                                                                                                                                  Checks each push to main. 
+                                                                                                                                                                
+                                                                                                                                                                
+ ↑↓ select · enter add · esc back                                                                                                                               
 ```
 
 ## Source (40 columns)

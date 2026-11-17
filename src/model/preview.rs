@@ -821,7 +821,7 @@ impl Model {
 
     /// `+` on the chain of a map before a run: opens the list of the workflows to add. It does nothing while a start of
     /// `R` runs.
-    pub fn open_adding(&mut self) {
+    pub(super) fn open_adding(&mut self) {
         if let View::Preview(preview) = &mut self.view
             && !preview.running
             && let Some(chain) = preview.state.ready_mut()

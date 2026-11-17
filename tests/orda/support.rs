@@ -919,7 +919,7 @@ fn answer(stream: UnixStream, fixtures: &Path, shared: &Shared) {
             .map(|target| format!("watch-{target}"));
         let thread = request["id"]
             .as_u64()
-            .filter(|_| kind == "thread")
+            .filter(|_| kind == "thread" && request["action"] == "read")
             .map(|id| format!("thread-{id}"));
         let action = request["action"]
             .as_str()

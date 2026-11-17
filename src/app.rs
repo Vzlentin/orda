@@ -28,7 +28,7 @@ use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, View};
 use crate::pi::{self, Looked};
 use crate::preview::{self, Folder, Outlined, Previewed, Ran};
-use crate::project::{self, ReadThread, Request, Store};
+use crate::project::{self, AddedThread, ReadThread, Request, Store};
 use crate::projects::{self, Error};
 use crate::queue::Queue;
 use crate::runs::{self, Ask, Logged, Opened, Read, Reader};
@@ -83,6 +83,14 @@ pub enum Message {
     Git(Tracked),
     /// The end of a check of the structure of the vault of a project.
     Checked(Checked),
+    /// A thread that a `thread add` started.
+    Added(AddedThread),
+}
+
+impl From<AddedThread> for Message {
+    fn from(added: AddedThread) -> Message {
+        Message::Added(added)
+    }
 }
 
 impl From<Checked> for Message {
@@ -300,6 +308,8 @@ impl App {
     /// request to the store on the thread of the queue. On the people, `enter` on the edit field of `c` adds a person
     /// on the thread of the queue, and `enter` on a person reads its note. `e` on a person page opens its note in the
     /// editor, as `p` and `e` on a map before a run do. Each check of the vault reads the note of a person page again.
+    /// `enter` on the edit field of `n` on a person starts a thread on the thread of the queue, and the thread that it
+    /// starts opens and reads. `enter` in the list of `+` of a thread adds its person on the thread of the queue.
     /// A terminal key acts as the keys of `keys::split`, in order, until one gives a flow other than `Flow::Continue`.
     pub fn update(&mut self, event: &Event) -> Flow {
         let key = match event {
@@ -365,6 +375,8 @@ impl App {
                     self.model.open_new();
                     let project = self.model.project().clone();
                     preview::list(self.env.clone(), project, self.sender.clone());
+                } else {
+                    self.model.open_thread_line();
                 }
             }
             Some(Action::Run) => {
@@ -385,7 +397,7 @@ impl App {
                     pi::launch(self.env.clone(), project, pick, self.sender.clone());
                 }
             }
-            Some(Action::Add) => self.model.open_adding(),
+            Some(Action::Add) => self.model.add(),
             Some(Action::Remove) => {
                 let open = self.model.remove_from_chain();
                 self.read(open);
@@ -491,7 +503,8 @@ impl App {
     /// it succeeds, or the start of an agent, which first starts the host when none runs. The new screen on a
     /// contract reads the workflows on a thread. The script of a chain goes into the folder of its map, the names of
     /// the notes of the vault with its index into the knowledge screen, and the text of a note into its view, at once,
-    /// with an empty text for the note of a person page that the vault does not have.
+    /// with an empty text for the note of a person page that the vault does not have. The add of a person to a thread
+    /// goes to the queue.
     fn read(&mut self, open: Option<Open>) {
         let project = self.model.project().clone();
 
@@ -581,6 +594,7 @@ impl App {
                     runs::resume(env, project, &id, &reader, sender);
                 });
             }
+            Some(Open::Join { id, person }) => self.change(Some(Request::Join { id, person })),
             Some(Open::Land(id)) => {
                 let reader = self.reader.clone();
                 self.queue.run(move |env, sender| {
@@ -724,6 +738,12 @@ impl App {
                 Message::Thread(read) => {
                     self.model
                         .read_thread(&read.project, read.thread, read.read)
+                }
+                Message::Added(added) => {
+                    let open = self.model.added_thread(&added.project, &added.thread);
+                    let took = open.is_some();
+                    self.read(open);
+                    took
                 }
                 Message::Map(opened) => {
                     let took = self.model.opened(&opened.project, &opened.id, opened.tree);
