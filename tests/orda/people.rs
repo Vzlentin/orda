@@ -114,6 +114,16 @@ fn the_people_show_the_description_of_each_note_and_enter_opens_the_person_page(
     press(&mut app, KeyCode::BackTab);
     check_screens(&app, "People");
 
+    // Only the description takes the `…`: the threads and the day of the last message stay whole.
+    for width in [50, 120] {
+        let rows = screen_of(&app, width, 13);
+        let sam = rows[3].trim_end();
+        assert!(
+            sam.contains("Sam") && sam.ends_with("  3 threads · last 13 Nov"),
+            "{width}: {sam}"
+        );
+    }
+
     press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Enter);
     check_screens(&app, "Person page");
@@ -778,4 +788,45 @@ fn e_on_a_thread_with_no_editor_gives_a_hint_and_writes_no_file() {
     );
     assert_eq!(temp_files(&sandbox), before);
     assert_eq!(message_requests(&host), Vec::<serde_json::Value>::new());
+}
+
+#[test]
+fn esc_from_a_thread_that_n_started_on_a_person_page_goes_back_to_the_page_after_its_messages() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = people_app(&sandbox, with_editor);
+    open_person(&mut app, 0);
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Edit);
+    app.edit();
+
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, "pricing");
+    press(&mut app, KeyCode::Enter);
+    wait_until(&mut app, "the new thread", |model| {
+        shown_thread(model).is_some_and(|view| view.thread == 12 && view.read.ready().is_some())
+    });
+    presses(&mut app, &[KeyCode::Char('+'), KeyCode::Enter]);
+    press(&mut app, KeyCode::Char('t'));
+    type_text(&mut app, "Fine for me.");
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('r'));
+    type_text(&mut app, "Done.");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Edit);
+    app.edit();
+    press(&mut app, KeyCode::Char('t'));
+    type_text(&mut app, "From the field.");
+    assert_eq!(ctrl_e(&mut app), Flow::Edit);
+    app.edit();
+    wait_until(&mut app, "the thread read again", |model| {
+        shown_thread(model).is_some_and(|view| view.thread == 12 && view.read.ready().is_some())
+    });
+
+    press(&mut app, KeyCode::Esc);
+    let rows = trimmed(&app);
+    assert!(rows[0].starts_with(" people › Benoit"), "{}", rows[0]);
+    assert!(
+        rows[12].starts_with(" tab link · e edit · n thread"),
+        "{}",
+        rows[12]
+    );
 }

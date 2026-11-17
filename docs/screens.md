@@ -1850,7 +1850,7 @@ enter open · tab · esc back
 Orda  orda  main                  people
                                         
 Benoit           3 threads · last 13 Nov
-Sam     Checks each p…  3 threads · las…
+Sam     Checks…  3 threads · last 13 Nov
                                         
 enter open · n thread · c new · tab · es
 ```
@@ -1937,7 +1937,7 @@ tab link · e edit · n thread · ↑↓ scroll
 Orda  orda  main                  people
                                         
 Benoit           3 threads · last 13 Nov
-Sam     Checks each p…  3 threads · las…
+Sam     Checks…  3 threads · last 13 Nov
                                         
 name  Ana                               
 ```
@@ -1970,7 +1970,7 @@ name  Ana
 Orda  orda  main                  people
                                         
 Benoit           3 threads · last 13 Nov
-Sam     Checks each p…  3 threads · las…
+Sam     Checks…  3 threads · last 13 Nov
                                         
 thread with Benoit  pricing             
 ```

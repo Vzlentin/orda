@@ -151,7 +151,7 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
 
     for (index, item) in items.iter().enumerate().skip(first).take(shown) {
         let place = item.place().map(|place| (place.to_owned(), MUTED));
-        let line = columns.row(Some(item.mark()), item.what(), item.title(), place);
+        let line = columns.row(Some(item.mark()), item.what(), item.title(), place, false);
         put(line, INDENT, Pick::of(cursor == Some(index), on_item));
     }
 

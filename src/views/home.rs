@@ -222,6 +222,7 @@ impl Columns {
             line.what(),
             &line.title(),
             place(line, self.short, zone),
+            false,
         );
         if let Some(width) = self.age {
             let cell = format!("{}{:>width$}", " ".repeat(AGE_GAP), age.unwrap_or_default());
@@ -231,15 +232,16 @@ impl Columns {
     }
 
     /// The line of a work item with `mark`, what runs it `what`, and `title`, with 2 spaces between the work item and
-    /// where it is, `place`, with its color, when it is somewhere. Where it is keeps up to half of the room, the work
-    /// item gets the rest, and where it is gets what the work item leaves. Where it is ends at the last column. With a
-    /// mark column, the line starts with its mark and the gap.
+    /// where it is, `place`, with its color, when it is somewhere. Where it is keeps up to half of the room, or the
+    /// whole room when `whole_place`, the work item gets the rest, and where it is gets what the work item leaves.
+    /// Where it is ends at the last column. With a mark column, the line starts with its mark and the gap.
     pub(super) fn row(
         &self,
         mark: Option<Mark>,
         what: &str,
         title: &str,
         place: Option<(String, Color)>,
+        whole_place: bool,
     ) -> Line<'static> {
         let mut spans = Vec::new();
 
@@ -247,17 +249,29 @@ impl Columns {
             spans.push(Span::styled(mark.symbol(), color(mark)));
             spans.push(Span::raw(" ".repeat(gap)));
         }
-        spans.extend(self.cells(what, title, place));
+        spans.extend(self.cells(what, title, place, whole_place));
 
         Line::from(spans)
     }
 
-    /// The spans of a line after its mark: what runs it in its field, the title, and where it is at the end.
-    fn cells(&self, what: &str, title: &str, place: Option<(String, Color)>) -> Vec<Span<'static>> {
+    /// The spans of a line after its mark: what runs it in its field, the title, and where it is at the end, which keeps
+    /// the whole room when `whole_place`, else half of it.
+    fn cells(
+        &self,
+        what: &str,
+        title: &str,
+        place: Option<(String, Color)>,
+        whole_place: bool,
+    ) -> Vec<Span<'static>> {
         // A line that is nowhere, such as a todo, needs no spaces before where it is.
         let (title_width, place) = match place {
             Some((place, place_color)) => {
-                let keep = place.width().min(self.room / 2);
+                let held = if whole_place {
+                    self.room
+                } else {
+                    self.room / 2
+                };
+                let keep = place.width().min(held);
                 let title_width = title.width().min(self.room.saturating_sub(2 + keep));
                 let place_width = place.width().min(self.room.saturating_sub(2 + title_width));
                 (

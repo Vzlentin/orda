@@ -107,7 +107,8 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, knowledge: &Knowledge,
     draw_rows(frame, area, rows, cursor, Some(cursor));
 }
 
-/// The rows of `lines` of the rules, the messages or the people in `width` columns, in the columns of home.
+/// The rows of `lines` of the rules, the messages or the people in `width` columns, in the columns of home. On the
+/// people, the number of the threads and the day of the last message stay whole, and only the description is cut.
 pub(super) fn rows(
     lines: Vec<KnowledgeLine>,
     model: &Model,
@@ -140,25 +141,32 @@ pub(super) fn entry_row(entry: &Entry, width: usize) -> Line<'static> {
 }
 
 /// The texts of a line of a section: its mark, if it has one, what is in the field, the title, and the place with its
-/// color.
+/// color, and whether the place keeps the whole room, so that only the title is cut.
 struct Cells {
     mark: Option<Mark>,
     what: String,
     title: String,
     place: Option<(String, Color)>,
+    whole_place: bool,
 }
 
 impl Cells {
     /// The row of the cells in `columns`.
     fn row(&self, columns: &Columns) -> Line<'static> {
-        columns.row(self.mark, &self.what, &self.title, self.place.clone())
+        columns.row(
+            self.mark,
+            &self.what,
+            &self.title,
+            self.place.clone(),
+            self.whole_place,
+        )
     }
 }
 
 /// The texts of `line` of `model`. A rule has the mark `✓` decided or `○` open, its kind, `<name> · <value>`, and who
 /// said it and the day of its change, muted. A thread is the day of its last message, its title. A person is its name,
-/// the description of its note, and the number of its threads with the day of their last message, muted. Only a rule
-/// has a mark, and a note has no cells.
+/// the description of its note, and the number of its threads with the day of their last message, muted, which stay
+/// whole. Only a rule has a mark, and a note has no cells.
 fn cells(line: KnowledgeLine, model: &Model) -> Option<Cells> {
     let persons = model.persons();
 
@@ -175,6 +183,7 @@ fn cells(line: KnowledgeLine, model: &Model) -> Option<Cells> {
                 ),
                 MUTED,
             )),
+            whole_place: false,
         },
         KnowledgeLine::Thread(thread) => Cells {
             mark: None,
@@ -185,6 +194,7 @@ fn cells(line: KnowledgeLine, model: &Model) -> Option<Cells> {
                 .unwrap_or_default(),
             title: thread_title(&thread.thread, persons),
             place: None,
+            whole_place: false,
         },
         KnowledgeLine::Person(person) => Cells {
             mark: None,
@@ -194,6 +204,7 @@ fn cells(line: KnowledgeLine, model: &Model) -> Option<Cells> {
                 .unwrap_or_default()
                 .to_owned(),
             place: Some((threads(person, model), MUTED)),
+            whole_place: true,
         },
         KnowledgeLine::Note(_) => return None,
     })
