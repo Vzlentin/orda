@@ -43,6 +43,7 @@ mod support;
 mod term;
 mod terminal;
 mod thread;
+mod thread_file;
 mod todos;
 mod unstarted;
 mod vault;

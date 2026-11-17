@@ -2047,7 +2047,7 @@ Benoit  12 Nov 10:45
 user  13 Nov 13:20  draft               
   Double loyalty points in May?         
                                         
-t you said · r reply · + add · esc back 
+t you said · r reply · + add · e edit   
 ```
 
 ## Thread (100 columns)
@@ -2061,7 +2061,7 @@ t you said · r reply · + add · esc back
  user  13 Nov 13:20  draft                                                                          
    Double loyalty points in May?                                                                    
                                                                                                     
- t you said · r reply · + add · esc back                                                            
+ t you said · r reply · + add · e edit · esc back                                                   
 ```
 
 ## Thread (160 columns)
@@ -2075,7 +2075,7 @@ t you said · r reply · + add · esc back
  user  13 Nov 13:20  draft                                                                                                                                      
    Double loyalty points in May?                                                                                                                                
                                                                                                                                                                 
- t you said · r reply · + add · esc back                                                                                                                        
+ t you said · r reply · + add · e edit · esc back                                                                                                               
 ```
 
 ## Add to thread (40 columns)

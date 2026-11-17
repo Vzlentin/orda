@@ -21,7 +21,10 @@ use crate::project::{Direction, Message, MessageState, Person};
 pub const KEYS: &str = "esc back";
 
 /// The key line of the thread view with its list of persons closed.
-const THREAD_KEYS: &str = "t you said · r reply · + add · esc back";
+const THREAD_KEYS: &str = "t you said · r reply · + add · e edit · esc back";
+
+/// The key line of the thread view with its list of persons closed, below 60 columns.
+const SHORT_THREAD_KEYS: &str = "t you said · r reply · + add · e edit";
 
 /// The key line of the list of `r`, which picks the author of a message.
 const PICK_KEYS: &str = "↑↓ select · enter pick · esc back";
@@ -50,11 +53,12 @@ pub fn source_top(view: &SourceView, width: usize) -> Line<'static> {
     top("source", &view.name, width)
 }
 
-/// The key line of the thread view: of its list of persons while it is open.
-pub fn thread_keys(view: &ThreadView) -> &'static str {
+/// The key line of the thread view: of its list of persons while it is open, else with no `esc back` when `short`.
+pub fn thread_keys(view: &ThreadView, short: bool) -> &'static str {
     match view.list.as_ref().map(|list| list.purpose) {
         Some(Purpose::Join) => LIST_KEYS,
         Some(Purpose::Author) => PICK_KEYS,
+        None if short => SHORT_THREAD_KEYS,
         None => THREAD_KEYS,
     }
 }

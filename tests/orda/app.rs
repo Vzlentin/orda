@@ -88,6 +88,24 @@ fn q_quits_and_ctrl_c_quits_from_every_mode() {
 }
 
 #[test]
+fn ctrl_e_opens_the_editor_only_in_a_field() {
+    let ctrl_e = KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL);
+    let alt_e = KeyEvent::new(KeyCode::Char('e'), KeyModifiers::ALT);
+
+    assert_eq!(keys::action(&ctrl_e, Mode::Draft), Some(Action::Editor));
+    assert_eq!(keys::action(&alt_e, Mode::Draft), None);
+    for mode in [
+        Mode::Commands,
+        Mode::Line,
+        Mode::Letters,
+        Mode::Rules,
+        Mode::Confirm,
+    ] {
+        assert_eq!(keys::action(&ctrl_e, mode), None, "{mode:?}");
+    }
+}
+
+#[test]
 fn a_key_with_alt_and_no_ctrl_splits_into_esc_and_the_key() {
     let alt_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::ALT);
     let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);

@@ -49,7 +49,7 @@ pub enum Action {
     Model,
     /// Open the prompt of the box of the cursor of the map before a run in the editor.
     Prompt,
-    /// Open the script of the level of the map before a run, or the note of a person page, in the editor.
+    /// Open the script of the level of the map before a run, the note of a person page, or a thread, in the editor.
     Editor,
     /// Save the changes of the map before a run.
     Save,
@@ -109,7 +109,8 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 /// role, `p` and `e` open a prompt and a script or the note of a person in the editor, `s` saves the changes, `y`,
 /// `x` and `u` act on a held action or a wait, `d` and `x` end a contract, `L` lands a run of home, `x` stops an
 /// agent, `K` opens the knowledge screen, `c` adds a person, `B` folds the index beside a note, and `l` opens the log
-/// of a box of a map. `Ctrl-C` quits in each mode. Another key with Ctrl or Alt has no action.
+/// of a box of a map. `e` also opens a thread in the editor, and `Ctrl-E` in a field opens the thread of a message
+/// field. `Ctrl-C` quits in each mode. Another key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press {
         return None;
@@ -117,6 +118,13 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
 
     if key.code == KeyCode::Char('c') && key.modifiers == KeyModifiers::CONTROL {
         return Some(Action::Quit);
+    }
+
+    if mode == Mode::Draft
+        && key.code == KeyCode::Char('e')
+        && key.modifiers == KeyModifiers::CONTROL
+    {
+        return Some(Action::Editor);
     }
 
     if key

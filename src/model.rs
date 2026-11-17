@@ -364,6 +364,8 @@ pub enum Open {
     Person,
     /// The open of the note `name` in the editor, made with `text` when the vault does not have it.
     EditNote { name: String, text: String },
+    /// The open of the thread as one file in the editor.
+    ThreadFile(Box<message::file::ThreadFile>),
 }
 
 /// What the keys do.
@@ -424,9 +426,8 @@ pub enum Place {
     Status,
 }
 
-/// Where a run of `status` is, from its `question`, its `steps` and its result, or nothing when it is not
-/// on home: a run that ended and is not `unswept`. A run is unswept when it has a repository and workflows did not
-/// sweep it.
+/// Where a run of `status` is, from its `question`, its `steps` and its result, or nothing when it is not on home: a
+/// run that ended and is not `unswept`. A run is unswept when it has a repository and workflows did not sweep it.
 pub fn place(
     status: &Status,
     question: Option<&str>,

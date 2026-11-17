@@ -153,8 +153,12 @@ impl Model {
 
     /// `e`: on a map before a run, gives the script to open in the editor: of the workflow of the level under the
     /// chain, and on the chain, of its one workflow, or `chain.js` for two or more. On a person page, gives its note
-    /// to open in the editor. It gives nothing elsewhere.
+    /// to open in the editor. On the thread view, and with a field open, gives the thread file as `thread_file` says.
+    /// It gives nothing elsewhere.
     pub fn editor(&mut self) -> Option<Open> {
+        if self.draft.is_some() || self.thread_view().is_some() {
+            return self.thread_file();
+        }
         if let Some(person) = self.walk().and_then(NoteView::person_page) {
             return Some(people::edit_note(person));
         }

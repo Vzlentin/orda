@@ -1,4 +1,6 @@
-use orda::day::{Day, Zone, age, day, day_time, month_day_time};
+use orda::day::{
+    Day, Zone, age, day, day_time, day_year_time, month_day_time, parse_day_year_time,
+};
 
 const UTC: Zone = Zone::Fixed(0);
 
@@ -59,6 +61,44 @@ fn a_time_is_its_day_month_hour_and_minute_in_the_time_zone() {
 
     assert_eq!(day_time(1_794_575_549_013, INDIA), "13 Nov 18:42");
     assert_eq!(day_time(1_704_067_140_000, INDIA), "1 Jan 05:29");
+}
+
+#[test]
+fn a_time_with_its_year_parses_back_to_its_minute_in_the_time_zone() {
+    for (at, text) in [
+        (0, "1 Jan 1970 00:00"),
+        (951_868_800_000, "1 Mar 2000 00:00"),
+        (1_709_208_300_000, "29 Feb 2024 12:05"),
+        (1_794_480_300_000, "12 Nov 2026 10:45"),
+    ] {
+        assert_eq!(day_year_time(at, UTC), text);
+        assert_eq!(parse_day_year_time(text, UTC), Some(at));
+    }
+
+    assert_eq!(day_year_time(1_704_067_140_000, INDIA), "1 Jan 2024 05:29");
+    assert_eq!(
+        parse_day_year_time("1 Jan 2024 05:29", INDIA),
+        Some(1_704_067_140_000)
+    );
+    assert_eq!(
+        parse_day_year_time("  13 Nov 2026   13:12 ", UTC),
+        Some(1_794_575_520_000)
+    );
+
+    for text in [
+        "29 Feb 2023 12:00",
+        "31 Nov 2026 10:45",
+        "0 Nov 2026 10:45",
+        "13 nov 2026 10:45",
+        "13 Nov 2026 24:00",
+        "13 Nov 2026 10:60",
+        "13 Nov 2026",
+        "13 Nov 2026 10:45 x",
+        "1 Jan 1969 00:00",
+        "",
+    ] {
+        assert_eq!(parse_day_year_time(text, UTC), None, "{text}");
+    }
 }
 
 #[test]

@@ -587,6 +587,7 @@ impl App {
                 }
             }
             Some(Open::Edit { id, part }) => self.open_editor(project, id, part),
+            Some(Open::ThreadFile(file)) => self.open_thread_editor(&project.name, file),
             Some(Open::Save { id, changes }) => {
                 if let Some(folder) = self.folder(id) {
                     match edit::save(&self.env, folder, &changes) {

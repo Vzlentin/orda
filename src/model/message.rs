@@ -1,12 +1,18 @@
 //! The messages that you log by hand in a thread: `t` for what you said, `r` for what a person of the thread said, the
-//! field where you type it, and the read of the thread again once the host logged it.
+//! field where you type it, the whole thread as one file for the editor with `e`, and the read of the thread again once
+//! the host changed its messages.
 
+pub mod file;
+
+use file::ThreadFile;
+
+use super::agent::Note;
 use super::knowledge::StoreView;
 use super::read::Read;
 use super::reply::{Draft, To};
 use super::thread::Purpose;
 use super::{Model, Open};
-use crate::project::Author;
+use crate::project::{Author, Request};
 
 /// The prompt of the field of a message that you said.
 const YOU: &str = "you";
@@ -46,8 +52,64 @@ impl Model {
         }
     }
 
-    /// The end of the log of a message in the thread `thread` of `project`: while the thread view of that thread shows,
-    /// it reads again, so that the message shows, and it gives that read.
+    /// `e` on the thread view, and `ctrl-e` in the field of a message: gives the thread as one file to open in the
+    /// editor, with the text of the field as its last block. It gives nothing before the read of the thread came, while
+    /// a list of persons is open, in another field and elsewhere.
+    pub(super) fn thread_file(&mut self) -> Option<Open> {
+        let typed = match &self.draft {
+            Some(Draft {
+                to: To::Message { from, .. },
+                text,
+                ..
+            }) => Some((*from, text.clone())),
+            Some(_) => return None,
+            None => None,
+        };
+        let view = self.closed_thread()?;
+        let read = view.read.ready()?;
+        let file = ThreadFile::new(
+            view.thread,
+            &view.title,
+            read,
+            self.persons(),
+            self.zone,
+            typed,
+        );
+
+        Some(Open::ThreadFile(Box::new(file)))
+    }
+
+    /// The end of the editor of `file`, with the saved text `saved` or the error of its editor or its read: once the
+    /// file parses, the field of a message whose text it took closes, and it gives the changes of the messages, when
+    /// there are any; else the error shows as a failure.
+    pub fn thread_saved(
+        &mut self,
+        file: &ThreadFile,
+        saved: Result<String, String>,
+    ) -> Option<Request> {
+        match saved.and_then(|saved| file.changes(&saved)) {
+            Ok(changes) => {
+                if matches!(
+                    self.draft,
+                    Some(Draft {
+                        to: To::Message { .. },
+                        ..
+                    })
+                ) {
+                    self.draft = None;
+                }
+                let thread = file.thread;
+                (!changes.is_empty()).then_some(Request::Messages { thread, changes })
+            }
+            Err(error) => {
+                self.note = Some(Note::Failed(error));
+                None
+            }
+        }
+    }
+
+    /// The end of the changes of the messages of the thread `thread` of `project`: while the thread view of that thread
+    /// shows, it reads again, so that the changes show, and it gives that read.
     pub fn message_logged(&mut self, project: &str, thread: u64) -> Option<Open> {
         match self.shown_store(project)? {
             StoreView::Thread(view) if view.thread == thread => {

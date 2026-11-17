@@ -226,6 +226,9 @@ async function build(inputs) {
 	for (const name of ["open", "xdg-open"]) {
 		await sh(write(`${S}/bin/${name}`, script(`printf '%s\\n' "$*" >> ${q(`${S}/open.log`)}`), { exec: true }))
 	}
+	// The editor of the drive adds a block of yours to the file of a thread, and leaves the other files as they are.
+	const block = `case "$(basename "$last")" in thread-*.md) printf '\\n## you\\n\\nEdited in the file.\\n' >> "$last" ;; esac`
+	await sh(write(`${S}/bin/drive-editor`, script(`for last in "$@"; do :; done`, block), { exec: true }))
 }
 
 /**
@@ -254,7 +257,7 @@ async function start(inputs) {
 				[
 					`export XDG_STATE_HOME=${q(`${T}/state`)} XDG_CONFIG_HOME=${q(config)} PATH=${q(`${S}/bin`)}:"$PATH"`,
 					`export MEMORY_DIR=${q(`${repo}/.optmem`)}`,
-					"export EDITOR=true",
+					`export EDITOR=${q(`${S}/bin/drive-editor`)}`,
 					"unset HC_TERMINAL_ID HARNESS_PROJECT ORDA_HARNESS ORDA_WORKFLOWS",
 					"",
 				].join("\n"),

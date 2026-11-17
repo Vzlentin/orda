@@ -127,7 +127,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             StoreView::Thread(view) => (
                 thread::thread_top(view, usize::from(width)),
                 Vec::new(),
-                thread::thread_keys(view).to_owned(),
+                thread::thread_keys(view, short).to_owned(),
             ),
             StoreView::Source(view) => (
                 thread::source_top(view, usize::from(width)),

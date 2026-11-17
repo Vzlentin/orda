@@ -616,12 +616,28 @@ pub enum Request {
     Thread { topic: String, persons: Vec<u64> },
     /// Add the person `person` to the thread `id`.
     Join { id: u64, person: u64 },
-    /// Log `text` by `from` in the thread `thread` as a final message.
+    /// Make `changes` to the messages of the thread `thread`, in order.
+    Messages { thread: u64, changes: Vec<Change> },
+}
+
+/// A change of a message of a thread.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Change {
+    /// Log `text` by `from` as a final message, at `at`, else now.
     Log {
-        thread: u64,
         from: Author,
+        at: Option<u64>,
         text: String,
     },
+    /// Set the text of the message `message`, and its time and its author when they are given.
+    Edit {
+        message: u64,
+        text: String,
+        at: Option<u64>,
+        from: Option<Author>,
+    },
+    /// Remove the message `message`.
+    Delete { message: u64 },
 }
 
 /// The thread that a `thread add` of `project` started.
@@ -631,7 +647,7 @@ pub struct AddedThread {
     pub thread: Thread,
 }
 
-/// The thread `thread` of `project`, where a `message log` added a message.
+/// The thread `thread` of `project`, whose messages changed.
 #[derive(Debug)]
 pub struct LoggedMessage {
     pub project: String,
@@ -639,8 +655,9 @@ pub struct LoggedMessage {
 }
 
 /// Sends `request` to the host of `project`, and waits for its reply. An error goes to `sender` as a failed note. A
-/// started thread goes to `sender` as an `AddedThread`, so that it opens, a logged message as a `LoggedMessage`, so
-/// that its thread reads again, and another success sends nothing: the event of the watch brings the change.
+/// started thread goes to `sender` as an `AddedThread`, so that it opens, and another success sends nothing: the event
+/// of the watch brings the change. The changes of messages each go, also after one fails, then their errors go as one
+/// failed note, with ` · ` between them, and their thread as a `LoggedMessage`, so that it reads again.
 pub fn send<M: From<Noted> + From<AddedThread> + From<LoggedMessage>>(
     env: &Env,
     project: String,
@@ -665,15 +682,21 @@ pub fn send<M: From<Noted> + From<AddedThread> + From<LoggedMessage>>(
             }
         }
         Request::Join { id, person } => host::store::thread_join(env, &project, id, person).err(),
-        Request::Log { thread, from, text } => {
-            match host::store::message_log(env, &project, thread, from, &text) {
-                Ok(_) => {
-                    // The send fails only when the app ended, and then no one waits for the result.
-                    let _ = sender.send(M::from(LoggedMessage { project, thread }));
-                    return;
-                }
-                Err(error) => Some(error),
+        Request::Messages { thread, changes } => {
+            let errors: Vec<String> = changes
+                .iter()
+                .filter_map(|change| host::store::message(env, &project, thread, change).err())
+                .map(|error| error.to_string())
+                .collect();
+            // The sends fail only when the app ended, and then no one waits for the result.
+            if !errors.is_empty() {
+                let _ = sender.send(M::from(Noted {
+                    project: project.clone(),
+                    note: Note::Failed(errors.join(" · ")),
+                }));
             }
+            let _ = sender.send(M::from(LoggedMessage { project, thread }));
+            return;
         }
     };
 

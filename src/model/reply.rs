@@ -7,7 +7,7 @@ use super::agent::Target;
 use super::parley::{ParleyState, Sent, ViewSize};
 use super::{Answers, Model, Open, Place, View};
 use crate::host::{AskAnswer, AskRef};
-use crate::project::{Author, Request, WriteKind};
+use crate::project::{Author, Change, Request, WriteKind};
 
 /// The prompt of the draft of an answer to khan.
 const KHAN: &str = "khan";
@@ -191,10 +191,13 @@ impl Model {
                 name: draft.text.trim().to_owned(),
             })),
             To::Thread { person } => self.submit_thread(person, &draft.text).map(Submit::Request),
-            To::Message { thread, from } => Some(Submit::Request(Request::Log {
+            To::Message { thread, from } => Some(Submit::Request(Request::Messages {
                 thread,
-                from,
-                text: draft.text.trim().to_owned(),
+                changes: vec![Change::Log {
+                    from,
+                    at: None,
+                    text: draft.text.trim().to_owned(),
+                }],
             })),
         }
     }

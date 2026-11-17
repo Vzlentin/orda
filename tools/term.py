@@ -44,7 +44,7 @@ import pyte
 KEYS = {
     "<enter>": "\r", "<esc>": "\x1b", "<tab>": "\t", "<s-tab>": "\x1b[Z", "<bs>": "\x7f",
     "<up>": "\x1b[A", "<down>": "\x1b[B", "<right>": "\x1b[C", "<left>": "\x1b[D",
-    "<c-c>": "\x03", "<space>": " ",
+    "<c-c>": "\x03", "<c-e>": "\x05", "<space>": " ",
 }
 DEADLINE = 1800.0
 SEND_LIMIT = 10.0

@@ -1,37 +1,48 @@
 //! The editor of the app: a prompt or a script of the folder of the map before a run, or the note of a person page,
-//! beside Orda in hc or in the terminal of Orda, and the read again of the note of a person page after a change.
+//! beside Orda in hc or in the terminal of Orda, and the read again of the note of a person page after a change; and a
+//! thread as one file in the terminal of Orda, whose changes go to the store at the end of the editor.
 
+use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::App;
 use crate::edit::{self, Beside, File};
-use crate::env::Program;
+use crate::env::{self, Program};
 use crate::model::Project;
 use crate::model::agent::Note;
 use crate::model::edit::Part;
+use crate::model::message::file::ThreadFile;
 use crate::vault;
 
-/// What the editor of `Flow::Edit` opens: a file of the folder of a map before a run, or a note of the vault, with
-/// the folder of the vault.
+/// What the editor of `Flow::Edit` opens: a file of the folder of a map before a run, a note of the vault, with the
+/// folder of the vault, or the temporary file `path` of a thread.
 #[derive(Debug)]
 pub(super) enum Editing {
     Map(File),
-    Note { folder: PathBuf, path: PathBuf },
+    Note {
+        folder: PathBuf,
+        path: PathBuf,
+    },
+    Thread {
+        file: Box<ThreadFile>,
+        path: PathBuf,
+    },
 }
 
 impl Editing {
     fn path(&self) -> &PathBuf {
         match self {
             Editing::Map(file) => &file.path,
-            Editing::Note { path, .. } => path,
+            Editing::Note { path, .. } | Editing::Thread { path, .. } => path,
         }
     }
 }
 
 impl App {
     /// Runs the editor of `Flow::Edit` in the terminal. A change of a file of a map is read on a thread, and the note
-    /// of a person page is read again.
+    /// of a person page is read again. The file of a thread is read and removed: its changes go to the store on the
+    /// thread of the queue, and the field of a message whose text it took closes, else its error shows.
     pub fn edit(&mut self) {
         let Some((editing, editor)) = self.editing.take() else {
             return;
@@ -70,6 +81,17 @@ impl App {
                         self.model.noted(&project.name, Note::Failed(error));
                     }
                 }
+            }
+            Editing::Thread { file, path } => {
+                let saved = edit::here(&self.env, &editor, &self.env.temp, &path).and_then(|_| {
+                    fs::read_to_string(&path)
+                        .map_err(|error| format!("{}: {error}", path.display()))
+                });
+                // A file that is already gone needs nothing.
+                let _ = fs::remove_file(&path);
+
+                let request = self.model.thread_saved(&file, saved);
+                self.change(request);
             }
         }
     }
@@ -160,6 +182,28 @@ impl App {
                 self.launch(project, editor, folder, editing);
             }
             Err(error) => {
+                self.model.noted(project, Note::Failed(error));
+            }
+        }
+    }
+
+    /// Writes `file` in the temporary directory, to open it in the editor in the terminal at the next `edit`: a file
+    /// changes the store only at the end of its editor. With no `EDITOR`, it gives a hint and writes no file.
+    pub(super) fn open_thread_editor(&mut self, project: &str, file: Box<ThreadFile>) {
+        let Some(editor) = self.env.editor.clone() else {
+            self.model
+                .noted(project, Note::Hint(edit::UNSET.to_owned()));
+            return;
+        };
+        let path = self
+            .env
+            .temp
+            .join(format!("thread-{}-{}.md", file.thread, env::unique()));
+
+        match fs::write(&path, file.text()) {
+            Ok(()) => self.editing = Some((Editing::Thread { file, path }, editor)),
+            Err(error) => {
+                let error = format!("{}: {error}", path.display());
                 self.model.noted(project, Note::Failed(error));
             }
         }

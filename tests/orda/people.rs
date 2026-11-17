@@ -8,7 +8,7 @@ use orda::model::people::{note_name, note_text};
 use orda::model::thread::ThreadView;
 use orda::model::{Model, View};
 use orda::project::Person;
-use ratatui::crossterm::event::{Event, KeyCode};
+use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::Color;
 use serde_json::json;
 
@@ -445,7 +445,7 @@ fn plus_on_a_thread_lists_the_persons_not_in_it_and_enter_adds_one() {
     });
     assert_eq!(
         trimmed(&app)[12],
-        " t you said · r reply · + add · esc back"
+        " t you said · r reply · + add · e edit · esc back"
     );
 
     press(&mut app, KeyCode::Char('+'));
@@ -455,7 +455,7 @@ fn plus_on_a_thread_lists_the_persons_not_in_it_and_enter_adds_one() {
     press(&mut app, KeyCode::Esc);
     assert_eq!(
         trimmed(&app)[12],
-        " t you said · r reply · + add · esc back"
+        " t you said · r reply · + add · e edit · esc back"
     );
     assert_eq!(trimmed(&app)[0], " thread  Benoit · double loyalty");
 
@@ -465,7 +465,7 @@ fn plus_on_a_thread_lists_the_persons_not_in_it_and_enter_adds_one() {
     );
     assert_eq!(
         trimmed(&app)[12],
-        " t you said · r reply · + add · esc back"
+        " t you said · r reply · + add · e edit · esc back"
     );
     assert_eq!(
         thread_requests(&host, &mut app, "join", 1),
@@ -606,7 +606,7 @@ fn r_on_a_thread_of_several_persons_lists_them_to_pick_who_said_it() {
     press(&mut app, KeyCode::Esc);
     assert_eq!(
         trimmed(&app)[12],
-        " t you said · r reply · + add · esc back"
+        " t you said · r reply · + add · e edit · esc back"
     );
 
     // The persons come in the order of the people: Benoit, then Sam.
@@ -629,4 +629,153 @@ fn r_on_a_thread_of_several_persons_lists_them_to_pick_who_said_it() {
         })]
     );
     assert_eq!(message_requests(&host).len(), 1);
+}
+
+/// The file of the thread 9 as Orda writes it.
+const THREAD_9: &str = "# Benoit · double loyalty
+
+## Benoit · 12 Nov 2026 10:45 <!-- 18 -->
+
+Sales start at J+1 and end at J+35.
+
+## you · 13 Nov 2026 13:20 <!-- 19 -->
+
+Double loyalty points in May?
+";
+
+/// `ctrl-e` in `app`.
+fn ctrl_e(app: &mut App) -> Flow {
+    app.update(&Event::Key(KeyEvent::new(
+        KeyCode::Char('e'),
+        KeyModifiers::CONTROL,
+    )))
+}
+
+/// The files of the temporary directory of `sandbox`.
+fn temp_files(sandbox: &Sandbox) -> Vec<String> {
+    fs::read_dir(&sandbox.temp)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[test]
+fn e_on_a_thread_edits_it_as_one_file_and_sends_each_change_also_after_a_refused_one() {
+    let sandbox = Sandbox::new();
+    // In hc too, the file opens in the terminal of Orda.
+    let (host, mut app) = people_app(&sandbox, |env| in_hc(with_editor(env)));
+    open_thread_of(&mut app, 0, 1, 9);
+    let before = temp_files(&sandbox);
+
+    // The host refuses to delete message 18, the source of rule 3.
+    fs::write(
+        sandbox.dir("fixtures-host").join("message-delete.jsonl"),
+        "{\"ok\":false,\"error\":\"Message 18 is the source of rule 3\"}\n",
+    )
+    .unwrap();
+    fs::write(
+        sandbox.home.join("editor.in"),
+        "# Benoit · double loyalty
+
+## you · 13 Nov 2026 13:20 <!-- 19 -->
+
+Double loyalty points in June?
+
+## Benoit
+
+Only online.
+",
+    )
+    .unwrap();
+
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Edit);
+    app.edit();
+    assert_eq!(
+        fs::read_to_string(sandbox.home.join("editor.out")).unwrap(),
+        THREAD_9
+    );
+    assert_eq!(temp_files(&sandbox), before);
+    assert_eq!(
+        host.requests_of("message", &mut app, 3),
+        [
+            json!({
+                "type": "message", "action": "edit", "caller": "orda", "message": 19,
+                "text": "Double loyalty points in June?"
+            }),
+            json!({ "type": "message", "action": "delete", "caller": "orda", "message": 18 }),
+            json!({
+                "type": "message", "action": "log", "caller": "orda", "thread": 9, "from": 2,
+                "direction": "in", "text": "Only online."
+            }),
+        ]
+    );
+    wait_until(&mut app, "the error of the delete", |model| {
+        model.note()
+            == Some(&Note::Failed(
+                "Message 18 is the source of rule 3".to_owned(),
+            ))
+    });
+    assert_eq!(thread_requests(&host, &mut app, "read", 2).len(), 2);
+}
+
+#[test]
+fn ctrl_e_in_the_field_moves_its_text_to_the_file_and_a_file_that_does_not_parse_sends_nothing() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = people_app(&sandbox, with_editor);
+    open_thread_of(&mut app, 0, 1, 9);
+
+    // A block of a person who is not in the thread names itself, and the field keeps its text.
+    fs::write(
+        sandbox.home.join("editor.in"),
+        "## Sam · 12 Nov 2026 10:45 <!-- 18 -->\n\nSales start at J+1.\n",
+    )
+    .unwrap();
+    press(&mut app, KeyCode::Char('r'));
+    type_text(&mut app, "Yes");
+    assert_eq!(ctrl_e(&mut app), Flow::Edit);
+    app.edit();
+    assert_eq!(
+        fs::read_to_string(sandbox.home.join("editor.out")).unwrap(),
+        format!("{THREAD_9}\n## Benoit\n\nYes\n")
+    );
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed(
+            "block \"## Sam · 12 Nov 2026 10:45\": no person Sam in this thread".to_owned()
+        ))
+    );
+    assert_eq!(
+        app.model().draft().map(|draft| draft.text.as_str()),
+        Some("Yes")
+    );
+
+    // A file that parses closes the field, and logs the block of the field now.
+    fs::remove_file(sandbox.home.join("editor.in")).unwrap();
+    assert_eq!(ctrl_e(&mut app), Flow::Edit);
+    app.edit();
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(
+        host.requests_of("message", &mut app, 1),
+        [json!({
+            "type": "message", "action": "log", "caller": "orda", "thread": 9, "from": 2,
+            "direction": "in", "text": "Yes\n// edited"
+        })]
+    );
+    assert_eq!(message_requests(&host).len(), 1);
+}
+
+#[test]
+fn e_on_a_thread_with_no_editor_gives_a_hint_and_writes_no_file() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = people_app(&sandbox, |env| env);
+    open_thread_of(&mut app, 0, 1, 9);
+    let before = temp_files(&sandbox);
+
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Continue);
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Hint("EDITOR is not set".to_owned()))
+    );
+    assert_eq!(temp_files(&sandbox), before);
+    assert_eq!(message_requests(&host), Vec::<serde_json::Value>::new());
 }

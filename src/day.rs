@@ -1,6 +1,7 @@
 //! The day of the civil calendar in UTC of a time in epoch milliseconds, the time zone that shows a time, and the
-//! display forms: `YYYY-MM-DD` in UTC, and `13 Nov`, `13 Nov 13:12` and `11-09 07:46` in the time zone. Also the
-//! clock that gives the time now, and the age of a time, such as `2m`.
+//! display forms: `YYYY-MM-DD` in UTC, and `13 Nov`, `13 Nov 13:12`, `13 Nov 2026 13:12` and `11-09 07:46` in the time
+//! zone, with the parse of `13 Nov 2026 13:12`. Also the clock that gives the time now, and the age of a time, such as
+//! `2m`.
 
 use std::fmt;
 use std::mem::MaybeUninit;
@@ -34,6 +35,23 @@ impl Day {
         let year = era * 400 + year_of_era + u64::from(month <= 2);
 
         Day { year, month, day }
+    }
+
+    /// The epoch milliseconds of the start of this day in UTC, or none for a day before 1970 or that its month does
+    /// not have.
+    fn start(self) -> Option<u64> {
+        if !(1..=12).contains(&self.month) || self.day == 0 || self.year < 1970 {
+            return None;
+        }
+        // The count of days since 1970-01-01 of a civil date, in eras of 400 years that start on 1 March.
+        let year = self.year - u64::from(self.month <= 2);
+        let era = year / 400;
+        let year_of_era = year % 400;
+        let of_year = (153 * ((self.month + 9) % 12) + 2) / 5 + self.day - 1;
+        let of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + of_year;
+        let at = (era * 146_097 + of_era).checked_sub(719_468)? * 86_400_000;
+
+        (Day::of(at) == self).then_some(at)
     }
 }
 
@@ -137,6 +155,43 @@ pub fn day_time(at: u64, zone: Zone) -> String {
     let (day, minutes) = local(at, zone);
 
     format!("{} {:02}:{:02}", day_month(day), minutes / 60, minutes % 60)
+}
+
+/// `<day> <month> <year> <HH:MM>` in `zone` of the epoch milliseconds `at`, such as `13 Nov 2026 13:12`.
+pub fn day_year_time(at: u64, zone: Zone) -> String {
+    let (day, minutes) = local(at, zone);
+
+    format!(
+        "{} {} {:02}:{:02}",
+        day_month(day),
+        day.year,
+        minutes / 60,
+        minutes % 60
+    )
+}
+
+/// The epoch milliseconds of `text` in `zone`, as `day_year_time` writes it, such as `13 Nov 2026 13:12`, or none when
+/// `text` is not such a time.
+pub fn parse_day_year_time(text: &str, zone: Zone) -> Option<u64> {
+    let [day, month, year, time] = text.split_whitespace().collect::<Vec<_>>()[..] else {
+        return None;
+    };
+    let (hours, minutes) = time.split_once(':')?;
+    let (hours, minutes) = (hours.parse::<u64>().ok()?, minutes.parse::<u64>().ok()?);
+    if hours > 23 || minutes > 59 {
+        return None;
+    }
+    let month = MONTHS.iter().position(|name| *name == month)? as u64 + 1;
+    let day = Day {
+        year: year.parse().ok()?,
+        month,
+        day: day.parse().ok()?,
+    };
+    let local = day.start()? + (hours * 60 + minutes) * 60_000;
+    // The offset of the zone at the time in UTC, which the offset at the local time first finds.
+    let guess = local.checked_add_signed(-zone.offset(local) * 1000)?;
+
+    local.checked_add_signed(-zone.offset(guess) * 1000)
 }
 
 /// `<MM>-<DD> <HH:MM>` in `zone` of the epoch milliseconds `at`, such as `11-09 07:46`.

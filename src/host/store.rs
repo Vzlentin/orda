@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{CALLER, Connection, Error};
 use crate::env::Env;
-use crate::project::{self, Author, Decision, Held};
+use crate::project::{self, Author, Change, Decision, Held};
 
 /// Sends `request` with the caller `CALLER` to the host of `project` on a connection that closes after its reply, and
 /// gives the reply.
@@ -39,26 +39,53 @@ pub fn mark(
     send(env, project, request)
 }
 
-/// Logs `text` by `from` in the thread `thread` as a final message, from a `message log` that closes after its reply,
-/// and gives the message. The author sets the direction: a message of the user goes out as sent, and a message of a
-/// person comes in.
-pub fn message_log(
+/// Makes `change` to a message of the thread `thread`, from a `message log`, `message edit` or `message delete` that
+/// closes after its reply, and gives the message, for a delete the message as it was. The author of a log sets its
+/// direction: a message of the user goes out as sent, and a message of a person comes in.
+pub fn message(
     env: &Env,
     project: &str,
     thread: u64,
-    from: Author,
-    text: &str,
+    change: &Change,
 ) -> Result<project::Message, Error> {
-    let (direction, state) = match from {
-        Author::User => ("out", Some("sent")),
-        Author::Person(_) => ("in", None),
+    let request = match change {
+        Change::Log { from, at, text } => {
+            let (direction, state) = match from {
+                Author::User => ("out", Some("sent")),
+                Author::Person(_) => ("in", None),
+            };
+            let mut request = json!({
+                "type": "message", "action": "log", "thread": thread, "from": from, "direction": direction,
+                "text": text,
+            });
+            if let Some(state) = state {
+                request["state"] = json!(state);
+            }
+            if let Some(at) = at {
+                request["at"] = json!(at);
+            }
+            request
+        }
+        Change::Edit {
+            message,
+            text,
+            at,
+            from,
+        } => {
+            let mut request =
+                json!({ "type": "message", "action": "edit", "message": message, "text": text });
+            if let Some(at) = at {
+                request["at"] = json!(at);
+            }
+            if let Some(from) = from {
+                request["from"] = json!(from);
+            }
+            request
+        }
+        Change::Delete { message } => {
+            json!({ "type": "message", "action": "delete", "message": message })
+        }
     };
-    let mut request = json!({
-        "type": "message", "action": "log", "thread": thread, "from": from, "direction": direction, "text": text,
-    });
-    if let Some(state) = state {
-        request["state"] = json!(state);
-    }
 
     send(env, project, request)
 }
