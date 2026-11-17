@@ -1,6 +1,6 @@
 //! The knowledge screen: one section at a time, the list of the notes of the vault, the rules, the messages or the
-//! people of the store, each with a cursor that it keeps by key; the list of the notes that break the structure of the
-//! vault; and the views of the store, with the view that `esc` goes back to.
+//! people of the store, each with a cursor that it keeps by key, and the threads of each person; the list of the notes
+//! that break the structure of the vault; and the views of the store, with the view that `esc` goes back to.
 
 use std::cmp::Reverse;
 
@@ -314,26 +314,27 @@ impl Model {
     /// The persons of the store with their threads, the newest last message of their threads first, then those with no
     /// message in ID order.
     fn people(&self) -> impl Iterator<Item = PersonLine<'_>> {
-        let threads = self.threads();
         let mut people: Vec<PersonLine> = self
             .persons()
             .iter()
             .map(|person| {
-                let (count, last) = threads
-                    .iter()
-                    .filter(|thread| thread.thread.persons.contains(&person.id))
-                    .fold((0, None), |(count, last), thread| {
-                        (count + 1, last.max(thread.thread.last))
-                    });
+                let threads = self.threads_of(person.id);
                 PersonLine {
                     person,
-                    threads: count,
-                    last,
+                    threads: threads.len(),
+                    last: threads.iter().filter_map(|thread| thread.thread.last).max(),
                 }
             })
             .collect();
         people.sort_by_key(|line| (Reverse(line.last), line.person.id));
         people.into_iter()
+    }
+
+    /// The threads of the person `id`, in the order of `threads`.
+    pub(super) fn threads_of(&self, id: u64) -> Vec<&ProjectThread> {
+        let mut threads = self.threads();
+        threads.retain(|thread| thread.thread.persons.contains(&id));
+        threads
     }
 
     /// The threads of the store: the newest last message first, then those with no message in ID order.
@@ -415,14 +416,14 @@ impl Model {
     }
 
     /// `tab` and `shift tab` in a view of the store: on the knowledge screen the next or the section before, and on a
-    /// note the next link or the link before.
+    /// note the next link or the link before, as `tab_note` says.
     pub(super) fn tab_store(&mut self, turn: Turn) {
         let View::Store(view) = &mut self.view else {
             return;
         };
         match view.as_mut() {
             StoreView::Knowledge(knowledge) => knowledge.section = knowledge.section.turn(turn),
-            StoreView::Note(view) => view.tab(turn),
+            StoreView::Note(_) => self.tab_note(turn),
             StoreView::Thread(_) | StoreView::Source(_) | StoreView::Breaks(_) => {}
         }
     }
@@ -440,9 +441,9 @@ impl Model {
         }
     }
 
-    /// `enter` on the knowledge screen: a note of the vault opens, a thread of the messages opens the thread view, and
-    /// a rule with a source opens the view of its source. It gives what to read for it, and nothing on a person and a
-    /// rule with no source. A note that the vault does not have gives a hint.
+    /// `enter` on the knowledge screen: a note of the vault opens, a thread of the messages opens the thread view, a
+    /// rule with a source opens the view of its source, and a person opens its person page. It gives what to read for
+    /// it, and nothing on a rule with no source. A note that the vault does not have gives a hint.
     fn open_in_knowledge(&mut self) -> Option<Open> {
         let above = self.knowledge()?.clone();
 
@@ -461,7 +462,10 @@ impl Model {
                 self.no_note(&note);
                 return None;
             }
-            KnowledgeLine::Person(_) => return None,
+            KnowledgeLine::Person(line) => {
+                let person = line.person.clone();
+                return Some(self.open_person(above, person));
+            }
         };
 
         Some(self.open_thread(ThreadAbove::Knowledge(above), thread, title))
@@ -474,21 +478,24 @@ impl Model {
         let View::Store(view) = &mut self.view else {
             return;
         };
-        let knowledge = match view.as_mut() {
+        let above = match view.as_mut() {
             StoreView::Knowledge(_) | StoreView::Breaks(_) => None,
             StoreView::Note(view) => match view.back() {
                 true => return,
-                false => Some(std::mem::take(&mut view.knowledge)),
+                false => Some(StoreView::Knowledge(std::mem::take(&mut view.knowledge))),
             },
-            StoreView::Thread(view) => match &mut view.above {
-                ThreadAbove::Home => None,
-                ThreadAbove::Knowledge(knowledge) => Some(std::mem::take(knowledge)),
-            },
-            StoreView::Source(view) => Some(std::mem::take(&mut view.knowledge)),
+            StoreView::Thread(view) => {
+                match std::mem::replace(&mut view.above, ThreadAbove::Home) {
+                    ThreadAbove::Home => None,
+                    ThreadAbove::Knowledge(knowledge) => Some(StoreView::Knowledge(knowledge)),
+                    ThreadAbove::Note(walk) => Some(StoreView::Note(*walk)),
+                }
+            }
+            StoreView::Source(view) => {
+                Some(StoreView::Knowledge(std::mem::take(&mut view.knowledge)))
+            }
         };
 
-        self.view = knowledge.map_or(View::Home, |knowledge| {
-            View::Store(Box::new(StoreView::Knowledge(knowledge)))
-        });
+        self.view = above.map_or(View::Home, |above| View::Store(Box::new(above)));
     }
 }

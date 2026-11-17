@@ -624,7 +624,7 @@ pub fn knowledge_app(sandbox: &Sandbox) -> (Host, App) {
 
 /// The vault of the project `orda` of `sandbox`.
 pub fn vault_dir(sandbox: &Sandbox) -> PathBuf {
-    vault::directory(&sandbox.env(&sandbox.home), "orda").join("vault")
+    vault::folder(&sandbox.env(&sandbox.home), "orda")
 }
 
 /// The app of `knowledge_app`, once Orda wrote `rules.md`.

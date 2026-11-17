@@ -93,6 +93,7 @@ try {
 		{ files: ["host/held.jsonl"], schema: P.HeldAction, unwrap: "reply" },
 		{ files: ["host/message.jsonl"], schema: P.Message, unwrap: "reply" },
 		{ files: ["host/rule.jsonl"], schema: P.Rule, unwrap: "reply" },
+		{ files: ["host/person-add.jsonl"], schema: P.Person, unwrap: "reply" },
 		{
 			files: ["host/thread.jsonl", "knowledge/thread-8.jsonl", "knowledge/thread-9.jsonl", "knowledge/thread-10.jsonl"],
 			schema: P.ThreadMessages,
@@ -148,6 +149,8 @@ try {
 				"vault/decisions/_index.md",
 				"vault/decisions/knowledge.md",
 				"vault/decisions/walk.md",
+				"vault/persons/_index.md",
+				"vault/persons/sam.md",
 			],
 			skip: "hand-written notes of a project vault, not stack output",
 		},

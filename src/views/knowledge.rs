@@ -35,14 +35,16 @@ pub fn right(knowledge: &Knowledge, short: bool) -> Vec<Span<'static>> {
 }
 
 /// The key line of `knowledge`, in its short form when `short`: the keys of the rules, or `enter open` on a thread of
-/// the messages and on a note of the vault, then `tab · esc back`.
+/// the messages, on a note of the vault and on a person, and `c new` on the people, then `tab · esc back`.
 pub fn keys(model: &Model, knowledge: &Knowledge, short: bool) -> String {
+    let open = model.knowledge_line(knowledge).is_some();
+
     match knowledge.section {
         Section::Rules => rules_keys(model.cursor_rule(), short),
-        Section::Vault | Section::Messages if model.knowledge_line(knowledge).is_some() => {
-            format!("enter open · {END}")
-        }
-        Section::Vault | Section::Messages | Section::People => END.to_owned(),
+        Section::People if open => format!("enter open · c new · {END}"),
+        Section::People => format!("c new · {END}"),
+        Section::Vault | Section::Messages if open => format!("enter open · {END}"),
+        Section::Vault | Section::Messages => END.to_owned(),
     }
 }
 
@@ -96,18 +98,29 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, knowledge: &Knowledge,
             .map(|entry| entry_row(entry, usize::from(area.width)))
             .collect(),
         Section::Rules | Section::Messages | Section::People => {
-            let cells: Vec<Cells> = lines
-                .into_iter()
-                .filter_map(|line| cells(line, model))
-                .collect();
-            let marked = cells.iter().map(|cell| (cell.mark, cell.what.as_str()));
-            let columns = Columns::new(area.width, wide, marked);
-            cells.iter().map(|cell| cell.row(&columns)).collect()
+            rows(lines, model, area.width, wide)
         }
     };
 
     let cursor = model.knowledge_cursor(knowledge);
     draw_rows(frame, area, rows, cursor, Some(cursor));
+}
+
+/// The rows of `lines` of the rules, the messages or the people in `width` columns, in the columns of home.
+pub(super) fn rows(
+    lines: Vec<KnowledgeLine>,
+    model: &Model,
+    width: u16,
+    wide: bool,
+) -> Vec<Line<'static>> {
+    let cells: Vec<Cells> = lines
+        .into_iter()
+        .filter_map(|line| cells(line, model))
+        .collect();
+    let marked = cells.iter().map(|cell| (cell.mark, cell.what.as_str()));
+    let columns = Columns::new(width, wide, marked);
+
+    cells.iter().map(|cell| cell.row(&columns)).collect()
 }
 
 /// The row of `entry` of the vault in `width` columns: the name of its note, muted when the vault does not have it,
@@ -143,8 +156,8 @@ impl Cells {
 
 /// The texts of `line` of `model`. A rule has the mark `✓` decided or `○` open, its kind, `<name> · <value>`, and who
 /// said it and the day of its change, muted. A thread is the day of its last message, its title. A person is its name,
-/// and the number of its threads with the day of their last message, muted. Only a rule has a mark, and a note has no
-/// cells.
+/// the description of its note, and the number of its threads with the day of their last message, muted. Only a rule
+/// has a mark, and a note has no cells.
 fn cells(line: KnowledgeLine, model: &Model) -> Option<Cells> {
     let persons = model.persons();
 
@@ -175,7 +188,10 @@ fn cells(line: KnowledgeLine, model: &Model) -> Option<Cells> {
         KnowledgeLine::Person(person) => Cells {
             mark: None,
             what: person.person.name.clone(),
-            title: String::new(),
+            title: model
+                .person_description(person.person)
+                .unwrap_or_default()
+                .to_owned(),
             place: Some((threads(person, model), MUTED)),
         },
         KnowledgeLine::Note(_) => return None,

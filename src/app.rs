@@ -1,7 +1,9 @@
 //! The app: its start, the update of its model by an event, the keys held while a map reads, the reads of the runs, the
 //! watches of the tree and of the store, the watch of the agent of the parley view, and the stop of the kurultais that
-//! the model gives. Also the requests, answers and writes that it gives to the queue, the reads of the vault,
-//! the editor in its terminal, and the temporary folder of the map before a run.
+//! the model gives. Also the requests, answers and writes that it gives to the queue, the reads of the vault, and the
+//! temporary folder of the map before a run. The editor is in `editor`.
+
+mod editor;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -15,16 +17,15 @@ use ratatui::layout::Size;
 
 use crate::agents::{self, Update};
 use crate::answer::{self, Heard, Listener, Unsent};
-use crate::edit::{self, Beside, Edited, File};
+use crate::edit::{self, Edited};
 use crate::env::{Env, Program};
 use crate::keys::{self, Action};
 use crate::link;
 use crate::model::agent::{Note, Noted};
-use crate::model::edit::Part;
 use crate::model::knowledge::StoreView;
 use crate::model::read::Read as State;
 use crate::model::reply::{Reply, Submit};
-use crate::model::{Host, Model, Open, Project, View};
+use crate::model::{Host, Model, Open, View};
 use crate::pi::{self, Looked};
 use crate::preview::{self, Folder, Outlined, Previewed, Ran};
 use crate::project::{self, ReadThread, Request, Store};
@@ -225,7 +226,7 @@ pub struct App {
     /// when it ends, so that their folders go.
     threads: Vec<JoinHandle<()>>,
     /// The file that the editor opens in the terminal of Orda at the next `edit`, with that editor.
-    editing: Option<(File, Program)>,
+    editing: Option<(editor::Editing, Program)>,
     /// The size of the terminal at the last resize, 0x0 before the first.
     size: Size,
     /// The keys of a move or `enter` that came while the map read, in order, which act when its read ends.
@@ -296,8 +297,10 @@ impl App {
     /// the vault. `enter` on a wait or a thread reads the thread on a thread,
     /// and on a rule with a thread reads that thread for its source. On the rules of the knowledge screen, `y` and `x` decide and
     /// retire a rule, `d` then `y` deletes it, and `enter` on the edit field of `t` or `c` edits or creates it, each
-    /// request to the store on the thread of the queue. A terminal key acts as the keys of `keys::split`, in order, until one gives a
-    /// flow other than `Flow::Continue`.
+    /// request to the store on the thread of the queue. On the people, `enter` on the edit field of `c` adds a person
+    /// on the thread of the queue, and `enter` on a person reads its note. `e` on a person page opens its note in the
+    /// editor, as `p` and `e` on a map before a run do. Each check of the vault reads the note of a person page again.
+    /// A terminal key acts as the keys of `keys::split`, in order, until one gives a flow other than `Flow::Continue`.
     pub fn update(&mut self, event: &Event) -> Flow {
         let key = match event {
             Event::Key(key) => key,
@@ -396,6 +399,7 @@ impl App {
                 let open = self.model.editor();
                 self.read(open);
             }
+            Some(Action::Person) => self.model.open_person_line(),
             Some(Action::Save) => {
                 let open = self.model.save();
                 self.read(open);
@@ -435,8 +439,7 @@ impl App {
                     self.model.scroll_agent(to, first, overflow);
                 }
                 View::Store(view) if let StoreView::Note(view) = view.as_ref() => {
-                    let index = self.model.index_open();
-                    let (first, overflow) = views::note::shown(view, index, self.size);
+                    let (first, overflow) = views::note::shown(&self.model, view, self.size);
                     self.model.scroll_note(to, first, overflow);
                 }
                 View::Log(view) => match views::log::shown(view, self.size) {
@@ -463,35 +466,6 @@ impl App {
         Flow::Continue
     }
 
-    /// Runs the editor of `Flow::Edit` in the terminal, and reads what its change gives on a thread.
-    pub fn edit(&mut self) {
-        let Some((File { id, part, path }, editor)) = self.editing.take() else {
-            return;
-        };
-        let Some(folder) = self.folder(id).cloned() else {
-            return;
-        };
-        let project = self.model.project().clone();
-
-        match edit::here(&self.env, &editor, &folder.path, &path) {
-            Ok(true) => {
-                let thread = edit::changed(
-                    self.env.clone(),
-                    project,
-                    id,
-                    folder,
-                    part,
-                    self.sender.clone(),
-                );
-                self.keep(thread);
-            }
-            Ok(false) => {}
-            Err(error) => {
-                self.model.noted(&project.name, Note::Failed(error));
-            }
-        }
-    }
-
     /// Drops the folder of a map before a run that no longer shows, and forgets the files that it had open.
     fn keep_folder(&mut self) {
         if self
@@ -512,60 +486,12 @@ impl App {
             .map(|(_, folder)| folder)
     }
 
-    /// Opens `part` of the folder of the map `id` in the editor: beside Orda in hc, else in the terminal at the next
-    /// `edit`. A part that no folder has gives a hint.
-    fn open_editor(&mut self, project: Project, id: u64, part: Part) {
-        let Some(folder) = self.folder(id).cloned() else {
-            return;
-        };
-        let Some(editor) = self.env.editor.clone() else {
-            self.model
-                .noted(&project.name, Note::Hint(edit::UNSET.to_owned()));
-            return;
-        };
-        let path = match edit::prepare(&self.env, &folder, &part) {
-            Ok(Some(path)) => path,
-            Ok(None) => {
-                self.model.noted(&project.name, Note::Hint(part.missing()));
-                return;
-            }
-            Err(error) => {
-                self.model.noted(&project.name, Note::Failed(error));
-                return;
-            }
-        };
-        let file = File { id, part, path };
-        let Some(terminal) = self.env.hc_terminal.clone() else {
-            self.editing = Some((file, editor));
-            return;
-        };
-        let thread = edit::beside(
-            self.env.clone(),
-            project.name.clone(),
-            Beside { editor, terminal },
-            folder.path.clone(),
-            file.path.clone(),
-            self.sender.clone(),
-        );
-        self.keep(thread);
-
-        if self.watched.insert(file.path.clone()) {
-            let thread = edit::poll(
-                self.env.clone(),
-                project,
-                Arc::downgrade(&folder),
-                file,
-                self.sender.clone(),
-            );
-            self.keep(thread);
-        }
-    }
-
     /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a kurultai, the read of
     /// a thread, also for the source of a rule, the resume of a run, which asks the reader to read the runs again when
     /// it succeeds, or the start of an agent, which first starts the host when none runs. The new screen on a
     /// contract reads the workflows on a thread. The script of a chain goes into the folder of its map, the names of
-    /// the notes of the vault with its index into the knowledge screen, and the text of a note into its view, at once.
+    /// the notes of the vault with its index into the knowledge screen, and the text of a note into its view, at once,
+    /// with an empty text for the note of a person page that the vault does not have.
     fn read(&mut self, open: Option<Open>) {
         let project = self.model.project().clone();
 
@@ -588,6 +514,12 @@ impl App {
             Some(Open::Note(name)) => {
                 let text = vault::read(&self.env, &project.name, &name);
                 self.model.set_note(&name, text);
+            }
+            Some(Open::Person) => {
+                self.reread_person();
+            }
+            Some(Open::EditNote { name, text }) => {
+                self.open_note_editor(&project.name, &name, &text)
             }
             Some(Open::Agent(target)) => {
                 pi::look(self.env.clone(), project.name, target, self.sender.clone());
@@ -810,7 +742,15 @@ impl App {
                 }
                 Message::Note(noted) => self.model.noted(&noted.project, noted.note),
                 Message::Git(tracked) => self.model.vault_git(&tracked.project, tracked.error),
-                Message::Checked(checked) => self.model.checked(&checked.project, checked.breaks),
+                Message::Checked(checked) => {
+                    let Checked {
+                        project,
+                        breaks,
+                        descriptions,
+                    } = checked;
+                    let took = self.model.checked(&project, breaks, descriptions);
+                    took | (project == self.model.project().name && self.reread_person())
+                }
                 Message::Heard(heard) => self.heard(heard),
                 Message::Unsent(unsent) => {
                     self.model.unsent(&unsent.project, &unsent.to, unsent.error)

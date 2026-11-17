@@ -4,6 +4,7 @@ use orda::model::agent::Note;
 use orda::model::knowledge::{KnowledgeLine, Section};
 use orda::model::map::Move;
 use orda::model::{HomeKey, Mode, Open, Turn, View};
+use orda::project::Person;
 use orda::vault;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -12,13 +13,20 @@ use serde_json::{Value, json};
 use crate::support::{
     Sandbox, check_screens, fixture, knowledge_app, knowledge_model, knowledge_store, model_screen,
     open_section, press, presses, ruled_app, shift_tab, shown_knowledge, shown_section,
-    store_event, vault_app, vault_dir,
+    store_event, vault_app, vault_dir, wait_until,
 };
 
 #[test]
 fn draws_each_section_of_knowledge_at_40_100_and_160_columns() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = vault_app(&sandbox);
+    let sam = Person {
+        id: 1,
+        name: "Sam".to_owned(),
+    };
+    wait_until(&mut app, "the description of Sam", |model| {
+        model.person_description(&sam).is_some()
+    });
 
     press(&mut app, KeyCode::Char('K'));
     check_screens(&app, "Vault");
@@ -244,7 +252,7 @@ fn each_empty_section_says_so_and_messages_have_no_enter() {
         ("No notes.", "tab · esc back"),
         ("No rules.", "c new · tab · esc back"),
         ("No messages.", "tab · esc back"),
-        ("No people.", "tab · esc back"),
+        ("No people.", "c new · tab · esc back"),
     ] {
         let rows = model_screen(&model, 100, 6);
         assert_eq!(rows[2].trim(), text);
@@ -261,7 +269,7 @@ fn knowledge_shows_no_host_and_the_error_of_the_store() {
     model.set_store(Link::Absent);
     assert_eq!(
         model_screen(&model, 100, 5)[4].trim_end(),
-        " tab · esc back · no host"
+        " c new · tab · esc back · no host"
     );
 
     model.set_store(Link::Error("The store broke".to_owned()));

@@ -1,15 +1,19 @@
 //! A note of the vault: its place in the vault and its type on the top line, and its body with its marks, its links and
 //! its flowcharts, wrapped at 96 columns at most and scrolled, with the index of the vault on its left when it is
-//! unfolded and the view is not short.
+//! unfolded and the view is not short. A person page has its note, then the threads of its person.
 
 use ratatui::Frame;
 use ratatui::layout::{Rect, Size};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
-use super::flowchart;
 use super::marks::{self, Links};
-use super::{MUTED, SHORT, cut, draw_rows, path_spans, reading, tail_spans};
+use super::{
+    BACKGROUND, MUTED, SHORT, TEXT, WIDE, cut, draw_rows, path_spans, reading, tail_spans,
+};
+use super::{flowchart, knowledge};
+use crate::model::Model;
+use crate::model::knowledge::KnowledgeLine;
 use crate::model::note_walk::NoteView;
 
 /// The columns of the index on the left of the note.
@@ -21,12 +25,18 @@ const GAP: u16 = 2;
 /// The most columns of a line of a note.
 const WRAP: usize = 96;
 
-/// The top line: `vault` in bold, then each folder of the note and its name after ` › `. A line that does not fit
-/// shows its end after `…`.
+/// The top line: `vault` in bold, then each folder of the note and its name after ` › `, or on a person page `people`
+/// in bold, then the name of the person after ` › `. A line that does not fit shows its end after `…`.
 pub fn top(view: &NoteView, width: usize) -> Line<'static> {
-    let parts: Vec<String> = view.page.name.split('/').map(str::to_owned).collect();
+    let spans = match view.person_page() {
+        Some(person) => path_spans("people", std::slice::from_ref(&person.name)),
+        None => {
+            let parts: Vec<String> = view.page.name.split('/').map(str::to_owned).collect();
+            path_spans("vault", &parts)
+        }
+    };
 
-    Line::from(tail_spans(path_spans("vault", &parts), width))
+    Line::from(tail_spans(spans, width))
 }
 
 /// The right part of the top line: the type of the note, muted, once its text comes and when it has one.
@@ -40,15 +50,19 @@ pub fn right(view: &NoteView) -> Vec<Span<'static>> {
 }
 
 /// The key line, in its short form when `short`: `enter open` with a selected link, `tab link` when the note has
-/// links, then `↑↓ scroll`, `B index` and `esc back`. The short form has no `B index`.
-pub fn keys(view: &NoteView, short: bool) -> String {
+/// links or the person page has threads, `e edit` on a person page, then `↑↓ scroll`, `B index` and `esc back`. The
+/// short form has no `B index`.
+pub fn keys(model: &Model, view: &NoteView, short: bool) -> String {
     let mut keys = Vec::new();
 
     if view.page.link.is_some() {
         keys.push("enter open");
     }
-    if !view.links().is_empty() {
+    if !view.links().is_empty() || !model.page_threads(view).is_empty() {
         keys.push("tab link");
+    }
+    if view.person_page().is_some() {
+        keys.push("e edit");
     }
     keys.push("↑↓ scroll");
     if !short {
@@ -73,18 +87,22 @@ fn split(area: Rect, index: bool) -> (Option<Rect>, Rect) {
     )
 }
 
-/// The rows of the note that show in the body of a terminal of `terminal`, with the index when `index`: the first row
-/// that shows, and the rows that do not fit.
-pub fn shown(view: &NoteView, index: bool, terminal: Size) -> (usize, usize) {
+/// The rows of the note that show in the body of a terminal of `terminal`, with the index when it is unfolded: the
+/// first row that shows, and the rows that do not fit.
+pub fn shown(model: &Model, view: &NoteView, terminal: Size) -> (usize, usize) {
+    let wide = terminal.width >= WIDE;
+
     super::shown(terminal, view.page.scroll, |width| {
         let area = Rect::new(0, 0, u16::try_from(width).unwrap_or(u16::MAX), 1);
-        lines(view, usize::from(split(area, index).1.width)).len()
+        let note = split(area, model.index_open()).1;
+        lines(model, view, usize::from(note.width), wide).len()
     })
 }
 
-/// Draws the note of `view` in `area`, from the first row that shows, with the index on its left when `index`.
-pub fn draw(frame: &mut Frame, area: Rect, view: &NoteView, index: bool) {
-    let (pane, note) = split(area, index);
+/// Draws the note of `view` in `area`, from the first row that shows, with the index on its left when it is unfolded,
+/// and the columns of a `wide` frame.
+pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NoteView, wide: bool) {
+    let (pane, note) = split(area, model.index_open());
 
     if let Some(pane) = pane {
         draw_index(frame, pane, view);
@@ -92,7 +110,7 @@ pub fn draw(frame: &mut Frame, area: Rect, view: &NoteView, index: bool) {
     super::draw_scrolled(
         frame,
         note,
-        lines(view, usize::from(note.width)),
+        lines(model, view, usize::from(note.width), wide),
         view.page.scroll,
     );
 }
@@ -121,8 +139,9 @@ fn draw_index(frame: &mut Frame, area: Rect, view: &NoteView) {
 }
 
 /// The lines of the note of `view` in `width` columns, wrapped at `WRAP` columns at most: `reading…` until its text
-/// comes, else its body, with each flowchart that `flowchart::draw` draws in place of its block.
-fn lines(view: &NoteView, width: usize) -> Vec<Line<'static>> {
+/// comes, else its body, with each flowchart that `flowchart::draw` draws in place of its block, then on a person page
+/// its threads, as `threads` gives them.
+fn lines(model: &Model, view: &NoteView, width: usize, wide: bool) -> Vec<Line<'static>> {
     let Some(text) = &view.page.text else {
         return vec![reading()];
     };
@@ -143,5 +162,45 @@ fn lines(view: &NoteView, width: usize) -> Vec<Line<'static>> {
         at = chart.lines.end;
     }
     rows.extend(marked(&text.body[at..], links));
+    if view.person_page().is_some() {
+        rows = threads(model, view, rows, width, wide);
+    }
     rows
+}
+
+/// The rows of a person page after `note`, the rows of its note, in `width` columns: a blank row when the note has
+/// rows, the heading `threads` in bold, then a row for each thread of the person, as on the messages of the knowledge
+/// screen, the selected one with the selected background, or the muted `No messages.` for a person with no thread.
+fn threads(
+    model: &Model,
+    view: &NoteView,
+    mut note: Vec<Line<'static>>,
+    width: usize,
+    wide: bool,
+) -> Vec<Line<'static>> {
+    let threads = model.page_threads(view);
+    let first = view.links().len();
+
+    if !note.is_empty() {
+        note.push(Line::default());
+    }
+    note.push(Line::styled(
+        "threads",
+        Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
+    ));
+    if threads.is_empty() {
+        note.push(Line::styled("No messages.", Style::new().fg(MUTED)));
+        return note;
+    }
+    let lines = threads.into_iter().map(KnowledgeLine::Thread).collect();
+    let width = u16::try_from(width).unwrap_or(u16::MAX);
+    let rows = knowledge::rows(lines, model, width, wide);
+
+    note.extend(rows.into_iter().enumerate().map(|(at, row)| {
+        match view.page.link == Some(first + at) {
+            true => row.style(Style::new().bg(BACKGROUND)),
+            false => row,
+        }
+    }));
+    note
 }

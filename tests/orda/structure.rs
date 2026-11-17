@@ -1,5 +1,6 @@
 //! The check of the structure of the vault: the notes that break it, the line of home that names them, and their list.
 
+use std::collections::BTreeMap;
 use std::fs;
 
 use orda::day::Zone;
@@ -218,9 +219,9 @@ fn broken_model() -> Model {
         NOW,
     );
     model.read("orda", Ok(Runs::default()));
-    assert!(model.checked("orda", breaks(&fixture_notes())));
-    assert!(!model.checked("other", Vec::new()));
-    assert!(!model.checked("orda", breaks(&fixture_notes())));
+    assert!(model.checked("orda", breaks(&fixture_notes()), BTreeMap::new()));
+    assert!(!model.checked("other", Vec::new(), BTreeMap::new()));
+    assert!(!model.checked("orda", breaks(&fixture_notes()), BTreeMap::new()));
     model
 }
 

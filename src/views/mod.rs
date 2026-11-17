@@ -121,7 +121,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             StoreView::Note(view) => (
                 note::top(view, usize::from(width)),
                 note::right(view),
-                note::keys(view, short),
+                note::keys(model, view, short),
             ),
             StoreView::Thread(view) => (
                 thread::thread_top(view, usize::from(width)),
@@ -191,7 +191,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
                 StoreView::Knowledge(knowledge) => {
                     knowledge::draw(frame, body, model, knowledge, wide);
                 }
-                StoreView::Note(view) => note::draw(frame, body, view, model.index_open()),
+                StoreView::Note(view) => note::draw(frame, body, model, view, wide),
                 StoreView::Thread(view) => thread::draw_thread(frame, body, model, view),
                 StoreView::Source(view) => thread::draw_source(frame, body, model, view),
                 StoreView::Breaks(list) => structure::draw(frame, body, model, list),

@@ -1,7 +1,7 @@
 //! The answers that Orda sends: to an agent with `input`, to a waiting run with `workflows resume`, or to an ask of the
-//! store. The draft line where you type one, the model of a role of a map before a run, or the edit field of a rule,
-//! and what `enter` on it gives: a reply, a write into the store, an open, a change of the store, or a note of the
-//! vault.
+//! store. The draft line where you type one, the model of a role of a map before a run, the edit field of a rule or of
+//! a new person, and what `enter` on it gives: a reply, a write into the store, an open, a change of the store, or a
+//! note of the vault.
 
 use super::agent::Target;
 use super::parley::{ParleyState, Sent, ViewSize};
@@ -42,6 +42,8 @@ pub enum To {
     Role { id: u64, role: String },
     /// The edit field of the rule `id` of the kind `kind`, or of a new rule with no `id`.
     Rule { id: Option<u64>, kind: WriteKind },
+    /// The edit field of the name of a new person.
+    Person,
 }
 
 /// The draft line: what it is for, the prompt before it, and its text.
@@ -129,12 +131,13 @@ impl Model {
         None
     }
 
-    /// `enter` on the draft line: it closes the draft, and gives the answer to send. A draft whose text is blank sends
-    /// nothing, and in the parley view a draft sends only while the agent waits. The draft of a model closes, and gives
-    /// the write of the model of its role (see `set_role`), and the edit field of a rule gives its change (see
-    /// `submit_rule`). A draft in the parley view marks the answer as sent in your own words, and makes the agent busy:
-    /// the draft of an ask gives its write (see `submit_own`), and another draft goes to the kurultai, and ends with the
-    /// line of `size`, the room of the view. With no draft, it is `enter` in the parley view (see `parley_enter`).
+    /// `enter` on the draft line: it closes the draft, and gives the answer to send. A draft of an answer or of a new
+    /// person whose text is blank sends nothing and stays open, and in the parley view a draft sends only while the
+    /// agent waits. The draft of a model closes, and gives the write of the model of its role (see `set_role`), the
+    /// edit field of a rule gives its change (see `submit_rule`), and the edit field of a new person its `person add`.
+    /// A draft in the parley view marks the answer as sent in your own words, and makes the agent busy: the draft of an
+    /// ask gives its write (see `submit_own`), and another draft goes to the kurultai, and ends with the line of
+    /// `size`, the room of the view. With no draft, it is `enter` in the parley view (see `parley_enter`).
     pub fn submit(&mut self, size: ViewSize) -> Option<Submit> {
         let Some(draft) = self.draft.as_ref() else {
             return self.parley_enter();
@@ -144,7 +147,7 @@ impl Model {
             _ => true,
         };
 
-        if matches!(draft.to, To::Answer(_) | To::Ask(_))
+        if matches!(draft.to, To::Answer(_) | To::Ask(_) | To::Person)
             && (draft.text.trim().is_empty() || !waits)
         {
             return None;
@@ -164,6 +167,9 @@ impl Model {
             To::Ask(ask) => self.submit_own(ask, draft.text),
             To::Role { id, role } => self.set_role(id, role, &draft.text).map(Submit::Open),
             To::Rule { id, kind } => self.submit_rule(id, kind, &draft.text).map(Submit::Request),
+            To::Person => Some(Submit::Request(Request::Person {
+                name: draft.text.trim().to_owned(),
+            })),
         }
     }
 }

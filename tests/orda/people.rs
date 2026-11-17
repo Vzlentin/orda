@@ -1,0 +1,324 @@
+use std::fs;
+
+use orda::app::{App, Flow};
+use orda::env::{Env, Program};
+use orda::model::agent::Note;
+use orda::model::knowledge::StoreView;
+use orda::model::people::{note_name, note_text};
+use orda::model::{Model, View};
+use orda::project::Person;
+use ratatui::crossterm::event::KeyCode;
+use ratatui::style::Color;
+use serde_json::json;
+
+use crate::support::{
+    Host, Sandbox, check_screens, copy_tree, fake_calls, fixture, fixtures_from, in_hc, press,
+    presses, screen_of, terminal, vault_dir, wait_until,
+};
+
+/// The background of the cursor and of a selected link.
+const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
+
+/// The person `id` named `name`.
+fn person(id: u64, name: &str) -> Person {
+    Person {
+        id,
+        name: name.to_owned(),
+    }
+}
+
+/// Sam, the person of the fixtures with a note in the vault.
+fn sam() -> Person {
+    person(1, "Sam")
+}
+
+/// The lines of the body of the page of the walk that shows, once its text came.
+fn page_body(model: &Model) -> Vec<String> {
+    let View::Store(view) = model.view() else {
+        return Vec::new();
+    };
+    let StoreView::Note(walk) = view.as_ref() else {
+        return Vec::new();
+    };
+    walk.page
+        .text
+        .as_ref()
+        .map(|text| text.body.clone())
+        .unwrap_or_default()
+}
+
+/// Opens the people of the knowledge screen from home, and the person page of the line `line`, the first one at 0.
+fn open_person(app: &mut App, line: usize) {
+    press(app, KeyCode::Char('K'));
+    press(app, KeyCode::BackTab);
+    presses(app, &vec![KeyCode::Down; line]);
+    press(app, KeyCode::Enter);
+}
+
+/// The trimmed rows of `app` in a terminal of 100 columns and 13 rows.
+fn trimmed(app: &App) -> Vec<String> {
+    screen_of(app, 100, 13)
+        .into_iter()
+        .map(|row| row.trim_end().to_owned())
+        .collect()
+}
+
+/// The app of the project `orda` with the store of the fixtures of `knowledge`, the notes of `tests/fixtures/vault`,
+/// and the environment that `env` gives, once the check of the vault has the description of the note of Sam.
+fn people_app(sandbox: &Sandbox, env: impl FnOnce(Env) -> Env) -> (Host, App) {
+    let repo = sandbox.dir("orda");
+    sandbox.repo(&repo, "main");
+    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    let host = Host::serve(sandbox, "orda", &fixtures_from(sandbox, "knowledge"));
+    copy_tree(&fixture("vault"), &vault_dir(sandbox));
+    let mut app = App::start(env(sandbox.env(&repo)), None).unwrap();
+
+    wait_until(&mut app, "the store and the description of Sam", |model| {
+        model.persons().len() == 2 && model.person_description(&sam()).is_some()
+    });
+    (host, app)
+}
+
+/// `env` with the fake editor.
+fn with_editor(env: Env) -> Env {
+    Env {
+        editor: Some(Program {
+            name: "sh".to_owned(),
+            args: vec![fixture("editor.sh").display().to_string()],
+        }),
+        ..env
+    }
+}
+
+#[test]
+fn the_note_of_a_person_is_the_slug_of_its_name_in_persons() {
+    assert_eq!(note_name(&sam()), "persons/sam");
+    assert_eq!(
+        note_name(&person(4, "Jean-Luc Picard")),
+        "persons/jean-luc-picard"
+    );
+    assert_eq!(note_name(&person(7, "李")), "persons/person-7");
+    assert_eq!(
+        note_text(&person(2, "Benoit")),
+        "---\ntype: person\ndescription: Notes about Benoit.\n---\n# Benoit\n"
+    );
+}
+
+#[test]
+fn the_people_show_the_description_of_each_note_and_enter_opens_the_person_page() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = people_app(&sandbox, |env| env);
+
+    press(&mut app, KeyCode::Char('K'));
+    press(&mut app, KeyCode::BackTab);
+    check_screens(&app, "People");
+
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Enter);
+    check_screens(&app, "Person page");
+
+    // `esc` goes back to the people, with the cursor on Sam.
+    press(&mut app, KeyCode::Esc);
+    check_screens(&app, "People");
+}
+
+#[test]
+fn c_on_the_people_adds_a_person_and_a_blank_name_sends_nothing() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = people_app(&sandbox, |env| env);
+
+    // `c` adds no person on home and on the vault.
+    press(&mut app, KeyCode::Char('c'));
+    assert_eq!(app.model().draft(), None);
+    press(&mut app, KeyCode::Char('K'));
+    press(&mut app, KeyCode::Char('c'));
+    assert_eq!(app.model().draft(), None);
+
+    press(&mut app, KeyCode::BackTab);
+    press(&mut app, KeyCode::Char('c'));
+    assert_eq!(
+        app.model().draft().map(|draft| draft.prompt.as_str()),
+        Some("name")
+    );
+    assert_eq!(screen_of(&app, 100, 6)[5].trim_end(), " name");
+
+    presses(&mut app, &[KeyCode::Char(' '), KeyCode::Enter]);
+    assert!(
+        app.model().draft().is_some(),
+        "a blank name closes the field"
+    );
+
+    press(&mut app, KeyCode::Backspace);
+    for char in "Ana".chars() {
+        press(&mut app, KeyCode::Char(char));
+    }
+    check_screens(&app, "New person");
+    presses(&mut app, &[KeyCode::Char(' '), KeyCode::Enter]);
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(
+        host.requests_of("person", &mut app, 1),
+        [json!({ "type": "person", "action": "add", "caller": "orda", "name": "Ana" })]
+    );
+}
+
+#[test]
+fn tab_on_a_person_page_selects_its_threads_and_esc_from_a_thread_goes_back_to_the_page() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = people_app(&sandbox, |env| env);
+    open_person(&mut app, 0);
+
+    // Benoit has no note: the page has only his threads.
+    check_screens(&app, "Person page with no note");
+
+    presses(&mut app, &[KeyCode::Tab, KeyCode::Tab]);
+    let mut terminal = terminal(100, 13);
+    let Ok(_) = terminal.draw(|frame| orda::views::draw(frame, app.model()));
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(1, 4)].bg, BACKGROUND);
+    assert_eq!(buffer[(98, 4)].bg, BACKGROUND);
+    assert_eq!(buffer[(1, 3)].bg, Color::Reset);
+    assert!(trimmed(&app)[12].starts_with(" enter open · tab link · e edit"));
+
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the thread",
+        |model| matches!(model.view(), View::Store(view) if matches!(view.as_ref(), StoreView::Thread(_))),
+    );
+    assert_eq!(trimmed(&app)[0], " thread  Sam, Benoit · send window");
+
+    press(&mut app, KeyCode::Esc);
+    let rows = trimmed(&app);
+    assert_eq!(rows[0], " people › Benoit");
+    assert!(rows[12].starts_with(" enter open"), "{}", rows[12]);
+
+    // `shift tab` goes back to the first thread, then to the last one, and `esc` goes back to the people on Benoit.
+    presses(&mut app, &[KeyCode::BackTab, KeyCode::BackTab]);
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the thread",
+        |model| matches!(model.view(), View::Store(view) if matches!(view.as_ref(), StoreView::Thread(_))),
+    );
+    assert_eq!(trimmed(&app)[0], " thread  Sam, Benoit · kickoff");
+    presses(&mut app, &[KeyCode::Esc, KeyCode::Esc]);
+    let rows = trimmed(&app);
+    assert!(rows[2].starts_with(" Benoit"), "{}", rows[2]);
+    assert_eq!(rows[12], " enter open · c new · tab · esc back");
+}
+
+#[test]
+fn e_with_no_editor_gives_a_hint_and_makes_no_note() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = people_app(&sandbox, |env| env);
+    open_person(&mut app, 0);
+
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Continue);
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Hint("EDITOR is not set".to_owned()))
+    );
+    assert!(!vault_dir(&sandbox).join("persons/benoit.md").exists());
+}
+
+#[test]
+fn e_makes_a_missing_note_keeps_a_note_that_exists_and_the_page_shows_the_change() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = people_app(&sandbox, with_editor);
+    let vault = vault_dir(&sandbox);
+
+    // On home and on the people, `e` opens no editor.
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Continue);
+    open_person(&mut app, 0);
+    assert_eq!(page_body(app.model()), Vec::<String>::new());
+
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Edit);
+    app.edit();
+    let note = vault.join("persons/benoit.md");
+    assert_eq!(
+        fs::read_to_string(&note).unwrap(),
+        format!("{}// edited\n", note_text(&person(2, "Benoit")))
+    );
+    let log = fs::read_to_string(sandbox.home.join("editor.log")).unwrap();
+    assert_eq!(
+        log.trim_end(),
+        format!(
+            "{} {}",
+            fs::canonicalize(&vault).unwrap().display(),
+            note.display()
+        )
+    );
+    assert_eq!(page_body(app.model()), ["# Benoit", "// edited"]);
+    let top = &trimmed(&app)[0];
+    assert!(
+        top.starts_with(" people › Benoit ") && top.ends_with(" person"),
+        "{top}"
+    );
+
+    // The people show the description of the new note after the next check.
+    press(&mut app, KeyCode::Esc);
+    let benoit = person(2, "Benoit");
+    wait_until(&mut app, "the description of Benoit", |model| {
+        model.person_description(&benoit) == Some("Notes about Benoit.")
+    });
+
+    // The note of Sam exists: the editor opens it as it is.
+    let sam_note = vault.join("persons/sam.md");
+    let before = fs::read_to_string(&sam_note).unwrap();
+    presses(
+        &mut app,
+        &[KeyCode::Down, KeyCode::Enter, KeyCode::Char('e')],
+    );
+    app.edit();
+    assert_eq!(
+        fs::read_to_string(&sam_note).unwrap(),
+        format!("{before}// edited\n")
+    );
+    assert_eq!(page_body(app.model()).last().unwrap(), "// edited");
+}
+
+#[test]
+fn in_hc_e_opens_the_note_beside_orda_and_the_page_follows_the_file() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = people_app(&sandbox, |env| in_hc(with_editor(env)));
+    let vault = vault_dir(&sandbox);
+    open_person(&mut app, 0);
+
+    assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Continue);
+    let note = vault.join("persons/benoit.md");
+    let calls = fake_calls(&sandbox, &mut app, "hc", 2);
+    assert_eq!(
+        calls[1],
+        [
+            "run",
+            "--bg",
+            "--rm",
+            "--no-parent",
+            "--cwd",
+            &vault.display().to_string(),
+            "--label",
+            "herdr.space=orda",
+            "--label",
+            "herdr.tab=orda-1",
+            "--",
+            "sh",
+            &fixture("editor.sh").display().to_string(),
+            &note.display().to_string(),
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(&note).unwrap(),
+        note_text(&person(2, "Benoit"))
+    );
+
+    // The editor saves the note: the check of the vault sees it, and the page reads it again.
+    fs::write(
+        &note,
+        "---\ntype: person\ndescription: Runs loyalty.\n---\nLikes points.\n",
+    )
+    .unwrap();
+    wait_until(&mut app, "the new text of the note", |model| {
+        page_body(model) == ["Likes points."]
+    });
+    assert_eq!(trimmed(&app)[2], " Likes points.");
+}

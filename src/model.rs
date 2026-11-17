@@ -17,6 +17,7 @@ pub mod map;
 pub mod new;
 pub mod note_walk;
 pub mod parley;
+pub mod people;
 pub mod preview;
 pub mod read;
 pub mod reply;
@@ -356,6 +357,10 @@ pub enum Open {
     Notes,
     /// The read of the note of the vault with this name.
     Note(String),
+    /// The read of the note of the person page that shows, which the vault may not have.
+    Person,
+    /// The open of the note `name` in the editor, made with `text` when the vault does not have it.
+    EditNote { name: String, text: String },
 }
 
 /// What the keys do.

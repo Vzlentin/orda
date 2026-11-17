@@ -1,15 +1,18 @@
 //! The walk through the notes of the vault: the note that shows, with its text, its selected link and its scroll, the
-//! notes before it that `esc` goes back to, the knowledge screen under the first note, and the fold of the index beside
-//! the note.
+//! notes before it that `esc` goes back to, the knowledge screen under the first note, the person that the walk starts
+//! on when its first note is a person page, and the fold of the index beside the note.
 
 use super::agent::Note;
 use super::knowledge::{Knowledge, StoreView};
 use super::map::Move;
 use super::scroll::Scroll;
+use super::thread::ThreadAbove;
 use super::wiki::{self, NoteLink, NoteText, Target};
 use super::{Model, Open, Turn, View};
+use crate::project::{Person, ProjectThread};
 
-/// A note of the walk: its name, its text once read, the number of its selected link and its scroll.
+/// A note of the walk: its name, its text once read, the number of its selected link and its scroll. The links of a
+/// person page are the links of its note, then its threads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Page {
     pub name: String,
@@ -29,12 +32,14 @@ impl Page {
     }
 }
 
-/// The walk: the knowledge screen under it, the note that shows, and the notes before it, the first one first.
+/// The walk: the knowledge screen under it, the note that shows, the notes before it, the first one first, and the
+/// person that it starts on, whose person page is its first note.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoteView {
     pub knowledge: Knowledge,
     pub page: Page,
     before: Vec<Page>,
+    person: Option<Person>,
 }
 
 impl NoteView {
@@ -45,9 +50,23 @@ impl NoteView {
         wiki::note_links(body.map(String::as_str), self.knowledge.notes())
     }
 
-    /// `tab` and `shift tab`: the next link or the link before.
-    pub(super) fn tab(&mut self, turn: Turn) {
-        self.page.link = wiki::cycle(self.page.link, self.links().len(), turn);
+    /// The person of the person page, while it shows.
+    pub fn person_page(&self) -> Option<&Person> {
+        self.person.as_ref().filter(|_| self.before.is_empty())
+    }
+
+    /// The person page of the walk, while the walk starts on a person, also under other notes.
+    pub(super) fn person_first(&self) -> Option<&Page> {
+        self.person.as_ref()?;
+
+        Some(self.before.first().unwrap_or(&self.page))
+    }
+
+    /// Takes `text` as the text of the person page of the walk, while the walk starts on a person.
+    pub(super) fn set_person_text(&mut self, text: NoteText) {
+        if self.person.is_some() {
+            self.before.first_mut().unwrap_or(&mut self.page).text = Some(text);
+        }
     }
 
     /// Goes back to the note before, and gives whether there is one.
@@ -65,15 +84,41 @@ impl NoteView {
 impl Model {
     /// Opens the note `name` on `knowledge`, and gives its read.
     pub(super) fn open_note(&mut self, knowledge: Knowledge, name: String) -> Open {
-        let page = Page::new(name.clone());
-        let view = NoteView {
-            knowledge,
-            page,
-            before: Vec::new(),
-        };
-        self.view = View::Store(Box::new(StoreView::Note(view)));
+        self.open_page(knowledge, name.clone(), None);
 
         Open::Note(name)
+    }
+
+    /// Opens the walk on `knowledge` with the note `name` as its first note, the person page of `person` when it has
+    /// one.
+    pub(super) fn open_page(&mut self, knowledge: Knowledge, name: String, person: Option<Person>) {
+        let view = NoteView {
+            knowledge,
+            page: Page::new(name),
+            before: Vec::new(),
+            person,
+        };
+        self.view = View::Store(Box::new(StoreView::Note(view)));
+    }
+
+    /// The threads of the page of `view` when it is a person page, as `threads_of` gives them, else none.
+    pub fn page_threads(&self, view: &NoteView) -> Vec<&ProjectThread> {
+        view.person_page()
+            .map(|person| self.threads_of(person.id))
+            .unwrap_or_default()
+    }
+
+    /// `tab` and `shift tab` on a note: the next link or the link before, the threads of a person page after the links
+    /// of its note.
+    pub(super) fn tab_note(&mut self, turn: Turn) {
+        let Some(view) = self.walk() else {
+            return;
+        };
+        let count = view.links().len() + self.page_threads(view).len();
+
+        if let Some(view) = self.walk_mut() {
+            view.page.link = wiki::cycle(view.page.link, count, turn);
+        }
     }
 
     /// Opens the note of the link `name` of the parley view on the knowledge screen of the vault of `notes` and
@@ -101,7 +146,18 @@ impl Model {
     }
 
     /// The walk, while it is the view.
-    fn walk_mut(&mut self) -> Option<&mut NoteView> {
+    pub(super) fn walk(&self) -> Option<&NoteView> {
+        match &self.view {
+            View::Store(view) => match view.as_ref() {
+                StoreView::Note(view) => Some(view),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The walk, while it is the view, to change.
+    pub(super) fn walk_mut(&mut self) -> Option<&mut NoteView> {
         match &mut self.view {
             View::Store(view) => match view.as_mut() {
                 StoreView::Note(view) => Some(view),
@@ -132,10 +188,19 @@ impl Model {
     }
 
     /// `enter` on a note: the note of the selected link opens on top of it, and gives its read. A note that the vault
-    /// does not have gives a hint. It gives nothing with no selected link.
+    /// does not have gives a hint. On a person page, a selected thread opens the thread view above the page, and gives
+    /// its read. It gives nothing with no selected link.
     pub(super) fn follow_link(&mut self) -> Option<Open> {
+        let view = self.walk()?;
+        let at = view.page.link?;
+        let links = view.links();
+        let Some(link) = links.get(at).cloned() else {
+            let thread = &self.page_threads(view).get(at - links.len())?.thread;
+            let (id, title) = (thread.id, self.thread_title(thread));
+            let above = ThreadAbove::Note(Box::new(view.clone()));
+            return Some(self.open_thread(above, id, title));
+        };
         let view = self.walk_mut()?;
-        let link = view.links().get(view.page.link?)?.clone();
 
         match link {
             NoteLink::Note(note) => {

@@ -1,11 +1,12 @@
 //! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, the reads of
-//! the names of the notes of the vault, of its index and of a note, the check of the structure of the vault on a thread
-//! of its own, the file `vault/rules.md` that Orda writes from the store, and the local Git repository of the folder and
-//! its commits, on a thread of its own.
+//! the names of the notes of the vault, of its index and of a note, the make of the note of a person, the check of the
+//! structure of the vault on a thread of its own, the file `vault/rules.md` that Orda writes from the store, and the
+//! local Git repository of the folder and its commits, on a thread of its own.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::fs;
-use std::io::{self, ErrorKind};
+use std::fs::{self, OpenOptions};
+use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -16,6 +17,7 @@ use crate::day::Day;
 use crate::env::{self, Env};
 use crate::model::agent::{Note, Noted};
 use crate::model::store::author_name;
+use crate::model::wiki::NoteText;
 use crate::model::wiki::structure::{Break, INDEX, breaks};
 use crate::project::{Person, Rule, RuleGroup, Store, grouped};
 
@@ -43,11 +45,16 @@ pub fn directory(env: &Env, project: &str) -> PathBuf {
     env.state().join("orda").join("projects").join(project)
 }
 
+/// The vault of `project`: the folder `vault` of its folder.
+pub fn folder(env: &Env, project: &str) -> PathBuf {
+    directory(env, project).join("vault")
+}
+
 /// The names of the notes of the vault of `project`: the paths of its `.md` files under `vault/`, in its subfolders
 /// too, with no `.md`, sorted. It skips each file and folder whose name starts with `.`. A vault that is not there has
 /// no note. Its error has the path.
 pub fn notes(env: &Env, project: &str) -> Result<Vec<String>, String> {
-    let found = walk(&directory(env, project).join("vault"))?;
+    let found = walk(&folder(env, project))?;
 
     Ok(found.into_iter().map(|found| found.name).collect())
 }
@@ -101,11 +108,13 @@ fn walk(vault: &Path) -> Result<Vec<Found>, String> {
 /// The time between two looks at the notes of the vault by the check of its structure.
 const POLL: Duration = Duration::from_secs(1);
 
-/// The notes of the vault of a project that break its structure, after a check.
+/// The notes of the vault of a project that break its structure, and the description of each note by its name, after
+/// a check.
 #[derive(Debug)]
 pub struct Checked {
     pub project: String,
     pub breaks: Vec<Break>,
+    pub descriptions: BTreeMap<String, String>,
 }
 
 /// The thread that checks the structure of the vault of one project. It ends with its `Checker`.
@@ -117,7 +126,8 @@ pub struct Checker {
 
 /// Starts the check of the structure of the vault of `project`, which sends each result to `reports`. It looks at the
 /// names, the lengths and the times of the notes every `POLL`, and at the start and after each change, it reads every
-/// note and sends the notes that break the structure. An error of a read skips that look.
+/// note and sends the notes that break the structure, with the description of each note. An error of a read skips that
+/// look.
 pub fn check<M: From<Checked> + Send + 'static>(
     env: Env,
     project: String,
@@ -126,7 +136,7 @@ pub fn check<M: From<Checked> + Send + 'static>(
     let (stop, stopped) = mpsc::channel::<()>();
 
     thread::spawn(move || {
-        let vault = directory(&env, &project).join("vault");
+        let vault = folder(&env, &project);
         let mut last = None;
 
         loop {
@@ -141,6 +151,12 @@ pub fn check<M: From<Checked> + Send + 'static>(
                 let checked = Checked {
                     project: project.clone(),
                     breaks: breaks(&notes),
+                    descriptions: notes
+                        .iter()
+                        .filter_map(|(name, text)| {
+                            Some((name.clone(), NoteText::read(text).description?))
+                        })
+                        .collect(),
                 };
                 if reports.send(M::from(checked)).is_err() {
                     return;
@@ -171,11 +187,43 @@ pub fn listing(env: &Env, project: &str) -> Result<(Vec<String>, Option<String>)
 
 /// The text of the note `name` of the vault of `project`, the file `vault/<name>.md`. Its error has the path.
 pub fn read(env: &Env, project: &str, name: &str) -> Result<String, String> {
-    let file = directory(env, project)
-        .join("vault")
-        .join(format!("{name}.md"));
+    let file = note_path(env, project, name);
 
     fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))
+}
+
+/// The text of the note `name` of the vault of `project`, as `read` gives it, or none when the vault does not have it.
+pub fn read_optional(env: &Env, project: &str, name: &str) -> Result<Option<String>, String> {
+    let file = note_path(env, project, name);
+
+    match fs::read_to_string(&file) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", file.display())),
+    }
+}
+
+/// The file of the note `name` of the vault of `project`: `vault/<name>.md`.
+pub fn note_path(env: &Env, project: &str, name: &str) -> PathBuf {
+    folder(env, project).join(format!("{name}.md"))
+}
+
+/// Makes the note `name` of the vault of `project` with `text`, and its folders, when the vault does not have it. It
+/// never writes a note that exists. It gives the path of the note, and its error has the path.
+pub fn make_note(env: &Env, project: &str, name: &str, text: &str) -> Result<PathBuf, String> {
+    let file = note_path(env, project, name);
+    let failed = |error: io::Error| format!("{}: {error}", file.display());
+
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder).map_err(failed)?;
+    }
+    match OpenOptions::new().write(true).create_new(true).open(&file) {
+        Ok(mut new) => new.write_all(text.as_bytes()).map_err(failed)?,
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(failed(error)),
+    }
+
+    Ok(file)
 }
 
 /// Makes the folder of `project` and its folders that are missing. It changes nothing in a folder that exists.
@@ -237,7 +285,7 @@ pub fn rules(project: &str, lists: &Lists) -> Option<String> {
 /// Makes the folder of `project`, then writes `rules.md` of its vault from `lists`. Its error has the path.
 pub fn write(env: &Env, project: &str, lists: &Lists) -> Result<(), String> {
     make(env, project)?;
-    let vault = directory(env, project).join("vault");
+    let vault = folder(env, project);
 
     write_file(&vault.join("rules.md"), rules(project, lists).as_deref())
 }

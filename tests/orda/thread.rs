@@ -211,7 +211,7 @@ fn the_model_takes_a_read_for_a_source_only_from_its_thread_and_keeps_its_messag
 }
 
 #[test]
-fn enter_does_nothing_on_a_rule_with_no_source_a_missing_note_and_a_person() {
+fn enter_does_nothing_on_a_rule_with_no_source_and_a_missing_note() {
     let mut model = knowledge_model();
     let mut store = knowledge_store();
     let rule = store.rules.iter_mut().find(|rule| rule.id == 7).unwrap();
@@ -236,12 +236,10 @@ fn enter_does_nothing_on_a_rule_with_no_source_a_missing_note_and_a_person() {
     assert_eq!(shown_section(&model), Some(Section::Rules));
 
     model.set_notes(vec!["rules".to_owned()], Some("- [[gone]]"));
-    for section in [Section::Vault, Section::People] {
-        model.tab(Turn::Back);
-        assert_eq!(shown_section(&model), Some(section));
-        assert_eq!(model.open(), None);
-        assert_eq!(shown_section(&model), Some(section));
-    }
+    model.tab(Turn::Back);
+    assert_eq!(shown_section(&model), Some(Section::Vault));
+    assert_eq!(model.open(), None);
+    assert_eq!(shown_section(&model), Some(Section::Vault));
 }
 
 #[test]

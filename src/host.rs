@@ -844,6 +844,16 @@ pub fn rule(
     Connection::open(env, project)?.request(&request)
 }
 
+/// Adds the person `name`, from a `person add` that closes after its reply, and gives the person.
+pub fn person_add(env: &Env, project: &str, name: &str) -> Result<project::Person, Error> {
+    Connection::open(env, project)?.request(&json!({
+        "type": "person",
+        "action": "add",
+        "caller": CALLER,
+        "name": name,
+    }))
+}
+
 /// The thread `id` and its messages, from a `thread read` that closes after its reply.
 pub fn read_thread(env: &Env, project: &str, id: u64) -> Result<ThreadMessages, Error> {
     Connection::open(env, project)?

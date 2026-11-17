@@ -1850,9 +1850,9 @@ enter open · tab · esc back
 Orda  orda  main                  people
                                         
 Benoit           3 threads · last 13 Nov
-Sam              3 threads · last 13 Nov
+Sam     Checks each p…  3 threads · las…
                                         
-tab · esc back                          
+enter open · c new · tab · esc back     
 ```
 
 ## People (100 columns)
@@ -1861,9 +1861,9 @@ tab · esc back
  Orda   orda  main                                                vault · rules · messages · people 
                                                                                                     
  Benoit                                                                     3 threads · last 13 Nov 
- Sam                                                                        3 threads · last 13 Nov 
+ Sam       Checks each push to main.                                        3 threads · last 13 Nov 
                                                                                                     
- tab · esc back                                                                                     
+ enter open · c new · tab · esc back                                                                
 ```
 
 ## People (160 columns)
@@ -1872,9 +1872,135 @@ tab · esc back
  Orda   orda  main                                                                                                            vault · rules · messages · people 
                                                                                                                                                                 
  Benoit                                                                                                                                 3 threads · last 13 Nov 
- Sam                                                                                                                                    3 threads · last 13 Nov 
+ Sam       Checks each push to main.                                                                                                    3 threads · last 13 Nov 
                                                                                                                                                                 
- tab · esc back                                                                                                                                                 
+ enter open · c new · tab · esc back                                                                                                                            
+```
+
+## Person page (40 columns)
+
+```text
+people › Sam                      person
+                                        
+Sam                                     
+                                        
+Sam owns the brand. He checks each push 
+to main before it lands.                
+                                        
+threads                                 
+13 Nov  Sam · own brand                 
+11 Nov  Sam, Benoit · send window       
+        Sam, Benoit · kickoff           
+                                        
+tab link · e edit · ↑↓ scroll · esc back
+```
+
+## Person page (100 columns)
+
+```text
+ people › Sam                                                                                person 
+                                                                                                    
+ Sam                                                                                                
+                                                                                                    
+ Sam owns the brand. He checks each push to main before it lands.                                   
+                                                                                                    
+ threads                                                                                            
+ 13 Nov    Sam · own brand                                                                          
+ 11 Nov    Sam, Benoit · send window                                                                
+           Sam, Benoit · kickoff                                                                    
+                                                                                                    
+                                                                                                    
+ tab link · e edit · ↑↓ scroll · B index · esc back                                                 
+```
+
+## Person page (160 columns)
+
+```text
+ people › Sam                                                                                                                                            person 
+                                                                                                                                                                
+ Sam                                                                                                                                                            
+                                                                                                                                                                
+ Sam owns the brand. He checks each push to main before it lands.                                                                                               
+                                                                                                                                                                
+ threads                                                                                                                                                        
+ 13 Nov    Sam · own brand                                                                                                                                      
+ 11 Nov    Sam, Benoit · send window                                                                                                                            
+           Sam, Benoit · kickoff                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+ tab link · e edit · ↑↓ scroll · B index · esc back                                                                                                             
+```
+
+## New person (40 columns)
+
+```text
+Orda  orda  main                  people
+                                        
+Benoit           3 threads · last 13 Nov
+Sam     Checks each p…  3 threads · las…
+                                        
+name  Ana                               
+```
+
+## New person (100 columns)
+
+```text
+ Orda   orda  main                                                vault · rules · messages · people 
+                                                                                                    
+ Benoit                                                                     3 threads · last 13 Nov 
+ Sam       Checks each push to main.                                        3 threads · last 13 Nov 
+                                                                                                    
+ name  Ana                                                                                          
+```
+
+## New person (160 columns)
+
+```text
+ Orda   orda  main                                                                                                            vault · rules · messages · people 
+                                                                                                                                                                
+ Benoit                                                                                                                                 3 threads · last 13 Nov 
+ Sam       Checks each push to main.                                                                                                    3 threads · last 13 Nov 
+                                                                                                                                                                
+ name  Ana                                                                                                                                                      
+```
+
+## Person page with no note (40 columns)
+
+```text
+people › Benoit                         
+                                        
+threads                                 
+13 Nov  Benoit · double loyalty         
+11 Nov  Sam, Benoit · send window       
+        Sam, Benoit · kickoff           
+                                        
+tab link · e edit · ↑↓ scroll · esc back
+```
+
+## Person page with no note (100 columns)
+
+```text
+ people › Benoit                                                                                    
+                                                                                                    
+ threads                                                                                            
+ 13 Nov    Benoit · double loyalty                                                                  
+ 11 Nov    Sam, Benoit · send window                                                                
+           Sam, Benoit · kickoff                                                                    
+                                                                                                    
+ tab link · e edit · ↑↓ scroll · B index · esc back                                                 
+```
+
+## Person page with no note (160 columns)
+
+```text
+ people › Benoit                                                                                                                                                
+                                                                                                                                                                
+ threads                                                                                                                                                        
+ 13 Nov    Benoit · double loyalty                                                                                                                              
+ 11 Nov    Sam, Benoit · send window                                                                                                                            
+           Sam, Benoit · kickoff                                                                                                                                
+                                                                                                                                                                
+ tab link · e edit · ↑↓ scroll · B index · esc back                                                                                                             
 ```
 
 ## Thread (40 columns)

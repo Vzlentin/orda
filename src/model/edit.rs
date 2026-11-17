@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 
 use super::agent::Note;
 use super::chain::CHAIN;
+use super::note_walk::NoteView;
+use super::people;
 use super::preview::{self, Chain, Fields, Preview, Script};
 use super::reply::Draft;
 use super::{Model, Open, View};
@@ -149,9 +151,13 @@ impl Model {
         self.ask(asked)
     }
 
-    /// `e`: gives the script to open in the editor: of the workflow of the level under the chain, and on the chain, of
-    /// its one workflow, or `chain.js` for two or more.
+    /// `e`: on a map before a run, gives the script to open in the editor: of the workflow of the level under the
+    /// chain, and on the chain, of its one workflow, or `chain.js` for two or more. On a person page, gives its note
+    /// to open in the editor. It gives nothing elsewhere.
     pub fn editor(&mut self) -> Option<Open> {
+        if let Some(person) = self.walk().and_then(NoteView::person_page) {
+            return Some(people::edit_note(person));
+        }
         let asked = self
             .editable()
             .map(|(preview, chain)| match chain.script() {

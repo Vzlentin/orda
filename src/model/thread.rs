@@ -2,6 +2,7 @@
 //! message from the read of the thread of the rule, each with the view that it goes back to.
 
 use super::knowledge::{Knowledge, StoreView};
+use super::note_walk::NoteView;
 use super::read::Read;
 use super::store::thread_title;
 use super::{Model, Open, View};
@@ -12,6 +13,8 @@ use crate::project::{Message, Rule, Thread, ThreadMessages};
 pub enum ThreadAbove {
     Home,
     Knowledge(Knowledge),
+    /// The walk on a person page, which shows the thread among the threads of its person.
+    Note(Box<NoteView>),
 }
 
 /// The thread view: the thread `thread`, with its title from the store, and the read of its messages.

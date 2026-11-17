@@ -254,6 +254,7 @@ async function start(inputs) {
 				[
 					`export XDG_STATE_HOME=${q(`${T}/state`)} XDG_CONFIG_HOME=${q(config)} PATH=${q(`${S}/bin`)}:"$PATH"`,
 					`export MEMORY_DIR=${q(`${repo}/.optmem`)}`,
+					"export EDITOR=true",
 					"unset HC_TERMINAL_ID HARNESS_PROJECT ORDA_HARNESS ORDA_WORKFLOWS",
 					"",
 				].join("\n"),

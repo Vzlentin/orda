@@ -1,6 +1,7 @@
 //! The lines of home, their order, and since when each is.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use super::contract::{ContractPlace, Parley};
 use super::lone::{ASK, LoneAsk};
@@ -35,11 +36,20 @@ pub enum HomeLine<'a> {
 }
 
 /// The vault of the selected project as home sees it: the error of the last Git step of the folder of the project,
-/// until a Git step succeeds, and the notes that break the structure of the vault, from its last check.
+/// until a Git step succeeds, and the notes that break the structure of the vault and the description of each note,
+/// from its last check.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Vault {
     git: Option<String>,
     breaks: Vec<Break>,
+    descriptions: BTreeMap<String, String>,
+}
+
+impl Vault {
+    /// The description of the note `note`, from the last check.
+    pub(super) fn description(&self, note: &str) -> Option<&str> {
+        self.descriptions.get(note).map(String::as_str)
+    }
 }
 
 /// A line of home for a degraded state of the host, which needs you.
@@ -312,14 +322,22 @@ impl Model {
         true
     }
 
-    /// Takes the notes that break the structure of the vault of `project`, from a check, with the cursor of home on its
-    /// line. Gives whether they changed for the selected project.
-    pub fn checked(&mut self, project: &str, breaks: Vec<Break>) -> bool {
-        if project != self.project().name || self.vault.breaks == breaks {
+    /// Takes the notes that break the structure of the vault of `project` and the description of each note, by its
+    /// name, from a check, with the cursor of home on its line. Gives whether they changed for the selected project.
+    pub fn checked(
+        &mut self,
+        project: &str,
+        breaks: Vec<Break>,
+        descriptions: BTreeMap<String, String>,
+    ) -> bool {
+        if project != self.project().name
+            || (self.vault.breaks == breaks && self.vault.descriptions == descriptions)
+        {
             return false;
         }
         self.keep_cursor();
         self.vault.breaks = breaks;
+        self.vault.descriptions = descriptions;
 
         true
     }

@@ -601,6 +601,8 @@ pub enum Request {
     End { slug: String, status: ParleyEnd },
     /// Stop the agent `target` as `cli`.
     Stop(Target),
+    /// Add the person `name`.
+    Person { name: String },
 }
 
 /// Sends `request` to the host of `project`, and waits for its reply. An error goes to `sender` as a failed note, and a
@@ -612,6 +614,7 @@ pub fn send<M: From<Noted>>(env: &Env, project: String, request: Request, sender
         Request::Rule(change) => host::rule(env, &project, &change).err(),
         Request::End { slug, status } => host::end_parley(env, &project, &slug, status).err(),
         Request::Stop(target) => host::stop(env, &project, host::CLI, &target).err(),
+        Request::Person { name } => host::person_add(env, &project, &name).err(),
     };
 
     if let Some(error) = error {

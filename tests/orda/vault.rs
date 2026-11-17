@@ -94,7 +94,7 @@ fn a_rule_with_no_source_has_no_message() {
 fn a_write_leaves_read_only_files_and_no_temporary_file() {
     let sandbox = Sandbox::new();
     let env = sandbox.env(&sandbox.home);
-    let vault_dir = vault::directory(&env, "orda").join("vault");
+    let vault_dir = vault::folder(&env, "orda");
 
     vault::write(&env, "orda", &knowledge_lists()).unwrap();
 
