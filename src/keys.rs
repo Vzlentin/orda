@@ -14,8 +14,8 @@ pub enum Action {
     /// Select the project at this index of the list of projects.
     Project(usize),
     /// `tab` with `Turn::Next` and `shift tab` with `Turn::Back`: open the library from home, go back to home from the
-    /// library, move the focus of the new screen to the other section, or show the next section of the knowledge screen
-    /// or the section before.
+    /// library, move the focus of the new screen to the other section, show the next section of the knowledge screen
+    /// or the section before, or select the next link of a parley or of a note or the link before.
     Tab(Turn),
     /// Open the map of the run of the cursor, or go down a level of the map.
     Open,
@@ -55,6 +55,8 @@ pub enum Action {
     Store(StoreKey),
     /// Open the knowledge screen from home.
     Knowledge,
+    /// Fold or unfold the index beside a note of the vault.
+    Index,
     /// Act on the rules of the knowledge screen.
     Rule(RuleKey),
     /// Open the log of the step of the box of the cursor of a map.
@@ -100,7 +102,7 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 /// of the map before a run, `+` and `-` add a workflow to its chain and remove its last one, `m` sets the model of a
 /// role, `p` and `e` open a prompt and a script in the editor, `s` saves the changes, `y`, `x` and `u` act on a held
 /// action or a wait, `d` and `x` end a contract, `L` lands a run of home, `x` stops an agent, `K` opens the knowledge
-/// screen, and `l` opens the log of a box of a map. `Ctrl-C` quits in
+/// screen, `B` folds the index beside a note, and `l` opens the log of a box of a map. `Ctrl-C` quits in
 /// each mode. Another key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press {
@@ -181,6 +183,7 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('x'), Mode::Commands) => Some(Action::Store(StoreKey::Drop)),
         (KeyCode::Char('u'), Mode::Commands) => Some(Action::Store(StoreKey::Undo)),
         (KeyCode::Char('K'), Mode::Commands) => Some(Action::Knowledge),
+        (KeyCode::Char('B'), Mode::Commands) => Some(Action::Index),
         (KeyCode::Char('l'), Mode::Commands) => Some(Action::Log),
         (KeyCode::Char('L'), Mode::Commands) => Some(Action::Land),
         _ => None,

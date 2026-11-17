@@ -1,10 +1,13 @@
-//! The knowledge screen: one section at a time, the notes of the vault, the rules, the messages or the people of the
-//! store, each with a cursor that it keeps by key; and the views of the store, with the view that `esc` goes back to.
+//! The knowledge screen: one section at a time, the list of the notes of the vault, the rules, the messages or the
+//! people of the store, each with a cursor that it keeps by key; and the views of the store, with the view that `esc`
+//! goes back to.
 
 use std::cmp::Reverse;
 
 use super::map::Move;
+use super::note_walk::NoteView;
 use super::thread::{SourceView, ThreadAbove, ThreadView};
+use super::wiki::{self, Entry};
 use super::{Model, Open, Turn, View, step};
 use crate::project::{Person, ProjectThread, Rule, RuleStatus};
 
@@ -59,23 +62,64 @@ pub enum Key {
 }
 
 /// The knowledge screen: its section, the key of the cursor of each section until it moves, in the order of
-/// `SECTIONS`, and the names of the notes of the vault.
+/// `SECTIONS`, the sorted names of the notes of the vault, and the entries of its list.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Knowledge {
     pub section: Section,
     cursors: [Option<Key>; 4],
     notes: Vec<String>,
+    entries: Vec<Entry>,
 }
 
 impl Knowledge {
-    /// The names of the notes of the vault.
+    /// The knowledge screen on the vault with the sorted names of the notes `notes` and the index `index`, with the
+    /// cursor on the note `note`, when there is one. The list is the entries of the index, or with no index the notes.
+    pub(super) fn vault(
+        notes: Vec<String>,
+        index: Option<&str>,
+        note: Option<String>,
+    ) -> Knowledge {
+        let entries = entries(&notes, index);
+        let mut cursors = <[Option<Key>; 4]>::default();
+        cursors[Section::Vault as usize] = note.map(Key::Note);
+
+        Knowledge {
+            cursors,
+            notes,
+            entries,
+            ..Knowledge::default()
+        }
+    }
+
+    /// The sorted names of the notes of the vault.
     pub fn notes(&self) -> &[String] {
         &self.notes
+    }
+
+    /// The entries of the list of the vault.
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
     }
 
     /// Whether `line` is the line of the cursor of the section that shows.
     fn holds(&self, line: KnowledgeLine) -> bool {
         self.cursors[self.section as usize] == Some(line.key())
+    }
+}
+
+/// The entries of the list of the vault with the sorted names of the notes `notes` and the index `index`: the entries
+/// of the index, or with no index the notes.
+fn entries(notes: &[String], index: Option<&str>) -> Vec<Entry> {
+    match index {
+        Some(index) => wiki::index(index, notes),
+        None => notes
+            .iter()
+            .map(|note| Entry {
+                note: note.clone(),
+                about: String::new(),
+                found: true,
+            })
+            .collect(),
     }
 }
 
@@ -90,7 +134,7 @@ pub struct PersonLine<'a> {
 /// A line of a section of the knowledge screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KnowledgeLine<'a> {
-    Note(&'a str),
+    Note(&'a Entry),
     Rule(&'a Rule),
     Thread(&'a ProjectThread),
     Person(PersonLine<'a>),
@@ -100,7 +144,7 @@ impl KnowledgeLine<'_> {
     /// The key that the cursor keeps for the line.
     pub fn key(&self) -> Key {
         match self {
-            KnowledgeLine::Note(name) => Key::Note((*name).to_owned()),
+            KnowledgeLine::Note(entry) => Key::Note(entry.note.clone()),
             KnowledgeLine::Rule(rule) => Key::Rule(rule.id),
             KnowledgeLine::Thread(thread) => Key::Thread(thread.thread.id),
             KnowledgeLine::Person(person) => Key::Person(person.person.id),
@@ -108,10 +152,11 @@ impl KnowledgeLine<'_> {
     }
 }
 
-/// A view of the store: the knowledge screen, a thread, or the source of a rule.
+/// A view of the store: the knowledge screen, a note of the vault, a thread, or the source of a rule.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StoreView {
     Knowledge(Knowledge),
+    Note(NoteView),
     Thread(ThreadView),
     Source(SourceView),
 }
@@ -121,7 +166,7 @@ impl StoreView {
     pub fn knowledge(&self) -> Option<&Knowledge> {
         match self {
             StoreView::Knowledge(knowledge) => Some(knowledge),
-            StoreView::Thread(_) | StoreView::Source(_) => None,
+            StoreView::Note(_) | StoreView::Thread(_) | StoreView::Source(_) => None,
         }
     }
 
@@ -129,14 +174,14 @@ impl StoreView {
     pub(super) fn knowledge_mut(&mut self) -> Option<&mut Knowledge> {
         match self {
             StoreView::Knowledge(knowledge) => Some(knowledge),
-            StoreView::Thread(_) | StoreView::Source(_) => None,
+            StoreView::Note(_) | StoreView::Thread(_) | StoreView::Source(_) => None,
         }
     }
 
     /// The error of the read of a thread or of the source of a rule.
     pub fn error(&self) -> Option<&str> {
         match self {
-            StoreView::Knowledge(_) => None,
+            StoreView::Knowledge(_) | StoreView::Note(_) => None,
             StoreView::Thread(view) => view.read.error(),
             StoreView::Source(view) => view.read.error(),
         }
@@ -168,9 +213,11 @@ impl Model {
         Open::Notes
     }
 
-    /// Takes the names of the notes of the vault, while the knowledge screen shows.
-    pub fn set_notes(&mut self, notes: Vec<String>) {
+    /// Takes the sorted names of the notes of the vault and the text of its index, when it has one, while the
+    /// knowledge screen shows. The cursors stay.
+    pub fn set_notes(&mut self, notes: Vec<String>, index: Option<&str>) {
         if let Some(knowledge) = self.knowledge_mut() {
+            knowledge.entries = entries(&notes, index);
             knowledge.notes = notes;
         }
     }
@@ -190,16 +237,12 @@ impl Model {
         }
     }
 
-    /// The lines of the section of `knowledge`: the notes in their order; the rules that are not retired, the open rules
-    /// first, each part in ID order; the threads as `threads` orders them; and the persons, the newest last message of
-    /// their threads first, then those with no message in ID order.
+    /// The lines of the section of `knowledge`: the entries of the vault in their order; the rules that are not retired,
+    /// the open rules first, each part in ID order; the threads as `threads` orders them; and the persons, the newest
+    /// last message of their threads first, then those with no message in ID order.
     pub fn knowledge_lines<'a>(&'a self, knowledge: &'a Knowledge) -> Vec<KnowledgeLine<'a>> {
         match knowledge.section {
-            Section::Vault => knowledge
-                .notes
-                .iter()
-                .map(|name| KnowledgeLine::Note(name.as_str()))
-                .collect(),
+            Section::Vault => knowledge.entries.iter().map(KnowledgeLine::Note).collect(),
             Section::Rules => self.listed_rules().map(KnowledgeLine::Rule).collect(),
             Section::Messages => self
                 .threads()
@@ -297,16 +340,36 @@ impl Model {
         }
     }
 
-    /// `tab` and `shift tab` on the knowledge screen: the next or the section before.
-    pub(super) fn turn_knowledge(&mut self, turn: Turn) {
-        if let Some(knowledge) = self.knowledge_mut() {
-            knowledge.section = knowledge.section.turn(turn);
+    /// `tab` and `shift tab` in a view of the store: on the knowledge screen the next or the section before, and on a
+    /// note the next link or the link before.
+    pub(super) fn tab_store(&mut self, turn: Turn) {
+        let View::Store(view) = &mut self.view else {
+            return;
+        };
+        match view.as_mut() {
+            StoreView::Knowledge(knowledge) => knowledge.section = knowledge.section.turn(turn),
+            StoreView::Note(view) => view.tab(turn),
+            StoreView::Thread(_) | StoreView::Source(_) => {}
         }
     }
 
-    /// `enter` on the knowledge screen: a thread of the messages opens the thread view, and a rule with a source opens
-    /// the view of its source. It gives what to read for it, and nothing on a note, a person and a rule with no source.
-    pub(super) fn open_in_knowledge(&mut self) -> Option<Open> {
+    /// `enter` in a view of the store: on the knowledge screen as `open_in_knowledge` says, and on a note the selected
+    /// link opens its note, as `follow_link` says. It does nothing on a thread and on a source.
+    pub(super) fn open_store(&mut self) -> Option<Open> {
+        let View::Store(view) = &self.view else {
+            return None;
+        };
+        match view.as_ref() {
+            StoreView::Knowledge(_) => self.open_in_knowledge(),
+            StoreView::Note(_) => self.follow_link(),
+            StoreView::Thread(_) | StoreView::Source(_) => None,
+        }
+    }
+
+    /// `enter` on the knowledge screen: a note of the vault opens, a thread of the messages opens the thread view, and
+    /// a rule with a source opens the view of its source. It gives what to read for it, and nothing on a person and a
+    /// rule with no source. A note that the vault does not have gives a hint.
+    fn open_in_knowledge(&mut self) -> Option<Open> {
         let above = self.knowledge()?.clone();
 
         let (thread, title) = match self.knowledge_line(&above)? {
@@ -315,20 +378,33 @@ impl Model {
                 return self.open_source(above, &rule);
             }
             KnowledgeLine::Thread(thread) => (thread.thread.id, self.thread_title(&thread.thread)),
-            KnowledgeLine::Note(_) | KnowledgeLine::Person(_) => return None,
+            KnowledgeLine::Note(entry) if entry.found => {
+                let note = entry.note.clone();
+                return Some(self.open_note(above, note));
+            }
+            KnowledgeLine::Note(entry) => {
+                let note = entry.note.clone();
+                self.no_note(&note);
+                return None;
+            }
+            KnowledgeLine::Person(_) => return None,
         };
 
         Some(self.open_thread(ThreadAbove::Knowledge(above), thread, title))
     }
 
-    /// `esc` in a view of the store: the knowledge screen goes back to home, a thread to the view that opened it, and a
-    /// source to the knowledge screen.
+    /// `esc` in a view of the store: the knowledge screen goes back to home, a note to the note before it, the first
+    /// note to the knowledge screen, a thread to the view that opened it, and a source to the knowledge screen.
     pub(super) fn back_store(&mut self) {
         let View::Store(view) = &mut self.view else {
             return;
         };
         let knowledge = match view.as_mut() {
             StoreView::Knowledge(_) => None,
+            StoreView::Note(view) => match view.back() {
+                true => return,
+                false => Some(std::mem::take(&mut view.knowledge)),
+            },
             StoreView::Thread(view) => match &mut view.above {
                 ThreadAbove::Home => None,
                 ThreadAbove::Knowledge(knowledge) => Some(std::mem::take(knowledge)),

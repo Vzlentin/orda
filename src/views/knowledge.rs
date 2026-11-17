@@ -1,5 +1,5 @@
-//! The knowledge screen: the names of its sections on the top line, and the lines of the section that shows, the notes
-//! of the vault, the rules, the threads of the messages or the people, with the keys of the section.
+//! The knowledge screen: the names of its sections on the top line, and the lines of the section that shows, the
+//! entries of the vault, the rules, the threads of the messages or the people, with the keys of the section.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -7,10 +7,11 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::home::Columns;
-use super::{MUTED, TEXT, cut, draw_empty, draw_rows};
+use super::{MUTED, TEXT, cut_spans, draw_empty, draw_rows};
 use crate::day::day;
 use crate::model::knowledge::{Knowledge, KnowledgeLine, PersonLine, SECTIONS, Section};
 use crate::model::store::{author_name, thread_title};
+use crate::model::wiki::Entry;
 use crate::model::{Mark, Model};
 use crate::project::{Rule, RuleKind, RuleStatus};
 
@@ -34,11 +35,11 @@ pub fn right(knowledge: &Knowledge, short: bool) -> Vec<Span<'static>> {
 }
 
 /// The key line of `knowledge`, in its short form when `short`: the keys of the rules, or `enter open` on a thread of
-/// the messages, then `tab · esc back`.
+/// the messages and on a note of the vault, then `tab · esc back`.
 pub fn keys(model: &Model, knowledge: &Knowledge, short: bool) -> String {
     match knowledge.section {
         Section::Rules => rules_keys(model.cursor_rule(), short),
-        Section::Messages if model.knowledge_line(knowledge).is_some() => {
+        Section::Vault | Section::Messages if model.knowledge_line(knowledge).is_some() => {
             format!("enter open · {END}")
         }
         Section::Vault | Section::Messages | Section::People => END.to_owned(),
@@ -90,9 +91,9 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, knowledge: &Knowledge,
 
     let rows = match knowledge.section {
         Section::Vault => knowledge
-            .notes()
+            .entries()
             .iter()
-            .map(|name| Line::raw(cut(name, usize::from(area.width), true)))
+            .map(|entry| entry_row(entry, usize::from(area.width)))
             .collect(),
         Section::Rules | Section::Messages | Section::People => {
             let cells: Vec<Cells> = lines
@@ -107,6 +108,21 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, knowledge: &Knowledge,
 
     let cursor = model.knowledge_cursor(knowledge);
     draw_rows(frame, area, rows, cursor, Some(cursor));
+}
+
+/// The row of `entry` of the vault in `width` columns: the name of its note, muted when the vault does not have it,
+/// then two spaces and the text of its line of the index, muted, cut with `…`.
+fn entry_row(entry: &Entry, width: usize) -> Line<'static> {
+    let name = match entry.found {
+        true => Span::raw(entry.note.clone()),
+        false => Span::styled(entry.note.clone(), MUTED),
+    };
+    let mut spans = vec![name];
+    if !entry.about.is_empty() {
+        spans.push(Span::styled(format!("  {}", entry.about), MUTED));
+    }
+
+    Line::from(cut_spans(spans, width, true))
 }
 
 /// The texts of a line of a section: its mark, if it has one, what is in the field, the title, and the place with its

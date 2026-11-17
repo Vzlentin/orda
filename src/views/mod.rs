@@ -9,6 +9,7 @@ pub mod log;
 mod map;
 mod marks;
 mod new;
+pub mod note;
 pub mod parley;
 mod preview;
 mod thread;
@@ -114,6 +115,11 @@ pub fn draw(frame: &mut Frame, model: &Model) {
                 knowledge::right(knowledge, short),
                 knowledge::keys(model, knowledge, short),
             ),
+            StoreView::Note(view) => (
+                note::top(view, usize::from(width)),
+                note::right(view),
+                note::keys(view, short),
+            ),
             StoreView::Thread(view) => (
                 thread::thread_top(view, usize::from(width)),
                 Vec::new(),
@@ -177,6 +183,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
                 StoreView::Knowledge(knowledge) => {
                     knowledge::draw(frame, body, model, knowledge, wide);
                 }
+                StoreView::Note(view) => note::draw(frame, body, view, model.index_open()),
                 StoreView::Thread(view) => thread::draw_thread(frame, body, model, view),
                 StoreView::Source(view) => thread::draw_source(frame, body, model, view),
             },
@@ -301,25 +308,51 @@ fn draft_line(draft: &Draft, width: usize) -> Line<'static> {
     ])
 }
 
-/// `text` in at most `width` columns: the whole text when it fits, else its end after `…`.
+/// `text` in at most `width` columns, as `tail_spans` cuts it.
 fn tail(text: &str, width: usize) -> String {
-    if text.width() <= width {
-        return text.to_owned();
+    tail_spans(vec![Span::raw(text.to_owned())], width)
+        .iter()
+        .map(|span| span.content.as_ref())
+        .collect()
+}
+
+/// `spans` in at most `width` columns: all the spans when they fit, else their end that fits after `…`, which has the
+/// style of the span that it cuts.
+fn tail_spans(spans: Vec<Span<'static>>, width: usize) -> Vec<Span<'static>> {
+    if spans.iter().map(Span::width).sum::<usize>() <= width {
+        return spans;
     }
 
+    // The ellipsis takes one column.
     let mut used = 1;
-    let mut start = text.len();
+    let mut kept = Vec::new();
 
-    for (at, char) in text.char_indices().rev() {
-        used += char.width().unwrap_or(0);
-
-        if used > width {
-            break;
+    for span in spans.into_iter().rev() {
+        if used + span.width() <= width {
+            used += span.width();
+            kept.push(span);
+            continue;
         }
-        start = at;
+
+        let mut start = span.content.len();
+        for (at, char) in span.content.char_indices().rev() {
+            used += char.width().unwrap_or(0);
+
+            if used > width {
+                break;
+            }
+            start = at;
+        }
+
+        kept.push(Span::styled(span.content[start..].to_owned(), span.style));
+        if width > 0 {
+            kept.push(Span::styled("…", span.style));
+        }
+        break;
     }
 
-    format!("…{}", &text[start..])
+    kept.reverse();
+    kept
 }
 
 /// The left part of the top line of home, the library and the knowledge screen: `Orda`, the project, and its branch.
@@ -340,6 +373,11 @@ fn orda(model: &Model, wide: bool) -> Line<'static> {
 /// The place of a level or of an agent of a run in `width` columns: `first` in bold, then each word of `rest` after
 /// ` › `, with `›` in the muted color.
 fn path(first: &str, rest: &[String], width: usize) -> Line<'static> {
+    Line::from(cut_spans(path_spans(first, rest), width, true))
+}
+
+/// The spans of the place `first`, then each word of `rest` after ` › `, as `path` shows them.
+fn path_spans(first: &str, rest: &[String]) -> Vec<Span<'static>> {
     let mut spans = vec![Span::styled(
         first.to_owned(),
         Style::new().fg(TEXT).add_modifier(Modifier::BOLD),
@@ -352,7 +390,7 @@ fn path(first: &str, rest: &[String], width: usize) -> Line<'static> {
         ]);
     }
 
-    Line::from(cut_spans(spans, width, true))
+    spans
 }
 
 /// The parts of the right of the top line, joined with ` · `. It drops parts from the end while they do not fit in

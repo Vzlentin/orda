@@ -20,6 +20,7 @@ use orda::model::knowledge::{Knowledge, Section};
 use orda::model::preview::Script;
 use orda::model::{Model, Open, Project, State, Status, Turn, View};
 use orda::project::Store;
+use orda::vault;
 use orda::views;
 use orda::watch::Link;
 use ratatui::Terminal;
@@ -619,6 +620,49 @@ pub fn knowledge_app_with(sandbox: &Sandbox, fixtures: PathBuf) -> (Host, App) {
 /// The app of `knowledge_app_with` with the store of the fixtures of `knowledge`.
 pub fn knowledge_app(sandbox: &Sandbox) -> (Host, App) {
     knowledge_app_with(sandbox, fixtures_from(sandbox, "knowledge"))
+}
+
+/// The vault of the project `orda` of `sandbox`.
+pub fn vault_dir(sandbox: &Sandbox) -> PathBuf {
+    vault::directory(&sandbox.env(&sandbox.home), "orda").join("vault")
+}
+
+/// The app of `knowledge_app`, once Orda wrote `rules.md`.
+pub fn ruled_app(sandbox: &Sandbox) -> (Host, App) {
+    let (host, app) = knowledge_app(sandbox);
+    let vault = vault_dir(sandbox);
+    until(
+        || vault.join("rules.md").is_file().then_some(()),
+        || "no rules.md".to_owned(),
+    );
+    (host, app)
+}
+
+/// The app of `ruled_app`, with the notes of `tests/fixtures/vault` in its vault: an index, and the notes
+/// `decisions/knowledge` and `decisions/walk`.
+pub fn vault_app(sandbox: &Sandbox) -> (Host, App) {
+    let (host, app) = ruled_app(sandbox);
+    let vault = vault_dir(sandbox);
+    for name in ["_index.md", "decisions/knowledge.md", "decisions/walk.md"] {
+        let path = vault.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::copy(fixture(&format!("vault/{name}")), path).unwrap();
+    }
+    (host, app)
+}
+
+/// Checks the screens `<name> (40|100|160 columns)` against the app.
+pub fn check_screens(app: &App, name: &str) {
+    for width in [40, 100, 160] {
+        let heading = format!("{name} ({width} columns)");
+        let expected = screen(&heading);
+
+        assert_eq!(
+            screen_of(app, width, expected.len() as u16),
+            expected,
+            "{heading}"
+        );
+    }
 }
 
 /// The store of the fixtures of `knowledge`.

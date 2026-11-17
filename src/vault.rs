@@ -1,11 +1,11 @@
-//! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, the names of
-//! the notes of the vault and the note that a link opens, the file `vault/rules.md` that Orda writes from the store,
-//! and the local Git repository of the folder and its commits, on a thread of its own.
+//! The folder of a project, `<state>/orda/projects/<name>/`, with `vault/`, `memory/` and `.workflows/`, the reads of
+//! the names of the notes of the vault, of its index and of a note, the file `vault/rules.md` that Orda writes from the
+//! store, and the local Git repository of the folder and its commits, on a thread of its own.
 
 use std::fmt::Write as _;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{self, Sender};
 use std::thread::{self, JoinHandle};
@@ -38,27 +38,6 @@ impl Lists {
 /// The folder of `project`: `<state>/orda/projects/<project>`.
 pub fn directory(env: &Env, project: &str) -> PathBuf {
     env.state().join("orda").join("projects").join(project)
-}
-
-/// The file of the note `name` in the vault of `project`, `vault/<name>.md`, when it is there. A name that is empty,
-/// absolute or that has `..` names no note.
-pub fn note(env: &Env, project: &str, name: &str) -> Option<PathBuf> {
-    let normal = Path::new(name)
-        .components()
-        .all(|part| matches!(part, Component::Normal(_)));
-    if name.is_empty() || !normal {
-        return None;
-    }
-    let file = directory(env, project)
-        .join("vault")
-        .join(format!("{name}.md"));
-
-    file.is_file().then_some(file)
-}
-
-/// The hint of a link to the note `name` that the vault does not have.
-pub fn missing(name: &str) -> String {
-    format!("no note {name} in the vault")
 }
 
 /// The names of the notes of the vault of `project`: the paths of its `.md` files under `vault/`, in its subfolders
@@ -94,6 +73,30 @@ pub fn notes(env: &Env, project: &str) -> Result<Vec<String>, String> {
 
     names.sort();
     Ok(names)
+}
+
+/// The name of the index of a vault, the note `_index.md` at its root.
+const INDEX: &str = "_index";
+
+/// The names of the notes of the vault of `project`, as `notes` gives them, and the text of its index, when it has
+/// one. Its error has the path.
+pub fn listing(env: &Env, project: &str) -> Result<(Vec<String>, Option<String>), String> {
+    let notes = notes(env, project)?;
+    let index = match notes.iter().any(|note| note == INDEX) {
+        true => Some(read(env, project, INDEX)?),
+        false => None,
+    };
+
+    Ok((notes, index))
+}
+
+/// The text of the note `name` of the vault of `project`, the file `vault/<name>.md`. Its error has the path.
+pub fn read(env: &Env, project: &str, name: &str) -> Result<String, String> {
+    let file = directory(env, project)
+        .join("vault")
+        .join(format!("{name}.md"));
+
+    fs::read_to_string(&file).map_err(|error| format!("{}: {error}", file.display()))
 }
 
 /// Makes the folder of `project` and its folders that are missing. It changes nothing in a folder that exists.

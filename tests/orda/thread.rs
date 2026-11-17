@@ -10,9 +10,9 @@ use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, fixtures_from, knowledge_app, knowledge_app_with, knowledge_model,
-    knowledge_store, model_screen, open_section, press, presses, screen, screen_of, shown_section,
-    wait_until,
+    Host, Sandbox, check_screens, fixtures_from, knowledge_app, knowledge_app_with,
+    knowledge_model, knowledge_store, model_screen, open_section, press, presses, screen_of,
+    shown_section, wait_until,
 };
 
 /// The IDs of the `thread` reads that the host got, once `count` came.
@@ -29,23 +29,9 @@ fn read_ended(model: &Model) -> bool {
         View::Store(view) => match view.as_ref() {
             StoreView::Thread(view) => view.read.ready().is_some() || view.read.error().is_some(),
             StoreView::Source(view) => view.read.ready().is_some() || view.read.error().is_some(),
-            StoreView::Knowledge(_) => false,
+            StoreView::Knowledge(_) | StoreView::Note(_) => false,
         },
         _ => false,
-    }
-}
-
-/// Checks the screens `<name> (40|100|160 columns)` against the app.
-fn check_screens(app: &App, name: &str) {
-    for width in [40, 100, 160] {
-        let heading = format!("{name} ({width} columns)");
-        let expected = screen(&heading);
-
-        assert_eq!(
-            screen_of(app, width, expected.len() as u16),
-            expected,
-            "{heading}"
-        );
     }
 }
 
@@ -225,7 +211,7 @@ fn the_model_takes_a_read_for_a_source_only_from_its_thread_and_keeps_its_messag
 }
 
 #[test]
-fn enter_does_nothing_on_a_rule_with_no_source_a_note_and_a_person() {
+fn enter_does_nothing_on_a_rule_with_no_source_a_missing_note_and_a_person() {
     let mut model = knowledge_model();
     let mut store = knowledge_store();
     let rule = store.rules.iter_mut().find(|rule| rule.id == 7).unwrap();
@@ -249,7 +235,7 @@ fn enter_does_nothing_on_a_rule_with_no_source_a_note_and_a_person() {
     );
     assert_eq!(shown_section(&model), Some(Section::Rules));
 
-    model.set_notes(vec!["rules".to_owned()]);
+    model.set_notes(vec!["rules".to_owned()], Some("- [[gone]]"));
     for section in [Section::Vault, Section::People] {
         model.tab(Turn::Back);
         assert_eq!(shown_section(&model), Some(section));

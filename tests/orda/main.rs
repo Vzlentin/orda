@@ -23,6 +23,7 @@ mod log;
 mod map;
 mod model;
 mod new;
+mod note_walk;
 mod parley;
 mod pi;
 mod preview;

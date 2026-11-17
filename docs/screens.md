@@ -1338,10 +1338,12 @@ enter down · l log · esc up
 ```text
 Orda  orda  main                   vault
                                         
-decisions/knowledge                     
-rules                                   
+decisions/knowledge  the screen of what…
+decisions/walk  the walk through the no…
+rules  the rules of the store, which Or…
+decisions/images  the images of a note  
                                         
-tab · esc back                          
+enter open · tab · esc back             
 ```
 
 ## Vault (100 columns)
@@ -1349,10 +1351,12 @@ tab · esc back
 ```text
  Orda   orda  main                                                vault · rules · messages · people 
                                                                                                     
- decisions/knowledge                                                                                
- rules                                                                                              
+ decisions/knowledge  the screen of what the project knows                                          
+ decisions/walk  the walk through the notes of the vault                                            
+ rules  the rules of the store, which Orda writes                                                   
+ decisions/images  the images of a note                                                             
                                                                                                     
- tab · esc back                                                                                     
+ enter open · tab · esc back                                                                        
 ```
 
 ## Vault (160 columns)
@@ -1360,10 +1364,270 @@ tab · esc back
 ```text
  Orda   orda  main                                                                                                            vault · rules · messages · people 
                                                                                                                                                                 
+ decisions/knowledge  the screen of what the project knows                                                                                                      
+ decisions/walk  the walk through the notes of the vault                                                                                                        
+ rules  the rules of the store, which Orda writes                                                                                                               
+ decisions/images  the images of a note                                                                                                                         
+                                                                                                                                                                
+ enter open · tab · esc back                                                                                                                                    
+```
+
+## Vault with no index (40 columns)
+
+```text
+Orda  orda  main                   vault
+                                        
+decisions/knowledge                     
+rules                                   
+                                        
+enter open · tab · esc back             
+```
+
+## Vault with no index (100 columns)
+
+```text
+ Orda   orda  main                                                vault · rules · messages · people 
+                                                                                                    
+ decisions/knowledge                                                                                
+ rules                                                                                              
+                                                                                                    
+ enter open · tab · esc back                                                                        
+```
+
+## Vault with no index (160 columns)
+
+```text
+ Orda   orda  main                                                                                                            vault · rules · messages · people 
+                                                                                                                                                                
  decisions/knowledge                                                                                                                                            
  rules                                                                                                                                                          
                                                                                                                                                                 
- tab · esc back                                                                                                                                                 
+ enter open · tab · esc back                                                                                                                                    
+```
+
+## Note (40 columns)
+
+```text
+vault › decisions › knowledge   decision
+                                        
+Knowledge                               
+                                        
+K on home opens the knowledge screen,   
+one section at a time.                  
+                                        
+Sections                                
+                                        
+section  what                           
+───────  ──────────────────────         
+vault    the notes                      
+rules    the rules of the store         
+                                        
+The walk is in the walk. The page is in 
+decisions/page. The drawing is          
+knowledge.png.                          
+                                        
+                                        
+                                        
+                                        
+tab link · ↑↓ scroll · esc back         
+```
+
+## Note (100 columns)
+
+```text
+ vault › decisions › knowledge                                                             decision 
+                                                                                                    
+ Knowledge                                                                                          
+                                                                                                    
+ K on home opens the knowledge screen, one section at a time.                                       
+                                                                                                    
+ Sections                                                                                           
+                                                                                                    
+ section  what                                                                                      
+ ───────  ──────────────────────                                                                    
+ vault    the notes                                                                                 
+ rules    the rules of the store                                                                    
+                                                                                                    
+ The walk is in the walk. The page is in decisions/page. The drawing is knowledge.png.              
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ tab link · ↑↓ scroll · B index · esc back                                                          
+```
+
+## Note (160 columns)
+
+```text
+ vault › decisions › knowledge                                                                                                                         decision 
+                                                                                                                                                                
+ Knowledge                                                                                                                                                      
+                                                                                                                                                                
+ K on home opens the knowledge screen, one section at a time.                                                                                                   
+                                                                                                                                                                
+ Sections                                                                                                                                                       
+                                                                                                                                                                
+ section  what                                                                                                                                                  
+ ───────  ──────────────────────                                                                                                                                
+ vault    the notes                                                                                                                                             
+ rules    the rules of the store                                                                                                                                
+                                                                                                                                                                
+ The walk is in the walk. The page is in decisions/page. The drawing is knowledge.png.                                                                          
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+ tab link · ↑↓ scroll · B index · esc back                                                                                                                      
+```
+
+## Note with the index (40 columns)
+
+```text
+vault › decisions › knowledge   decision
+                                        
+Knowledge                               
+                                        
+K on home opens the knowledge screen,   
+one section at a time.                  
+                                        
+Sections                                
+                                        
+section  what                           
+───────  ──────────────────────         
+vault    the notes                      
+rules    the rules of the store         
+                                        
+The walk is in the walk. The page is in 
+decisions/page. The drawing is          
+knowledge.png.                          
+                                        
+                                        
+                                        
+                                        
+tab link · ↑↓ scroll · esc back         
+```
+
+## Note with the index (100 columns)
+
+```text
+ vault › decisions › knowledge                                                             decision 
+                                                                                                    
+ decisions/knowledge           Knowledge                                                            
+ decisions/walk                                                                                     
+ rules                         K on home opens the knowledge screen, one section at a time.         
+ decisions/images                                                                                   
+                               Sections                                                             
+                                                                                                    
+                               section  what                                                        
+                               ───────  ──────────────────────                                      
+                               vault    the notes                                                   
+                               rules    the rules of the store                                      
+                                                                                                    
+                               The walk is in the walk. The page is in decisions/page. The drawing  
+                               is knowledge.png.                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ tab link · ↑↓ scroll · B index · esc back                                                          
+```
+
+## Note with the index (160 columns)
+
+```text
+ vault › decisions › knowledge                                                                                                                         decision 
+                                                                                                                                                                
+ decisions/knowledge           Knowledge                                                                                                                        
+ decisions/walk                                                                                                                                                 
+ rules                         K on home opens the knowledge screen, one section at a time.                                                                     
+ decisions/images                                                                                                                                               
+                               Sections                                                                                                                         
+                                                                                                                                                                
+                               section  what                                                                                                                    
+                               ───────  ──────────────────────                                                                                                  
+                               vault    the notes                                                                                                               
+                               rules    the rules of the store                                                                                                  
+                                                                                                                                                                
+                               The walk is in the walk. The page is in decisions/page. The drawing is knowledge.png.                                            
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+ tab link · ↑↓ scroll · B index · esc back                                                                                                                      
+```
+
+## Note with a missing link (40 columns)
+
+```text
+vault › decisions › knowledge   decision
+                                        
+Knowledge                               
+                                        
+K on home opens the knowledge screen,   
+one section at a time.                  
+                                        
+Sections                                
+                                        
+section  what                           
+───────  ──────────────────────         
+vault    the notes                      
+rules    the rules of the store         
+                                        
+The walk is in the walk. The page is in 
+decisions/page. The drawing is          
+knowledge.png.                          
+                                        
+                                        
+                                        
+                                        
+no note decisions/page in the vault     
+```
+
+## Note with a missing link (100 columns)
+
+```text
+ vault › decisions › knowledge                                                             decision 
+                                                                                                    
+ Knowledge                                                                                          
+                                                                                                    
+ K on home opens the knowledge screen, one section at a time.                                       
+                                                                                                    
+ Sections                                                                                           
+                                                                                                    
+ section  what                                                                                      
+ ───────  ──────────────────────                                                                    
+ vault    the notes                                                                                 
+ rules    the rules of the store                                                                    
+                                                                                                    
+ The walk is in the walk. The page is in decisions/page. The drawing is knowledge.png.              
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ no note decisions/page in the vault                                                                
+```
+
+## Note with a missing link (160 columns)
+
+```text
+ vault › decisions › knowledge                                                                                                                         decision 
+                                                                                                                                                                
+ Knowledge                                                                                                                                                      
+                                                                                                                                                                
+ K on home opens the knowledge screen, one section at a time.                                                                                                   
+                                                                                                                                                                
+ Sections                                                                                                                                                       
+                                                                                                                                                                
+ section  what                                                                                                                                                  
+ ───────  ──────────────────────                                                                                                                                
+ vault    the notes                                                                                                                                             
+ rules    the rules of the store                                                                                                                                
+                                                                                                                                                                
+ The walk is in the walk. The page is in decisions/page. The drawing is knowledge.png.                                                                          
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+ no note decisions/page in the vault                                                                                                                            
 ```
 
 ## Rules (40 columns)

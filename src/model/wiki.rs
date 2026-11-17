@@ -1,7 +1,12 @@
-//! The wiki links of the text of the parley view: `[[note]]`, `[[note|text]]` and `[[note\|text]]` in an ask, a goal or
-//! a term, the note of the vault that each one names, and the text that it shows.
+//! The text of a note of the vault and its wiki links: `[[note]]`, `[[note|text]]` and `[[note\|text]]` in a note, an
+//! ask, a goal or a term, the note of the vault that each one names, and the text that it shows; the front matter and
+//! the body of a note, the entries of the index `_index.md`, the note that a link names among the notes of the vault,
+//! and the selected link of a view after `tab`.
 
 use std::ops::Range;
+use std::path::Path;
+
+use super::Turn;
 
 /// The mark that opens a link.
 const OPEN: &str = "[[";
@@ -90,5 +95,174 @@ pub fn notes(text: &str) -> impl Iterator<Item = String> {
             Piece::Link { target, .. } => Some(note(target).to_owned()),
             Piece::Text(_) => None,
         })
+    })
+}
+
+/// The hint of a link to the note `name` that the vault does not have.
+pub fn missing(name: &str) -> String {
+    format!("no note {name} in the vault")
+}
+
+/// What the link to the note `name` opens among the sorted names of the notes of the vault.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// The note with this name.
+    Note(String),
+    /// No note: the vault does not have it.
+    Missing,
+    /// A file of the vault that is not a note, such as an image.
+    File,
+}
+
+/// What the link to the note `name` opens: the note of that path from the vault, else for a name with no `/` the first
+/// note whose last part is that name, as Obsidian finds it. A name with no note whose last part has an extension that
+/// is not `md` is a file, and another name is missing.
+pub fn resolve(name: &str, notes: &[String]) -> Target {
+    let last = |note: &str| note.rsplit('/').next().unwrap_or_default().to_owned();
+    let found = notes.iter().find(|note| *note == name).or_else(|| {
+        (!name.contains('/'))
+            .then(|| notes.iter().find(|note| last(note) == name))
+            .flatten()
+    });
+
+    match found {
+        Some(note) => Target::Note(note.clone()),
+        None if Path::new(&last(name))
+            .extension()
+            .is_some_and(|extension| extension != "md") =>
+        {
+            Target::File
+        }
+        None => Target::Missing,
+    }
+}
+
+/// A link of a note that counts: to a note of the vault, or to the note `name` that the vault does not have.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoteLink {
+    Note(String),
+    Missing(String),
+}
+
+/// The link of a note to `target` among the sorted names of the notes of the vault, as `resolve` finds its note, or
+/// none for a link to a file that is not a note, which is no link.
+pub fn note_link(target: &str, notes: &[String]) -> Option<NoteLink> {
+    let name = note(target);
+
+    match resolve(name, notes) {
+        Target::Note(note) => Some(NoteLink::Note(note)),
+        Target::Missing => Some(NoteLink::Missing(name.to_owned())),
+        Target::File => None,
+    }
+}
+
+/// The links of the lines `body` of a note among the sorted names of the notes of the vault, in order, as `note_link`
+/// gives them.
+pub fn note_links<'a>(body: impl IntoIterator<Item = &'a str>, notes: &[String]) -> Vec<NoteLink> {
+    body.into_iter()
+        .flat_map(|line| links(line).into_iter().map(|(_, target, _)| target))
+        .filter_map(|target| note_link(target, notes))
+        .collect()
+}
+
+/// A note of the vault: the type of its front matter, when it has one, and the lines of its body.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NoteText {
+    pub kind: Option<String>,
+    pub body: Vec<String>,
+}
+
+impl NoteText {
+    /// The note of `text`. Its front matter is the lines between a first line `---` and the next line `---`, its `type:`
+    /// line gives the type, with no quotes around it. The body is the lines after it.
+    pub fn read(text: &str) -> NoteText {
+        let lines: Vec<&str> = text.lines().collect();
+        let end = (lines.first() == Some(&"---"))
+            .then(|| lines.iter().skip(1).position(|line| *line == "---"))
+            .flatten()
+            .map(|at| at + 1);
+        let Some(end) = end else {
+            return NoteText {
+                kind: None,
+                body: lines.into_iter().map(str::to_owned).collect(),
+            };
+        };
+
+        let field = |key: &str| {
+            lines[1..end].iter().find_map(|line| {
+                let value = line.strip_prefix(key)?.trim();
+                Some(
+                    value
+                        .trim_matches(|char| char == '"' || char == '\'')
+                        .to_owned(),
+                )
+            })
+        };
+        NoteText {
+            kind: field("type:"),
+            body: lines[end + 1..]
+                .iter()
+                .map(|line| (*line).to_owned())
+                .collect(),
+        }
+    }
+}
+
+/// An entry of the list of the vault: the name of a note, the text after its link on the line of the index, and
+/// whether the vault has that note.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub note: String,
+    pub about: String,
+    pub found: bool,
+}
+
+/// The entries of the index `text` among the sorted names of the notes of the vault: each line `- ` or `* ` whose first
+/// link names a note, in order, with that note, else its name as typed, and the text after the link with no leading
+/// `- ` and its links as the text that they show.
+pub fn index(text: &str, notes: &[String]) -> Vec<Entry> {
+    text.lines()
+        .filter_map(|line| {
+            let line = line.trim_start();
+            let item = line.strip_prefix("- ").or(line.strip_prefix("* "))?;
+            let (range, target, _) = links(item).into_iter().next()?;
+            let name = note(target);
+            let (note, found) = match resolve(name, notes) {
+                Target::Note(note) => (note, true),
+                Target::Missing => (name.to_owned(), false),
+                Target::File => return None,
+            };
+            let after = item[range.end..].trim();
+            let about = after.strip_prefix("- ").unwrap_or(after);
+
+            Some(Entry {
+                note,
+                about: shown(about),
+                found,
+            })
+        })
+        .collect()
+}
+
+/// `line` with each link as the text that it shows.
+fn shown(line: &str) -> String {
+    pieces(line)
+        .into_iter()
+        .map(|piece| match piece {
+            Piece::Text(text) => text,
+            Piece::Link { shown, .. } => shown,
+        })
+        .collect()
+}
+
+/// The selected link of `count` links after `tab` with `Turn::Next` from `link`: the next one, and the first one after
+/// the last one or with none selected. With `Turn::Back`, the link before, and the last one before the first one or
+/// with none selected. With no link, none.
+pub fn cycle(link: Option<usize>, count: usize, turn: Turn) -> Option<usize> {
+    (count > 0).then(|| match (link, turn) {
+        (None, Turn::Next) => 0,
+        (None, Turn::Back) => count - 1,
+        (Some(link), Turn::Next) => (link + 1) % count,
+        (Some(link), Turn::Back) => (link + count - 1) % count,
     })
 }

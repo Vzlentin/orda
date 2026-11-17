@@ -3,18 +3,19 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use orda::app::App;
+use orda::model::knowledge::{KnowledgeLine, Section, StoreView};
 use orda::model::lone::LoneAsk;
 use orda::model::parley::ParleyState;
+use orda::model::wiki::{self, Target};
 use orda::model::{Agent, AgentPlace, AgentState, HomeKey, HomeLine, Mark, Model, Role, View};
 use orda::project::Store;
-use orda::vault;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, draw, fixtures_from, opened, press, replace, screen, screen_of, shift_tab,
-    store_event, terminal, wait_until,
+    Host, Sandbox, draw, fixtures_from, press, replace, screen, screen_of, shift_tab,
+    shown_knowledge, store_event, terminal, wait_until,
 };
 
 /// The handle of khan in the fixtures of `host`, whose conversation is `31`.
@@ -617,7 +618,7 @@ fn the_links_of_an_ask_show_their_text_underlined_and_tab_selects_the_next_one()
 }
 
 #[test]
-fn enter_on_a_selected_link_opens_its_note_and_a_missing_note_gives_a_hint() {
+fn enter_on_a_selected_link_opens_its_note_in_the_vault_and_a_missing_note_gives_a_hint() {
     let sandbox = Sandbox::new();
     let vault = sandbox.state.join("orda/projects/orda/vault");
     fs::create_dir_all(vault.join("items")).unwrap();
@@ -625,13 +626,6 @@ fn enter_on_a_selected_link_opens_its_note_and_a_missing_note_gives_a_hint() {
     let (host, mut app) = open_linked(&sandbox);
 
     press(&mut app, KeyCode::Tab);
-    press(&mut app, KeyCode::Enter);
-    assert_eq!(
-        opened(&sandbox, &mut app, 1),
-        [vault.join("items/one.md").display().to_string()]
-    );
-    assert!(requests(&host, "ask").is_empty());
-
     press(&mut app, KeyCode::Tab);
     press(&mut app, KeyCode::Enter);
     for width in [40, 100, 160] {
@@ -646,7 +640,32 @@ fn enter_on_a_selected_link_opens_its_note_and_a_missing_note_gives_a_hint() {
         answers(&host, &mut app, 1),
         [json!({ "id": ASK, "answer": "b" })]
     );
-    assert_eq!(opened(&sandbox, &mut app, 1).len(), 1);
+
+    shift_tab(&mut app);
+    press(&mut app, KeyCode::Enter);
+    let View::Store(view) = app.model().view() else {
+        panic!("no note: {:?}", app.model().view());
+    };
+    let StoreView::Note(view) = view.as_ref() else {
+        panic!("no note: {view:?}");
+    };
+    assert_eq!(view.page.name, "items/one");
+    assert_eq!(
+        view.page.text.as_ref().map(|text| text.body.clone()),
+        Some(vec!["# Item 1".to_owned()])
+    );
+    // Only the answer `b` went to the host, and no browser opened.
+    assert_eq!(requests(&host, "ask").len(), 1);
+    assert!(!sandbox.home.join("open.log").exists());
+
+    // The walk goes back to the list of the vault, with the cursor on the note, and not to the ask.
+    press(&mut app, KeyCode::Esc);
+    let knowledge = shown_knowledge(app.model()).expect("the knowledge screen");
+    assert_eq!(knowledge.section, Section::Vault);
+    assert!(matches!(
+        app.model().knowledge_line(knowledge),
+        Some(KnowledgeLine::Note(entry)) if entry.note == "items/one"
+    ));
 }
 
 #[test]
@@ -674,19 +693,23 @@ fn a_change_of_the_links_of_the_ask_clears_the_selected_link() {
 }
 
 #[test]
-fn a_note_outside_the_vault_is_missing() {
-    let sandbox = Sandbox::new();
-    let env = sandbox.env(&sandbox.home);
-    let vault = vault::directory(&env, "orda").join("vault");
-    fs::create_dir_all(&vault).unwrap();
-    fs::write(vault.join("note.md"), "").unwrap();
-    fs::write(sandbox.state.join("orda/projects/outside.md"), "").unwrap();
+fn a_link_names_a_note_by_its_path_or_its_bare_name() {
+    let notes = ["a/walk", "b/walk", "note"].map(str::to_owned);
 
     assert_eq!(
-        vault::note(&env, "orda", "note"),
-        Some(vault.join("note.md"))
+        wiki::resolve("note", &notes),
+        Target::Note("note".to_owned())
     );
-    for name in ["../outside", "", "/tmp/note", "other"] {
-        assert_eq!(vault::note(&env, "orda", name), None, "{name}");
+    assert_eq!(
+        wiki::resolve("b/walk", &notes),
+        Target::Note("b/walk".to_owned())
+    );
+    assert_eq!(
+        wiki::resolve("walk", &notes),
+        Target::Note("a/walk".to_owned())
+    );
+    for name in ["../note", "/tmp/note", "x/walk", "other", "", "drawing.md"] {
+        assert_eq!(wiki::resolve(name, &notes), Target::Missing, "{name}");
     }
+    assert_eq!(wiki::resolve("diagram.png", &notes), Target::File);
 }

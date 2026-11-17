@@ -143,6 +143,10 @@ try {
 			skip: "a fake command or a test script, not stack output",
 		},
 		{
+			files: ["vault/_index.md", "vault/decisions/knowledge.md", "vault/decisions/walk.md"],
+			skip: "hand-written notes of a project vault, not stack output",
+		},
+		{
 			files: ["campaign", "fix", "implement", "judge", "optimize", "rpi", "ship", "thermoloop"].map(
 				(name) => `scripts/${name}.js`,
 			),

@@ -1,9 +1,10 @@
-//! The marks of the text of a parley and of the answer of an agent: bold between `**` pairs, and tables of rows between
-//! `|`, lined up in columns; the wiki links of the text of the parley view (an ask, the goal and the terms),
-//! underlined, with the selected one on the selected background; the wrap of a marked line in styled spans; and the
-//! marked lines and the typed lines that the parley view and the agent view show; and the plain wrapped lines of the
-//! todos and the name of an agent and of the messages of a thread. Each tab of a text shows as four spaces, so that a
-//! view measures and wraps the text with the tabs replaced.
+//! The marks of the text of a parley, of the answer of an agent and of a note of the vault: bold between `**` pairs,
+//! tables of rows between `|`, lined up in columns, and the headings of a note in bold; the wiki links of the text of
+//! the parley view (an ask, the goal and the terms) and of a note, underlined, with the selected one on the selected
+//! background, and in a note a missing note muted and a file that is not a note as plain text; the wrap of a marked
+//! line in styled spans; and the marked lines and the typed lines that the parley view, the agent view and a note show;
+//! and the plain wrapped lines of the todos and the name of an agent and of the messages of a thread. Each tab of a
+//! text shows as four spaces, so that a view measures and wraps the text with the tabs replaced.
 
 use std::ops::Range;
 
@@ -11,9 +12,9 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::BACKGROUND;
 use super::wrap::{breaks, hung, kept_at};
-use crate::model::wiki::{self, Piece};
+use super::{BACKGROUND, MUTED};
+use crate::model::wiki::{self, NoteLink, Piece};
 
 /// The mark of bold text.
 const BOLD: &str = "**";
@@ -31,17 +32,31 @@ pub(super) struct Marked {
     styled: Vec<(Range<usize>, Style)>,
 }
 
-/// The count of the links that a view drew, and the number of its selected link.
+/// The count of the links that a view drew, the number of its selected link, and the sorted names of the notes of the
+/// vault that its links name, in a note.
 #[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Links {
+pub(super) struct Links<'a> {
     next: usize,
     selected: Option<usize>,
+    notes: Option<&'a [String]>,
 }
 
-impl Links {
-    /// No link drawn yet, with `selected` the number of the selected link.
+impl<'a> Links<'a> {
+    /// No link drawn yet, with `selected` the number of the selected link: each link counts and shows the same.
     pub(super) fn new(selected: Option<usize>) -> Self {
-        Self { next: 0, selected }
+        Self {
+            next: 0,
+            selected,
+            notes: None,
+        }
+    }
+
+    /// No link of a note drawn yet, with `selected` the number of the selected link, among the notes `notes`.
+    pub(super) fn among(selected: Option<usize>, notes: &'a [String]) -> Self {
+        Self {
+            notes: Some(notes),
+            ..Self::new(selected)
+        }
     }
 }
 
@@ -72,12 +87,21 @@ impl Marked {
     }
 
     /// `line` with its bold marks, as `parse` gives them, and its wiki links: each link shows its text, underlined, and
-    /// the selected link of `links` has the selected background. `links` counts each link.
+    /// the selected link of `links` has the selected background. Among the notes of `links`, a link to a note that is
+    /// not there is muted too, and a link to a file that is not a note shows its text with no style and does not count.
+    /// `links` counts each other link.
     pub(super) fn linked(line: &str, links: &mut Links) -> Self {
         let parts = wiki::pieces(line).into_iter().map(|piece| match piece {
             Piece::Text(text) => Self::parse(text),
-            Piece::Link { shown, .. } => {
+            Piece::Link { target, shown } => {
                 let mut style = Style::new().add_modifier(Modifier::UNDERLINED);
+                if let Some(notes) = links.notes {
+                    match wiki::note_link(target, notes) {
+                        None => return Self::plain(shown),
+                        Some(NoteLink::Missing(_)) => style = style.fg(MUTED),
+                        Some(NoteLink::Note(_)) => {}
+                    }
+                }
                 if links.selected == Some(links.next) {
                     style = style.bg(BACKGROUND);
                 }
@@ -91,6 +115,28 @@ impl Marked {
         });
 
         Self::join(parts.collect::<Vec<_>>())
+    }
+
+    /// The text, all in bold, with the styles of its styled ranges.
+    fn bold(self) -> Self {
+        let bold = Style::new().add_modifier(Modifier::BOLD);
+        let mut styled = Vec::new();
+        let mut at = 0;
+
+        for (range, style) in self.styled {
+            if at < range.start {
+                styled.push((at..range.start, bold));
+            }
+            at = range.end;
+            styled.push((range, style.add_modifier(Modifier::BOLD)));
+        }
+        if at < self.text.len() {
+            styled.push((at..self.text.len(), bold));
+        }
+        Self {
+            text: self.text,
+            styled,
+        }
     }
 
     /// The columns of the text.
@@ -247,6 +293,32 @@ pub(super) fn linked<'a>(
         .into_iter()
         .flat_map(|line| line.kept(width))
         .collect()
+}
+
+/// The lines of the body `text` of a note in `width` columns, as `linked` gives them, where a heading, a line of one to
+/// six `#` then a space or nothing, shows its text in bold with no `#`.
+pub(super) fn note<'a>(
+    text: impl IntoIterator<Item = &'a str>,
+    width: usize,
+    links: &mut Links,
+) -> Vec<Line<'static>> {
+    let mut parse = |line: &str| match heading(line) {
+        Some(heading) => Marked::linked(heading, links).bold(),
+        None => Marked::linked(line, links),
+    };
+
+    lines(text, &mut parse)
+        .into_iter()
+        .flat_map(|line| line.kept(width))
+        .collect()
+}
+
+/// The text of the heading `line`, one to six `#` then a space or nothing, trimmed, or none when it is no heading.
+fn heading(line: &str) -> Option<&str> {
+    let text = line.trim_start_matches('#');
+    let marks = line.len() - text.len();
+
+    ((1..=6).contains(&marks) && (text.is_empty() || text.starts_with(' '))).then(|| text.trim())
 }
 
 /// The lines of `text` in `width` columns, as typed, each wrapped as `Marked::kept` wraps it.

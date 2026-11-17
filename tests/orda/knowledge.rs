@@ -1,7 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
 
-use orda::app::App;
 use orda::model::agent::Note;
 use orda::model::knowledge::{KnowledgeLine, Section};
 use orda::model::map::Move;
@@ -12,51 +10,15 @@ use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Sandbox, fixture, knowledge_app, knowledge_model, knowledge_store, model_screen, open_section,
-    press, presses, screen, screen_of, shift_tab, shown_knowledge, shown_section, store_event,
-    until,
+    Sandbox, check_screens, fixture, knowledge_app, knowledge_model, knowledge_store, model_screen,
+    open_section, press, presses, ruled_app, shift_tab, shown_knowledge, shown_section,
+    store_event, vault_app, vault_dir,
 };
-
-/// Checks the screens `<name> (40|100|160 columns)` against the app.
-fn check_screens(app: &App, name: &str) {
-    for width in [40, 100, 160] {
-        let heading = format!("{name} ({width} columns)");
-        let expected = screen(&heading);
-
-        assert_eq!(
-            screen_of(app, width, expected.len() as u16),
-            expected,
-            "{heading}"
-        );
-    }
-}
-
-/// The vault of the project `orda` of `sandbox`.
-fn vault_dir(sandbox: &Sandbox) -> PathBuf {
-    vault::directory(&sandbox.env(&sandbox.home), "orda").join("vault")
-}
-
-/// The app of `knowledge_app`, once Orda wrote `rules.md`, with the note `decisions/knowledge` in its vault, and a
-/// hidden note and a text file that are no notes.
-fn vault_app(sandbox: &Sandbox) -> App {
-    let (_host, app) = knowledge_app(sandbox);
-    let vault = vault_dir(sandbox);
-    until(
-        || vault.join("rules.md").is_file().then_some(()),
-        || "no rules.md".to_owned(),
-    );
-    fs::create_dir_all(vault.join("decisions")).unwrap();
-    fs::create_dir_all(vault.join(".drafts")).unwrap();
-    fs::write(vault.join("decisions/knowledge.md"), "# Knowledge\n").unwrap();
-    fs::write(vault.join(".drafts/hidden.md"), "hidden").unwrap();
-    fs::write(vault.join("notes.txt"), "no note").unwrap();
-    app
-}
 
 #[test]
 fn draws_each_section_of_knowledge_at_40_100_and_160_columns() {
     let sandbox = Sandbox::new();
-    let mut app = vault_app(&sandbox);
+    let (_host, mut app) = vault_app(&sandbox);
 
     press(&mut app, KeyCode::Char('K'));
     check_screens(&app, "Vault");
@@ -96,12 +58,8 @@ fn notes_are_the_md_files_of_the_vault_with_no_dot_entry_sorted() {
 #[test]
 fn a_vault_that_is_not_a_folder_gives_a_failed_note() {
     let sandbox = Sandbox::new();
-    let (_host, mut app) = knowledge_app(&sandbox);
+    let (_host, mut app) = ruled_app(&sandbox);
     let vault = vault_dir(&sandbox);
-    until(
-        || vault.join("rules.md").is_file().then_some(()),
-        || "no rules.md".to_owned(),
-    );
     let env = sandbox.env(&sandbox.home);
     fs::rename(&vault, vault.with_extension("old")).unwrap();
     fs::write(&vault, "a file").unwrap();

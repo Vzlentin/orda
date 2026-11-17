@@ -14,6 +14,7 @@ pub mod log;
 pub mod lone;
 pub mod map;
 pub mod new;
+pub mod note_walk;
 pub mod parley;
 pub mod preview;
 pub mod read;
@@ -350,8 +351,10 @@ pub enum Open {
     Save { id: u64, changes: Changes },
     /// The read of the thread with this ID.
     Thread(u64),
-    /// The read of the names of the notes of the vault, for the knowledge screen.
+    /// The read of the names of the notes of the vault and of its index, for the knowledge screen.
     Notes,
+    /// The read of the note of the vault with this name.
+    Note(String),
 }
 
 /// What the keys do.
@@ -608,6 +611,8 @@ pub struct Model {
     starting: Option<Start>,
     /// The number of maps before a run that opened.
     previews: u64,
+    /// Whether the index beside a note unfolds: folded at the start, and kept across notes, views and projects.
+    index_open: bool,
     /// The time zone that shows the times.
     zone: Zone,
     /// The time now in epoch milliseconds, from which home shows the age of its lines.
@@ -652,6 +657,7 @@ impl Model {
             draft: None,
             starting: None,
             previews: 0,
+            index_open: false,
             zone,
             now,
         }
@@ -745,9 +751,9 @@ impl Model {
 
     /// `tab` with `Turn::Next`, `shift tab` with `Turn::Back`: opens the library on its first line with no filter, or
     /// goes back to home from the library. On the new screen, it moves the focus to the other section. On the draft
-    /// line, it sets the other kind of the edit field of a rule, and does nothing on another draft. On a parley, it
-    /// selects the next link, or the link before. On the knowledge screen, it shows the next section, or the section
-    /// before. It does nothing on a map, on an agent, on a thread and on a source.
+    /// line, it sets the other kind of the edit field of a rule, and does nothing on another draft. On a parley and a
+    /// note, it selects the next link, or the link before. On the knowledge screen, it shows the next section, or the
+    /// section before. It does nothing on a map, on an agent, on a thread and on a source.
     pub fn tab(&mut self, turn: Turn) {
         if self.draft.is_some() {
             self.switch_kind();
@@ -759,7 +765,7 @@ impl Model {
             View::Library(_) => self.view = View::Home,
             View::New(view) => view.switch(),
             View::Parley(view) => view.tab(turn),
-            View::Store(_) => self.turn_knowledge(turn),
+            View::Store(_) => self.tab_store(turn),
             View::Map(_) | View::Log(_) | View::Agent(_) | View::Preview(_) => {}
         }
     }
@@ -832,8 +838,8 @@ impl Model {
     /// chain and gives the change of its script. An open parley of home with no agent gives the start of a kurultai that
     /// takes it. A contract of home opens its contract screen, with no agent, and gives nothing. An ask of home opens the
     /// ask view, and gives its khan to watch. A draft and a sent message of home open the thread view, an open rule of
-    /// home opens the rules of the knowledge screen on it and gives the read of the notes, and on the knowledge screen,
-    /// a line opens as `open_in_knowledge` says.
+    /// home opens the rules of the knowledge screen on it and gives the read of the notes, and in a view of the store,
+    /// `enter` acts as `open_store` says.
     /// It gives nothing on a todo and a held action of home, on an agent, on a parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &self.view {
@@ -881,7 +887,7 @@ impl Model {
             View::Log(_) => return self.open_call(),
             View::New(_) => return self.start(),
             View::Preview(_) => return self.descend_preview(),
-            View::Store(_) => return self.open_in_knowledge(),
+            View::Store(_) => return self.open_store(),
             View::Agent(_) | View::Parley(_) => return None,
         };
 
@@ -894,9 +900,8 @@ impl Model {
     /// line is open, else it goes back to home. On a map, it goes up a level, and from the root level back to the view
     /// that opened the map. From an agent, it goes back to the view above it, and from a parley and the new screen to
     /// home, but on a parley with a selected link, it clears the selection. On a map before a run, it closes the list
-    /// of `+`, else goes up a level, and from the chain back to the new screen. From the knowledge screen, it goes back
-    /// to home, from a thread to the view that opened it, and from a source to the knowledge screen. It does nothing on
-    /// home.
+    /// of `+`, else goes up a level, and from the chain back to the new screen. In a view of the store, it goes back as
+    /// `back_store` says. It does nothing on home.
     pub fn back(&mut self) {
         if self.draft.take().is_some() {
             return;

@@ -345,15 +345,7 @@ impl ParleyView {
     /// `tab`: selects the next link, and the first one after the last one or with none selected. `shift tab`: selects
     /// the link before, and the last one before the first one or with none selected.
     pub(super) fn tab(&mut self, turn: Turn) {
-        let count = self.links().len();
-        if count > 0 {
-            self.link = Some(match (self.link, turn) {
-                (None, Turn::Next) => 0,
-                (None, Turn::Back) => count - 1,
-                (Some(link), Turn::Next) => (link + 1) % count,
-                (Some(link), Turn::Back) => (link + count - 1) % count,
-            });
-        }
+        self.link = wiki::cycle(self.link, self.links().len(), turn);
     }
 
     /// The target of the inputs, when it has an agent.

@@ -1,6 +1,6 @@
 //! The app: its start, the update of its model by an event, the keys held while a map reads, the reads of the runs, the
 //! watches of the tree and of the store, the watch of the agent of the parley view, and the stop of the kurultais that
-//! the model gives. Also the requests, answers and writes that it gives to the queue, the open of a note of the vault,
+//! the model gives. Also the requests, answers and writes that it gives to the queue, the reads of the vault,
 //! the editor in its terminal, and the temporary folder of the map before a run.
 
 use std::collections::BTreeSet;
@@ -21,6 +21,7 @@ use crate::keys::{self, Action};
 use crate::link;
 use crate::model::agent::{Note, Noted};
 use crate::model::edit::Part;
+use crate::model::knowledge::StoreView;
 use crate::model::read::Read as State;
 use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, Project, View};
@@ -401,6 +402,8 @@ impl App {
                 let open = self.model.open_knowledge();
                 self.read(open);
             }
+            Some(Action::Index) if !views::short(self.size.width) => self.model.fold_index(),
+            Some(Action::Index) => {}
             Some(Action::Log) => {
                 let open = self.model.open_log();
                 self.read(open);
@@ -415,6 +418,11 @@ impl App {
                 View::Agent(view) => {
                     let (first, overflow) = views::agent::shown(view, self.size);
                     self.model.scroll_agent(to, first, overflow);
+                }
+                View::Store(view) if let StoreView::Note(view) = view.as_ref() => {
+                    let index = self.model.index_open();
+                    let (first, overflow) = views::note::shown(view, index, self.size);
+                    self.model.scroll_note(to, first, overflow);
                 }
                 View::Log(view) => match views::log::shown(view, self.size) {
                     Some((first, overflow)) => self.model.scroll_call(to, first, overflow),
@@ -541,8 +549,8 @@ impl App {
     /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a kurultai, the read of
     /// a thread, also for the source of a rule, the resume of a run, which asks the reader to read the runs again when
     /// it succeeds, or the start of an agent, which first starts the host when none runs. The new screen on a
-    /// contract reads the workflows on a thread. The script of a chain goes into the folder of its map, and the names
-    /// of the notes of the vault into the knowledge screen, at once.
+    /// contract reads the workflows on a thread. The script of a chain goes into the folder of its map, the names of
+    /// the notes of the vault with its index into the knowledge screen, and the text of a note into its view, at once.
     fn read(&mut self, open: Option<Open>) {
         let project = self.model.project().clone();
 
@@ -556,12 +564,16 @@ impl App {
             Some(Open::Thread(id)) => {
                 project::read(self.env.clone(), project.name, id, self.sender.clone());
             }
-            Some(Open::Notes) => match vault::notes(&self.env, &project.name) {
-                Ok(notes) => self.model.set_notes(notes),
+            Some(Open::Notes) => match vault::listing(&self.env, &project.name) {
+                Ok((notes, index)) => self.model.set_notes(notes, index.as_deref()),
                 Err(error) => {
                     self.model.noted(&project.name, Note::Failed(error));
                 }
             },
+            Some(Open::Note(name)) => {
+                let text = vault::read(&self.env, &project.name, &name);
+                self.model.set_note(&name, text);
+            }
             Some(Open::Agent(target)) => {
                 pi::look(self.env.clone(), project.name, target, self.sender.clone());
             }
@@ -651,8 +663,8 @@ impl App {
     }
 
     /// Takes what `enter` or a key gives on the draft line or in the parley view: an answer to send, an answer to
-    /// write into the store on the thread of the queue, what to open, or a note of the vault to open with the command
-    /// of the machine, which gives a hint when the vault does not have it.
+    /// write into the store on the thread of the queue, what to open, or a note of the vault to open in the walk of the
+    /// vault, which gives a hint when the vault does not have it.
     fn submit(&mut self, submit: Option<Submit>) {
         match submit {
             Some(Submit::Reply(reply)) => self.send(Some(reply)),
@@ -665,11 +677,13 @@ impl App {
             Some(Submit::Request(request)) => self.change(Some(request)),
             Some(Submit::Vault(name)) => {
                 let project = self.model.project().name.clone();
-                match vault::note(&self.env, &project, &name) {
-                    Some(file) => link::open(&self.env, file.display().to_string()),
-                    None => {
-                        self.model
-                            .noted(&project, Note::Hint(vault::missing(&name)));
+                match vault::listing(&self.env, &project) {
+                    Ok((notes, index)) => {
+                        let open = self.model.open_vault_note(&name, notes, index.as_deref());
+                        self.read(open);
+                    }
+                    Err(error) => {
+                        self.model.noted(&project, Note::Failed(error));
                     }
                 }
             }
