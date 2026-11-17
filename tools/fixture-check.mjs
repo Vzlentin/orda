@@ -102,6 +102,7 @@ try {
 				"knowledge/thread-9.jsonl",
 				"knowledge/thread-10.jsonl",
 				"knowledge/thread-12.jsonl",
+				"knowledge/thread-9-logged.jsonl",
 			],
 			schema: P.ThreadMessages,
 			unwrap: "reply",

@@ -2047,7 +2047,7 @@ Benoit  12 Nov 10:45
 user  13 Nov 13:20  draft               
   Double loyalty points in May?         
                                         
-+ add · esc back                        
+t you said · r reply · + add · esc back 
 ```
 
 ## Thread (100 columns)
@@ -2061,7 +2061,7 @@ user  13 Nov 13:20  draft
  user  13 Nov 13:20  draft                                                                          
    Double loyalty points in May?                                                                    
                                                                                                     
- + add · esc back                                                                                   
+ t you said · r reply · + add · esc back                                                            
 ```
 
 ## Thread (160 columns)
@@ -2075,7 +2075,7 @@ user  13 Nov 13:20  draft
  user  13 Nov 13:20  draft                                                                                                                                      
    Double loyalty points in May?                                                                                                                                
                                                                                                                                                                 
- + add · esc back                                                                                                                                               
+ t you said · r reply · + add · esc back                                                                                                                        
 ```
 
 ## Add to thread (40 columns)
@@ -2109,6 +2109,123 @@ Sam            Checks each push to main.
                                                                                                                                                                 
                                                                                                                                                                 
  ↑↓ select · enter add · esc back                                                                                                                               
+```
+
+## Your message (40 columns)
+
+```text
+thread  Benoit · double loyalty         
+                                        
+Benoit  12 Nov 10:45                    
+  Sales start at J+1 and end at J+35.   
+                                        
+user  13 Nov 13:20  draft               
+  Double loyalty points in May?         
+you  Yes, in May.                       
+     Only with the loyalty card.        
+```
+
+## Your message (100 columns)
+
+```text
+ thread  Benoit · double loyalty                                                                    
+                                                                                                    
+ Benoit  12 Nov 10:45                                                                               
+   Sales start at J+1 and end at J+35.                                                              
+                                                                                                    
+ user  13 Nov 13:20  draft                                                                          
+   Double loyalty points in May?                                                                    
+ you  Yes, in May.                                                                                  
+      Only with the loyalty card.                                                                   
+```
+
+## Your message (160 columns)
+
+```text
+ thread  Benoit · double loyalty                                                                                                                                
+                                                                                                                                                                
+ Benoit  12 Nov 10:45                                                                                                                                           
+   Sales start at J+1 and end at J+35.                                                                                                                          
+                                                                                                                                                                
+ user  13 Nov 13:20  draft                                                                                                                                      
+   Double loyalty points in May?                                                                                                                                
+ you  Yes, in May.                                                                                                                                              
+      Only with the loyalty card.                                                                                                                               
+```
+
+## Their message (40 columns)
+
+```text
+thread  Benoit · double loyalty         
+                                        
+Benoit  12 Nov 10:45                    
+  Sales start at J+1 and end at J+35.   
+                                        
+user  13 Nov 13:20  draft               
+  Double loyalty points in May?         
+Benoit  Yes, from May 1.                
+        The loyalty team knows.         
+```
+
+## Their message (100 columns)
+
+```text
+ thread  Benoit · double loyalty                                                                    
+                                                                                                    
+ Benoit  12 Nov 10:45                                                                               
+   Sales start at J+1 and end at J+35.                                                              
+                                                                                                    
+ user  13 Nov 13:20  draft                                                                          
+   Double loyalty points in May?                                                                    
+ Benoit  Yes, from May 1.                                                                           
+         The loyalty team knows.                                                                    
+```
+
+## Their message (160 columns)
+
+```text
+ thread  Benoit · double loyalty                                                                                                                                
+                                                                                                                                                                
+ Benoit  12 Nov 10:45                                                                                                                                           
+   Sales start at J+1 and end at J+35.                                                                                                                          
+                                                                                                                                                                
+ user  13 Nov 13:20  draft                                                                                                                                      
+   Double loyalty points in May?                                                                                                                                
+ Benoit  Yes, from May 1.                                                                                                                                       
+         The loyalty team knows.                                                                                                                                
+```
+
+## Pick who said it (40 columns)
+
+```text
+thread  Sam, Benoit · send window       
+                                        
+Benoit                                  
+Sam            Checks each push to main.
+                                        
+↑↓ select · enter pick · esc back       
+```
+
+## Pick who said it (100 columns)
+
+```text
+ thread  Sam, Benoit · send window                                                                  
+                                                                                                    
+ Benoit                                                                                             
+ Sam                                                                      Checks each push to main. 
+                                                                                                    
+ ↑↓ select · enter pick · esc back                                                                  
+```
+
+## Pick who said it (160 columns)
+
+```text
+ thread  Sam, Benoit · send window                                                                                                                              
+                                                                                                                                                                
+ Benoit                                                                                                                                                         
+ Sam                                                                                                                                  Checks each push to main. 
+                                                                                                                                                                
+ ↑↓ select · enter pick · esc back                                                                                                                              
 ```
 
 ## Source (40 columns)

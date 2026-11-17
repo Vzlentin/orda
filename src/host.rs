@@ -15,10 +15,10 @@ use crate::env::{self, Env};
 use crate::model::agent::{Answer, Seen, Target, Task};
 use crate::model::parley::Said;
 use crate::model::{AgentState, Mark, Serves};
-use crate::project::{
-    self, AskWrite, Decision, Held, ParleyAsks, Store, StoreParley, ThreadMessages,
-};
+use crate::project::{AskWrite, ParleyAsks, Store, StoreParley, ThreadMessages};
 use crate::workflows::Id;
+
+pub mod store;
 
 /// The version of the protocol that Orda was written for. Orda sends it in `hello`, and goes on with a host of another
 /// version.
@@ -801,81 +801,6 @@ pub fn watch_project(env: &Env, project: &str) -> Result<(Connection, Store), Er
     let store = connection.request(&json!({ "type": "watch-project" }))?;
 
     Ok((connection, store))
-}
-
-/// Approves or drops the held action `id`, from a `held` that closes after its reply, and gives the held action.
-pub fn held(env: &Env, project: &str, id: u64, decision: Decision) -> Result<Held, Error> {
-    Connection::open(env, project)?.request(&json!({
-        "type": "held",
-        "action": decision,
-        "caller": CALLER,
-        "id": id,
-    }))
-}
-
-/// Marks the message out `message` with `state`, from a `message mark` that closes after its reply, and gives the
-/// message.
-pub fn mark(
-    env: &Env,
-    project: &str,
-    message: u64,
-    state: project::MessageMark,
-) -> Result<project::Message, Error> {
-    Connection::open(env, project)?.request(&json!({
-        "type": "message",
-        "action": "mark",
-        "caller": CALLER,
-        "message": message,
-        "state": state,
-    }))
-}
-
-/// Makes `change` to a rule, from a `rule` request that closes after its reply, and gives the rule, for a delete the
-/// rule as it was.
-pub fn rule(
-    env: &Env,
-    project: &str,
-    change: &project::RuleChange,
-) -> Result<project::Rule, Error> {
-    let mut request = json!(change);
-    request["type"] = json!("rule");
-    request["caller"] = json!(CALLER);
-
-    Connection::open(env, project)?.request(&request)
-}
-
-/// Adds the person `name`, from a `person add` that closes after its reply, and gives the person.
-pub fn person_add(env: &Env, project: &str, name: &str) -> Result<project::Person, Error> {
-    Connection::open(env, project)?.request(&json!({
-        "type": "person",
-        "action": "add",
-        "caller": CALLER,
-        "name": name,
-    }))
-}
-
-/// Starts a thread on `topic` with `persons`, from a `thread add` that closes after its reply, and gives the thread.
-pub fn thread_add(
-    env: &Env,
-    project: &str,
-    topic: &str,
-    persons: &[u64],
-) -> Result<project::Thread, Error> {
-    Connection::open(env, project)?.request(&json!({
-        "type": "thread", "action": "add", "caller": CALLER, "topic": topic, "persons": persons,
-    }))
-}
-
-/// Adds the person `person` to the thread `id`, from a `thread join` that closes after its reply, and gives the thread.
-pub fn thread_join(
-    env: &Env,
-    project: &str,
-    id: u64,
-    person: u64,
-) -> Result<project::Thread, Error> {
-    Connection::open(env, project)?.request(&json!({
-        "type": "thread", "action": "join", "caller": CALLER, "id": id, "person": person,
-    }))
 }
 
 /// The thread `id` and its messages, from a `thread read` that closes after its reply.

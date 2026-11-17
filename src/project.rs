@@ -15,19 +15,28 @@ use crate::model::agent::{Note, Noted, Target};
 use crate::watch::{Link, Outbox, Report, Watcher};
 
 /// Who said or wrote something: a person, or the user.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(try_from = "AuthorLine")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(try_from = "AuthorLine", into = "AuthorLine")]
 pub enum Author {
     Person(u64),
     User,
 }
 
 /// An author as the host writes it: the ID of a person, or `"user"`.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(untagged)]
 enum AuthorLine {
     Id(u64),
     Text(String),
+}
+
+impl From<Author> for AuthorLine {
+    fn from(author: Author) -> AuthorLine {
+        match author {
+            Author::Person(id) => AuthorLine::Id(id),
+            Author::User => AuthorLine::Text("user".to_owned()),
+        }
+    }
 }
 
 impl TryFrom<AuthorLine> for Author {
@@ -607,6 +616,12 @@ pub enum Request {
     Thread { topic: String, persons: Vec<u64> },
     /// Add the person `person` to the thread `id`.
     Join { id: u64, person: u64 },
+    /// Log `text` by `from` in the thread `thread` as a final message.
+    Log {
+        thread: u64,
+        from: Author,
+        text: String,
+    },
 }
 
 /// The thread that a `thread add` of `project` started.
@@ -616,24 +631,31 @@ pub struct AddedThread {
     pub thread: Thread,
 }
 
+/// The thread `thread` of `project`, where a `message log` added a message.
+#[derive(Debug)]
+pub struct LoggedMessage {
+    pub project: String,
+    pub thread: u64,
+}
+
 /// Sends `request` to the host of `project`, and waits for its reply. An error goes to `sender` as a failed note. A
-/// started thread goes to `sender` as an `AddedThread`, so that it opens, and another success sends nothing: the event
-/// of the watch brings the change.
-pub fn send<M: From<Noted> + From<AddedThread>>(
+/// started thread goes to `sender` as an `AddedThread`, so that it opens, a logged message as a `LoggedMessage`, so
+/// that its thread reads again, and another success sends nothing: the event of the watch brings the change.
+pub fn send<M: From<Noted> + From<AddedThread> + From<LoggedMessage>>(
     env: &Env,
     project: String,
     request: Request,
     sender: &Sender<M>,
 ) {
     let error = match request {
-        Request::Held(id, decision) => host::held(env, &project, id, decision).err(),
-        Request::Mark(id, mark) => host::mark(env, &project, id, mark).err(),
-        Request::Rule(change) => host::rule(env, &project, &change).err(),
+        Request::Held(id, decision) => host::store::held(env, &project, id, decision).err(),
+        Request::Mark(id, mark) => host::store::mark(env, &project, id, mark).err(),
+        Request::Rule(change) => host::store::rule(env, &project, &change).err(),
         Request::End { slug, status } => host::end_parley(env, &project, &slug, status).err(),
         Request::Stop(target) => host::stop(env, &project, host::CLI, &target).err(),
-        Request::Person { name } => host::person_add(env, &project, &name).err(),
+        Request::Person { name } => host::store::person_add(env, &project, &name).err(),
         Request::Thread { topic, persons } => {
-            match host::thread_add(env, &project, &topic, &persons) {
+            match host::store::thread_add(env, &project, &topic, &persons) {
                 Ok(thread) => {
                     // The send fails only when the app ended, and then no one waits for the result.
                     let _ = sender.send(M::from(AddedThread { project, thread }));
@@ -642,7 +664,17 @@ pub fn send<M: From<Noted> + From<AddedThread>>(
                 Err(error) => Some(error),
             }
         }
-        Request::Join { id, person } => host::thread_join(env, &project, id, person).err(),
+        Request::Join { id, person } => host::store::thread_join(env, &project, id, person).err(),
+        Request::Log { thread, from, text } => {
+            match host::store::message_log(env, &project, thread, from, &text) {
+                Ok(_) => {
+                    // The send fails only when the app ended, and then no one waits for the result.
+                    let _ = sender.send(M::from(LoggedMessage { project, thread }));
+                    return;
+                }
+                Err(error) => Some(error),
+            }
+        }
     };
 
     if let Some(error) = error {

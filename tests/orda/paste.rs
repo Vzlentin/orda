@@ -1,6 +1,6 @@
 use orda::app::{App, Flow};
-use orda::model::field::{Field, one_line};
-use orda::model::{Edit, View};
+use orda::model::View;
+use orda::model::field::{clean, one_line};
 use orda::views::field::lines;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::text::Text;
@@ -31,9 +31,7 @@ fn paste(app: &mut App, text: &str) -> Flow {
 /// The rows of the field of `text` with the prompt `you said`, in `width` columns and at most `room` rows, as a
 /// terminal draws them.
 fn field_rows(text: &str, width: u16, room: usize) -> Vec<String> {
-    let mut field = Field::default();
-    field.paste(text);
-    let lines = lines("you said", &field, usize::from(width), room);
+    let lines = lines("you said", &clean(text), usize::from(width), room);
     let height = u16::try_from(lines.len()).unwrap();
 
     let mut terminal = terminal(width, height);
@@ -42,20 +40,11 @@ fn field_rows(text: &str, width: u16, room: usize) -> Vec<String> {
 }
 
 #[test]
-fn a_field_keeps_the_line_breaks_of_a_paste_and_drops_the_control_characters() {
-    let mut field = Field::default();
-    field.paste("one\r\ntwo\rthree\nfour\tfive\x1b[A\x03");
-
-    assert_eq!(field.text(), "one\ntwo\nthree\nfour five[A");
+fn a_paste_in_a_field_keeps_its_line_breaks_and_drops_the_control_characters() {
     assert_eq!(
-        field.lines().collect::<Vec<_>>(),
-        ["one", "two", "three", "four five[A"]
+        clean("one\r\ntwo\rthree\nfour\tfive\x1b[A\x03"),
+        "one\ntwo\nthree\nfour five[A"
     );
-
-    field.edit(Edit::Erase);
-    field.edit(Edit::Type('!'));
-    assert_eq!(field.text(), "one\ntwo\nthree\nfour five[!");
-    assert_eq!(Field::default().lines().collect::<Vec<_>>(), [""]);
 }
 
 #[test]

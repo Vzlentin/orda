@@ -1,4 +1,5 @@
-//! The frame of every view: the top line, the view, and the key line on the last line. Views do no I/O.
+//! The frame of every view: the top line, the view, and the key line on the last line, or in its place the field of
+//! a message, which grows up from it. Views do no I/O.
 
 pub mod agent;
 mod boxes;
@@ -146,6 +147,8 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     frame.render_widget(top, Rect::new(x, area.y, width, 1));
     frame.render_widget(right.right_aligned(), Rect::new(x, area.y, width, 1));
 
+    // The rows of the key line, and of the field above it, which the body gives up.
+    let mut above = 0;
     if area.height > 1 {
         let notice = match (model.view(), model.host()) {
             (View::Store(view), _)
@@ -163,21 +166,31 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             Note::Failed(error) => (error.as_str(), ERROR),
         });
         let alert = note.or(model.alert().map(|alert| (alert, ERROR)));
-        let keys = match (model.draft(), alert, notice) {
-            (Some(draft), ..) => draft_line(draft, usize::from(width)),
-            (None, Some((text, color)), _) => {
-                Line::styled(tail(text, usize::from(width)), Style::new().fg(color))
-            }
-            (None, None, Some(notice)) => {
-                Line::styled(format!("{keys} · {notice}"), Style::new().fg(MUTED))
-            }
-            (None, None, None) => Line::styled(keys, Style::new().fg(MUTED)),
+        let rows = match (model.draft(), alert, notice) {
+            (Some(draft), ..) => draft_rows(draft, area),
+            (None, Some((text, color)), _) => vec![Line::styled(
+                tail(text, usize::from(width)),
+                Style::new().fg(color),
+            )],
+            (None, None, Some(notice)) => vec![Line::styled(
+                format!("{keys} · {notice}"),
+                Style::new().fg(MUTED),
+            )],
+            (None, None, None) => vec![Line::styled(keys, Style::new().fg(MUTED))],
         };
+        above = u16::try_from(rows.len().saturating_sub(1)).unwrap_or(0);
+        let first = area.bottom() - 1 - above;
 
-        frame.render_widget(keys, Rect::new(x, area.bottom() - 1, width, 1));
+        for (line, y) in rows.into_iter().zip(first..area.bottom()) {
+            frame.render_widget(line, Rect::new(x, y, width, 1));
+        }
     }
 
     if let Some(body) = body(area) {
+        let body = Rect {
+            height: body.height.saturating_sub(above),
+            ..body
+        };
         match model.view() {
             View::Home => home::draw(frame, body, model, wide),
             View::Library(library) => library::draw(frame, body, model, library, wide),
@@ -302,6 +315,20 @@ fn body(area: Rect) -> Option<Rect> {
 /// gives no room.
 pub fn parley_size(terminal: Size) -> ViewSize {
     body(Rect::from((Position::ORIGIN, terminal))).map_or_else(ViewSize::default, parley::room)
+}
+
+/// The rows of `draft` in the frame of `area`, in the width of the frame. A draft that keeps line breaks gives the
+/// rows of `field::lines`: at most half of the rows of the body and the key line, and at least one. Another draft
+/// gives its draft line.
+fn draft_rows(draft: &Draft, area: Rect) -> Vec<Line<'static>> {
+    let width = usize::from(inner(area).width);
+
+    if draft.to.keeps_breaks() {
+        let room = body(area).map_or(1, |body| usize::from(body.height).div_ceil(2));
+        field::lines(&draft.prompt, &draft.text, width, room)
+    } else {
+        vec![draft_line(draft, width)]
+    }
 }
 
 /// The draft line in `width` columns: its prompt in the muted color, two spaces, and its text. A text that does not fit

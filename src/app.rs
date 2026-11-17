@@ -28,7 +28,7 @@ use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, View};
 use crate::pi::{self, Looked};
 use crate::preview::{self, Folder, Outlined, Previewed, Ran};
-use crate::project::{self, AddedThread, ReadThread, Request, Store};
+use crate::project::{self, AddedThread, LoggedMessage, ReadThread, Request, Store};
 use crate::projects::{self, Error};
 use crate::queue::Queue;
 use crate::runs::{self, Ask, Logged, Opened, Read, Reader};
@@ -85,6 +85,14 @@ pub enum Message {
     Checked(Checked),
     /// A thread that a `thread add` started.
     Added(AddedThread),
+    /// A thread where a `message log` added a message.
+    Said(LoggedMessage),
+}
+
+impl From<LoggedMessage> for Message {
+    fn from(logged: LoggedMessage) -> Message {
+        Message::Said(logged)
+    }
 }
 
 impl From<AddedThread> for Message {
@@ -397,6 +405,7 @@ impl App {
                     pi::launch(self.env.clone(), project, pick, self.sender.clone());
                 }
             }
+            Some(Action::Heard) => self.model.reply(),
             Some(Action::Add) => self.model.add(),
             Some(Action::Remove) => {
                 let open = self.model.remove_from_chain();
@@ -741,6 +750,12 @@ impl App {
                 }
                 Message::Added(added) => {
                     let open = self.model.added_thread(&added.project, &added.thread);
+                    let took = open.is_some();
+                    self.read(open);
+                    took
+                }
+                Message::Said(logged) => {
+                    let open = self.model.message_logged(&logged.project, logged.thread);
                     let took = open.is_some();
                     self.read(open);
                     took

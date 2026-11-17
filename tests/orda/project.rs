@@ -369,14 +369,14 @@ fn each_request_sends_its_line_and_parses_its_reply() {
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
     let env = sandbox.env(&sandbox.home);
 
-    let held = host::held(&env, "orda", 1, Decision::Approve).unwrap();
+    let held = host::store::held(&env, "orda", 1, Decision::Approve).unwrap();
     assert_eq!((held.id, held.state), (1, HeldState::Approved));
-    host::held(&env, "orda", 1, Decision::Drop).unwrap();
+    host::store::held(&env, "orda", 1, Decision::Drop).unwrap();
 
-    let message = host::mark(&env, "orda", 17, MessageMark::Sent).unwrap();
+    let message = host::store::mark(&env, "orda", 17, MessageMark::Sent).unwrap();
     assert_eq!((message.id, message.state), (17, MessageState::Sent));
-    host::mark(&env, "orda", 17, MessageMark::Draft).unwrap();
-    host::mark(&env, "orda", 17, MessageMark::Dropped).unwrap();
+    host::store::mark(&env, "orda", 17, MessageMark::Draft).unwrap();
+    host::store::mark(&env, "orda", 17, MessageMark::Dropped).unwrap();
 
     let read = host::read_thread(&env, "orda", 8).unwrap();
     assert_eq!(read.thread.topic, "brand");
@@ -430,11 +430,11 @@ fn each_request_gives_its_error_reply() {
 
     let failed = |error: &str| Error::Failed(error.to_owned());
     assert_eq!(
-        host::held(&env, "orda", 1, Decision::Approve).unwrap_err(),
+        host::store::held(&env, "orda", 1, Decision::Approve).unwrap_err(),
         failed("Unknown held action: 1")
     );
     assert_eq!(
-        host::mark(&env, "orda", 16, MessageMark::Sent).unwrap_err(),
+        host::store::mark(&env, "orda", 16, MessageMark::Sent).unwrap_err(),
         failed("Message 16 is a message in: only a message out has a mark")
     );
     assert_eq!(

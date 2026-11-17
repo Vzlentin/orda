@@ -294,3 +294,29 @@ fn the_line_goes_when_an_event_says_that_the_action_is_no_longer_held() {
 
     assert_eq!(keys(app.model())[0], HomeKey::Message(18));
 }
+
+#[test]
+fn a_sent_message_that_orda_logged_has_no_line_and_one_of_an_agent_has_one() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = start(&sandbox);
+
+    let sent = |id: u64, by: &str| {
+        json!({
+            "id": id, "thread": 8, "from": "user", "direction": "out", "at": 1_794_575_549_013_u64,
+            "text": "Own brand C+P.", "by": by, "state": "sent"
+        })
+    };
+    push(
+        &host,
+        json!({ "threads": [{
+            "id": 8, "topic": "own brand", "persons": [1], "last": 1_794_575_549_013_u64,
+            "waits": [sent(30, "orda"), sent(31, "7f3a9c01")]
+        }] }),
+    );
+    wait_until(&mut app, "the sent message of the agent", |model| {
+        keys(model).contains(&HomeKey::Message(31))
+    });
+
+    assert!(!keys(app.model()).contains(&HomeKey::Message(30)));
+    assert!(!keys(app.model()).contains(&HomeKey::Message(17)));
+}

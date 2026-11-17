@@ -10,7 +10,7 @@ use super::store::{StoreLine, Wait};
 use super::todo::{Todo, sort};
 use super::wiki::structure::Break;
 use super::{Agent, AgentState, Mark, Model, Role, Run, State};
-use crate::host::VERSION;
+use crate::host::{CALLER, VERSION};
 use crate::project::{MessageState, Rule};
 use crate::watch::Link;
 
@@ -361,7 +361,8 @@ impl Model {
     /// The lines of home: the degraded states of the host, the held actions, the open rules, the line of the notes that
     /// break the structure of the vault when one does, the contracts with their places, then the drafts, the agents but
     /// an idle khan that asks an open ask, the open parleys that no kurultai asks, the open asks with no parley, the
-    /// runs, the sent messages and the todos, those that need you first, each in their order.
+    /// runs, the sent messages but those that Orda logged, and the todos, those that need you first, each in their
+    /// order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let agents = self
             .agents()
@@ -378,6 +379,7 @@ impl Model {
             .chain(self.runs().iter().map(HomeLine::Run))
             .chain(
                 self.waits(MessageState::Sent)
+                    .filter(|wait| wait.message.by != CALLER)
                     .map(StoreLine::Sent)
                     .map(HomeLine::Store),
             )

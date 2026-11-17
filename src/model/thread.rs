@@ -1,6 +1,7 @@
-//! The thread view, with the messages of a thread that a read gives, the list of `+` of the persons to add to it, and
-//! the open of a thread that a `thread add` started; and the view of the source of a rule, with its message from the
-//! read of the thread of the rule, each with the view that it goes back to.
+//! The thread view, with the messages of a thread that a read gives, its list of persons: those to add to it with `+`,
+//! or those of the thread to pick the author of a message with `r`, and the open of a thread that a `thread add`
+//! started; and the view of the source of a rule, with its message from the read of the thread of the rule, each with
+//! the view that it goes back to.
 
 use super::agent::Note;
 use super::knowledge::{Knowledge, StoreView};
@@ -9,7 +10,7 @@ use super::note_walk::NoteView;
 use super::read::Read;
 use super::store::thread_title;
 use super::{Model, Open, View, step};
-use crate::project::{Message, Person, Rule, Thread, ThreadMessages};
+use crate::project::{Author, Message, Person, Rule, Thread, ThreadMessages};
 
 /// The hint of `+` on a thread that has every person of the store.
 const NO_PERSON: &str = "no person to add";
@@ -23,20 +24,31 @@ pub enum ThreadAbove {
     Note(Box<NoteView>),
 }
 
-/// The thread view: the thread `thread`, with its title from the store, the read of its messages, and the list of `+`
-/// while it is open.
+/// The thread view: the thread `thread`, with its title from the store, the read of its messages, and its list of
+/// persons while it is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ThreadView {
     pub above: ThreadAbove,
     pub thread: u64,
     pub title: String,
     pub read: Read<ThreadMessages>,
-    pub joining: Option<Joining>,
+    pub list: Option<PersonList>,
 }
 
-/// The list of `+` of the thread view, with the ID of the person of its cursor: none until an arrow moves it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Joining {
+/// What the list of persons of the thread view picks a person for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purpose {
+    /// The list of `+`: the person to add to the thread.
+    Join,
+    /// The list of `r`: the person of the thread who said a message.
+    Author,
+}
+
+/// The list of persons of the thread view, with what it picks for, and the ID of the person of its cursor: none until
+/// an arrow moves it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PersonList {
+    pub purpose: Purpose,
     pub cursor: Option<u64>,
 }
 
@@ -65,7 +77,7 @@ impl Model {
             thread,
             title,
             read: Read::Reading,
-            joining: None,
+            list: None,
         })));
 
         Open::Thread(thread)
@@ -98,23 +110,24 @@ impl Model {
     }
 
     /// The thread view, while it is the view.
-    fn thread_view(&self) -> Option<&ThreadView> {
+    pub(super) fn thread_view(&self) -> Option<&ThreadView> {
         match &self.view {
             View::Store(view) => view.thread(),
             _ => None,
         }
     }
 
-    fn thread_view_mut(&mut self) -> Option<&mut ThreadView> {
+    pub(super) fn thread_view_mut(&mut self) -> Option<&mut ThreadView> {
         match &mut self.view {
             View::Store(view) => view.thread_mut(),
             _ => None,
         }
     }
 
-    /// The persons of the store that the thread of `view` does not have, in the order of the people. The persons of the
-    /// thread are those of the store, else those of its read, before the store has the thread.
-    fn joinable(&self, view: &ThreadView) -> Vec<&Person> {
+    /// The persons of the store for `purpose` on the thread of `view`, in the order of the people: for `Join` those
+    /// that the thread does not have, and for `Author` those that it has. The persons of the thread are those of the
+    /// store, else those of its read, before the store has the thread. With neither, no person is of the thread.
+    pub(super) fn persons_for(&self, view: &ThreadView, purpose: Purpose) -> Vec<&Person> {
         let stored = self.store.watched().and_then(|store| {
             store
                 .threads
@@ -127,45 +140,65 @@ impl Model {
             Read::Reading | Read::Failed(_) => None,
         };
         let persons = stored.or(read);
+        let has = |person: &Person| persons.is_some_and(|persons| persons.contains(&person.id));
 
         self.people()
             .map(|line| line.person)
-            .filter(|person| persons.is_none_or(|persons| !persons.contains(&person.id)))
+            .filter(|person| match purpose {
+                Purpose::Join => !has(person),
+                Purpose::Author => has(person),
+            })
             .collect()
     }
 
-    /// The list of `+` of `view` while it is open: the persons to add, and the index of its cursor among them, on the
+    /// The list of persons of `view` while it is open: its persons, and the index of its cursor among them, on the
     /// first one when its person is not in the list.
-    pub fn join_list(&self, view: &ThreadView) -> Option<(Vec<&Person>, usize)> {
-        let cursor = view.joining.as_ref()?.cursor;
-        let persons = self.joinable(view);
+    pub fn person_list(&self, view: &ThreadView) -> Option<(Vec<&Person>, usize)> {
+        let list = view.list.as_ref()?;
+        let persons = self.persons_for(view, list.purpose);
         let at = persons
             .iter()
-            .position(|person| Some(person.id) == cursor)
+            .position(|person| Some(person.id) == list.cursor)
             .unwrap_or(0);
 
         Some((persons, at))
     }
 
-    /// `+` on the thread view: opens the list of the persons to add to its thread, with the cursor on the first one. A
-    /// thread that has every person gives a hint. It does nothing elsewhere and while the list is open.
-    fn open_join(&mut self) {
-        let Some(view) = self.thread_view().filter(|view| view.joining.is_none()) else {
-            return;
-        };
-
-        if self.joinable(view).is_empty() {
-            self.note = Some(Note::Hint(NO_PERSON.to_owned()));
-        } else if let Some(view) = self.thread_view_mut() {
-            view.joining = Some(Joining::default());
+    /// Opens the list of persons for `purpose` on the thread view, with the cursor on the first one.
+    pub(super) fn open_list(&mut self, purpose: Purpose) {
+        if let Some(view) = self.thread_view_mut() {
+            view.list = Some(PersonList {
+                purpose,
+                cursor: None,
+            });
         }
     }
 
-    /// The arrows on the thread view: move the cursor of the list of `+` to the person above or below, if there is one.
-    pub(super) fn move_join(&mut self, to: Move) {
+    /// The thread view while its list of persons is closed.
+    pub(super) fn closed_thread(&self) -> Option<&ThreadView> {
+        self.thread_view().filter(|view| view.list.is_none())
+    }
+
+    /// `+` on the thread view: opens the list of the persons to add to its thread. A thread that has every person gives
+    /// a hint. It does nothing elsewhere and while a list is open.
+    fn open_join(&mut self) {
+        let Some(view) = self.closed_thread() else {
+            return;
+        };
+
+        if self.persons_for(view, Purpose::Join).is_empty() {
+            self.note = Some(Note::Hint(NO_PERSON.to_owned()));
+        } else {
+            self.open_list(Purpose::Join);
+        }
+    }
+
+    /// The arrows on the thread view: move the cursor of its list of persons to the person above or below, if there is
+    /// one.
+    pub(super) fn move_person(&mut self, to: Move) {
         let Some(person) = self
             .thread_view()
-            .and_then(|view| self.join_list(view))
+            .and_then(|view| self.person_list(view))
             .and_then(|(persons, at)| {
                 step(at, to)
                     .and_then(|at| persons.get(at))
@@ -175,26 +208,30 @@ impl Model {
             return;
         };
 
-        if let Some(joining) = self
-            .thread_view_mut()
-            .and_then(|view| view.joining.as_mut())
-        {
-            joining.cursor = Some(person);
+        if let Some(list) = self.thread_view_mut().and_then(|view| view.list.as_mut()) {
+            list.cursor = Some(person);
         }
     }
 
-    /// `enter` on the thread view: closes the list of `+`, and gives the add of the person of its cursor to the thread.
-    /// The event of the store brings the change. It gives nothing while the list is closed.
-    pub(super) fn join(&mut self) -> Option<Open> {
-        let (persons, at) = self.join_list(self.thread_view()?)?;
-        let person = persons.get(at).map(|person| person.id);
+    /// `enter` on the thread view: closes its list of persons, and acts on the person of its cursor. The list of `+`
+    /// gives the add of the person to the thread, and the event of the store brings the change. The list of `r` opens
+    /// the field of a message of the person. It gives nothing while the list is closed.
+    pub(super) fn pick(&mut self) -> Option<Open> {
+        let (persons, at) = self.person_list(self.thread_view()?)?;
+        let person = persons
+            .get(at)
+            .map(|person| (person.id, person.name.clone()));
         let view = self.thread_view_mut()?;
-        view.joining = None;
+        let (id, purpose) = (view.thread, view.list.take()?.purpose);
+        let (person, name) = person?;
 
-        Some(Open::Join {
-            id: view.thread,
-            person: person?,
-        })
+        match purpose {
+            Purpose::Join => Some(Open::Join { id, person }),
+            Purpose::Author => {
+                self.open_message(id, Author::Person(person), &name);
+                None
+            }
+        }
     }
 
     /// Opens the view of the source of `rule` above `knowledge`, and gives the read of the thread of the rule. A rule with a
@@ -217,7 +254,7 @@ impl Model {
     }
 
     /// The view of the store that shows, while `project` is the selected project.
-    fn shown_store(&mut self, project: &str) -> Option<&mut StoreView> {
+    pub(super) fn shown_store(&mut self, project: &str) -> Option<&mut StoreView> {
         if project != self.project().name {
             return None;
         }

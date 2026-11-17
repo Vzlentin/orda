@@ -14,6 +14,7 @@ pub mod library;
 pub mod log;
 pub mod lone;
 pub mod map;
+pub mod message;
 pub mod new;
 pub mod note_walk;
 pub mod parley;

@@ -29,8 +29,10 @@ pub enum Action {
     Edit(Edit),
     /// Open the agent of the agent view, or of the line of the cursor of home, in Pi.
     Pi,
-    /// Answer the line of the cursor of home.
+    /// Answer the line of the cursor of home, or open the field of a message that you said on the thread view.
     Answer,
+    /// Open the field of a message that a person of the thread said on the thread view.
+    Heard,
     /// Open the new screen from home, or the edit field of the topic of a new thread with a person.
     New,
     /// Send the draft line, or in the parley view confirm the read-back or open the new screen on the contract.
@@ -100,7 +102,8 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 /// always give their action.
 /// On the filter line and the work item line, a character types and `backspace` erases. In the parley view, `enter`
 /// submits, `1` to `9` select a project, and another character answers. Else `q` quits, `1` to `9` select a project,
-/// `/` opens the filter line, `o` opens an agent in Pi, `t` answers, `n` opens the new screen or starts a thread with a
+/// `/` opens the filter line, `o` opens an agent in Pi, `t` answers or logs what you said in a thread, `r` logs what
+/// a person said in a thread, `n` opens the new screen or starts a thread with a
 /// person, `R` runs the workflow of the map before a run, `+` and `-` add a workflow to its chain and remove its last
 /// one, `+` adds a person to a thread, `m` sets the model of a
 /// role, `p` and `e` open a prompt and a script or the note of a person in the editor, `s` saves the changes, `y`,
@@ -173,6 +176,7 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('/'), Mode::Commands) => Some(Action::Filter),
         (KeyCode::Char('o'), Mode::Commands) => Some(Action::Pi),
         (KeyCode::Char('t'), Mode::Commands) => Some(Action::Answer),
+        (KeyCode::Char('r'), Mode::Commands) => Some(Action::Heard),
         (KeyCode::Char('n'), Mode::Commands) => Some(Action::New),
         (KeyCode::Char('R'), Mode::Commands) => Some(Action::Run),
         (KeyCode::Char('+'), Mode::Commands) => Some(Action::Add),

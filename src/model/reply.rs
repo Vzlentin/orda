@@ -1,13 +1,13 @@
 //! The answers that Orda sends: to an agent with `input`, to a waiting run with `workflows resume`, or to an ask of the
-//! store. The draft line where you type one, the model of a role of a map before a run, the edit field of a rule, of
-//! a new person or of the topic of a new thread, and what `enter` on it gives: a reply, a write into the store, an
-//! open, a change of the store, or a note of the vault.
+//! store. The draft line where you type one, the model of a role of a map before a run, the edit field of a rule, of a
+//! new person, of the topic of a new thread or of a message of a thread, and what `enter` on it gives: a reply, a write
+//! into the store, an open, a change of the store, or a note of the vault.
 
 use super::agent::Target;
 use super::parley::{ParleyState, Sent, ViewSize};
 use super::{Answers, Model, Open, Place, View};
 use crate::host::{AskAnswer, AskRef};
-use crate::project::{Request, WriteKind};
+use crate::project::{Author, Request, WriteKind};
 
 /// The prompt of the draft of an answer to khan.
 const KHAN: &str = "khan";
@@ -46,6 +46,15 @@ pub enum To {
     Person,
     /// The edit field of the topic of a new thread with the person `person`.
     Thread { person: u64 },
+    /// The field of a message of `from` in the thread `thread`, which keeps the line breaks of a paste.
+    Message { thread: u64, from: Author },
+}
+
+impl To {
+    /// Whether the field of this recipient keeps the line breaks of its text: only the field of a message does.
+    pub fn keeps_breaks(&self) -> bool {
+        matches!(self, To::Message { .. })
+    }
 }
 
 /// The draft line: what it is for, the prompt before it, and its text.
@@ -106,10 +115,15 @@ impl Model {
     }
 
     /// `t` on home: on a waiting run, it opens a draft with its question as the prompt, and on an idle khan, a draft
-    /// with the prompt `khan`. On a parley and on an ask, it opens as `enter` does. It does nothing on another line,
-    /// outside home, and while a draft is open.
+    /// with the prompt `khan`. On a parley and on an ask, it opens as `enter` does. It does nothing on another line
+    /// and while a draft is open. On the thread view, it opens the field of a message that you said (see `said`), and
+    /// elsewhere it does nothing.
     pub fn answer(&mut self) -> Option<Open> {
-        if self.draft.is_some() || self.view != View::Home {
+        if self.draft.is_some() {
+            return None;
+        }
+        if self.view != View::Home {
+            self.said();
             return None;
         }
 
@@ -133,14 +147,15 @@ impl Model {
         None
     }
 
-    /// `enter` on the draft line: it closes the draft, and gives the answer to send. A draft of an answer or of a new
-    /// person whose text is blank sends nothing and stays open, and in the parley view a draft sends only while the
-    /// agent waits. The draft of a model closes, and gives the write of the model of its role (see `set_role`), the
-    /// edit field of a rule gives its change (see `submit_rule`), the edit field of a new person its `person add`, and
-    /// the edit field of a topic its `thread add` (see `submit_thread`).
-    /// A draft in the parley view marks the answer as sent in your own words, and makes the agent busy: the draft of an
-    /// ask gives its write (see `submit_own`), and another draft goes to the kurultai, and ends with the line of
-    /// `size`, the room of the view. With no draft, it is `enter` in the parley view (see `parley_enter`).
+    /// `enter` on the draft line: it closes the draft, and gives the answer to send. A draft of an answer, of a new
+    /// person or of a message whose text is blank sends nothing and stays open, and in the parley view a draft sends
+    /// only while the agent waits. The draft of a model closes, and gives the write of the model of its role (see
+    /// `set_role`), the edit field of a rule gives its change (see `submit_rule`), the edit field of a new person its
+    /// `person add`, and the edit field of a topic its `thread add` (see `submit_thread`), and the field of a message
+    /// its `message log`. A draft in the parley view marks the answer as sent in your own words, and makes the agent
+    /// busy: the draft of an ask gives its write (see `submit_own`), and another draft goes to the kurultai, and ends
+    /// with the line of `size`, the room of the view. With no draft, it is `enter` in the parley view (see
+    /// `parley_enter`).
     pub fn submit(&mut self, size: ViewSize) -> Option<Submit> {
         let Some(draft) = self.draft.as_ref() else {
             return self.parley_enter();
@@ -150,8 +165,10 @@ impl Model {
             _ => true,
         };
 
-        if matches!(draft.to, To::Answer(_) | To::Ask(_) | To::Person)
-            && (draft.text.trim().is_empty() || !waits)
+        if matches!(
+            draft.to,
+            To::Answer(_) | To::Ask(_) | To::Person | To::Message { .. }
+        ) && (draft.text.trim().is_empty() || !waits)
         {
             return None;
         }
@@ -174,6 +191,11 @@ impl Model {
                 name: draft.text.trim().to_owned(),
             })),
             To::Thread { person } => self.submit_thread(person, &draft.text).map(Submit::Request),
+            To::Message { thread, from } => Some(Submit::Request(Request::Log {
+                thread,
+                from,
+                text: draft.text.trim().to_owned(),
+            })),
         }
     }
 }

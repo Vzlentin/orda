@@ -6,17 +6,16 @@ use unicode_width::UnicodeWidthStr;
 
 use super::wrap::breaks;
 use super::{MUTED, TEXT};
-use crate::model::field::Field;
 
-/// The rows of `field` in `width` columns and at most `room` rows: `prompt` in the muted color, two spaces, then the
-/// text. Each line of the text wraps at spaces, and its rows hang under the start of the text. A field with more rows
-/// than `room` shows its last rows, with the prompt on the top row.
-pub fn lines(prompt: &str, field: &Field, width: usize, room: usize) -> Vec<Line<'static>> {
+/// The rows of the field of `text`, with `\n` between its lines, in `width` columns and at most `room` rows: `prompt`
+/// in the muted color, two spaces, then the text. Each line of the text wraps at spaces, and its rows hang under the
+/// start of the text. A field with more rows than `room` shows its last rows, with the prompt on the top row.
+pub fn lines(prompt: &str, text: &str, width: usize, room: usize) -> Vec<Line<'static>> {
     let lead = prompt.width() + 2;
     let columns = width.saturating_sub(lead).max(1);
 
-    let rows: Vec<&str> = field
-        .lines()
+    let rows: Vec<&str> = text
+        .split('\n')
         .flat_map(|line| {
             breaks(line, columns, columns)
                 .into_iter()

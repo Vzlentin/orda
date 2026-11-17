@@ -8,7 +8,7 @@ use orda::model::people::{note_name, note_text};
 use orda::model::thread::ThreadView;
 use orda::model::{Model, View};
 use orda::project::Person;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::Color;
 use serde_json::json;
 
@@ -443,21 +443,30 @@ fn plus_on_a_thread_lists_the_persons_not_in_it_and_enter_adds_one() {
     wait_until(&mut app, "the thread", |model| {
         shown_thread(model).is_some_and(|view| view.thread == 9 && view.read.ready().is_some())
     });
-    assert_eq!(trimmed(&app)[12], " + add · esc back");
+    assert_eq!(
+        trimmed(&app)[12],
+        " t you said · r reply · + add · esc back"
+    );
 
     press(&mut app, KeyCode::Char('+'));
     check_screens(&app, "Add to thread");
 
     // `esc` closes the list and keeps the thread.
     press(&mut app, KeyCode::Esc);
-    assert_eq!(trimmed(&app)[12], " + add · esc back");
+    assert_eq!(
+        trimmed(&app)[12],
+        " t you said · r reply · + add · esc back"
+    );
     assert_eq!(trimmed(&app)[0], " thread  Benoit · double loyalty");
 
     presses(
         &mut app,
         &[KeyCode::Char('+'), KeyCode::Down, KeyCode::Enter],
     );
-    assert_eq!(trimmed(&app)[12], " + add · esc back");
+    assert_eq!(
+        trimmed(&app)[12],
+        " t you said · r reply · + add · esc back"
+    );
     assert_eq!(
         thread_requests(&host, &mut app, "join", 1),
         [json!({ "type": "thread", "action": "join", "caller": "orda", "id": 9, "person": 1 })]
@@ -474,5 +483,150 @@ fn plus_on_a_thread_lists_the_persons_not_in_it_and_enter_adds_one() {
         app.model().note(),
         Some(&Note::Hint("no person to add".to_owned()))
     );
-    assert!(shown_thread(app.model()).is_some_and(|view| view.joining.is_none()));
+    assert!(shown_thread(app.model()).is_some_and(|view| view.list.is_none()));
+}
+
+/// Opens the thread `thread` of the person page of the line `line` of the people, through its link `links`, once
+/// its read came.
+fn open_thread_of(app: &mut App, line: usize, links: usize, thread: u64) {
+    open_person(app, line);
+    presses(app, &vec![KeyCode::Tab; links]);
+    press(app, KeyCode::Enter);
+    wait_until(app, "the thread", |model| {
+        shown_thread(model).is_some_and(|view| view.thread == thread && view.read.ready().is_some())
+    });
+}
+
+/// The `message` requests that `host` got.
+fn message_requests(host: &Host) -> Vec<serde_json::Value> {
+    host.requests()
+        .into_iter()
+        .filter(|request| request["type"] == "message")
+        .collect()
+}
+
+/// Pastes `text` in `app`, as a terminal with the bracketed paste gives it.
+fn paste(app: &mut App, text: &str) {
+    app.update(&Event::Paste(text.to_owned()));
+}
+
+#[test]
+fn t_on_a_thread_logs_what_you_said_as_sent_and_the_thread_reads_again() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = people_app(&sandbox, |env| env);
+    open_thread_of(&mut app, 0, 1, 9);
+
+    // `esc` closes the field and logs nothing.
+    press(&mut app, KeyCode::Char('t'));
+    assert_eq!(
+        app.model().draft().map(|draft| draft.prompt.as_str()),
+        Some("you")
+    );
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(trimmed(&app)[0], " thread  Benoit · double loyalty");
+    assert_eq!(message_requests(&host), Vec::<serde_json::Value>::new());
+
+    // A paste keeps its line breaks, and the field grows over the messages.
+    press(&mut app, KeyCode::Char('t'));
+    paste(&mut app, "Yes, in May.\r\nOnly with the loyalty card.");
+    check_screens(&app, "Your message");
+
+    // The thread reads again after the log, and shows the new message.
+    let fixtures = sandbox.dir("fixtures-host");
+    fs::copy(
+        fixture("knowledge/thread-9-logged.jsonl"),
+        fixtures.join("thread-9.jsonl"),
+    )
+    .unwrap();
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(
+        host.requests_of("message", &mut app, 1),
+        [json!({
+            "type": "message", "action": "log", "caller": "orda", "thread": 9, "from": "user",
+            "direction": "out", "state": "sent", "text": "Yes, in May.\nOnly with the loyalty card."
+        })]
+    );
+    wait_until(&mut app, "the thread read again", |model| {
+        shown_thread(model)
+            .and_then(|view| view.read.ready())
+            .is_some_and(|read| read.messages.len() == 3)
+    });
+    assert_eq!(thread_requests(&host, &mut app, "read", 2).len(), 2);
+}
+
+#[test]
+fn r_on_a_thread_of_one_person_opens_his_field_at_once_and_a_blank_text_stays_open() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = people_app(&sandbox, |env| env);
+    open_thread_of(&mut app, 0, 1, 9);
+
+    press(&mut app, KeyCode::Char('r'));
+    assert_eq!(
+        app.model().draft().map(|draft| draft.prompt.as_str()),
+        Some("Benoit")
+    );
+    presses(&mut app, &[KeyCode::Char(' '), KeyCode::Enter]);
+    assert!(
+        app.model().draft().is_some(),
+        "a blank text closes the field"
+    );
+
+    press(&mut app, KeyCode::Backspace);
+    paste(&mut app, "Yes, from May 1.\nThe loyalty team knows.");
+    check_screens(&app, "Their message");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        host.requests_of("message", &mut app, 1),
+        [json!({
+            "type": "message", "action": "log", "caller": "orda", "thread": 9, "from": 2,
+            "direction": "in", "text": "Yes, from May 1.\nThe loyalty team knows."
+        })]
+    );
+}
+
+#[test]
+fn r_on_a_thread_of_several_persons_lists_them_to_pick_who_said_it() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = people_app(&sandbox, |env| env);
+    open_thread_of(&mut app, 0, 2, 10);
+
+    press(&mut app, KeyCode::Char('r'));
+    assert_eq!(app.model().draft(), None);
+    check_screens(&app, "Pick who said it");
+
+    // While the list is open, `t`, `r` and `+` do nothing, and `esc` closes it.
+    presses(
+        &mut app,
+        &[KeyCode::Char('t'), KeyCode::Char('r'), KeyCode::Char('+')],
+    );
+    assert_eq!(app.model().draft(), None);
+    assert_eq!(trimmed(&app)[12], " ↑↓ select · enter pick · esc back");
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(
+        trimmed(&app)[12],
+        " t you said · r reply · + add · esc back"
+    );
+
+    // The persons come in the order of the people: Benoit, then Sam.
+    presses(
+        &mut app,
+        &[KeyCode::Char('r'), KeyCode::Down, KeyCode::Enter],
+    );
+    assert!(shown_thread(app.model()).is_some_and(|view| view.list.is_none()));
+    assert_eq!(
+        app.model().draft().map(|draft| draft.prompt.as_str()),
+        Some("Sam")
+    );
+    type_text(&mut app, "Every day.");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        host.requests_of("message", &mut app, 1),
+        [json!({
+            "type": "message", "action": "log", "caller": "orda", "thread": 10, "from": 1,
+            "direction": "in", "text": "Every day."
+        })]
+    );
+    assert_eq!(message_requests(&host).len(), 1);
 }

@@ -387,7 +387,7 @@ impl Model {
     }
 
     /// Moves the cursor of the view of the store to the line above or below, if there is one: of the section of the
-    /// knowledge screen, of the list of the notes that break the structure, or of the list of `+` of a thread.
+    /// knowledge screen, of the list of the notes that break the structure, or of the list of persons of a thread.
     pub(super) fn move_store(&mut self, to: Move) {
         let View::Store(view) = &self.view else {
             return;
@@ -398,7 +398,7 @@ impl Model {
                 let list = list.clone();
                 self.move_breaks(&list, to);
             }
-            StoreView::Thread(_) => self.move_join(to),
+            StoreView::Thread(_) => self.move_person(to),
             StoreView::Note(_) | StoreView::Source(_) => {}
         }
     }
@@ -452,8 +452,8 @@ impl Model {
     }
 
     /// `enter` in a view of the store: on the knowledge screen as `open_in_knowledge` says, on a note the selected link
-    /// opens its note, as `follow_link` says, and on a thread the list of `+` adds its person, as `join` says. It does
-    /// nothing on a source.
+    /// opens its note, as `follow_link` says, and on a thread the list of persons picks its person, as `pick` says. It
+    /// does nothing on a source.
     pub(super) fn open_store(&mut self) -> Option<Open> {
         let View::Store(view) = &self.view else {
             return None;
@@ -461,7 +461,7 @@ impl Model {
         match view.as_ref() {
             StoreView::Knowledge(_) => self.open_in_knowledge(),
             StoreView::Note(_) => self.follow_link(),
-            StoreView::Thread(_) => self.join(),
+            StoreView::Thread(_) => self.pick(),
             StoreView::Source(_) | StoreView::Breaks(_) => None,
         }
     }
@@ -497,8 +497,8 @@ impl Model {
     }
 
     /// `esc` in a view of the store: the knowledge screen and the list of the notes that break the structure go back to
-    /// home, a note to the note before it, the first note to the knowledge screen, a thread with the list of `+` open
-    /// closes it, another thread goes to the view that opened it, and a source to the knowledge screen.
+    /// home, a note to the note before it, the first note to the knowledge screen, a thread with its list of persons
+    /// open closes it, another thread goes to the view that opened it, and a source to the knowledge screen.
     pub(super) fn back_store(&mut self) {
         let View::Store(view) = &mut self.view else {
             return;
@@ -509,8 +509,8 @@ impl Model {
                 true => return,
                 false => Some(StoreView::Knowledge(std::mem::take(&mut view.knowledge))),
             },
-            StoreView::Thread(view) if view.joining.is_some() => {
-                view.joining = None;
+            StoreView::Thread(view) if view.list.is_some() => {
+                view.list = None;
                 return;
             }
             StoreView::Thread(view) => {
