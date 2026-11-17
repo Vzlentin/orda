@@ -1,0 +1,11 @@
+#!/bin/sh
+# The fake `wslpath` of the tests. Each call appends its arguments to `$HOME/wslpath.log`, one for each line, then a
+# blank line. `wslpath -w <path>` keeps `<path>` in `$HOME/wslpath.last` and prints `C:\Temp\<name of the file>`.
+
+for arg in "$@"; do
+	printf '%s\n' "$arg"
+done >>"$HOME/wslpath.log"
+echo >>"$HOME/wslpath.log"
+
+printf '%s' "$2" >"$HOME/wslpath.last"
+printf 'C:\\Temp\\%s\n' "$(basename "$2")"

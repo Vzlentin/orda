@@ -51,6 +51,8 @@ pub enum Action {
     Prompt,
     /// Open the script of the level of the map before a run, the note of a person page, or a thread, in the editor.
     Editor,
+    /// Paste the image of the clipboard into the field of a message, as a link to its file in the vault.
+    Image,
     /// Save the changes of the map before a run.
     Save,
     /// Act on the held action, the wait or the contract of the line of the cursor of home.
@@ -110,7 +112,8 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 /// `x` and `u` act on a held action or a wait, `d` and `x` end a contract, `L` lands a run of home, `x` stops an
 /// agent, `K` opens the knowledge screen, `c` adds a person, `B` folds the index beside a note, and `l` opens the log
 /// of a box of a map. `e` also opens a thread in the editor, and `Ctrl-E` in a field opens the thread of a message
-/// field. `Ctrl-C` quits in each mode. Another key with Ctrl or Alt has no action.
+/// field. `Ctrl-V` in a field pastes the image of the clipboard into the field of a message. `Ctrl-C` quits in each
+/// mode. Another key with Ctrl or Alt has no action.
 pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     if key.kind != KeyEventKind::Press {
         return None;
@@ -125,6 +128,13 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         && key.modifiers == KeyModifiers::CONTROL
     {
         return Some(Action::Editor);
+    }
+
+    if mode == Mode::Draft
+        && key.code == KeyCode::Char('v')
+        && key.modifiers == KeyModifiers::CONTROL
+    {
+        return Some(Action::Image);
     }
 
     if key

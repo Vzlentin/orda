@@ -17,12 +17,14 @@ use ratatui::layout::Size;
 
 use crate::agents::{self, Update};
 use crate::answer::{self, Heard, Listener, Unsent};
+use crate::clipboard;
 use crate::edit::{self, Edited};
 use crate::env::{Env, Program};
 use crate::keys::{self, Action};
 use crate::link;
 use crate::model::agent::{Note, Noted};
 use crate::model::knowledge::StoreView;
+use crate::model::message::Pasted;
 use crate::model::read::Read as State;
 use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, View};
@@ -87,6 +89,14 @@ pub enum Message {
     Added(AddedThread),
     /// A thread where a `message log` added a message.
     Said(LoggedMessage),
+    /// The end of the read of the clipboard of `ctrl-v`.
+    Pasted(Pasted),
+}
+
+impl From<Pasted> for Message {
+    fn from(pasted: Pasted) -> Message {
+        Message::Pasted(pasted)
+    }
 }
 
 impl From<LoggedMessage> for Message {
@@ -318,6 +328,8 @@ impl App {
     /// editor, as `p` and `e` on a map before a run do. Each check of the vault reads the note of a person page again.
     /// `enter` on the edit field of `n` on a person starts a thread on the thread of the queue, and the thread that it
     /// starts opens and reads. `enter` in the list of `+` of a thread adds its person on the thread of the queue.
+    /// `ctrl-v` in the field of a message reads the image of the clipboard on a thread, and an image that no field
+    /// takes goes from the vault.
     /// A terminal key acts as the keys of `keys::split`, in order, until one gives a flow other than `Flow::Continue`.
     pub fn update(&mut self, event: &Event) -> Flow {
         let key = match event {
@@ -419,6 +431,12 @@ impl App {
             Some(Action::Editor) => {
                 let open = self.model.editor();
                 self.read(open);
+            }
+            Some(Action::Image) => {
+                if let Some(thread) = self.model.image_thread() {
+                    let project = self.model.project().name.clone();
+                    clipboard::paste(self.env.clone(), project, thread, self.sender.clone());
+                }
             }
             Some(Action::Person) => self.model.open_person_line(),
             Some(Action::Save) => {
@@ -759,6 +777,13 @@ impl App {
                     let open = self.model.message_logged(&logged.project, logged.thread);
                     let took = open.is_some();
                     self.read(open);
+                    took
+                }
+                Message::Pasted(pasted) => {
+                    let took = self.model.pasted(&pasted);
+                    if !took && let Ok(Some(name)) = &pasted.result {
+                        clipboard::remove(&self.env, &pasted.project, name);
+                    }
                     took
                 }
                 Message::Map(opened) => {

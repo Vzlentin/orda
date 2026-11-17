@@ -1,0 +1,18 @@
+#!/bin/sh
+# The fake `osascript` of the tests. Each call appends its arguments to `$HOME/osascript.log`, one for each line, then
+# a blank line. When `$HOME/clipboard.png` and the file of the last argument exist, it copies the image over that file,
+# as `write (the clipboard as «class PNGf»)` does. Else it fails as AppleScript does with no image.
+
+for arg in "$@"; do
+	printf '%s\n' "$arg"
+done >>"$HOME/osascript.log"
+echo >>"$HOME/osascript.log"
+
+for last in "$@"; do :; done
+
+if [ -e "$HOME/clipboard.png" ] && [ -e "$last" ]; then
+	cat "$HOME/clipboard.png" >"$last"
+	exit 0
+fi
+echo "execution error: Can't make the clipboard into type «class PNGf». (-1700)" >&2
+exit 1

@@ -2195,6 +2195,51 @@ Benoit  Yes, from May 1.
          The loyalty team knows.                                                                                                                                
 ```
 
+## No clipboard image (40 columns)
+
+```text
+thread  Benoit · double loyalty         
+                                        
+Benoit  12 Nov 10:45                    
+  Sales start at J+1 and end at J+35.   
+                                        
+user  13 Nov 13:20  draft               
+  Double loyalty points in May?         
+                                        
+you  From the field.                    
+no clipboard image                      
+```
+
+## No clipboard image (100 columns)
+
+```text
+ thread  Benoit · double loyalty                                                                    
+                                                                                                    
+ Benoit  12 Nov 10:45                                                                               
+   Sales start at J+1 and end at J+35.                                                              
+                                                                                                    
+ user  13 Nov 13:20  draft                                                                          
+   Double loyalty points in May?                                                                    
+                                                                                                    
+ you  From the field.                                                                               
+ no clipboard image                                                                                 
+```
+
+## No clipboard image (160 columns)
+
+```text
+ thread  Benoit · double loyalty                                                                                                                                
+                                                                                                                                                                
+ Benoit  12 Nov 10:45                                                                                                                                           
+   Sales start at J+1 and end at J+35.                                                                                                                          
+                                                                                                                                                                
+ user  13 Nov 13:20  draft                                                                                                                                      
+   Double loyalty points in May?                                                                                                                                
+                                                                                                                                                                
+ you  From the field.                                                                                                                                           
+ no clipboard image                                                                                                                                             
+```
+
 ## Pick who said it (40 columns)
 
 ```text

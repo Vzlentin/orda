@@ -66,7 +66,7 @@ fn trimmed(app: &App) -> Vec<String> {
 
 /// The app of the project `orda` with the store of the fixtures of `knowledge`, the notes of `tests/fixtures/vault`,
 /// and the environment that `env` gives, once the check of the vault has the description of the note of Sam.
-fn people_app(sandbox: &Sandbox, env: impl FnOnce(Env) -> Env) -> (Host, App) {
+pub(crate) fn people_app(sandbox: &Sandbox, env: impl FnOnce(Env) -> Env) -> (Host, App) {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
@@ -355,7 +355,7 @@ fn thread_requests(
 }
 
 /// Types `text` in the open field of `app`.
-fn type_text(app: &mut App, text: &str) {
+pub(crate) fn type_text(app: &mut App, text: &str) {
     for char in text.chars() {
         press(app, KeyCode::Char(char));
     }
@@ -488,7 +488,7 @@ fn plus_on_a_thread_lists_the_persons_not_in_it_and_enter_adds_one() {
 
 /// Opens the thread `thread` of the person page of the line `line` of the people, through its link `links`, once
 /// its read came.
-fn open_thread_of(app: &mut App, line: usize, links: usize, thread: u64) {
+pub(crate) fn open_thread_of(app: &mut App, line: usize, links: usize, thread: u64) {
     open_person(app, line);
     presses(app, &vec![KeyCode::Tab; links]);
     press(app, KeyCode::Enter);
@@ -652,7 +652,7 @@ fn ctrl_e(app: &mut App) -> Flow {
 }
 
 /// The files of the temporary directory of `sandbox`.
-fn temp_files(sandbox: &Sandbox) -> Vec<String> {
+pub(crate) fn temp_files(sandbox: &Sandbox) -> Vec<String> {
     fs::read_dir(&sandbox.temp)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())

@@ -106,6 +106,24 @@ fn ctrl_e_opens_the_editor_only_in_a_field() {
 }
 
 #[test]
+fn ctrl_v_pastes_an_image_only_in_a_field() {
+    let ctrl_v = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::CONTROL);
+    let alt_v = KeyEvent::new(KeyCode::Char('v'), KeyModifiers::ALT);
+
+    assert_eq!(keys::action(&ctrl_v, Mode::Draft), Some(Action::Image));
+    assert_eq!(keys::action(&alt_v, Mode::Draft), None);
+    for mode in [
+        Mode::Commands,
+        Mode::Line,
+        Mode::Letters,
+        Mode::Rules,
+        Mode::Confirm,
+    ] {
+        assert_eq!(keys::action(&ctrl_v, mode), None, "{mode:?}");
+    }
+}
+
+#[test]
 fn a_key_with_alt_and_no_ctrl_splits_into_esc_and_the_key() {
     let alt_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::ALT);
     let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);

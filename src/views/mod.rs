@@ -1,5 +1,5 @@
 //! The frame of every view: the top line, the view, and the key line on the last line, or in its place the field of
-//! a message, which grows up from it. Views do no I/O.
+//! a message, which grows up from it, with a note under it. Views do no I/O.
 
 pub mod agent;
 mod boxes;
@@ -161,17 +161,23 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             }
             _ => None,
         };
+        let line = |(text, color): (&str, Color)| {
+            Line::styled(tail(text, usize::from(width)), Style::new().fg(color))
+        };
         let note = model.note().map(|note| match note {
             Note::Hint(hint) => (hint.as_str(), MUTED),
             Note::Failed(error) => (error.as_str(), ERROR),
         });
         let alert = note.or(model.alert().map(|alert| (alert, ERROR)));
         let rows = match (model.draft(), alert, notice) {
-            (Some(draft), ..) => draft_rows(draft, area),
-            (None, Some((text, color)), _) => vec![Line::styled(
-                tail(text, usize::from(width)),
-                Style::new().fg(color),
-            )],
+            (Some(draft), ..) => {
+                let mut rows = draft_rows(draft, area);
+                if draft.to.keeps_breaks() {
+                    rows.extend(note.map(line));
+                }
+                rows
+            }
+            (None, Some(alert), _) => vec![line(alert)],
             (None, None, Some(notice)) => vec![Line::styled(
                 format!("{keys} · {notice}"),
                 Style::new().fg(MUTED),

@@ -1,6 +1,6 @@
 //! The messages that you log by hand in a thread: `t` for what you said, `r` for what a person of the thread said, the
 //! field where you type it, the whole thread as one file for the editor with `e`, and the read of the thread again once
-//! the host changed its messages.
+//! the host changed its messages. Also the link to the image of the clipboard that `ctrl-v` pastes into the field.
 
 pub mod file;
 
@@ -16,6 +16,19 @@ use crate::project::{Author, Request};
 
 /// The prompt of the field of a message that you said.
 const YOU: &str = "you";
+
+/// The hint of `ctrl-v` when the clipboard has no image.
+const NO_IMAGE: &str = "no clipboard image";
+
+/// The end of the read of the clipboard of `ctrl-v` in the field of a message of the thread `thread` of `project`: the
+/// path in the vault of the image that it saved, such as `attachments/2026-11-13-134240.png`, none when the clipboard
+/// has no image, or the error of a file.
+#[derive(Debug)]
+pub struct Pasted {
+    pub project: String,
+    pub thread: u64,
+    pub result: Result<Option<String>, String>,
+}
 
 impl Model {
     /// Opens the field of a message of `from` in the thread `thread`, with `prompt`.
@@ -77,6 +90,43 @@ impl Model {
         );
 
         Some(Open::ThreadFile(Box::new(file)))
+    }
+
+    /// The thread of the open field of a message, where `ctrl-v` pastes the image of the clipboard. Another field
+    /// gives none.
+    pub fn image_thread(&self) -> Option<u64> {
+        match &self.draft {
+            Some(Draft {
+                to: To::Message { thread, .. },
+                ..
+            }) => Some(*thread),
+            _ => None,
+        }
+    }
+
+    /// Takes `pasted` while `project` is selected and the field of a message of its thread is open, and gives whether
+    /// it took it: the link `[[<path>]]` to the saved image types at the end of the field, after a space when the text
+    /// does not end with a space or a line break; no image gives the hint `no clipboard image`, and an error shows as
+    /// a failure.
+    pub fn pasted(&mut self, pasted: &Pasted) -> bool {
+        if pasted.project != self.project().name || self.image_thread() != Some(pasted.thread) {
+            return false;
+        }
+
+        match &pasted.result {
+            Ok(Some(path)) => {
+                let text = self.draft.as_ref().map_or("", |draft| draft.text.as_str());
+                let space = text
+                    .chars()
+                    .last()
+                    .is_some_and(|last| !last.is_whitespace());
+                let link = format!("{}[[{path}]]", if space { " " } else { "" });
+                self.paste(&link);
+            }
+            Ok(None) => self.note = Some(Note::Hint(NO_IMAGE.to_owned())),
+            Err(error) => self.note = Some(Note::Failed(error.clone())),
+        }
+        true
     }
 
     /// The end of the editor of `file`, with the saved text `saved` or the error of its editor or its read: once the

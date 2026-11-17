@@ -142,6 +142,9 @@ try {
 			files: [
 				"bin/harness",
 				"bin/hc",
+				"bin/osascript",
+				"bin/powershell.exe",
+				"bin/wslpath",
 				"browser/open",
 				"browser/xdg-open",
 				"git/git",
@@ -150,6 +153,10 @@ try {
 				"workflows.sh",
 			],
 			skip: "a fake command or a test script, not stack output",
+		},
+		{
+			files: ["clipboard.png"],
+			skip: "a hand-made PNG of 1x1 pixel for the image of the clipboard, not stack output",
 		},
 		{
 			files: [

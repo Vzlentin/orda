@@ -1,0 +1,24 @@
+#!/bin/sh
+# The fake `powershell.exe` of the tests. Each call appends its directory, then its arguments, to
+# `$HOME/powershell.exe.log`, one for each line, then a blank line. When its command has the Windows path of the file of
+# the last `wslpath` and `$HOME/clipboard.png` exists, it copies the image to that file and prints `ok`, else `empty`.
+
+{
+	pwd
+	for arg in "$@"; do
+		printf '%s\n' "$arg"
+	done
+	echo
+} >>"$HOME/powershell.exe.log"
+
+last=$(cat "$HOME/wslpath.last" 2>/dev/null)
+case "$*" in
+*"C:\\Temp\\$(basename "$last")"*)
+	if [ -e "$HOME/clipboard.png" ]; then
+		cat "$HOME/clipboard.png" >"$last"
+		echo ok
+		exit 0
+	fi
+	;;
+esac
+echo empty

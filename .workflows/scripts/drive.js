@@ -226,6 +226,10 @@ async function build(inputs) {
 	for (const name of ["open", "xdg-open"]) {
 		await sh(write(`${S}/bin/${name}`, script(`printf '%s\\n' "$*" >> ${q(`${S}/open.log`)}`), { exec: true }))
 	}
+	// The clipboard commands of the drive report no image, so that the drive never reads the clipboard of the machine.
+	await sh(write(`${S}/bin/osascript`, script(`echo "Can't make the clipboard into type «class PNGf». (-1700)" >&2`, "exit 1"), { exec: true }))
+	await sh(write(`${S}/bin/wslpath`, script(`printf '%s\\n' 'C:\\Temp\\clipboard.png'`), { exec: true }))
+	await sh(write(`${S}/bin/powershell.exe`, script("echo empty"), { exec: true }))
 	// The editor of the drive adds a block of yours to the file of a thread, and leaves the other files as they are.
 	const block = `case "$(basename "$last")" in thread-*.md) printf '\\n## you\\n\\nEdited in the file.\\n' >> "$last" ;; esac`
 	await sh(write(`${S}/bin/drive-editor`, script(`for last in "$@"; do :; done`, block), { exec: true }))

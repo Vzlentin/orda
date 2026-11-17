@@ -1,7 +1,7 @@
 //! The day of the civil calendar in UTC of a time in epoch milliseconds, the time zone that shows a time, and the
 //! display forms: `YYYY-MM-DD` in UTC, and `13 Nov`, `13 Nov 13:12`, `13 Nov 2026 13:12` and `11-09 07:46` in the time
-//! zone, with the parse of `13 Nov 2026 13:12`. Also the clock that gives the time now, and the age of a time, such as
-//! `2m`.
+//! zone, with the parse of `13 Nov 2026 13:12`, and the stamp `2026-11-13-134240` of a file name. Also the clock that
+//! gives the time now, and the age of a time, such as `2m`.
 
 use std::fmt;
 use std::mem::MaybeUninit;
@@ -204,5 +204,20 @@ pub fn month_day_time(at: u64, zone: Zone) -> String {
         day.day,
         minutes / 60,
         minutes % 60
+    )
+}
+
+/// `<YYYY>-<MM>-<DD>-<HHMMSS>` in `zone` of the epoch milliseconds `at`, such as `2026-11-13-134240`: the name of a
+/// file that the time names.
+pub fn stamp(at: u64, zone: Zone) -> String {
+    let shifted = zone.shift(at);
+    let seconds = shifted / 1000 % 86_400;
+
+    format!(
+        "{}-{:02}{:02}{:02}",
+        Day::of(shifted),
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
     )
 }

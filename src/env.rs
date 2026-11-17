@@ -41,6 +41,33 @@ pub struct Env {
     pub zone: Zone,
     /// The clock that gives the time now, from which home shows the age of its lines: the clock of the system.
     pub clock: Clock,
+    /// The system that Orda runs on, which gives the commands that read the clipboard.
+    pub system: System,
+}
+
+/// The system that Orda runs on: macOS, Linux in WSL, or another system.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum System {
+    Mac,
+    Wsl,
+    Other,
+}
+
+impl System {
+    /// The system of a build for macOS when `macos` holds, else WSL when `wsl_var` holds (`WSL_DISTRO_NAME` or `WSLENV`
+    /// is set) or when `proc_version`, the text of `/proc/version`, has `microsoft` or `wsl` in any case, else another
+    /// system.
+    pub fn of(macos: bool, wsl_var: bool, proc_version: &str) -> System {
+        let version = proc_version.to_lowercase();
+
+        if macos {
+            System::Mac
+        } else if wsl_var || version.contains("microsoft") || version.contains("wsl") {
+            System::Wsl
+        } else {
+            System::Other
+        }
+    }
 }
 
 /// A command line: the program and its first arguments.
@@ -102,6 +129,11 @@ impl Env {
             editor: editor.as_deref().and_then(Program::words),
             zone: Zone::Local,
             clock: Clock::System,
+            system: System::of(
+                cfg!(target_os = "macos"),
+                var("WSL_DISTRO_NAME").is_some() || var("WSLENV").is_some(),
+                &std::fs::read_to_string("/proc/version").unwrap_or_default(),
+            ),
         })
     }
 

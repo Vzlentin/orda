@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use orda::app::{App, Flow};
 use orda::day::{Clock, Zone};
-use orda::env::{Env, Program};
+use orda::env::{Env, Program, System};
 use orda::model::knowledge::{Knowledge, Section};
 use orda::model::preview::Script;
 use orda::model::{Model, Open, Project, State, Status, Turn, View};
@@ -186,6 +186,7 @@ impl Sandbox {
             editor: None,
             zone: Zone::Fixed(0),
             clock: Clock::Fixed(NOW),
+            system: System::Other,
         }
     }
 

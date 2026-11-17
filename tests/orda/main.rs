@@ -7,6 +7,7 @@ mod app;
 mod ask;
 mod binary;
 mod chain;
+mod clipboard;
 mod contract;
 mod day;
 mod drive;
