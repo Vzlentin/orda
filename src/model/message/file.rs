@@ -1,5 +1,6 @@
 //! The thread as one Markdown file for the editor: a title line, then a block for each message, with a heading of its
-//! author, its time and its ID, and its text; and the parse of the saved file into the changes of the messages.
+//! author, its time and its ID, and its text, with one more `\` before each line that starts with `## ` after zero or
+//! more `\`; and the parse of the saved file into the changes of the messages.
 
 use std::fmt::Write;
 
@@ -82,7 +83,8 @@ impl ThreadFile {
     }
 
     /// The text of the file: `# <title>`, then for each message `## <author> · <day month year HH:MM> <!-- <id> -->`
-    /// and its text, and the typed block last, with a heading of its author alone.
+    /// and its text, and the typed block last, with a heading of its author alone. Each text is escaped, so that no
+    /// line of a text starts a block.
     pub fn text(&self) -> String {
         let mut text = format!("# {}\n", self.title);
 
@@ -92,11 +94,17 @@ impl ThreadFile {
             let _ = write!(
                 text,
                 "\n{HEADING}{word} · {at} <!-- {} -->\n\n{}\n",
-                message.id, message.text
+                message.id,
+                escaped(&message.text)
             );
         }
         if let Some((from, typed)) = &self.typed {
-            let _ = write!(text, "\n{HEADING}{}\n\n{typed}\n", self.word(*from));
+            let _ = write!(
+                text,
+                "\n{HEADING}{}\n\n{}\n",
+                self.word(*from),
+                escaped(typed)
+            );
         }
 
         text
@@ -188,7 +196,7 @@ impl ThreadFile {
 }
 
 /// The blocks of `saved`: each line that starts with `## ` starts a block, and the lines before the first one are the
-/// title. A heading that ends with `-->` and has no `<!--` gives an error.
+/// title. The text of a block has its escapes removed. A heading that ends with `-->` and has no `<!--` gives an error.
 fn blocks(saved: &str) -> Result<Vec<Block<'_>>, String> {
     let mut blocks = Vec::new();
     let mut lines = saved
@@ -221,11 +229,38 @@ fn blocks(saved: &str) -> Result<Vec<Block<'_>>, String> {
             word,
             time,
             id,
-            text: trimmed(body.into_iter()),
+            text: trimmed(body.into_iter().map(unescaped)),
         });
     }
 
     Ok(blocks)
+}
+
+/// Whether `line` starts with `## ` after zero or more `\`.
+fn escapes(line: &str) -> bool {
+    line.trim_start_matches('\\').starts_with(HEADING)
+}
+
+/// `text` with a `\` before each line that starts with `## ` after zero or more `\`.
+fn escaped(text: &str) -> String {
+    text.split('\n')
+        .map(|line| {
+            if escapes(line) {
+                format!("\\{line}")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `line` with no first `\` when it starts with `\` and then `## ` after zero or more `\`.
+fn unescaped(line: &str) -> &str {
+    match line.strip_prefix('\\') {
+        Some(rest) if escapes(rest) => rest,
+        _ => line,
+    }
 }
 
 /// `lines` joined with line breaks, with no blank line at the start or at the end.

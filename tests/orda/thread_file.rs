@@ -171,3 +171,58 @@ fn a_block_that_does_not_parse_names_itself_and_gives_no_change() {
         assert_eq!(file(None).changes(saved), Err(error.to_owned()), "{saved}");
     }
 }
+
+/// The text of a message with Markdown headings, and a line that starts with `\` and then `## `.
+const HEADINGS: &str = "Plan:\n\n## you\n\nmore\n## Steps\n\\## kept\n# title";
+
+#[test]
+fn a_heading_in_a_text_is_escaped_and_starts_no_block() {
+    let mut read = thread_9();
+    read.messages[0].text = HEADINGS.to_owned();
+    let file = ThreadFile::new(9, "t", &read, &persons(), Zone::Fixed(0), None);
+    let text = file.text();
+
+    assert!(
+        text.contains("Plan:\n\n\\## you\n\nmore\n\\## Steps\n\\\\## kept\n# title\n"),
+        "{text}"
+    );
+    assert_eq!(file.changes(&text), Ok(Vec::new()));
+
+    let saved = text.replace("Double loyalty points in May?", "In June?");
+    assert_eq!(
+        file.changes(&saved),
+        Ok(vec![Change::Edit {
+            message: 19,
+            text: "In June?".to_owned(),
+            at: None,
+            from: None,
+        }])
+    );
+
+    let saved = text.replace("more", "less");
+    assert_eq!(
+        file.changes(&saved),
+        Ok(vec![Change::Edit {
+            message: 18,
+            text: HEADINGS.replace("more", "less"),
+            at: None,
+            from: None,
+        }])
+    );
+}
+
+#[test]
+fn an_escaped_heading_in_a_new_block_is_logged_as_a_heading() {
+    let typed = file(Some((Author::User, "## Steps\nfirst".to_owned())));
+    let text = typed.text();
+
+    assert!(text.ends_with("\n## you\n\n\\## Steps\nfirst\n"), "{text}");
+    assert_eq!(
+        typed.changes(&text),
+        Ok(vec![Change::Log {
+            from: Author::User,
+            at: None,
+            text: "## Steps\nfirst".to_owned(),
+        }])
+    );
+}
