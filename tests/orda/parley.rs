@@ -1417,7 +1417,16 @@ fn open_on(sandbox: &Sandbox, path: OsString) -> (Host, App) {
         wait_until(&mut app, "the Git line", |model| {
             model.home().first().map(|line| line.key()) == Some(HomeKey::VaultGit)
         });
-        press(&mut app, KeyCode::Down);
+        // A Git line that comes after the agents leaves the cursor on the line of the kurultai.
+        let kurultai = HomeKey::Agent("c0ffee02".to_owned());
+        let lines = app.model().home();
+        let at = lines
+            .iter()
+            .position(|line| line.key() == kurultai)
+            .unwrap();
+        for _ in app.model().home_cursor()..at {
+            press(&mut app, KeyCode::Down);
+        }
     }
     press(&mut app, KeyCode::Enter);
     wait_until(
