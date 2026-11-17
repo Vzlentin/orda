@@ -52,11 +52,10 @@ fn labels(app: &App) -> Vec<String> {
         .collect()
 }
 
-/// The app on the map of ship, down into ship, with the cursor on the box `column`.
+/// The app on the map of ship, which opens down into ship, with the cursor on the box `column`.
 fn ship(app: &mut App, column: usize) {
     type_text(app, TYPED);
     pick(app, 3);
-    press(app, KeyCode::Enter);
     presses(app, &vec![KeyCode::Right; column]);
 }
 

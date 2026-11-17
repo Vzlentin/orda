@@ -9,7 +9,7 @@ use orda::model::agent::Note;
 use orda::model::map::{self, Move, Phase, Session, Source, Took};
 use orda::model::read::Read;
 use orda::model::todo::Classifier;
-use orda::model::walk::Cursor;
+use orda::model::walk::{Cursor, Walk};
 use orda::model::{Model, Place, Project, Run, Runs, State, View, Watch};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Size;
@@ -1003,4 +1003,90 @@ fn the_map_of_a_chain_that_stopped_has_muted_boxes_for_the_workflows_that_it_did
         rows[3].contains("┃ ✓ implement ┃───│ ○ judge │"),
         "{rows:#?}"
     );
+}
+
+/// The walk of a new map of a run of `workflow` in the state `state`, with the step lines `steps` and `runs` calls of
+/// `run`.
+fn walk_of(workflow: &str, state: State, steps: &[&str], runs: usize) -> Walk {
+    Walk::new(map::tree(&Source {
+        step_names: Vec::new(),
+        id: "20261113T120000-0a1b2c3d".to_owned(),
+        workflow: workflow.to_owned(),
+        status: status(state),
+        steps: steps.iter().map(|step| (*step).to_owned()).collect(),
+        runs,
+        phases: Vec::new(),
+        report: Vec::new(),
+        items: HashMap::new(),
+        error: None,
+    }))
+}
+
+#[test]
+fn a_map_opens_down_while_its_level_has_one_box_with_one_try_and_a_level_under_it() {
+    // One box with a level under it: the map opens on that level, and esc goes up to the box.
+    let mut walk = walk_of(
+        "ship",
+        State::Running,
+        &["✓ rpi  1m", "  ✓ research  20s", "  ◉ plan"],
+        0,
+    );
+    assert_eq!(walk.here(), ["rpi", "try 1"]);
+    assert!(walk.up());
+    assert_eq!(walk.cursor(), Cursor::default());
+    assert!(!walk.up());
+
+    // Two single boxes in a chain: the map opens 2 levels down.
+    let walk = walk_of(
+        "ship",
+        State::Running,
+        &[
+            "✓ rpi  1m",
+            "  ✓ implement  40s",
+            "    ✓ code  30s",
+            "    ✓ test  10s",
+        ],
+        0,
+    );
+    assert_eq!(walk.here(), ["rpi", "try 1", "implement", "try 1"]);
+}
+
+#[test]
+fn a_map_stays_on_a_level_whose_one_box_has_two_tries_or_no_level_under_it() {
+    let walk = walk_of(
+        "ship",
+        State::Running,
+        &[
+            "✓ rpi  1m",
+            "  ✓ research  20s",
+            "✓ rpi  1m",
+            "  ◉ research",
+        ],
+        0,
+    );
+    assert!(walk.here().is_empty());
+
+    let walk = walk_of("ship", State::Running, &["◉ research"], 0);
+    assert!(walk.here().is_empty());
+}
+
+#[test]
+fn the_muted_boxes_of_a_chain_that_ended_count_as_boxes_of_its_level() {
+    let steps = |plan: &str| {
+        [
+            plan.to_owned(),
+            "✓ ship  1m".to_owned(),
+            "  ✓ research  20s".to_owned(),
+            "  ✓ plan  40s".to_owned(),
+        ]
+    };
+
+    // judge did not start, so the level has 2 boxes.
+    let two = steps(r#"chain ["ship","judge"]"#);
+    let walk = walk_of("chain", State::Done, &two.each_ref().map(String::as_str), 1);
+    assert!(walk.here().is_empty());
+
+    let one = steps(r#"chain ["ship"]"#);
+    let walk = walk_of("chain", State::Done, &one.each_ref().map(String::as_str), 1);
+    assert_eq!(walk.here(), ["ship", "try 1"]);
 }

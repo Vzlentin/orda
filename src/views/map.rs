@@ -121,7 +121,7 @@ pub fn draw(frame: &mut Frame, area: Rect, map: &Map, short: bool) {
     }
 
     let root = walk.here().is_empty();
-    let unstarted: &[String] = if root { &walk.tree.unstarted } else { &[] };
+    let unstarted = walk.unstarted();
     let used = if short {
         list(frame, area, walk, unstarted)
     } else {

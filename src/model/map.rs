@@ -1,5 +1,6 @@
 //! The map of a run: the levels of its steps as boxes in rows, with the tries and the rounds of each step, and the
-//! workflows of a chain that ended that it did not start. The walk down and up the levels is in `walk`.
+//! workflows of a chain that ended that it did not start, and the rule that opens a map one level down while its level
+//! has one box. The walk down and up the levels is in `walk`.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -750,6 +751,21 @@ pub enum Move {
     Down,
     Left,
     Right,
+}
+
+/// A map of levels of boxes: the map of a run, and the map before a run.
+pub trait Levels {
+    /// Whether the level that shows has one box, and the box one try.
+    fn one_box(&self) -> bool;
+
+    /// Goes down to the level under the box of the cursor, and gives whether there is one.
+    fn enter(&mut self) -> bool;
+}
+
+/// Opens `map` one level down while its level has one box with one try and a level under it, so that `esc` goes up to
+/// that box.
+pub fn open_down(map: &mut impl Levels) {
+    while map.one_box() && map.enter() {}
 }
 
 impl Move {

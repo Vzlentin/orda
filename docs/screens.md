@@ -407,6 +407,51 @@ with
  m model · p prompt · e editor · esc up · R run · s save                                            
 ```
 
+## Map before the run of one workflow (40 columns)
+
+```text
+new › ship                              
+                                        
+research                      researcher
+plan                             planner
+implement                    implementer
+review                          reviewer
+judge                              judge
+                                        
+                                        
+m model · p prompt · e editor · s save  
+```
+
+## Map before the run of one workflow (100 columns)
+
+```text
+ new › ship                                                                                         
+                                                                                                    
+   ┏━━━━━━━━━━━━━┓   ╭─────────────╮   ╭─────────────╮   ╭─────────────╮   ╭─────────────╮          
+   ┃ research    ┃───│ plan        │───│ implement   │───│ review      │───│ judge       │          
+   ┃ researcher  ┃   │ planner     │   │ implementer │   │ reviewer    │   │ judge       │          
+   ┃ opus-5-5    ┃   │ opus-5-5    │   │ opus-5-5    │   │ fable-5-2   │   │ opus-5-5    │          
+   ┃ high        ┃   │ high        │   │ high        │   │ xhigh       │   │ high        │          
+   ┗━━━━━━━━━━━━━┛   ╰─────────────╯   ╰─────────────╯   ╰─────────────╯   ╰─────────────╯          
+                                                                                                    
+ m model · p prompt · e editor · esc up · R run · s save                                            
+```
+
+## Map before the run of one workflow (160 columns)
+
+```text
+ new › ship                                                                                                                                                     
+                                                                                                                                                                
+   ┏━━━━━━━━━━━━━━━━━━━━━━┓   ╭──────────────────────╮   ╭──────────────────────╮   ╭──────────────────────╮   ╭──────────────────────╮                         
+   ┃ research             ┃───│ plan                 │───│ implement            │───│ review               │───│ judge                │                         
+   ┃ researcher           ┃   │ planner              │   │ implementer          │   │ reviewer             │   │ judge                │                         
+   ┃ opus-5-5             ┃   │ opus-5-5             │   │ opus-5-5             │   │ fable-5-2            │   │ opus-5-5             │                         
+   ┃ high                 ┃   │ high                 │   │ high                 │   │ xhigh                │   │ high                 │                         
+   ┗━━━━━━━━━━━━━━━━━━━━━━┛   ╰──────────────────────╯   ╰──────────────────────╯   ╰──────────────────────╯   ╰──────────────────────╯                         
+                                                                                                                                                                
+ m model · p prompt · e editor · esc up · R run · s save                                                                                                        
+```
+
 ## Parley (100 columns)
 
 ```text

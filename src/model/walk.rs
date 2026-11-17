@@ -3,7 +3,7 @@
 
 use super::agent::{Above, AgentView, Leaf};
 use super::library::Library;
-use super::map::{Below, Level, Move, Outcome, Resume, Stage, Tree, Try};
+use super::map::{self, Below, Level, Levels, Move, Outcome, Resume, Stage, Tree, Try};
 use super::read::Reread;
 use super::{Model, Open, View};
 
@@ -87,13 +87,16 @@ pub struct Walk {
 }
 
 impl Walk {
-    /// The walk on the first box of the root level.
+    /// The walk on the first box of the root level, opened down as `map::open_down()` says.
     pub fn new(tree: Tree) -> Walk {
-        Walk {
+        let mut walk = Walk {
             tree,
             above: Vec::new(),
             cursor: Cursor::default(),
-        }
+        };
+        map::open_down(&mut walk);
+
+        walk
     }
 
     pub fn cursor(&self) -> Cursor {
@@ -109,6 +112,15 @@ impl Walk {
 
             Some(down)
         })
+    }
+
+    /// The muted boxes of the workflows that a chain did not start, in the level that shows: none below the root level.
+    pub fn unstarted(&self) -> &[String] {
+        if self.above.is_empty() {
+            &self.tree.unstarted
+        } else {
+            &[]
+        }
     }
 
     /// The level that shows.
@@ -279,6 +291,18 @@ impl Walk {
             }
             None => false,
         }
+    }
+}
+
+impl Levels for Walk {
+    /// The boxes of the level count the muted boxes of the workflows that a chain did not start, at the root.
+    fn one_box(&self) -> bool {
+        self.level().order().len() + self.unstarted().len() == 1
+            && self.stage().is_some_and(|stage| stage.tries.len() == 1)
+    }
+
+    fn enter(&mut self) -> bool {
+        self.down()
     }
 }
 

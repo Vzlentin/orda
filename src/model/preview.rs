@@ -9,7 +9,7 @@ use serde::Deserialize;
 use super::agent::Note;
 use super::chain::{self, CHAIN, Link, Meta};
 use super::edit::Changes;
-use super::map::Move;
+use super::map::{self, Levels, Move};
 use super::new::NewView;
 use super::read::Read;
 use super::runs::RunStart;
@@ -524,8 +524,13 @@ impl Chain {
     }
 
     /// `enter`: goes down into the workflow of the box of the cursor, on its first box, when `outline` gives it, or
-    /// into the steps of a loop of two or more steps.
-    fn down(&mut self) {
+    /// into the steps of a loop of two or more steps, and gives whether it went down.
+    fn down(&mut self) -> bool {
+        self.below().map(|level| self.under.push(level)).is_some()
+    }
+
+    /// The level under the box of the cursor that `down` goes into, when `outline` gives its workflow.
+    fn below(&self) -> Option<Level> {
         let cursor = self.cursor();
         let level = match self.under.last() {
             None => self
@@ -547,9 +552,7 @@ impl Chain {
             }
         };
 
-        if let Some(level) = level.filter(|level| self.plan.outline(&level.workflow).is_some()) {
-            self.under.push(level);
-        }
+        level.filter(|level| self.plan.outline(&level.workflow).is_some())
     }
 
     /// `+`: opens the list of the workflows on its first one, on the chain.
@@ -613,6 +616,22 @@ impl Chain {
         workflows.pop();
 
         Some(self.change(workflows, self.cursor, None))
+    }
+}
+
+impl Levels for Chain {
+    /// A box of the map before a run has no tries.
+    fn one_box(&self) -> bool {
+        self.level().len() == 1
+    }
+
+    /// It does not go down into a level that is already above it, so that the levels of an outline that runs itself end.
+    fn enter(&mut self) -> bool {
+        let below = self.below().filter(|new| {
+            let same = |up: &Level| up.workflow == new.workflow && up.loops == new.loops;
+            !self.under.iter().any(same)
+        });
+        below.map(|level| self.under.push(level)).is_some()
     }
 }
 
@@ -765,6 +784,9 @@ impl Model {
                 adding: None,
             })
             .into();
+        if let Some(chain) = self.chain_mut() {
+            map::open_down(chain);
+        }
 
         true
     }

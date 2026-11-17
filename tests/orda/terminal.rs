@@ -292,8 +292,6 @@ fn the_binary_leaves_the_screen_to_the_editor_and_draws_the_change() {
         rows.iter().any(|row| row.contains("custom"))
     });
     pty.send("\t\x1b[B\x1b[B\x1b[B\r");
-    pty.wait("the ship map", |rows| rows[0].contains("~/orda"));
-    pty.send("\r");
     pty.wait("the level of ship", |rows| rows[0].contains("new › ship"));
     pty.send("e");
 

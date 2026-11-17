@@ -255,6 +255,7 @@ fn the_chain_map_before_the_run_at_100_columns() {
     let mut app = start(&sandbox, &fixture("new"));
     press(&mut app, KeyCode::Down);
     pick(&mut app, 2);
+    press(&mut app, KeyCode::Esc);
     add(&mut app, "thermoloop");
 
     // The design has another repository and the rounds, which a later item adds.
@@ -284,8 +285,8 @@ fn the_ship_map_before_the_run_at_100_columns_has_the_models_of_both_tables() {
     type_text(&mut app, TYPED);
     pick(&mut app, 2);
 
-    // Down into campaign, then into its loop of ship.
-    presses(&mut app, &[KeyCode::Enter, KeyCode::Right, KeyCode::Enter]);
+    // The map opens in campaign, its one workflow. Down into its loop of ship.
+    presses(&mut app, &[KeyCode::Right, KeyCode::Enter]);
     presses(&mut app, &[KeyCode::Right, KeyCode::Right, KeyCode::Right]);
 
     // `m` on the review sets the model of the reviewer, which marks the map as changed.
@@ -317,6 +318,19 @@ fn the_map_before_the_run_at_40_and_160_columns() {
     type_text(&mut app, TYPED);
     pick(&mut app, 3);
 
+    // The chain has one box, ship, so the map opens on the 5 steps of ship.
+    for width in [40, 100, 160] {
+        assert_eq!(
+            screen_of(&app, width, 10),
+            screen(&format!(
+                "Map before the run of one workflow ({width} columns)"
+            ))
+        );
+    }
+
+    // esc goes up to the chain, on the box of ship.
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(chain_of(&app), (vec!["ship".to_owned()], 0));
     let rows = screen_of(&app, 40, 5);
     assert_eq!(
         rows,
@@ -412,7 +426,6 @@ fn below_60_columns_up_and_down_move_on_the_list_of_the_map_before_the_run() {
     let mut app = start(&sandbox, &fixtures);
     type_text(&mut app, TYPED);
     pick(&mut app, 3);
-    press(&mut app, KeyCode::Enter);
 
     app.update(&Event::Resize(100, 20));
     presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
@@ -574,10 +587,7 @@ fn r_does_not_run_a_workflow_with_no_work_item_argument_nor_in_main() {
         app.model().note(),
         Some(&Note::Hint("select a project".to_owned()))
     );
-    assert_eq!(
-        screen_of(&app, 100, 8)[0].trim_end(),
-        " new  Decide the levels and shades of the map"
-    );
+    assert_eq!(screen_of(&app, 100, 8)[0].trim_end(), " new › ship");
     assert_eq!(screen_of(&app, 100, 8)[7].trim_end(), " select a project");
     assert!(!fs::exists(sandbox.home.join("start.args")).unwrap());
 }
@@ -775,6 +785,7 @@ fn a_chain_needs_every_workflow_to_take_one_work_item() {
         |model| matches!(model.view(), View::Preview(preview) if matches!(preview.state, Read::Ready(_))),
     );
 
+    press(&mut app, KeyCode::Esc);
     add(&mut app, "campaign");
     assert_eq!(
         hint(&app),
@@ -967,5 +978,80 @@ fn r_puts_no_starting_line_when_the_last_read_already_has_its_run() {
     assert!(
         !rows.iter().any(|row| row.contains("starting…")),
         "{rows:#?}"
+    );
+}
+
+/// The names of the levels under the chain of the map before a run, and the labels of the boxes of the level that shows.
+fn levels(app: &App) -> (Vec<String>, Vec<String>) {
+    let View::Preview(preview) = app.model().view() else {
+        panic!("{:?}", app.model().view())
+    };
+    let Read::Ready(chain) = &preview.state else {
+        panic!("{:?}", preview.state)
+    };
+    let labels = chain.level().into_iter().map(|node| node.label).collect();
+
+    (chain.path(), labels)
+}
+
+#[test]
+fn a_map_before_the_run_opens_down_while_its_level_has_one_box() {
+    let sandbox = Sandbox::new();
+    let fixtures = copy(&sandbox, "new");
+    // An implement that runs itself.
+    replace(
+        &fixtures.join("outline.json"),
+        r#"{"kind":"agent","role":"implementer","label":"implement"}"#,
+        r#"{"kind":"run","workflow":"implement","label":"implement"}"#,
+    );
+    let mut app = start(&sandbox, &fixtures);
+    type_text(&mut app, TYPED);
+
+    // thermoloop has one loop, so the map opens 2 levels down, on the steps of the loop.
+    pick(&mut app, 4);
+    assert_eq!(
+        levels(&app),
+        (
+            ["thermoloop", "review ─ fix, in rounds"]
+                .map(String::from)
+                .to_vec(),
+            ["review", "fix"].map(String::from).to_vec()
+        )
+    );
+    presses(&mut app, &[KeyCode::Esc, KeyCode::Esc]);
+    assert_eq!(chain_of(&app), (vec!["thermoloop".to_owned()], 0));
+    press(&mut app, KeyCode::Esc);
+    assert!(matches!(app.model().view(), View::New(_)));
+
+    // judge has one agent box, with no level under it, so the map stops on it. The new screen keeps its focus on the
+    // list, on thermoloop.
+    presses(
+        &mut app,
+        &[KeyCode::Down, KeyCode::Down, KeyCode::Right, KeyCode::Right],
+    );
+    press(&mut app, KeyCode::Enter);
+    wait_until(
+        &mut app,
+        "the map",
+        |model| matches!(model.view(), View::Preview(preview) if matches!(preview.state, Read::Ready(_))),
+    );
+    assert_eq!(
+        levels(&app),
+        (vec!["judge".to_owned()], vec!["judge".to_owned()])
+    );
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Esc);
+    assert!(matches!(app.model().view(), View::New(_)));
+
+    // The map does not go down into implement again under implement, so it opens.
+    presses(&mut app, &[KeyCode::Left, KeyCode::Enter]);
+    wait_until(
+        &mut app,
+        "the map",
+        |model| matches!(model.view(), View::Preview(preview) if matches!(preview.state, Read::Ready(_))),
+    );
+    assert_eq!(
+        levels(&app),
+        (vec!["implement".to_owned()], vec!["implement".to_owned()])
     );
 }
