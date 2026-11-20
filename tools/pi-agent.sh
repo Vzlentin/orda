@@ -4,8 +4,7 @@
 #
 # The folder links the credentials, the models and the extensions of the user, and never copies them: `auth.json`,
 # `models.json`, `models-store.json` and `extensions/`. A link to a file that the user does not have is kept. Its
-# `settings.json` is the settings of the user with no packages, so that Pi loads no installed harness or workflows, and
-# with the todo classifier `openrouter/typesafe/jev-1.14`, so that the host of the drive classifies the todos.
+# `settings.json` is the settings of the user with no packages, so that Pi loads no installed harness or workflows.
 set -eu
 
 folder=$1
@@ -24,6 +23,6 @@ try {
 } catch (error) {
 	if (error.code !== "ENOENT") throw error
 }
-fs.writeFileSync(process.argv[2], `${JSON.stringify({ ...settings, packages: [], todoClassifier: "openrouter/typesafe/jev-1.14" }, null, "\t")}\n`)
+fs.writeFileSync(process.argv[2], `${JSON.stringify({ ...settings, packages: [] }, null, "\t")}\n`)
 ' "$user/settings.json" "$folder/settings.json"
 printf "export PI_CODING_AGENT_DIR='%s'\n" "$folder" >> "$env_file"
