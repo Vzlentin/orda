@@ -200,7 +200,7 @@ pub struct ParleyView {
     /// The handle of its agent: the envoy of its parley, or the khan of its ask. None for a contract that home
     /// opened, and for an ask that no khan of home asks.
     pub agent: Option<String>,
-    /// The work item that it opened with: the slug, the typed text or the todo of the start, or the work item of the
+    /// The work item that it opened with: the slug, the typed text or the title of the work item of the start, or the work item of the
     /// khan of its ask, else the first line of the ask.
     pub work: String,
     pub subject: Subject,

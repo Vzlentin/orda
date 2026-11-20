@@ -8,7 +8,7 @@ use orda::host::{Node, Tree, TreeEvent, VERSION, View};
 use orda::model::agent::Task;
 use orda::model::new::{Begun, Start};
 use orda::model::{
-    Agent, AgentPlace, AgentState, Edit, Host as HostState, Mark, Model, Open, ParleyNode, Place,
+    Agent, AgentPlace, AgentState, ChildNode, Edit, Host as HostState, Mark, Model, Open, Place,
     Project, Role, Watch,
 };
 use orda::project::Store;
@@ -129,11 +129,11 @@ fn envoy_node(state: &str) -> Node {
     .unwrap()
 }
 
-/// The envoy nodes of a tree with `node`.
-fn parley_nodes(node: Node) -> Vec<ParleyNode> {
+/// The child nodes of a tree with `node`: every agent node under the project agent but khan.
+fn child_nodes(node: Node) -> Vec<ChildNode> {
     let mut tree = Tree::default();
     tree.apply(TreeEvent::Nodes { nodes: vec![node] });
-    agents::parleys(&tree)
+    agents::children(&tree)
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn an_envoy_node_has_the_slug_of_its_parley_its_state_and_its_todos() {
             .collect::<Vec<_>>(),
         [Role::Khan]
     );
-    let nodes = agents::parleys(&tree);
+    let nodes = agents::children(&tree);
     assert_eq!(nodes.len(), 1);
     assert_eq!(
         (nodes[0].slug.as_deref(), nodes[0].state),
@@ -172,7 +172,7 @@ fn an_envoy_node_has_the_slug_of_its_parley_its_state_and_its_todos() {
         [Mark::EndedWell, Mark::AtWork, Mark::Open]
     );
     assert!(!nodes[0].settled);
-    assert_eq!(parley_nodes(envoy_node("ended"))[0].state, None);
+    assert_eq!(child_nodes(envoy_node("ended"))[0].state, None);
 
     let mut node = envoy_node("idle");
     node.todos = serde_json::from_value(json!([
@@ -180,7 +180,7 @@ fn an_envoy_node_has_the_slug_of_its_parley_its_state_and_its_todos() {
         { "id": 2, "text": "Save to the vault: ask 2", "state": "dropped" }
     ]))
     .unwrap();
-    assert!(parley_nodes(node)[0].settled);
+    assert!(child_nodes(node)[0].settled);
 }
 
 /// A model on the project `orda` with the envoy `c0ffee02` of the parley `levels-and-shades` idle on its tree, and
@@ -203,7 +203,7 @@ fn envoy_tree(todos: serde_json::Value) -> HostState {
 
     HostState::Watched(Watch {
         agents: Vec::new(),
-        parleys: parley_nodes(node),
+        children: child_nodes(node),
         version: VERSION,
         live: 1,
     })
@@ -288,7 +288,7 @@ fn an_envoy_has_its_slug_and_its_state_until_the_store_has_its_parley() {
 
     let mut ended = envoy_tree(json!([]));
     if let HostState::Watched(watch) = &mut ended {
-        watch.parleys = parley_nodes(envoy_node("ended"));
+        watch.children = child_nodes(envoy_node("ended"));
     }
     model.set_host(ended);
     assert!(model.agents().is_empty());
@@ -309,7 +309,7 @@ fn served_model(name: &str, serves: serde_json::Value) -> Model {
     .unwrap();
     model.set_host(HostState::Watched(Watch {
         agents: Vec::new(),
-        parleys: parley_nodes(node),
+        children: child_nodes(node),
         version: VERSION,
         live: 1,
     }));
@@ -415,7 +415,7 @@ fn the_envoy_of_a_new_parley_is_kept_for_its_project_when_the_user_changes_proje
     .unwrap();
     model.set_host(HostState::Watched(Watch {
         agents: Vec::new(),
-        parleys: parley_nodes(node),
+        children: child_nodes(node),
         version: VERSION,
         live: 1,
     }));

@@ -27,7 +27,7 @@ fn watched_model() -> Model {
     let mut model = knowledge_model();
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
-        parleys: Vec::new(),
+        children: Vec::new(),
         version: VERSION,
         live: 0,
     }));

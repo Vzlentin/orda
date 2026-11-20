@@ -6,8 +6,7 @@ use super::agent::Note;
 use super::contract::Parley;
 use super::map::Move;
 use super::preview::{Script, Work};
-use super::store::{item_mark, item_title};
-use super::{AgentState, Edit, Mark, Model, Open, Role, View, step};
+use super::{AgentState, Edit, Model, Open, Role, View, step};
 use crate::project::{ItemStage, StoreItem};
 
 /// The most characters of a slug.
@@ -90,24 +89,6 @@ impl Item<'_> {
     /// What the selection of the list keeps across the events of the store: the ID of the work item.
     fn key(self) -> u64 {
         self.item.id
-    }
-
-    pub fn mark(self) -> Mark {
-        item_mark(self.item)
-    }
-
-    pub fn what(self) -> &'static str {
-        "item"
-    }
-
-    /// Its ID and its title.
-    pub fn title(self) -> String {
-        item_title(self.item)
-    }
-
-    /// Where it is: its stage.
-    pub fn place(self) -> &'static str {
-        self.item.stage.as_str()
     }
 }
 

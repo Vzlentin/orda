@@ -654,7 +654,7 @@ fn the_map_of_a_running_run_offers_r_only_while_no_host_runs() {
 
     model.set_host(orda::model::Host::Watched(Watch {
         agents: Vec::new(),
-        parleys: Vec::new(),
+        children: Vec::new(),
         version: VERSION,
         live: 0,
     }));

@@ -9,7 +9,7 @@ use orda::model::agent::Note;
 use orda::model::map::Move;
 use orda::model::new::{self, Begun, Item, Khan, Row, Section, Start, With};
 use orda::model::parley::ParleyState;
-use orda::model::{AgentState, Model, Open, Project, Runs, Turn, View};
+use orda::model::{AgentState, HomeLine, Model, Open, Project, Runs, Turn, View};
 use orda::project::Store;
 use orda::views;
 use orda::watch::Link;
@@ -1118,7 +1118,10 @@ fn the_new_screen_lists_the_open_work_items_that_are_not_building_in_id_order() 
     let listed: Vec<(u64, &str, String)> = model
         .items()
         .into_iter()
-        .map(|item| (item.item.id, item.place(), item.title()))
+        .map(|item| {
+            let title = HomeLine::Item(item.item).title().into_owned();
+            (item.item.id, item.item.stage.as_str(), title)
+        })
         .collect();
     assert_eq!(
         listed,
@@ -1137,7 +1140,7 @@ fn enter_on_a_contract_opens_the_new_screen_on_its_work_item() {
     model.set_store(Link::Watched(store("c", "The c", "contract")));
     model.set_host(orda::model::Host::Watched(orda::model::Watch {
         agents: Vec::new(),
-        parleys: Vec::new(),
+        children: Vec::new(),
         version: orda::host::VERSION,
         live: 0,
     }));

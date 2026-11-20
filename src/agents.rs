@@ -12,7 +12,7 @@ use crate::host::{
     View,
 };
 use crate::model::agent::Target;
-use crate::model::{Agent, AgentPlace, AgentState, Host, ParleyNode, Role, Watch};
+use crate::model::{Agent, AgentPlace, AgentState, ChildNode, Host, Role, Watch};
 use crate::watch::{self, Outbox, Report, Watcher};
 
 /// The name of the khan child.
@@ -168,14 +168,15 @@ pub fn lines(tree: &Tree, tasks: &HashMap<String, Work>) -> Vec<Agent> {
         .collect()
 }
 
-/// The agent nodes under the project agent of `tree` but khan, which can be envoys, in any state, each with the slug
-/// of the parley that it serves, its state and its todos. The model finds the parley of a node that serves its spawner.
-pub fn parleys(tree: &Tree) -> Vec<ParleyNode> {
+/// Every agent node under the project agent of `tree` but khan, in any state, each with the slug of the parley that it
+/// serves, none when it serves another thing, its state and its todos. The model finds the envoys among them, and the
+/// parley of a node that serves its spawner.
+pub fn children(tree: &Tree) -> Vec<ChildNode> {
     tree.nodes()
         .iter()
         .filter(|node| under_project_agent(node) && !is_khan(node))
         .filter(|node| matches!(node.kind, Kind::Agent { .. }))
-        .map(|node| ParleyNode {
+        .map(|node| ChildNode {
             id: node.id.clone(),
             slug: served_slug(node).map(str::to_owned),
             state: state(node),
@@ -249,7 +250,7 @@ fn follow<M: From<Report<Update>>>(
 
         outbox.send(Host::Watched(Watch {
             agents: lines(&tree, tasks),
-            parleys: parleys(&tree),
+            children: children(&tree),
             version,
             live: live(tree.nodes()),
         }))?;

@@ -406,7 +406,13 @@ fn the_new_screen_lists_each_open_work_item_that_is_not_building_once() {
     let items: Vec<(u64, &str, bool)> = model
         .items()
         .into_iter()
-        .map(|item| (item.item.id, item.place(), item.parley.is_some()))
+        .map(|item| {
+            (
+                item.item.id,
+                item.item.stage.as_str(),
+                item.parley.is_some(),
+            )
+        })
         .collect();
     assert_eq!(
         items,
@@ -416,7 +422,10 @@ fn the_new_screen_lists_each_open_work_item_that_is_not_building_once() {
             (3, "shaping", true)
         ]
     );
-    assert_eq!(model.items()[1].mark(), orda::model::Mark::NeedsYou);
+    assert_eq!(
+        HomeLine::Item(model.items()[1].item).mark(),
+        orda::model::Mark::NeedsYou
+    );
 }
 
 #[test]
@@ -567,7 +576,7 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
     model.set_store(Link::Watched(contract_store()));
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
-        parleys: Vec::new(),
+        children: Vec::new(),
         version: VERSION,
         live: 0,
     }));

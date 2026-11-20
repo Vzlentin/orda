@@ -9,7 +9,7 @@
 
 use super::ask::Ask;
 use super::parley::{ParleyView, Subject};
-use super::{Agent, AgentPlace, Model, Open, ParleyNode, Place, Role, Runs, Serves, View};
+use super::{Agent, AgentPlace, ChildNode, Model, Open, Place, Role, Runs, Serves, View};
 use crate::project::{ParleyStatus, Store, StoreAsk, StoreItem};
 
 /// An open parley or a contract of the store: its slug, its title, its goal, whether it is a contract, and its asks
@@ -232,12 +232,12 @@ impl Model {
 
     /// The envoy nodes of the watch of the tree, each with the slug of its parley: the parley that it serves, else the
     /// new parley that Orda started it on in the selected project. None with no watch of the tree.
-    fn envoys(&self) -> impl Iterator<Item = (&ParleyNode, &str)> {
+    fn envoys(&self) -> impl Iterator<Item = (&ChildNode, &str)> {
         let started = self.started_parleys.get(&self.project().name);
         self.host
             .watched()
             .into_iter()
-            .flat_map(|watch| watch.parleys.iter())
+            .flat_map(|watch| watch.children.iter())
             .filter_map(move |node| {
                 let slug = node
                     .slug
@@ -396,7 +396,7 @@ impl Model {
     /// The line of the envoy `node` of the parley `slug`: the title and the place of its parley, else its slug at its
     /// state while the store does not have its parley. An ended envoy, and an envoy whose parley is not open, have
     /// no line.
-    fn envoy_line(&self, node: &ParleyNode, slug: &str) -> Option<Agent> {
+    fn envoy_line(&self, node: &ChildNode, slug: &str) -> Option<Agent> {
         let state = node.state?;
         if self
             .status(slug)

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use super::contract::{ContractPlace, Parley};
 use super::lone::{ASK, LoneAsk};
 use super::runs::RunStart;
-use super::store::{StoreLine, Wait, item_mark, item_title};
+use super::store::{StoreLine, Wait};
 use super::wiki::structure::Break;
 use super::{Agent, AgentState, Mark, Model, Role, Run, State};
 use crate::host::{CALLER, VERSION};
@@ -215,7 +215,8 @@ impl HomeLine<'_> {
             HomeLine::Starting(_) => Mark::Open,
             HomeLine::Contract(..) => Mark::EndedWell,
             HomeLine::Parley(_) | HomeLine::Ask(_) => Mark::NeedsYou,
-            HomeLine::Item(item) => item_mark(item),
+            HomeLine::Item(item) if item.needs_you => Mark::NeedsYou,
+            HomeLine::Item(_) => Mark::Open,
             HomeLine::Store(line) => line.mark(),
             HomeLine::Rule(_) | HomeLine::Vault(_) => Mark::NeedsYou,
             HomeLine::Host(line) => line.mark(),
@@ -251,7 +252,7 @@ impl HomeLine<'_> {
                 Cow::Borrowed(&parley.title)
             }
             HomeLine::Ask(ask) => Cow::Borrowed(ask.ask.line()),
-            HomeLine::Item(item) => Cow::Owned(item_title(item)),
+            HomeLine::Item(item) => Cow::Owned(format!("{} · {}", item.id, item.title)),
             HomeLine::Store(line) => line.title(),
             HomeLine::Rule(rule) => Cow::Owned(format!("{} · {}", rule.name, rule.value)),
             HomeLine::Host(line) => Cow::Owned(line.title()),

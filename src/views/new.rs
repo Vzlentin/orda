@@ -8,9 +8,9 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::home::Columns;
-use super::{ACCENT, BACKGROUND, ERROR, MUTED, TEXT, color, cut, cut_spans, tail};
-use crate::model::Model;
+use super::{ACCENT, BACKGROUND, ERROR, MUTED, TEXT, cut, cut_spans, tail};
 use crate::model::new::{NewView, Row, Section, With};
+use crate::model::{HomeLine, Model};
 
 /// The key line of the new screen, in its short form when `short`. `enter` starts an agent, opens the map before the
 /// run of a workflow, which the line names, or opens the empty map of `custom`. The line then names what `enter` works
@@ -104,8 +104,12 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     let items = model.items();
     let cursor = view.cursor(&items);
     let width = area.width.saturating_sub(INDENT);
-    let marked = items.iter().map(|item| (Some(item.mark()), item.what()));
-    let columns = Columns::new(width, wide, marked);
+    let lines: Vec<HomeLine> = items.iter().map(|item| HomeLine::Item(item.item)).collect();
+    let columns = Columns::new(
+        width,
+        wide,
+        lines.iter().map(|line| (Some(line.mark()), line.what())),
+    );
     let mut rows = area.top()..area.bottom();
     let on_item = view.focus == Section::Item;
     let mut put = |line: Line<'static>, indent: u16, pick: Pick| {
@@ -148,9 +152,8 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     let shown = usize::from(area.height).saturating_sub(fixed);
     let first = cursor.map_or(0, |cursor| (cursor + 1).saturating_sub(shown));
 
-    for (index, item) in items.iter().enumerate().skip(first).take(shown) {
-        let place = Some((item.place().to_owned(), color(item.mark())));
-        let line = columns.row(Some(item.mark()), item.what(), &item.title(), place, false);
+    for (index, line) in lines.iter().enumerate().skip(first).take(shown) {
+        let line = columns.line(*line, None, model.zone());
         put(line, INDENT, Pick::of(cursor == Some(index), on_item));
     }
 

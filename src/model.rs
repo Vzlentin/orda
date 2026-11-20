@@ -557,19 +557,19 @@ pub struct Agent {
 pub struct Watch {
     /// The agents, in tree order.
     pub agents: Vec<Agent>,
-    /// The envoy nodes under the project agent, in any state.
-    pub parleys: Vec<ParleyNode>,
+    /// Every agent node under the project agent but khan, in any state. The model finds the envoys among them.
+    pub children: Vec<ChildNode>,
     /// The protocol number of the host, from the `hello` of the watch.
     pub version: u64,
     /// The number of live agents of the tree: its agent nodes that are busy, or idle as a child of the project agent.
     pub live: usize,
 }
 
-/// An agent node under the project agent, which can be an envoy: its ID in the tree, the slug of the parley that it
+/// An agent node under the project agent but khan, which the model can find to be an envoy: its ID in the tree, the slug of the parley that it
 /// serves, none when it serves another thing, its state as an agent of home, none once it ended, whether each of its
 /// todos is done or dropped, and its todos.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ParleyNode {
+pub struct ChildNode {
     pub id: String,
     pub slug: Option<String>,
     pub state: Option<AgentState>,

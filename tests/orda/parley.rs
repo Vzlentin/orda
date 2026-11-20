@@ -14,8 +14,7 @@ use orda::model::new::{Section, With};
 use orda::model::parley::{ParleyState, Said, Sent, Took, ViewSize, ViewStage};
 use orda::model::reply::{Recipient, Submit};
 use orda::model::{
-    AgentState, HomeKey, HomeLine, Host as Tree, Mark, Model, ParleyNode, Project, Runs, View,
-    Watch,
+    AgentState, ChildNode, HomeKey, HomeLine, Host as Tree, Mark, Model, Project, Runs, View, Watch,
 };
 use orda::project::Store;
 use orda::watch::Link;
@@ -1092,7 +1091,7 @@ fn host_store() -> Store {
 fn parley_tree() -> Tree {
     Tree::Watched(Watch {
         agents: Vec::new(),
-        parleys: vec![ParleyNode {
+        children: vec![ChildNode {
             id: "c0ffee02".to_owned(),
             slug: Some(SLUG.to_owned()),
             state: Some(AgentState::Idle),
@@ -1917,7 +1916,7 @@ fn saving(state: &str) -> String {
 fn saves(model: &Model) -> bool {
     model.host().watched().is_some_and(|watch| {
         watch
-            .parleys
+            .children
             .iter()
             .any(|node| node.id == "c0ffee02" && !node.settled)
     })

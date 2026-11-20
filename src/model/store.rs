@@ -1,4 +1,4 @@
-//! The store of the project in the model: the state of its watch, its open work items with their marks and titles, and
+//! The store of the project in the model: the state of its watch, its open work items, and
 //! the lines of home for the held actions, the waits and the open rules, with the keys that act on them, on a contract
 //! of home and on a live agent, the end of a contract that waits for the confirm, and the answer to the confirm.
 
@@ -20,20 +20,6 @@ pub struct Wait<'a> {
     pub message: &'a Message,
     pub thread: &'a Thread,
     pub persons: &'a [Person],
-}
-
-/// The mark of the work item `item`: `?` when it needs you, else open.
-pub fn item_mark(item: &StoreItem) -> Mark {
-    if item.needs_you {
-        Mark::NeedsYou
-    } else {
-        Mark::Open
-    }
-}
-
-/// The title of the work item `item` on its line: its ID, then ` · ` and its title.
-pub fn item_title(item: &StoreItem) -> String {
-    format!("{} · {}", item.id, item.title)
 }
 
 impl Wait<'_> {

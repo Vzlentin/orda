@@ -331,7 +331,7 @@ fn home() -> Model {
     );
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
-        parleys: Vec::new(),
+        children: Vec::new(),
         version: VERSION,
         live: 0,
     }));
@@ -618,7 +618,7 @@ fn staged_model() -> Model {
     ));
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
-        parleys: Vec::new(),
+        children: Vec::new(),
         version: VERSION,
         live: 0,
     }));
