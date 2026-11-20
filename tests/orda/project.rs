@@ -10,8 +10,8 @@ use orda::model::agent::Note;
 use orda::model::{Model, Project};
 use orda::project::{
     self, AnswerAuthor, AskKind, AskState, Author, Decision, DegradedKind, Direction, Event,
-    HeldState, MessageMark, MessageState, ParleyStatus, Request, RuleChange, RuleKind, RuleStatus,
-    Store,
+    HeldState, ItemStage, ItemState, MessageMark, MessageState, ParleyStatus, Request, RuleChange,
+    RuleKind, RuleStatus, Store,
 };
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -162,7 +162,7 @@ fn an_event_replaces_changed_objects_inserts_new_ones_in_id_order_and_removes_id
             "ran": { "requestId": "req-1", "at": 1_794_575_580_000_u64 }, "at": 1_794_575_570_000_u64, "by": "orda"
         }],
         "removed": {
-            "persons": [], "rules": [], "threads": [8], "held": [], "parleys": [], "asks": []
+            "persons": [], "rules": [], "threads": [8], "held": [], "parleys": [], "asks": [], "items": []
         }
     })));
 
@@ -183,7 +183,7 @@ fn an_event_replaces_changed_objects_inserts_new_ones_in_id_order_and_removes_id
 fn a_removed_id_of_one_kind_keeps_the_objects_of_the_other_kinds_with_that_id() {
     let mut store = recorded();
     store.apply(event(json!({
-        "removed": { "persons": [], "rules": [1], "threads": [], "held": [], "parleys": [], "asks": [] }
+        "removed": { "persons": [], "rules": [1], "threads": [], "held": [], "parleys": [], "asks": [], "items": [] }
     })));
 
     let expected = recorded();
@@ -206,8 +206,8 @@ fn an_event_of_the_host_changes_the_store_of_the_app() {
 
     host.push(
         "watch-project", &json!({ "event": {
-            "persons": [{ "id": 2, "name": "Bo" }], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "degraded": [],
-            "removed": { "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [5] }
+            "persons": [{ "id": 2, "name": "Bo" }], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "items": [], "degraded": [],
+            "removed": { "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [5], "items": [] }
         } })
         .to_string(),
     );
@@ -235,7 +235,7 @@ fn a_project_change_starts_a_new_watch_and_drops_the_old_store() {
     }
     fs::write(
         other.join("watch-project.jsonl"),
-        "{\"ok\":true,\"value\":{\"persons\":[{\"id\":5,\"name\":\"Lea\"}],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"degraded\":[]}}\n",
+        "{\"ok\":true,\"value\":{\"persons\":[{\"id\":5,\"name\":\"Lea\"}],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n",
     )
     .unwrap();
     let other_host = Host::serve(&sandbox, "other", &other);
@@ -571,4 +571,96 @@ fn a_state_a_status_a_kind_or_a_direction_that_orda_does_not_know_parses_in_the_
         .map(|held| (held.id, held.state))
         .collect();
     assert_eq!(held, [(1, HeldState::Unknown), (2, HeldState::Unknown)]);
+}
+
+/// The fixtures of `host` in the sandbox, with the recorded reply of `watch-project` that has an open item.
+fn items_host(sandbox: &Sandbox) -> PathBuf {
+    let reply = fs::read_to_string(fixture("items/watch-project.jsonl")).unwrap();
+    fixtures_with(sandbox, "watch-project", &reply)
+}
+
+/// The recorded events of the items: a new item, a round that shapes item 1, its answer, and item 1 done.
+fn item_events() -> Vec<String> {
+    fs::read_to_string(fixture("items/events.jsonl"))
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The ID, the stage and `needs_you` of each item of `store`.
+fn stages(store: &Store) -> Vec<(u64, ItemStage, bool)> {
+    store
+        .items
+        .iter()
+        .map(|item| (item.id, item.stage, item.needs_you))
+        .collect()
+}
+
+#[test]
+fn the_items_of_the_watch_follow_their_stage_and_an_item_that_is_done_leaves() {
+    let sandbox = Sandbox::new();
+    let host = Host::serve(&sandbox, "orda", &items_host(&sandbox));
+
+    let (mut connection, mut store) =
+        host::watch_project(&sandbox.env(&sandbox.home), "orda").unwrap();
+    assert_eq!(stages(&store), [(1, ItemStage::Inbox, false)]);
+    assert_eq!(store.items[0].title, "Show the items in Orda");
+    assert_eq!(
+        store.items[0].text.as_deref(),
+        Some("A board of the work items.")
+    );
+    assert_eq!(store.items[0].state, ItemState::Open);
+
+    let expected = [
+        vec![(1, ItemStage::Inbox, false), (2, ItemStage::Inbox, false)],
+        vec![(1, ItemStage::Shaping, true), (2, ItemStage::Inbox, false)],
+        vec![(1, ItemStage::Shaping, false), (2, ItemStage::Inbox, false)],
+        vec![(2, ItemStage::Inbox, false)],
+    ];
+    for (line, expected) in item_events().iter().zip(expected) {
+        host.push("watch-project", line);
+        store.apply(connection.event::<Event>().unwrap());
+        assert_eq!(stages(&store), expected, "{line}");
+    }
+    assert_eq!(store.items[0].title, "Record the item fixtures");
+    assert_eq!(store.items[0].text, None);
+}
+
+#[test]
+fn a_state_or_a_stage_of_an_item_that_orda_does_not_know_parses_and_the_item_stays() {
+    let mut store = Store::default();
+    store.apply(event(json!({
+        "items": [{
+            "id": 4, "title": "Plan the board", "state": "paused", "edges": [], "at": 1, "by": "cli",
+            "stage": "review", "needsYou": false
+        }]
+    })));
+
+    assert_eq!(store.items.len(), 1);
+    assert_eq!(store.items[0].state, ItemState::Unknown);
+    assert_eq!(store.items[0].stage, ItemStage::Unknown);
+}
+
+#[test]
+fn the_store_of_the_app_holds_the_open_items() {
+    let sandbox = Sandbox::new();
+    let host = Host::serve(&sandbox, "orda", &items_host(&sandbox));
+    let mut app = start(&sandbox);
+    wait_until(&mut app, "the item of the reply", |model| {
+        match model.store() {
+            Link::Watched(store) => stages(store) == [(1, ItemStage::Inbox, false)],
+            Link::Absent | Link::Error(_) => false,
+        }
+    });
+
+    for line in item_events() {
+        host.push("watch-project", &line);
+    }
+    wait_until(&mut app, "only the open item", |model| {
+        match model.store() {
+            Link::Watched(store) => stages(store) == [(2, ItemStage::Inbox, false)],
+            Link::Absent | Link::Error(_) => false,
+        }
+    });
 }

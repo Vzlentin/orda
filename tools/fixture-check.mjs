@@ -112,12 +112,12 @@ try {
 		{ files: ["host/parley-take.jsonl"], schema: P.ParleyAsks, unwrap: "reply" },
 		{ files: ["host/parley-end.jsonl"], schema: P.Parley, unwrap: "reply" },
 		{
-			files: ["ask", "contract", "host", "knowledge", "preview", "project", "store"].map((dir) => `${dir}/watch-project.jsonl`),
+			files: ["ask", "contract", "host", "items", "knowledge", "preview", "project", "store"].map((dir) => `${dir}/watch-project.jsonl`),
 			schema: P.ProjectState,
 			unwrap: "reply",
 		},
 		{ files: ["contract", "host", "knowledge", "preview", "store"].map((dir) => `${dir}/watch-tree.jsonl`), schema: P.TreeReply, unwrap: "reply" },
-		{ files: ["project/events.jsonl", "parley/page-answers.jsonl", "parley/corrected.jsonl"], schema: P.ProjectEvent, unwrap: "event" },
+		{ files: ["project/events.jsonl", "items/events.jsonl", "parley/page-answers.jsonl", "parley/corrected.jsonl"], schema: P.ProjectEvent, unwrap: "event" },
 		{
 			files: ["hello", "spawn", "input", "stop"].map((name) => `host/${name}.jsonl`),
 			skip: "harness has no schema for these replies, only TypeScript types",

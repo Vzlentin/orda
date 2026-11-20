@@ -583,7 +583,7 @@ pub fn start_built(sandbox: &Sandbox) -> (Served, App) {
     push(
         &host,
         json!({ "removed": {
-            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [4], "asks": []
+            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [4], "asks": [], "items": []
         } }),
     );
     wait_until(&mut app, "no open parley", |model| {

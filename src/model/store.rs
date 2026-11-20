@@ -1,4 +1,4 @@
-//! The store of the project in the model: the state of its watch, and the lines of home for the held actions, the
+//! The store of the project in the model: the state of its watch, which holds the open work items, and the lines of home for the held actions, the
 //! waits and the open rules, with the keys that act on them, on a contract of home and on a live agent,
 //! the end of a contract that waits for the confirm, and the answer to the confirm.
 

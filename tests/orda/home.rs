@@ -476,17 +476,17 @@ fn speaking(sandbox: &Sandbox, version: u64) -> (Host, App) {
 #[test]
 fn home_shows_a_first_line_when_the_host_speaks_another_protocol_number_and_goes_on() {
     let sandbox = Sandbox::new();
-    let (host, app) = speaking(&sandbox, 30);
+    let (host, app) = speaking(&sandbox, 35);
 
     assert_eq!(app.model().home()[0].key(), HomeKey::Protocol);
-    assert!(screen_of(&app, 100, 20)[2].contains("protocol: Orda 35, host 30"));
+    assert!(screen_of(&app, 100, 20)[2].contains("protocol: Orda 36, host 35"));
     assert!(host.requests().contains(&json!({ "type": "watch-tree" })));
 }
 
 #[test]
-fn home_shows_no_line_of_the_protocol_when_the_host_speaks_35() {
+fn home_shows_no_line_of_the_protocol_when_the_host_speaks_36() {
     let sandbox = Sandbox::new();
-    let (_host, app) = speaking(&sandbox, 35);
+    let (_host, app) = speaking(&sandbox, 36);
 
     assert!(
         app.model()
@@ -506,7 +506,7 @@ fn home_with_another_protocol_matches_the_screens() {
     )
     .unwrap();
     // A store with no parley.
-    fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"degraded\":[]}}\n").unwrap();
+    fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n").unwrap();
     let (_host, mut app) = knowledge_app_with(&sandbox, fixtures);
     wait_until(&mut app, "first read", |model| !model.reading());
 

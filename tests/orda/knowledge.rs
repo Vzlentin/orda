@@ -242,7 +242,7 @@ fn each_empty_section_says_so_and_messages_have_no_enter() {
     let mut model = knowledge_model();
     model.set_store(Link::Watched(
         serde_json::from_value(json!({
-            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "degraded": []
+            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "items": [], "degraded": []
         }))
         .unwrap(),
     ));
@@ -310,7 +310,7 @@ fn the_cursor_of_the_rules_moves_scrolls_and_keeps_its_rule() {
     let mut store = knowledge_store();
     store.apply(
         serde_json::from_value(store_event(json!({
-            "removed": { "persons": [], "rules": [1], "threads": [], "held": [], "parleys": [], "asks": [] }
+            "removed": { "persons": [], "rules": [1], "threads": [], "held": [], "parleys": [], "asks": [], "items": [] }
         })))
         .unwrap(),
     );

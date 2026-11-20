@@ -1,5 +1,5 @@
-//! The store of the project that the host keeps: its persons, rules, threads, held actions, parleys and asks, and the
-//! degraded states of the host, from the `watch-project` of the host, and the thread that watches it, so that the watch
+//! The store of the project that the host keeps: its persons, rules, threads, held actions, parleys, asks and open work
+//! items, and the degraded states of the host, from the `watch-project` of the host, and the thread that watches it, so that the watch
 //! blocks no key and no draw. Also the requests that change the store or stop an agent, which the queue sends, the
 //! replies of a write of asks, and the read of a thread, on a thread of its own.
 
@@ -362,6 +362,47 @@ pub struct AskWrite {
     pub asks: Vec<StoreAsk>,
 }
 
+/// The state of a work item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ItemState {
+    Open,
+    Done,
+    Dropped,
+    /// A state that Orda does not know.
+    #[serde(other)]
+    Unknown,
+}
+
+/// The stage of a work item, which the host works out at each read: the column of the item on a board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ItemStage {
+    Inbox,
+    Shaping,
+    Ready,
+    Building,
+    Done,
+    Dropped,
+    /// A stage that Orda does not know.
+    #[serde(other)]
+    Unknown,
+}
+
+/// A work item of the project, with its stage, and `needs_you` when one of its parleys, agents or runs waits for the
+/// user.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreItem {
+    pub id: u64,
+    pub title: String,
+    #[serde(default)]
+    pub text: Option<String>,
+    pub state: ItemState,
+    pub stage: ItemStage,
+    pub needs_you: bool,
+}
+
 /// The kind of a degraded state of the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -446,7 +487,13 @@ impl Keyed for StoreAsk {
     }
 }
 
-/// The store of the project, each list in ID order, and the degraded states of the host, oldest first: the reply of
+impl Keyed for StoreItem {
+    fn id(&self) -> u64 {
+        self.id
+    }
+}
+
+/// The store of the project, each list in ID order, the open work items only, and the degraded states of the host, oldest first: the reply of
 /// `watch-project`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Store {
@@ -456,6 +503,7 @@ pub struct Store {
     pub held: Vec<Held>,
     pub parleys: Vec<StoreParley>,
     pub asks: Vec<StoreAsk>,
+    pub items: Vec<StoreItem>,
     pub degraded: Vec<Degraded>,
 }
 
@@ -468,6 +516,7 @@ pub struct Removed {
     pub held: Vec<u64>,
     pub parleys: Vec<u64>,
     pub asks: Vec<u64>,
+    pub items: Vec<u64>,
 }
 
 /// An event of `watch-project`: the objects of each kind that are new or changed, the IDs of each kind that went, and
@@ -493,7 +542,8 @@ fn merge<T: Keyed>(list: &mut Vec<T>, changed: Vec<T>, removed: &[u64]) {
 
 impl Store {
     /// Applies `event`: for each kind, its new and changed objects, then the IDs that went of that kind only, as the
-    /// kinds share the IDs 1, 2, 3. The degraded states of the event replace those of the store.
+    /// kinds share the IDs 1, 2, 3. An item that is done or dropped leaves the store. The degraded states of the event
+    /// replace those of the store.
     pub fn apply(&mut self, event: Event) {
         let Event { changed, removed } = event;
 
@@ -503,6 +553,9 @@ impl Store {
         merge(&mut self.held, changed.held, &removed.held);
         merge(&mut self.parleys, changed.parleys, &removed.parleys);
         merge(&mut self.asks, changed.asks, &removed.asks);
+        merge(&mut self.items, changed.items, &removed.items);
+        self.items
+            .retain(|item| !matches!(item.state, ItemState::Done | ItemState::Dropped));
         self.degraded = changed.degraded;
     }
 }
