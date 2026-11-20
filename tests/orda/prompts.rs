@@ -2,13 +2,18 @@
 
 use std::fs;
 
-/// The section `## <heading>` of the prompt file `file`, up to the next section or the end.
-fn section(file: &str, heading: &str) -> String {
-    let text = fs::read_to_string(format!(
+/// The text of the prompt file `.workflows/prompts/<file>`.
+fn prompt(file: &str) -> String {
+    fs::read_to_string(format!(
         "{}/.workflows/prompts/{file}",
         env!("CARGO_MANIFEST_DIR")
     ))
-    .unwrap();
+    .unwrap()
+}
+
+/// The section `## <heading>` of the prompt file `file`, up to the next section or the end.
+fn section(file: &str, heading: &str) -> String {
+    let text = prompt(file);
     let start = text
         .find(&format!("\n## {heading}\n"))
         .unwrap_or_else(|| panic!("no section {heading} in {file}"))
@@ -20,7 +25,7 @@ fn section(file: &str, heading: &str) -> String {
 
 #[test]
 fn the_khan_prompt_keeps_exactly_one_todo_and_closes_it_last() {
-    let plan = section("khan.md", "Your plan and the project todo");
+    let plan = section("khan.md", "Your plan and the work item");
 
     assert!(plan.contains("exactly one todo of your work"), "{plan}");
     assert!(plan.contains("do not add a second todo"), "{plan}");
@@ -34,9 +39,11 @@ fn the_khan_prompt_keeps_exactly_one_todo_and_closes_it_last() {
 }
 
 #[test]
-fn the_khan_prompt_closes_the_project_todo_also_when_the_work_has_no_run() {
-    let plan = section("khan.md", "Your plan and the project todo");
+fn the_khan_prompt_closes_the_work_item_also_when_the_work_has_no_run() {
+    let plan = section("khan.md", "Your plan and the work item");
 
+    assert!(plan.contains("`item` tool"), "{plan}");
+    assert!(plan.contains("`state`"), "{plan}");
     assert!(
         plan.contains("when the work has no run, when the work is done"),
         "{plan}"
@@ -55,9 +62,22 @@ fn the_khan_prompt_closes_the_project_todo_also_when_the_work_has_no_run() {
 fn the_khan_prompt_reads_a_contract_from_the_store_and_serves_it() {
     let item = section("khan.md", "The work item");
 
-    assert!(item.contains("harness parley show <slug>"), "{item}");
-    assert!(item.contains("`serves`"), "{item}");
+    assert!(item.contains("`item` tool"), "{item}");
+    assert!(item.contains("`parley` tool"), "{item}");
+    assert!(item.contains("action: \"read\""), "{item}");
+    assert!(item.contains("parley:<slug> shapes item:<n>"), "{item}");
+    assert!(item.contains("serves: <n>"), "{item}");
     assert!(!item.contains("parley/<slug>"), "{item}");
+    assert!(!item.contains("harness parley show"), "{item}");
+}
+
+#[test]
+fn the_khan_prompt_never_names_the_project_list() {
+    let text = prompt("khan.md");
+
+    assert!(!text.contains("list: \"project\""), "{text}");
+    assert!(!text.contains("project list"), "{text}");
+    assert!(!text.contains("project todo"), "{text}");
 }
 
 #[test]
@@ -72,11 +92,7 @@ fn the_khan_prompt_ends_a_contract_once_its_runs_are_on_main() {
 
 #[test]
 fn the_kurultai_prompt_takes_an_existing_parley_before_anything_else() {
-    let text = fs::read_to_string(format!(
-        "{}/.workflows/prompts/kurultai.md",
-        env!("CARGO_MANIFEST_DIR")
-    ))
-    .unwrap();
+    let text = prompt("kurultai.md");
     let intro = &text[..text.find("\n## ").unwrap()];
 
     assert!(
@@ -233,7 +249,7 @@ fn the_khan_prompt_asks_the_user_with_the_parley_tool() {
         "{questions}"
     );
 
-    let plan = section("khan.md", "Your plan and the project todo");
+    let plan = section("khan.md", "Your plan and the work item");
     assert!(plan.contains("`Save to the vault: <title>`"), "{plan}");
 }
 
@@ -241,7 +257,7 @@ fn the_khan_prompt_asks_the_user_with_the_parley_tool() {
 fn the_khan_prompt_closes_each_save_to_the_vault_todo_before_its_last_act() {
     // The host adds a `Save to the vault` todo with the answer of an ask, and an idle khan with an open todo has a line
     // on home that needs the user.
-    let plan = section("khan.md", "Your plan and the project todo");
+    let plan = section("khan.md", "Your plan and the work item");
 
     assert!(
         plan.contains("`action: \"list\"` after each answer"),

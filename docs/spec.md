@@ -570,13 +570,13 @@ An agent starts a role as a child, with a `subagent` spawn or `harness spawn --n
 - `name`: `khan`, or `kurultai: <slug>`.
 - `files`: the absolute path of the prompt file in a checkout of Orda, and for a kurultai, then the path of `show-me.md`. A relative path resolves against the working directory of the caller.
 - `prompts`: the work item.
-  - For khan: a work item of the store, `item <id>: <title>`, also for a typed text, which goes into the store first, and the target branch when it is not `main`. The spawn serves `{ "item": <id> }`. Khan reads a contract with `harness parley show <slug>`, and gives each run what it builds with `serves`. When every run that it started for a contract is on `main`, khan ends the contract as `done` with the `end` action of the `parley` tool. Khan does not hold or stop the kurultai.
+  - For khan: a work item of the store, `item <id>: <title>`, also for a typed text, which goes into the store first, and the target branch when it is not `main`. The spawn serves `{ "item": <id> }`. Khan reads its item with the `item` tool and the contract that shapes it with the `parley` tool, and gives each run `serves` with that ID. Khan sets the item `done` after its last run lands, or when work with no run is done, and `dropped` when it gives up, before its last act. When every run that it started for a contract is on `main`, khan ends the contract as `done` with the `end` action of the `parley` tool. Khan does not hold or stop the kurultai.
   - For a kurultai on a new parley: the slug, the ID of its work item, the question and the size of the parley view, as four lines, `slug: <slug>`, `item: <id>`, `question: <text>` and `view: <columns>x<rows>`. The spawn has no `serves`, and the first round of asks sends `item` with the slug. For a kurultai that takes an open parley: `slug: <slug>` and `view: <columns>x<rows>`, and the spawn serves `{ "parley": "<slug>" }`.
 - `cwd`: the repository of the work item, because the `workflow` tool starts its runs in the working directory of the agent.
 
 A `spawn` request of `host.sock` has only `prompt`, with no `files` or `prompts`. Build it as the tool does: the text of each prompt file in a `<file name="<path>">` block, then a line `Task:`, then the work item.
 
-The roles need a harness with the `todo` tool, the `parley` tool, `harness parley show` and `harness page`.
+The roles need a harness with the `todo` tool, the `parley` tool, the `item` tool, `harness parley show` and `harness page`.
 
 A file in `.workflows/prompts/` with the name of a workflows prompt, such as `judge.md`, replaces that prompt in every workflows run of this repository. `khan`, `kurultai` and `show-me` are not names of workflows prompts, so they replace nothing.
 
