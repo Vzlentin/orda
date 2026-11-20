@@ -1,7 +1,6 @@
 //! The agents of home: the lines of khan, each with the work item of its conversation, and the kurultai nodes under the
-//! project agent, from the watch of the tree of the host; the open todos and the classifier that answers them; the
-//! count of its live agents; the read of the runs that a change of a run node asks for; and the thread that watches the
-//! tree, so that the watch blocks no key and no draw.
+//! project agent, from the watch of the tree of the host; the count of its live agents; the read of the runs that a
+//! change of a run node asks for; and the thread that watches the tree, so that the watch blocks no key and no draw.
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -13,7 +12,6 @@ use crate::host::{
 };
 use crate::model::agent::Target;
 use crate::model::{Agent, AgentPlace, AgentState, Host, ParleyNode, Role, Watch};
-use crate::todos::{self, Sorter};
 use crate::watch::{self, Outbox, Report, Watcher};
 
 /// The name of the khan child.
@@ -191,8 +189,7 @@ pub fn parleys(tree: &Tree) -> Vec<ParleyNode> {
 /// What the watch of the tree of a project gives.
 #[derive(Debug)]
 pub enum Update {
-    /// The state of the watch: its agents, its open todos and the state of the classifier while it runs, else no host
-    /// or the error that ended it.
+    /// The state of the watch: its agents while it runs, else no host or the error that ended it.
     Host(Host),
     /// A run node came, changed or went: the runs need a read.
     Runs,
@@ -208,9 +205,8 @@ impl watch::Update for Update {
     type Value = Watch;
 }
 
-/// Starts the watch of the tree of `project`, which sends its reports to `reports`. It reports the agents, the open
-/// todos and the state of the classifier after each change of the tree, and no host or an error only when it differs
-/// from the last state that it reported.
+/// Starts the watch of the tree of `project`, which sends its reports to `reports`. It reports the agents after each
+/// change of the tree, and no host or an error only when it differs from the last state that it reported.
 pub fn watch<M: From<Report<Update>> + Send + 'static>(
     env: Env,
     project: String,
@@ -229,9 +225,9 @@ pub fn watch<M: From<Report<Update>> + Send + 'static>(
     )
 }
 
-/// One watch of the tree: it reports the agents and the todos after the reply and after each event, `Runs` after an
-/// event of a run node of workflows or of a node under one. It watches each new khan once for its work item. It asks the classifier about the open todos with no answer, and
-/// reports again after its reply. It gives the error that ends the watch, and breaks after the drop of the `Watcher`.
+/// One watch of the tree: it reports the agents after the reply and after each event, `Runs` after an event of a run
+/// node of workflows or of a node under one. It watches each new khan once for its work item. It gives the error that
+/// ends the watch, and breaks after the drop of the `Watcher`.
 fn follow<M: From<Report<Update>>>(
     env: &Env,
     project: &str,
@@ -240,7 +236,6 @@ fn follow<M: From<Report<Update>>>(
     mut tree: Tree,
     outbox: &mut Outbox<M, Update>,
 ) -> ControlFlow<(), Error> {
-    let mut sorter = Sorter::default();
     let version = connection.version();
     let mut runs = Vec::new();
 
@@ -253,26 +248,12 @@ fn follow<M: From<Report<Update>>>(
             }
         }
 
-        let agents = lines(&tree, tasks);
-        let open = todos::open(&tree);
-        let parleys = parleys(&tree);
-        let live = live(tree.nodes());
-        let watched = |sorter: &Sorter| {
-            Host::Watched(Watch {
-                agents: agents.clone(),
-                todos: sorter.todos(&open),
-                classifier: sorter.classifier(),
-                parleys: parleys.clone(),
-                version,
-                live,
-            })
-        };
-
-        outbox.send(watched(&sorter))?;
-
-        if sorter.ask(env, project, &open) {
-            outbox.send(watched(&sorter))?;
-        }
+        outbox.send(Host::Watched(Watch {
+            agents: lines(&tree, tasks),
+            parleys: parleys(&tree),
+            version,
+            live: live(tree.nodes()),
+        }))?;
 
         let event = match connection.event::<TreeEvent>() {
             Ok(event) => event,

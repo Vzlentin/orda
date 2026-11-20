@@ -34,23 +34,22 @@ const TYPED: &str = "Decide the levels and shades of the map";
 
 /// The fixtures of the host with a tree of the project agent and an ended kurultai of the parley `fix-the-map`, and a
 /// store with the open parley `levels-and-shades` of the fixtures of `host` and the contract
-/// `orda-agents-a-todo-and-a-view` of the fixtures of `preview`. The list of the project has two open todos, a todo
-/// whose slug is that of the parley `levels-and-shades`, a todo whose slug is that of the kurultai node, and a done
-/// todo.
+/// `orda-agents-a-todo-and-a-view` of the fixtures of `preview`. The store has two open work items, an item whose slug
+/// is that of the parley `levels-and-shades`, and an item whose slug is that of the kurultai node.
 fn fixtures(sandbox: &Sandbox) -> PathBuf {
     let fixtures = copy(sandbox, "host");
-    let todos = json!([
-        { "id": 1, "text": "Give workflows the todo verbs", "state": "open" },
-        { "id": 2, "text": "Levels and shades", "state": "open" },
-        { "id": 3, "text": "Archive librlm and pi-rlm", "state": "open" },
-        { "id": 4, "text": "Fix the map!", "state": "open" },
-        { "id": 5, "text": "Move the config", "state": "done" }
+    let item = |id: u64, title: &str| json!({ "id": id, "title": title, "state": "open", "edges": [], "at": 1, "by": "cli", "stage": "inbox", "needsYou": false });
+    let items = json!([
+        item(1, "Give workflows the todo verbs"),
+        item(2, "Levels and shades"),
+        item(3, "Archive librlm and pi-rlm"),
+        item(4, "Fix the map!")
     ]);
     let tree = json!({
         "ok": true,
         "value": {
             "nodes": [
-                { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": todos },
+                { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [] },
                 { "id": "0dd0dd01", "parent": "agent", "name": "kurultai: fix-the-map", "kind": "agent", "serves": { "kind": "spawner" }, "state": "ended", "todos": [] }
             ]
         }
@@ -62,9 +61,10 @@ fn fixtures(sandbox: &Sandbox) -> PathBuf {
     let mut store = read(fixtures.join("watch-project.jsonl"));
     let contract = read(fixture("preview/watch-project.jsonl"));
     for list in ["parleys", "asks"] {
-        let items = contract["value"][list].as_array().unwrap().clone();
-        store["value"][list].as_array_mut().unwrap().extend(items);
+        let values = contract["value"][list].as_array().unwrap().clone();
+        store["value"][list].as_array_mut().unwrap().extend(values);
     }
+    store["value"]["items"] = items;
     fs::write(fixtures.join("watch-project.jsonl"), format!("{store}\n")).unwrap();
 
     fixtures
@@ -95,11 +95,16 @@ fn start(sandbox: &Sandbox) -> App {
     start_on(sandbox, None)
 }
 
-/// The app of `start_on` with the fake host of `fixtures`, its todos taken, and `n` pressed.
+/// The app of `start_on` with the fake host of `fixtures`, its work items taken, and `n` pressed.
 fn open_on(sandbox: &Sandbox, outline: Option<&Path>) -> (Host, App) {
     let host = Host::serve(sandbox, "orda", &fixtures(sandbox));
     let mut app = start_on(sandbox, outline);
-    wait_until(&mut app, "the todos", |model| model.todos().len() == 4);
+    wait_until(&mut app, "the work items", |model| {
+        model
+            .store()
+            .watched()
+            .is_some_and(|store| store.items.len() == 4)
+    });
     press(&mut app, KeyCode::Char('n'));
     wait_until(&mut app, "the contract", |model| {
         model
@@ -1214,7 +1219,7 @@ fn select_todo(app: &mut App) -> (String, String) {
         panic!("{items:?}")
     };
 
-    (todo.id.to_string(), todo.text.clone())
+    (todo.id.to_string(), todo.title.clone())
 }
 
 #[test]

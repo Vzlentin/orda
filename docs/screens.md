@@ -2898,6 +2898,45 @@ no-type  no type
  ↑↓ move · esc back                                                                                                                                             
 ```
 
+## Home with items (40 columns)
+
+```text
+Orda  orda                   2 needs you
+                                        
+✓ parley  Export the board         waits
+? parley  Rename the stages     no agent
+? item    2 · Export the board     ready
+○ item    1 · Show the items in…   inbox
+                                        
+d done · x drop · tab library           
+```
+
+## Home with items (100 columns)
+
+```text
+ Orda   orda                                                                            2 needs you 
+                                                                                                    
+ ✓  parley    Export the board                                                     contract · waits 
+ ?  parley    Rename the stages                                                            no agent 
+ ?  item      2 · Export the board                                                            ready 
+ ○  item      1 · Show the items in Orda                                                      inbox 
+                                                                                                    
+ d done · x drop · enter open · n new · K knowledge · tab library · q quit                          
+```
+
+## Home with items (160 columns)
+
+```text
+ Orda   orda                                                                                                                                        2 needs you 
+                                                                                                                                                                
+ ✓  parley    Export the board                                                                                                                 contract · waits 
+ ?  parley    Rename the stages                                                                                                                        no agent 
+ ?  item      2 · Export the board                                                                                                                        ready 
+ ○  item      1 · Show the items in Orda                                                                                                                  inbox 
+                                                                                                                                                                
+ d done · x drop · enter open · n new · K knowledge · tab library · q quit                                                                                      
+```
+
 ## Home with a contract (40 columns)
 
 ```text

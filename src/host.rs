@@ -607,31 +607,6 @@ impl Watched {
     }
 }
 
-/// What the classifier says of one open todo: whether it needs a call that only the user can make, and the ID of an
-/// earlier todo of its list that it repeats.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TodoAnswer {
-    pub id: u64,
-    pub needs_you: bool,
-    #[serde(default)]
-    pub repeats: Option<u64>,
-}
-
-/// The reply of `classify-todos`.
-#[derive(Deserialize)]
-struct ClassifyReply {
-    answers: Vec<TodoAnswer>,
-}
-
-/// The answers of the classifier about the open todos `ids` of the list of the project, from a `classify-todos` that
-/// closes after its reply.
-pub fn classify(env: &Env, project: &str, ids: &[u64]) -> Result<Vec<TodoAnswer>, Error> {
-    Connection::open(env, project)?
-        .request::<ClassifyReply>(&json!({ "type": "classify-todos", "ids": ids }))
-        .map(|reply| reply.answers)
-}
-
 /// The state of an agent node: the state of a child.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]

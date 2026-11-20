@@ -1,12 +1,14 @@
-//! The new screen: a work item, typed or picked from the open todos of the project and the contracts that wait, and the
-//! agent that starts on it. Also the start of a kurultai that takes an open parley of home, and the end of a start,
+//! The new screen: a work item, typed or picked from the open work items of the store and the contracts that wait, and
+//! the agent that starts on it. Also the start of a kurultai that takes an open parley of home, and the end of a start,
 //! which opens the parley view of a kurultai.
 
 use super::agent::Note;
 use super::contract::{ContractPlace, Parley};
 use super::map::Move;
 use super::preview::{Script, Work};
-use super::{AgentState, Edit, Mark, Model, Open, Role, Todo, View, sort, step};
+use super::store::item_mark;
+use super::{AgentState, Edit, Mark, Model, Open, Role, View, step};
+use crate::project::StoreItem;
 
 /// The most characters of a slug.
 const SLUG: usize = 40;
@@ -76,10 +78,10 @@ impl Row {
     }
 }
 
-/// A work item of the list of the new screen: an open todo of the project, or a contract that waits.
+/// A work item of the list of the new screen: an open work item of the store, or a contract that waits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item<'a> {
-    Todo(&'a Todo),
+    Todo(&'a StoreItem),
     Contract(&'a Parley),
 }
 
@@ -103,7 +105,7 @@ impl<'a> Item<'a> {
 
     pub fn mark(self) -> Mark {
         match self {
-            Item::Todo(todo) => todo.mark(),
+            Item::Todo(item) => item_mark(item),
             Item::Contract(_) => Mark::EndedWell,
         }
     }
@@ -118,7 +120,7 @@ impl<'a> Item<'a> {
 
     pub fn title(self) -> &'a str {
         match self {
-            Item::Todo(todo) => &todo.text,
+            Item::Todo(item) => &item.title,
             Item::Contract(contract) => &contract.title,
         }
     }
@@ -320,23 +322,28 @@ impl Model {
         self.view = View::New(Box::new(view));
     }
 
-    /// The work items of the list of the new screen: the open todos of the project in their order, without those that
-    /// have a parley, then the contracts that wait. A todo has a parley when the slug of its text is the
-    /// slug of a parley of the store or of a kurultai node of the tree.
+    /// The work items of the list of the new screen: the open work items of the store, those that need you first, each
+    /// in ID order, without those that have a parley, then the contracts that wait. A work item has a parley when the
+    /// slug of its title is the slug of a parley of the store or of a kurultai node of the tree.
     pub fn items(&self) -> Vec<Item<'_>> {
         if !matches!(self.view, View::New(_)) {
             return Vec::new();
         }
         let nodes = self.host.watched().map_or(&[][..], |watch| &watch.parleys);
-        let has_parley = |todo: &Todo| {
-            let slug = slug(&todo.text);
+        let has_parley = |item: &StoreItem| {
+            let slug = slug(&item.title);
             self.parleys().iter().any(|parley| parley.slug == slug)
                 || nodes.iter().any(|node| node.slug == slug)
         };
+        let mut items: Vec<&StoreItem> = self
+            .store_items()
+            .iter()
+            .filter(|item| !has_parley(item))
+            .collect();
+        items.sort_by_key(|item| !item.needs_you);
 
-        sort(self.todos())
+        items
             .into_iter()
-            .filter(|todo| !has_parley(todo))
             .map(Item::Todo)
             .chain(
                 self.contracts()
@@ -458,9 +465,9 @@ impl Model {
                     slug: contract.slug.clone(),
                     title: contract.title.clone(),
                 },
-                Some(Item::Todo(todo)) => Work::Todo {
-                    id: todo.id,
-                    text: todo.text.clone(),
+                Some(Item::Todo(item)) => Work::Todo {
+                    id: item.id,
+                    text: item.title.clone(),
                 },
                 None => Work::Typed(text.to_owned()),
             };
@@ -482,8 +489,8 @@ impl Model {
                     question: question.to_owned(),
                 }
             }
-            (With::Khan, Some(Item::Todo(todo))) => {
-                Start::Khan(Khan::Item(format!("todo {}: {}", todo.id, todo.text)))
+            (With::Khan, Some(Item::Todo(item))) => {
+                Start::Khan(Khan::Item(format!("todo {}: {}", item.id, item.title)))
             }
             (With::Khan, Some(Item::Contract(contract))) => Start::Khan(Khan::Item(format!(
                 "contract {}: {}",

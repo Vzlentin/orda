@@ -31,8 +31,7 @@ use crate::model::knowledge::StoreView;
 use crate::model::parley::ViewSize;
 use crate::model::reply::Draft;
 use crate::model::scroll::Scroll;
-use crate::model::todo::Classifier;
-use crate::model::{Host, Mark, Model, View};
+use crate::model::{Mark, Model, View};
 use crate::watch::Link;
 
 /// From this width, the frame has a margin of one column on each side, as the screens of 100 and 160 columns.
@@ -43,9 +42,6 @@ const SHORT: u16 = 60;
 
 /// What the key line of the knowledge screen adds after the keys when no host runs.
 const NO_HOST: &str = "no host";
-
-/// What the key line of home adds after the keys when the last request to the classifier of the todos failed.
-const NO_CLASSIFIER: &str = "no classifier";
 
 const ACCENT: Color = Color::Rgb(0xc0, 0xa1, 0x72);
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
@@ -150,14 +146,11 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     // The rows of the key line, and of the field above it, which the body gives up.
     let mut above = 0;
     if area.height > 1 {
-        let notice = match (model.view(), model.host()) {
-            (View::Store(stack), _)
+        let notice = match model.view() {
+            View::Store(stack)
                 if stack.top().knowledge().is_some() && *model.store() == Link::Absent =>
             {
                 Some(NO_HOST)
-            }
-            (View::Home, Host::Watched(watch)) if watch.classifier == Classifier::Missing => {
-                Some(NO_CLASSIFIER)
             }
             _ => None,
         };

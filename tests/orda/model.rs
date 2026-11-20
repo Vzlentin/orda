@@ -9,14 +9,16 @@ use orda::model::log::LogRead;
 use orda::model::map::{self, Move, Phase, Session, Source, Tree};
 use orda::model::read::Read;
 use orda::model::store::StoreKey;
-use orda::model::todo::{Classifier, Todo};
 use orda::model::walk::Origin;
 use orda::model::{
     self, Ended, HomeKey, HomeLine, Host, Mark, Model, Open, Place, Project, Run, RunResult, Runs,
     Score, State, Status, Turn, View, Watch,
 };
 
-use crate::support::{NOW, status};
+use orda::project::{ItemStage, ItemState, Store, StoreItem};
+use orda::watch::Link;
+
+use crate::support::{NOW, fixture, model_screen, screen, status};
 
 fn lines(lines: &[&str]) -> Vec<String> {
     lines.iter().map(|line| line.to_string()).collect()
@@ -317,7 +319,7 @@ fn a_read_keeps_the_cursor_on_its_run() {
     assert_eq!(cursor(&model).0, 0);
 }
 
-/// The model with the runs `1` and `2` on home, and an open todo after them.
+/// The model with the runs `1` and `2` on home, and an open work item in the inbox after them.
 fn home() -> Model {
     let mut model = model();
     model.read(
@@ -329,15 +331,20 @@ fn home() -> Model {
     );
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
-        todos: vec![Todo {
-            id: 7,
-            text: "Give workflows the todo verbs".to_owned(),
-            answer: None,
-        }],
-        classifier: Classifier::Working,
         parleys: Vec::new(),
         version: VERSION,
         live: 0,
+    }));
+    model.set_store(Link::Watched(Store {
+        items: vec![StoreItem {
+            id: 7,
+            title: "Give workflows the todo verbs".to_owned(),
+            text: None,
+            state: ItemState::Open,
+            stage: ItemStage::Inbox,
+            needs_you: false,
+        }],
+        ..Store::default()
     }));
     model
 }
@@ -364,7 +371,12 @@ fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
     );
     assert_eq!(model.home_cursor(), 3);
 
+    // The line of no host comes above the work item, and the cursor stays on it.
     model.set_host(Host::Absent);
+    assert_eq!(model.home_cursor(), 4);
+
+    // With its line gone, the cursor is on the first line.
+    model.set_store(Link::Absent);
     assert_eq!(model.home_cursor(), 0);
 }
 
@@ -406,7 +418,7 @@ fn no_host_gives_a_first_line_of_home_on_which_no_key_acts() {
 }
 
 #[test]
-fn enter_opens_the_map_of_a_run_of_home_and_enter_and_o_do_nothing_on_a_todo() {
+fn enter_opens_the_map_of_a_run_of_home_and_enter_and_o_do_nothing_on_a_work_item() {
     let mut model = home();
     model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);
@@ -590,4 +602,97 @@ fn the_log_of_a_step_reads_again_after_its_reply_came_while_a_call_showed() {
     };
     assert_eq!(view.step.lines.state.ready().map(Vec::len), Some(2));
     assert_eq!(model.reread_log(), Some(step));
+}
+
+/// The model on the project `orda` with the recorded store of `stages`, a watched tree with no agent, and a read of the
+/// runs with no run. Its open work items are 1 in the inbox, 2 ready and waiting for you, 3 shaping and 4 building.
+fn staged_model() -> Model {
+    let line: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(fixture("stages/watch-project.jsonl")).unwrap(),
+    )
+    .unwrap();
+    let mut model = model();
+    model.set_store(Link::Watched(
+        serde_json::from_value(line["value"].clone()).unwrap(),
+    ));
+    model.set_host(Host::Watched(Watch {
+        agents: Vec::new(),
+        parleys: Vec::new(),
+        version: VERSION,
+        live: 0,
+    }));
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: Vec::new(),
+            ended: Vec::new(),
+        }),
+    );
+    model
+}
+
+#[test]
+fn a_work_item_in_the_inbox_or_ready_has_a_line_of_home_with_its_stage() {
+    let model = staged_model();
+    let lines = model.home();
+    let items: Vec<HomeLine> = lines
+        .iter()
+        .copied()
+        .filter(|line| matches!(line, HomeLine::Item(_)))
+        .collect();
+
+    // Item 2 waits for you, so it goes up with the lines that need you, above item 1. Items 3 and 4, shaping and
+    // building, have no line.
+    let keys: Vec<HomeKey> = items.iter().map(|line| line.key()).collect();
+    assert_eq!(keys, [HomeKey::Item(2), HomeKey::Item(1)]);
+    assert_eq!(items[0].mark(), Mark::NeedsYou);
+    assert_eq!(items[1].mark(), Mark::Open);
+    assert_eq!(items[0].what(), "item");
+    assert_eq!(items[0].title(), "2 · Export the board");
+    assert_eq!(items[1].title(), "1 · Show the items in Orda");
+    assert_eq!(items[0].since(), None);
+}
+
+#[test]
+fn draws_home_with_items_at_40_100_and_160_columns() {
+    let model = staged_model();
+
+    for width in [40, 100, 160] {
+        let heading = format!("Home with items ({width} columns)");
+        let expected = screen(&heading);
+
+        assert_eq!(
+            model_screen(&model, width, expected.len() as u16),
+            expected,
+            "{heading}"
+        );
+    }
+}
+
+#[test]
+fn no_key_acts_on_a_work_item_of_home() {
+    let mut model = staged_model();
+    while !matches!(model.home()[model.home_cursor()], HomeLine::Item(_)) {
+        model.move_cursor(Move::Down);
+    }
+
+    assert_eq!(model.open(), None);
+    assert_eq!(model.answer(), None);
+    assert_eq!(model.draft(), None);
+    assert_eq!(model.pi(), None);
+    for key in [
+        StoreKey::Yes,
+        StoreKey::Done,
+        StoreKey::Drop,
+        StoreKey::Undo,
+    ] {
+        assert_eq!(model.store_key(key), None);
+    }
+    assert_eq!(*model.view(), View::Home);
+    assert_eq!(model.confirming(), None);
+    // The key line has the keys of no line.
+    assert_eq!(
+        model_screen(&model, 100, 8)[7].trim_end(),
+        " n new · K knowledge · tab library · q quit"
+    );
 }

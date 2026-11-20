@@ -1,8 +1,8 @@
 //! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number) and of
 //! the Git repository of the project folder, each held action, each open rule, the notes that break the structure of
 //! the vault, each contract with its place, each wait, each agent, each open parley with no agent, each open ask with
-//! no parley, each run and each open todo of the project, with its mark, what runs it, its work item, where it is and
-//! from `SHORT` columns its age, and the counts of the top line.
+//! no parley, each run and each open work item in the inbox or ready, with its mark, what runs it, its work item,
+//! where it is and from `SHORT` columns its age, and the counts of the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -263,7 +263,7 @@ impl Columns {
         place: Option<(String, Color)>,
         whole_place: bool,
     ) -> Vec<Span<'static>> {
-        // A line that is nowhere, such as a todo, needs no spaces before where it is.
+        // A line that is nowhere, such as an open rule, needs no spaces before where it is.
         let (title_width, place) = match place {
             Some((place, place_color)) => {
                 let held = if whole_place {
@@ -314,7 +314,7 @@ pub(super) fn ask_place(ask: &LoneAsk) -> &'static str {
 /// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, for a
 /// run that starts and for a contract, else the color of the mark of the line. A contract is at `contract · ` and its
 /// place, the place alone in its short form, an open parley that no kurultai asks at `no agent`, and an ask with no
-/// parley at `khan` or `no agent`. A todo, an open
+/// parley at `khan` or `no agent`. A work item is at its stage, `inbox` or `ready`, in both forms. An open
 /// rule and a line of the host are nowhere. A held action is at the name of the rule that it breaks, else at its
 /// reason, a draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its short
 /// form.
@@ -350,7 +350,8 @@ fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
         HomeLine::Ask(ask) => (ask_place(ask).to_owned(), mark),
         HomeLine::Contract(_, at) if short => (at.as_str().to_owned(), MUTED),
         HomeLine::Contract(_, at) => (format!("contract · {}", at.as_str()), MUTED),
-        HomeLine::Todo(_) | HomeLine::Rule(_) | HomeLine::Host(_) | HomeLine::Vault(_) => {
+        HomeLine::Item(item) => (item.stage.as_str().to_owned(), mark),
+        HomeLine::Rule(_) | HomeLine::Host(_) | HomeLine::Vault(_) => {
             return None;
         }
     };

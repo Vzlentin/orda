@@ -6,20 +6,19 @@ use std::collections::BTreeMap;
 use super::contract::{ContractPlace, Parley};
 use super::lone::{ASK, LoneAsk};
 use super::runs::RunStart;
-use super::store::{StoreLine, Wait};
-use super::todo::{Todo, sort};
+use super::store::{StoreLine, Wait, item_mark};
 use super::wiki::structure::Break;
 use super::{Agent, AgentState, Mark, Model, Role, Run, State};
 use crate::host::{CALLER, VERSION};
-use crate::project::{MessageState, Rule};
+use crate::project::{ItemStage, MessageState, Rule, StoreItem};
 use crate::watch::Link;
 
 /// The title of the line of home with no host, 30 columns: the room of a title at 40 columns.
 const NO_HOST: &str = "no host: start an agent with n";
 
 /// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract with its place, an
-/// open parley that no kurultai asks, an open ask with no parley, a todo, a held action or a wait of the store, an
-/// open rule of the store, or the notes that break the structure of the vault.
+/// open parley that no kurultai asks, an open ask with no parley, a work item in the inbox or ready, a held action or a
+/// wait of the store, an open rule of the store, or the notes that break the structure of the vault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Rule(&'a Rule),
@@ -29,7 +28,7 @@ pub enum HomeLine<'a> {
     Contract(&'a Parley, ContractPlace),
     Parley(&'a Parley),
     Ask(&'a LoneAsk),
-    Todo(&'a Todo),
+    Item(&'a StoreItem),
     Store(StoreLine<'a>),
     Host(HostLine<'a>),
     Vault(&'a [Break]),
@@ -99,8 +98,8 @@ impl HostLine<'_> {
 }
 
 /// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
-/// run, the map before the run of a start, the slug of a parley, the ID of an ask, of a todo, of a held action, of the
-/// message of a wait, or of an open rule, the degraded state of the host or of the Git repository of the project
+/// run, the map before the run of a start, the slug of a parley, the ID of an ask, of a work item, of a held action, of
+/// the message of a wait, or of an open rule, the degraded state of the host or of the Git repository of the project
 /// folder, or the notes that break the structure of the vault.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
@@ -109,7 +108,7 @@ pub enum HomeKey {
     Starting(u64),
     Parley(String),
     Ask(u64),
-    Todo(u64),
+    Item(u64),
     Held(u64),
     Message(u64),
     Rule(u64),
@@ -164,7 +163,7 @@ impl<'a> HomeLine<'a> {
             HomeLine::Rule(rule) => Some(Opens::Rule(rule)),
             HomeLine::Vault(_) => Some(Opens::Vault),
             HomeLine::Starting(_)
-            | HomeLine::Todo(_)
+            | HomeLine::Item(_)
             | HomeLine::Store(StoreLine::Held(..))
             | HomeLine::Host(_) => None,
         }
@@ -182,7 +181,7 @@ impl<'a> HomeLine<'a> {
             | HomeLine::Agent(_)
             | HomeLine::Starting(_)
             | HomeLine::Contract(..)
-            | HomeLine::Todo(_)
+            | HomeLine::Item(_)
             | HomeLine::Store(_)
             | HomeLine::Rule(_)
             | HomeLine::Host(_)
@@ -201,7 +200,7 @@ impl HomeLine<'_> {
                 HomeKey::Parley(parley.slug.clone())
             }
             HomeLine::Ask(ask) => HomeKey::Ask(ask.id),
-            HomeLine::Todo(todo) => HomeKey::Todo(todo.id),
+            HomeLine::Item(item) => HomeKey::Item(item.id),
             HomeLine::Store(line) => line.key(),
             HomeLine::Rule(rule) => HomeKey::Rule(rule.id),
             HomeLine::Host(line) => line.key(),
@@ -216,14 +215,14 @@ impl HomeLine<'_> {
             HomeLine::Starting(_) => Mark::Open,
             HomeLine::Contract(..) => Mark::EndedWell,
             HomeLine::Parley(_) | HomeLine::Ask(_) => Mark::NeedsYou,
-            HomeLine::Todo(todo) => todo.mark(),
+            HomeLine::Item(item) => item_mark(item),
             HomeLine::Store(line) => line.mark(),
             HomeLine::Rule(_) | HomeLine::Vault(_) => Mark::NeedsYou,
             HomeLine::Host(line) => line.mark(),
         }
     }
 
-    /// What runs it: the workflow of a run, the role of an agent, `parley` for a parley, `ask`, `todo`, `held`,
+    /// What runs it: the workflow of a run, the role of an agent, `parley` for a parley, `ask`, `item`, `held`,
     /// `draft`, `sent`, `rule`, `host` or `vault`.
     pub fn what(&self) -> &str {
         match self {
@@ -232,7 +231,7 @@ impl HomeLine<'_> {
             HomeLine::Starting(start) => &start.workflow,
             HomeLine::Contract(..) | HomeLine::Parley(_) => Role::Parley.name(),
             HomeLine::Ask(_) => ASK,
-            HomeLine::Todo(_) => "todo",
+            HomeLine::Item(_) => "item",
             HomeLine::Store(line) => line.what(),
             HomeLine::Rule(_) => "rule",
             HomeLine::Host(line) => line.what(),
@@ -240,9 +239,9 @@ impl HomeLine<'_> {
         }
     }
 
-    /// Its work item: the title of a parley, the first line of the title of an ask, the text of a todo, the command of a
-    /// held action, the persons and the topic of a wait, the name and the value of a rule, the degraded state of the
-    /// host, or the count and the names of the notes that break the structure of the vault.
+    /// Its work item: the title of a parley, the first line of the title of an ask, the ID and the title of a work
+    /// item, the command of a held action, the persons and the topic of a wait, the name and the value of a rule, the
+    /// degraded state of the host, or the count and the names of the notes that break the structure of the vault.
     pub fn title(&self) -> Cow<'_, str> {
         match self {
             HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
@@ -252,7 +251,7 @@ impl HomeLine<'_> {
                 Cow::Borrowed(&parley.title)
             }
             HomeLine::Ask(ask) => Cow::Borrowed(ask.ask.line()),
-            HomeLine::Todo(todo) => Cow::Borrowed(&todo.text),
+            HomeLine::Item(item) => Cow::Owned(format!("{} · {}", item.id, item.title)),
             HomeLine::Store(line) => line.title(),
             HomeLine::Rule(rule) => Cow::Owned(format!("{} · {}", rule.name, rule.value)),
             HomeLine::Host(line) => Cow::Owned(line.title()),
@@ -260,10 +259,10 @@ impl HomeLine<'_> {
         }
     }
 
-    /// Since when it is, in epoch milliseconds: the start of a run, the time of a held action, of an ask, of the message
-    /// of a draft or a sent message, of the last change of a rule, and the start of the work item of khan. A run that
-    /// starts, a run with no start, a parley, a todo, a line of the host or of the vault, a parley and a khan with no
-    /// start have no time.
+    /// Since when it is, in epoch milliseconds: the start of a run, the time of a held action, of an ask, of the
+    /// message of a draft or a sent message, of the last change of a rule, and the start of the work item of khan. A
+    /// run that starts, a run with no start, a parley, a work item, a line of the host or of the vault, a parley and a
+    /// khan with no start have no time.
     pub fn since(&self) -> Option<u64> {
         match self {
             HomeLine::Run(run) => run.started,
@@ -274,7 +273,7 @@ impl HomeLine<'_> {
             HomeLine::Starting(_)
             | HomeLine::Contract(..)
             | HomeLine::Parley(_)
-            | HomeLine::Todo(_)
+            | HomeLine::Item(_)
             | HomeLine::Host(_)
             | HomeLine::Vault(_) => None,
         }
@@ -361,8 +360,8 @@ impl Model {
     /// The lines of home: the degraded states of the host, the held actions, the open rules, the line of the notes that
     /// break the structure of the vault when one does, the contracts with their places, then the drafts, the agents but
     /// an idle khan that asks an open ask, the open parleys that no kurultai asks, the open asks with no parley, the
-    /// runs, the sent messages but those that Orda logged, and the todos, those that need you first, each in their
-    /// order.
+    /// runs, the sent messages but those that Orda logged, and the open work items in the inbox or ready, in ID order;
+    /// then the lines of this rest that need you go first, each in their order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let agents = self
             .agents()
@@ -383,7 +382,12 @@ impl Model {
                     .map(StoreLine::Sent)
                     .map(HomeLine::Store),
             )
-            .chain(sort(self.todos()).into_iter().map(HomeLine::Todo))
+            .chain(
+                self.store_items()
+                    .iter()
+                    .filter(|item| matches!(item.stage, ItemStage::Inbox | ItemStage::Ready))
+                    .map(HomeLine::Item),
+            )
             .collect();
         rest.sort_by_key(|line| line.mark() != Mark::NeedsYou);
 

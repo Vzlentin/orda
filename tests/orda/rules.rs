@@ -9,7 +9,6 @@ use orda::model::knowledge::{KnowledgeLine, Section};
 use orda::model::map::Move;
 use orda::model::rules::RuleKey;
 use orda::model::store::StoreKey;
-use orda::model::todo::Classifier;
 use orda::model::{HomeKey, Host, Mode, Model, Open, Runs, View, Watch};
 use orda::project::RuleKind;
 use orda::watch::Link;
@@ -28,8 +27,6 @@ fn watched_model() -> Model {
     let mut model = knowledge_model();
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
-        todos: Vec::new(),
-        classifier: Classifier::Working,
         parleys: Vec::new(),
         version: VERSION,
         live: 0,

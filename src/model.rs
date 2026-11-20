@@ -29,7 +29,6 @@ pub mod stack;
 pub mod stop;
 pub mod store;
 pub mod thread;
-pub mod todo;
 pub mod walk;
 pub mod wiki;
 
@@ -54,7 +53,6 @@ use preview::{Fields, Launch, Preview};
 use reply::Draft;
 use runs::{Kept, RunStart};
 use stack::Stack;
-use todo::{Classifier, Todo, sort};
 use walk::{Map, Origin};
 
 use crate::day::Zone;
@@ -558,9 +556,6 @@ pub struct Agent {
 pub struct Watch {
     /// The agents, in tree order.
     pub agents: Vec<Agent>,
-    /// The open todos of the list of the project, in ID order.
-    pub todos: Vec<Todo>,
-    pub classifier: Classifier,
     /// The kurultai nodes under the project agent, in any state.
     pub parleys: Vec<ParleyNode>,
     /// The protocol number of the host, from the `hello` of the watch.
@@ -580,7 +575,7 @@ pub struct ParleyNode {
     pub todos: Vec<Task>,
 }
 
-/// The watch of the tree of the host, with the agents and the todos of home while it runs.
+/// The watch of the tree of the host, with the agents of home while it runs.
 pub type Host = Link<Watch>;
 
 /// The state that the views draw.
@@ -713,11 +708,6 @@ impl Model {
         &self.agents
     }
 
-    /// The open todos of the list of the project, in ID order.
-    pub fn todos(&self) -> &[Todo] {
-        self.host.watched().map_or(&[], |watch| &watch.todos)
-    }
-
     /// The watch of the tree of the host.
     pub fn host(&self) -> &Host {
         &self.host
@@ -842,7 +832,7 @@ impl Model {
     /// ask view, and gives its khan to watch. A draft and a sent message of home open the thread view, an open rule of
     /// home the rules of the knowledge screen on it with the read of the notes, the vault line the list of the notes
     /// that break the structure, and in a view of the store, `enter` acts as `open_store` says.
-    /// It gives nothing on a todo and a held action of home, on an agent, on a parley, on a thread and on a source.
+    /// It gives nothing on a work item and a held action of home, on an agent, on a parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
         let (origin, id, workflow, title) = match &self.view {
             View::Home => match self.home().get(self.home_cursor())?.opens()? {

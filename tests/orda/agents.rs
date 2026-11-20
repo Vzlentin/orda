@@ -6,7 +6,6 @@ use orda::app::App;
 use orda::day::Zone;
 use orda::host::{Node, Tree, TreeEvent, VERSION, View};
 use orda::model::agent::Task;
-use orda::model::todo::Classifier;
 use orda::model::{
     Agent, AgentPlace, AgentState, Host as HostState, Mark, Model, ParleyNode, Place, Project,
     Role, Watch,
@@ -203,8 +202,6 @@ fn kurultai_tree(todos: serde_json::Value) -> HostState {
 
     HostState::Watched(Watch {
         agents: Vec::new(),
-        todos: Vec::new(),
-        classifier: Classifier::Working,
         parleys: parley_nodes(node),
         version: VERSION,
         live: 1,

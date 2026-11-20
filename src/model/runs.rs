@@ -1,12 +1,11 @@
 //! The runs of the projects in the model: the runs of the last read of each project that a read ended, the runs that
-//! `R` started, until a read has them, and the title of a run from the parley that it builds or the todo that it serves,
-//! as the store and the tree give them now.
+//! `R` started, until a read has them, and the title of a run from the parley that it builds or the work item that it
+//! serves, as the store gives them now.
 
 use std::collections::BTreeMap;
 
-use super::todo::Todo;
 use super::{Ended, Model, Place, Run, Runs, Serves, State};
-use crate::project::StoreParley;
+use crate::project::{StoreItem, StoreParley};
 
 /// The runs of each project whose first read ended, by project name: the runs of its last read that succeeded, or none
 /// after a first read that failed. A project with no runs here has its first read running.
@@ -77,18 +76,18 @@ impl Model {
         &self.titled.ended
     }
 
-    /// Gives the kept runs of the selected project the titles of what they serve, from the store and the tree now: the
-    /// title of a run that serves a parley of the store, in any status, is the title of that parley, and the title of a
-    /// run that serves an open todo is the text of that todo.
+    /// Gives the kept runs of the selected project the titles of what they serve, from the store now: the title of a
+    /// run that serves a parley of the store, in any status, is the title of that parley, and the title of a run that
+    /// serves an open work item, by its ID, is the title of that item.
     pub(super) fn retitle(&mut self) {
         let parleys = self.store.watched().map_or(&[][..], |store| &store.parleys);
-        let todos = self.todos();
+        let items = self.store_items();
         let mut runs = self.listed().clone();
         for run in &mut runs.home {
-            run.title = title(run.serves.as_ref(), &run.title, parleys, todos);
+            run.title = title(run.serves.as_ref(), &run.title, parleys, items);
         }
         for run in &mut runs.ended {
-            run.title = title(run.serves.as_ref(), &run.title, parleys, todos);
+            run.title = title(run.serves.as_ref(), &run.title, parleys, items);
         }
         self.titled = runs;
     }
@@ -163,18 +162,23 @@ impl Model {
 }
 
 /// The title of a run with the title `title` that serves `serves`: for a parley, the title of that parley in
-/// `parleys`; for a todo, the text of that todo in the open todos `todos`; else `title`.
-fn title(serves: Option<&Serves>, title: &str, parleys: &[StoreParley], todos: &[Todo]) -> String {
+/// `parleys`; for a work item, the title of that item in the open work items `items`; else `title`.
+fn title(
+    serves: Option<&Serves>,
+    title: &str,
+    parleys: &[StoreParley],
+    items: &[StoreItem],
+) -> String {
     match serves {
         Some(Serves::Parley(slug)) => parleys
             .iter()
             .find(|parley| parley.slug == *slug)
             .map_or(title, |parley| parley.title.as_str())
             .to_owned(),
-        Some(Serves::Todo(id)) => todos
+        Some(Serves::Todo(id)) => items
             .iter()
-            .find(|todo| todo.id == *id)
-            .map_or(title, |todo| todo.text.as_str())
+            .find(|item| item.id == *id)
+            .map_or(title, |item| item.title.as_str())
             .to_owned(),
         None => title.to_owned(),
     }

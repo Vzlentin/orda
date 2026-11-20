@@ -389,6 +389,21 @@ pub enum ItemStage {
     Unknown,
 }
 
+impl ItemStage {
+    /// The stage as the host writes it, or `unknown`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ItemStage::Inbox => "inbox",
+            ItemStage::Shaping => "shaping",
+            ItemStage::Ready => "ready",
+            ItemStage::Building => "building",
+            ItemStage::Done => "done",
+            ItemStage::Dropped => "dropped",
+            ItemStage::Unknown => "unknown",
+        }
+    }
+}
+
 /// A work item of the project, with its stage, and `needs_you` when one of its parleys, agents or runs waits for the
 /// user.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]

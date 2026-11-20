@@ -1,6 +1,6 @@
-//! The store of the project in the model: the state of its watch, which holds the open work items, and the lines of home for the held actions, the
-//! waits and the open rules, with the keys that act on them, on a contract of home and on a live agent,
-//! the end of a contract that waits for the confirm, and the answer to the confirm.
+//! The store of the project in the model: the state of its watch, its open work items with their marks, and the lines
+//! of home for the held actions, the waits and the open rules, with the keys that act on them, on a contract of home
+//! and on a live agent, the end of a contract that waits for the confirm, and the answer to the confirm.
 
 use std::borrow::Cow;
 
@@ -10,7 +10,7 @@ use super::{HomeKey, HomeLine, Mark, Model, View};
 use crate::host::ParleyEnd;
 use crate::project::{
     Author, Decision, Held, HeldState, Message, MessageMark, MessageState, Person, Request, Rule,
-    RuleStatus, Store, Thread,
+    RuleStatus, Store, StoreItem, Thread,
 };
 use crate::watch::Link;
 
@@ -20,6 +20,15 @@ pub struct Wait<'a> {
     pub message: &'a Message,
     pub thread: &'a Thread,
     pub persons: &'a [Person],
+}
+
+/// The mark of the work item `item`: `?` when it needs you, else open.
+pub fn item_mark(item: &StoreItem) -> Mark {
+    if item.needs_you {
+        Mark::NeedsYou
+    } else {
+        Mark::Open
+    }
 }
 
 impl Wait<'_> {
@@ -181,6 +190,11 @@ impl Model {
             .find(|rule| rule.id == id)
     }
 
+    /// The open work items of the store, in ID order, while it is watched.
+    pub fn store_items(&self) -> &[StoreItem] {
+        self.store.watched().map_or(&[], |store| &store.items)
+    }
+
     /// The persons of the store, while it is watched.
     pub fn persons(&self) -> &[Person] {
         self.store.watched().map_or(&[], |store| &store.persons)
@@ -218,7 +232,7 @@ impl Model {
                 | HomeLine::Starting(_)
                 | HomeLine::Parley(_)
                 | HomeLine::Ask(_)
-                | HomeLine::Todo(_)
+                | HomeLine::Item(_)
                 | HomeLine::Rule(_)
                 | HomeLine::Host(_)
                 | HomeLine::Vault(_) => return None,

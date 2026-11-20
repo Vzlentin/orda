@@ -112,7 +112,7 @@ try {
 		{ files: ["host/parley-take.jsonl"], schema: P.ParleyAsks, unwrap: "reply" },
 		{ files: ["host/parley-end.jsonl"], schema: P.Parley, unwrap: "reply" },
 		{
-			files: ["ask", "contract", "host", "items", "knowledge", "preview", "project", "store"].map((dir) => `${dir}/watch-project.jsonl`),
+			files: ["ask", "contract", "host", "items", "knowledge", "preview", "project", "stages", "store"].map((dir) => `${dir}/watch-project.jsonl`),
 			schema: P.ProjectState,
 			unwrap: "reply",
 		},

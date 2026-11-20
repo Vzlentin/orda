@@ -1,6 +1,6 @@
 # Orda
 
-Orda is the terminal app of the harness stack. It shows the runs, the todos and the parleys of a harness project.
+Orda is the terminal app of the harness stack. It shows the runs, the work items and the parleys of a harness project.
 
 ## Install
 

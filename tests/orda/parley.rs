@@ -13,7 +13,6 @@ use orda::model::map::Move;
 use orda::model::new::{Item, Section, With};
 use orda::model::parley::{ParleyState, Said, Sent, Took, ViewSize, ViewStage};
 use orda::model::reply::{Recipient, Submit};
-use orda::model::todo::Classifier;
 use orda::model::{
     AgentState, HomeKey, HomeLine, Host as Tree, Mark, Model, ParleyNode, Project, Runs, View,
     Watch,
@@ -1093,8 +1092,6 @@ fn host_store() -> Store {
 fn parley_tree() -> Tree {
     Tree::Watched(Watch {
         agents: Vec::new(),
-        todos: Vec::new(),
-        classifier: Classifier::Working,
         parleys: vec![ParleyNode {
             id: "c0ffee02".to_owned(),
             slug: SLUG.to_owned(),

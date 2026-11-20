@@ -8,7 +8,6 @@ use orda::host::VERSION;
 use orda::model::agent::Note;
 use orda::model::map::{self, Move, Phase, Session, Source, Took};
 use orda::model::read::Read;
-use orda::model::todo::Classifier;
 use orda::model::walk::{Cursor, Walk};
 use orda::model::{Model, Place, Project, Run, Runs, State, View, Watch};
 use ratatui::crossterm::event::KeyCode;
@@ -655,8 +654,6 @@ fn the_map_of_a_running_run_offers_r_only_while_no_host_runs() {
 
     model.set_host(orda::model::Host::Watched(Watch {
         agents: Vec::new(),
-        todos: Vec::new(),
-        classifier: Classifier::Working,
         parleys: Vec::new(),
         version: VERSION,
         live: 0,

@@ -9,11 +9,10 @@ use orda::host::VERSION;
 use orda::model::agent::Note;
 use orda::model::contract::ContractPlace;
 use orda::model::new::{Item, Section};
-use orda::model::todo::{Classifier, Todo};
 use orda::model::{
     Ended, HomeLine, Host, Mode, Model, Place, Project, Run, Runs, Serves, State, View, Watch,
 };
-use orda::project::{ParleyStatus, Store};
+use orda::project::{ItemStage, ItemState, ParleyStatus, Store, StoreItem};
 use orda::runs;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -365,7 +364,7 @@ fn the_new_screen_lists_the_same_contracts() {
         .into_iter()
         .map(|item| match item {
             Item::Contract(contract) => contract.slug.as_str(),
-            Item::Todo(todo) => todo.text.as_str(),
+            Item::Todo(item) => item.title.as_str(),
         })
         .collect();
     assert_eq!(items, ["levels-and-shades"]);
@@ -458,7 +457,7 @@ fn a_run_that_serves_a_parley_has_the_title_of_the_parley_and_builds_its_contrac
 }
 
 #[test]
-fn a_run_that_serves_a_todo_has_the_text_of_the_open_todo_else_its_title() {
+fn a_run_that_serves_a_todo_has_the_title_of_the_open_work_item_of_its_id_else_its_title() {
     let project = Project {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
@@ -483,18 +482,17 @@ fn a_run_that_serves_a_todo_has_the_text_of_the_open_todo_else_its_title() {
         }),
     );
 
-    // The tree comes after the read of the runs.
-    model.set_host(Host::Watched(Watch {
-        agents: Vec::new(),
-        todos: vec![Todo {
+    // The store comes after the read of the runs.
+    model.set_store(Link::Watched(Store {
+        items: vec![StoreItem {
             id: 7,
-            text: "Rename the todo states".to_owned(),
-            answer: None,
+            title: "Rename the todo states".to_owned(),
+            text: None,
+            state: ItemState::Open,
+            stage: ItemStage::Ready,
+            needs_you: false,
         }],
-        classifier: Classifier::Working,
-        parleys: Vec::new(),
-        version: VERSION,
-        live: 0,
+        ..Store::default()
     }));
 
     let titles: Vec<&str> = model.runs().iter().map(|run| run.title.as_str()).collect();
@@ -511,8 +509,6 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
     model.set_store(Link::Watched(contract_store()));
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
-        todos: Vec::new(),
-        classifier: Classifier::Working,
         parleys: Vec::new(),
         version: VERSION,
         live: 0,
