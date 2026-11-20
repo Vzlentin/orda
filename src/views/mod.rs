@@ -2,6 +2,7 @@
 //! a message, which grows up from it, with a note under it. Views do no I/O.
 
 pub mod agent;
+mod board;
 mod boxes;
 pub mod field;
 mod flowchart;
@@ -18,6 +19,8 @@ mod preview;
 mod structure;
 mod thread;
 mod wrap;
+
+use std::ops::Range;
 
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect, Size};
@@ -70,6 +73,11 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             orda(model, wide),
             home::counts(model),
             home::keys(model, short),
+        ),
+        View::Board(_) => (
+            orda(model, wide),
+            board::counts(model),
+            board::keys(model, short),
         ),
         View::Library(_) => (
             orda(model, wide),
@@ -192,6 +200,7 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         };
         match model.view() {
             View::Home => home::draw(frame, body, model, wide),
+            View::Board(_) => board::draw(frame, body, model, wide),
             View::Library(library) => library::draw(frame, body, model, library, wide),
             View::Map(map) => map::draw(frame, body, map, short),
             View::Log(view) => log::draw(frame, body, view),
@@ -232,6 +241,24 @@ fn draw_rows(
     shown: usize,
     cursor: Option<usize>,
 ) {
+    draw_selected(
+        frame,
+        area,
+        rows,
+        shown,
+        cursor.map(|cursor| cursor..cursor + 1),
+    );
+}
+
+/// Draws `rows` in `area` from the row that keeps the row `shown` in view. The rows of `selected`, when there are some,
+/// have the selected background and keep their colors.
+fn draw_selected(
+    frame: &mut Frame,
+    area: Rect,
+    rows: Vec<Line<'static>>,
+    shown: usize,
+    selected: Option<Range<usize>>,
+) {
     let first = (shown + 1).saturating_sub(usize::from(area.height));
 
     for ((index, line), y) in rows
@@ -243,7 +270,10 @@ fn draw_rows(
         let row = Rect::new(area.x, y, area.width, 1);
         frame.render_widget(line, row);
 
-        if cursor == Some(index) {
+        if selected
+            .as_ref()
+            .is_some_and(|range| range.contains(&index))
+        {
             frame
                 .buffer_mut()
                 .set_style(row, Style::new().bg(BACKGROUND));

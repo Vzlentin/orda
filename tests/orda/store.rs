@@ -177,28 +177,28 @@ fn the_key_line_gives_the_keys_of_the_line_of_the_cursor() {
 
     assert_eq!(
         key_line(&app, 100),
-        "y approve · x drop · n new · K knowledge · tab library · q quit"
+        "y approve · x drop · n new · b board · K knowledge · tab library · q quit"
     );
     assert_eq!(key_line(&app, 40), "y approve · x drop · tab library");
 
     press(&mut app, KeyCode::Down);
     assert_eq!(
         key_line(&app, 100),
-        "y mark sent · x drop · enter open · n new · K knowledge · tab library · q quit"
+        "y mark sent · x drop · enter open · n new · b board · K knowledge · tab library · q quit"
     );
     assert_eq!(key_line(&app, 40), "y mark sent · x drop · tab library");
 
     press(&mut app, KeyCode::Down);
     assert_eq!(
         key_line(&app, 100),
-        "enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit"
+        "enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit"
     );
 
     presses(&mut app, &[KeyCode::Down; 4]);
     assert_eq!(app.model().home()[6].key(), HomeKey::Message(17));
     assert_eq!(
         key_line(&app, 100),
-        "u mark draft · enter open · n new · K knowledge · tab library · q quit"
+        "u mark draft · enter open · n new · b board · K knowledge · tab library · q quit"
     );
     assert_eq!(key_line(&app, 40), "u mark draft · tab library");
 }

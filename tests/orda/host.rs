@@ -6,15 +6,13 @@ use std::time::{Duration, Instant};
 
 use orda::agents::{self, Work};
 use orda::env::Program;
-use orda::host::{
-    self, AnswerPick, AskAnswer, AskRef, Connection, Error, ParleyEnd, Spawn, Tree, TreeEvent,
-};
+use orda::host::{self, AnswerPick, AskAnswer, AskRef, Connection, Error, Spawn, Tree, TreeEvent};
 use orda::model::Serves;
 use orda::model::agent::Target;
-use orda::project::{ItemStage, ParleyStatus};
+use orda::project::{ItemEnd, ItemStage, ItemState, ParleyStatus};
 use serde_json::{Value, json};
 
-use crate::support::{Host, READ, Sandbox, fixture, fixtures_with};
+use crate::support::{Host, READ, Sandbox, fixture, fixtures_from, fixtures_with};
 
 /// Opens a connection to the host of `orda` in `sandbox`, and sends a `watch` of `handle`.
 fn watch(sandbox: &Sandbox, handle: &str) -> Result<host::View, Error> {
@@ -329,9 +327,6 @@ fn the_requests_of_asks_and_parleys_send_their_lines_and_parse_their_replies() {
     let ids: Vec<u64> = write.parleys[0].asks.iter().map(|ask| ask.id).collect();
     assert_eq!(ids, [1, 2, 3]);
 
-    let ended = host::end_parley(&env, "orda", "store-and-vault", ParleyEnd::Done).unwrap();
-    assert_eq!((ended.id, ended.status), (1, ParleyStatus::Done));
-
     let taken = host::take_parley(&env, "orda", "019a7f3a", "store-and-vault").unwrap();
     assert_eq!(taken.parley.status, ParleyStatus::Contract);
     assert_eq!(taken.asks.len(), 3);
@@ -355,7 +350,6 @@ fn the_requests_of_asks_and_parleys_send_their_lines_and_parse_their_replies() {
                     { "id": 3, "answer": "ok" },
                 ],
             }),
-            json!({ "type": "parley", "action": "end", "caller": "orda", "slug": "store-and-vault", "status": "done" }),
             json!({ "type": "parley", "action": "take", "caller": "019a7f3a", "slug": "store-and-vault" }),
         ]
     );
@@ -392,19 +386,49 @@ fn item_add_sends_the_title_as_orda_and_gives_the_new_work_item_in_the_inbox() {
 }
 
 #[test]
-fn a_parley_end_that_the_host_refuses_gives_its_error() {
+fn item_set_sends_the_state_as_orda_and_item_list_gives_the_done_items() {
+    let sandbox = Sandbox::new();
+    let host = Host::serve(&sandbox, "orda", &fixtures_from(&sandbox, "board"));
+    let env = sandbox.env(&sandbox.home);
+
+    host::store::set_item(&env, "orda", 11, ItemEnd::Dropped).unwrap();
+    let done = host::store::done_items(&env, "orda").unwrap();
+    let ids: Vec<(u64, ItemState)> = done.iter().map(|item| (item.id, item.state)).collect();
+    assert_eq!(ids, [(7, ItemState::Done), (8, ItemState::Done)]);
+    assert_eq!(
+        done[1].landed(),
+        Some("9e034231c5d7e8f90a1b2c3d4e5f60718293a4b5")
+    );
+    assert_eq!(done[0].landed(), None);
+
+    let requests: Vec<Value> = host
+        .requests()
+        .into_iter()
+        .filter(|request| request["type"] != "hello")
+        .collect();
+    assert_eq!(
+        requests,
+        [
+            json!({ "type": "item", "action": "set", "caller": "orda", "id": 11, "state": "dropped" }),
+            json!({ "type": "item", "action": "list", "caller": "orda", "state": "done" }),
+        ]
+    );
+}
+
+#[test]
+fn an_item_set_that_the_host_refuses_gives_its_error() {
     let sandbox = Sandbox::new();
     let fixtures = fixtures_with(
         &sandbox,
-        "parley-end",
-        "{\"ok\":false,\"error\":\"Parley x is open: only a contract ends\"}\n",
+        "item-set",
+        "{\"ok\":false,\"error\":\"Item 10 cannot be done: run run:x serves it and is live\"}\n",
     );
     let _host = Host::serve(&sandbox, "orda", &fixtures);
 
     assert_eq!(
-        host::end_parley(&sandbox.env(&sandbox.home), "orda", "x", ParleyEnd::Dropped),
+        host::store::set_item(&sandbox.env(&sandbox.home), "orda", 10, ItemEnd::Done),
         Err(Error::Failed(
-            "Parley x is open: only a contract ends".to_owned()
+            "Item 10 cannot be done: run run:x serves it and is live".to_owned()
         ))
     );
 }

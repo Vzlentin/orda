@@ -43,7 +43,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
     let keys = if width < 60 {
         "n new · tab library"
     } else {
-        "n new · K knowledge · tab library · q quit"
+        "n new · b board · K knowledge · tab library · q quit"
     };
     frame.push(format!("{:width$.width$}", format!("{margin}{keys}")));
     frame
@@ -52,7 +52,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
 #[test]
 fn every_screen_has_the_width_of_its_heading() {
     let headings = headings();
-    assert_eq!(headings.len(), 221);
+    assert_eq!(headings.len(), 212);
 
     for heading in headings {
         screen(&heading);

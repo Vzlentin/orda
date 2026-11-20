@@ -1,8 +1,8 @@
 //! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number) and of
 //! the Git repository of the project folder, each held action, each open rule, the notes that break the structure of
-//! the vault, each contract with its place, each wait, each agent, each open parley with no agent, each open ask with
-//! no parley, each run and each open work item in the inbox or ready, with its mark, what runs it, its work item,
-//! where it is and from `SHORT` columns its age, and the counts of the top line.
+//! the vault, each wait, each agent, each open parley with no agent, each open ask with no parley and each run, with
+//! its mark, what runs it, its work item, where it is and from `SHORT` columns its age, and the counts of the top
+//! line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -25,16 +25,14 @@ const OPEN: &str = " · enter open";
 /// The key of home on an open rule, before the end of the key line of the store lines.
 const RULES: &str = "enter rules";
 const STORE_END: [&str; 2] = [
-    " · n new · K knowledge · tab library · q quit",
+    " · n new · b board · K knowledge · tab library · q quit",
     " · tab library",
 ];
-/// The keys of home on a contract, before `enter open` and the end of the key line of the store lines.
-const CONTRACT_KEYS: &str = "d done · x drop";
 
-/// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store lines,
-/// the contracts and the open rules, it keeps the order
-/// `enter open · L land · n new · K knowledge · t answer · o in Pi · tab library · q quit` with only the keys that act on
-/// the line, and its short form is `[enter open · ]n new · tab library`, or `enter open · L land · tab library` on a run
+/// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store lines
+/// and the open rules, it keeps the order
+/// `enter open · L land · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit` with only the keys
+/// that act on the line, and its short form is `[enter open · ]n new · tab library`, or `enter open · L land · tab library` on a run
 /// to land.
 pub fn keys(model: &Model, short: bool) -> String {
     let line = model.home().get(model.home_cursor()).copied();
@@ -42,7 +40,6 @@ pub fn keys(model: &Model, short: bool) -> String {
     let start = match line {
         Some(HomeLine::Store(line)) => Some(store_keys(line, short)),
         Some(HomeLine::Rule(_)) => Some(RULES.to_string()),
-        Some(HomeLine::Contract(..)) => Some(with_open(CONTRACT_KEYS, true, short)),
         _ => None,
     };
     if let Some(start) = start {
@@ -53,6 +50,7 @@ pub fn keys(model: &Model, short: bool) -> String {
         (line.and_then(HomeLine::opens).is_some(), "enter open"),
         (land, "L land"),
         (!(short && land), "n new"),
+        (!short, "b board"),
         (!short, "K knowledge"),
         (
             !short && line.and_then(HomeLine::answers).is_some(),
@@ -311,10 +309,9 @@ pub(super) fn ask_place(ask: &LoneAsk) -> &'static str {
     }
 }
 
-/// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, for a
-/// run that starts and for a contract, else the color of the mark of the line. A contract is at `contract · ` and its
-/// place, the place alone in its short form, an open parley that no envoy asks at `no agent`, and an ask with no
-/// parley at `khan` or `no agent`. A work item is at its stage, `inbox` or `ready`, in both forms. An open
+/// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main and
+/// for a run that starts, else the color of the mark of the line. An open parley that no envoy asks is at `no agent`,
+/// and an ask with no parley at `khan` or `no agent`. A work item is at its stage, in both forms. An open
 /// rule and a line of the host are nowhere. A held action is at the name of the rule that it breaks, else at its
 /// reason, a draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its short
 /// form.
@@ -348,8 +345,6 @@ fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
         HomeLine::Starting(_) => (STARTING.to_owned(), MUTED),
         HomeLine::Parley(_) => (NO_AGENT.to_owned(), mark),
         HomeLine::Ask(ask) => (ask_place(ask).to_owned(), mark),
-        HomeLine::Contract(_, at) if short => (at.as_str().to_owned(), MUTED),
-        HomeLine::Contract(_, at) => (format!("contract · {}", at.as_str()), MUTED),
         HomeLine::Item(item) => (item.stage.as_str().to_owned(), mark),
         HomeLine::Rule(_) | HomeLine::Host(_) | HomeLine::Vault(_) => {
             return None;

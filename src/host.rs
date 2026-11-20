@@ -7,15 +7,15 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 
+use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
-use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::env::{self, Env};
 use crate::model::agent::{Answer, Seen, Target, Task};
 use crate::model::parley::Said;
 use crate::model::{AgentState, Mark, Serves};
-use crate::project::{AskWrite, ParleyAsks, Store, StoreParley, ThreadMessages};
+use crate::project::{AskWrite, ParleyAsks, Store, ThreadMessages};
 use crate::workflows::Id;
 
 pub mod store;
@@ -846,30 +846,6 @@ pub fn answer_asks(env: &Env, project: &str, answers: &[AskAnswer]) -> Result<As
         "caller": CALLER,
         "user": true,
         "answers": answers,
-    }))
-}
-
-/// The status that ends a contract.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ParleyEnd {
-    Done,
-    Dropped,
-}
-
-/// Ends the contract `slug` as `status`, from a `parley end` that closes after its reply, and gives the parley.
-pub fn end_parley(
-    env: &Env,
-    project: &str,
-    slug: &str,
-    status: ParleyEnd,
-) -> Result<StoreParley, Error> {
-    Connection::open(env, project)?.request(&json!({
-        "type": "parley",
-        "action": "end",
-        "caller": CALLER,
-        "slug": slug,
-        "status": status,
     }))
 }
 

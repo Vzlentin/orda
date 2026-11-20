@@ -1,7 +1,7 @@
 //! The store of the project that the host keeps: its persons, rules, threads, held actions, parleys, asks and open work
 //! items, and the degraded states of the host, from the `watch-project` of the host, and the thread that watches it, so that the watch
 //! blocks no key and no draw. Also the requests that change the store or stop an agent, which the queue sends, the
-//! replies of a write of asks, and the read of a thread, on a thread of its own.
+//! replies of a write of asks, and the reads of a thread and of the done work items, each on a thread of its own.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
@@ -10,7 +10,7 @@ use std::thread;
 use serde::{Deserialize, Serialize};
 
 use crate::env::Env;
-use crate::host::{self, Connection, Error, ParleyEnd};
+use crate::host::{self, Connection, Error};
 use crate::model::agent::{Note, Noted, Target};
 use crate::watch::{Link, Outbox, Report, Watcher};
 
@@ -404,8 +404,8 @@ impl ItemStage {
     }
 }
 
-/// A work item of the project, with its stage, and `needs_you` when one of its parleys, agents or runs waits for the
-/// user.
+/// A work item of the project, with the time of its last change in epoch milliseconds, its stage, and `needs_you` when
+/// one of its parleys, agents or runs waits for the user.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoreItem {
@@ -415,6 +415,7 @@ pub struct StoreItem {
     pub text: Option<String>,
     pub state: ItemState,
     pub edges: Vec<ItemEdge>,
+    pub at: u64,
     pub stage: ItemStage,
     pub needs_you: bool,
 }
@@ -427,13 +428,46 @@ impl StoreItem {
             .filter(|edge| edge.kind == EdgeKind::Shapes)
             .filter_map(|edge| edge.from.strip_prefix("parley:"))
     }
+
+    /// The conversations of the agents that serve it: the `from` of each of its `serves` edges that is `agent:<id>`.
+    pub fn served_by_agents(&self) -> impl Iterator<Item = &str> {
+        self.edges
+            .iter()
+            .filter(|edge| edge.kind == EdgeKind::Serves)
+            .filter_map(|edge| edge.from.strip_prefix("agent:"))
+    }
+
+    /// The commit of its last `landed` edge: the `to` of that edge, without `commit:`.
+    pub fn landed(&self) -> Option<&str> {
+        self.edges
+            .iter()
+            .rev()
+            .filter(|edge| edge.kind == EdgeKind::Landed)
+            .find_map(|edge| edge.to.strip_prefix("commit:"))
+    }
 }
 
-/// An edge to a work item: the node that it comes from, such as `parley:<slug>` or `agent:<id>`, and its kind.
+/// An edge of a work item: the node that it comes from, such as `parley:<slug>`, `agent:<id>` or `item:<id>`, its kind,
+/// and the node that it goes to, such as `item:<id>` or `commit:<sha>`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct ItemEdge {
     pub from: String,
     pub kind: EdgeKind,
+    pub to: String,
+}
+
+/// The state that Orda sets on a work item: done, or dropped.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ItemEnd {
+    Done,
+    Dropped,
+}
+
+/// The work items of a reply, in ID order: the reply of `item list`.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ItemList {
+    pub items: Vec<StoreItem>,
 }
 
 /// The kind of an edge to a work item.
@@ -538,8 +572,9 @@ impl Keyed for StoreItem {
     }
 }
 
-/// The store of the project, each list in ID order, the open work items only, and the degraded states of the host, oldest first: the reply of
-/// `watch-project`.
+/// The store of the project, each list in ID order, the open work items, and the degraded states of the host, oldest
+/// first: the reply of `watch-project`. `done` has the items that an event of the watch gave as done, which the reply
+/// does not give.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Store {
     pub persons: Vec<Person>,
@@ -550,6 +585,8 @@ pub struct Store {
     pub asks: Vec<StoreAsk>,
     pub items: Vec<StoreItem>,
     pub degraded: Vec<Degraded>,
+    #[serde(skip)]
+    pub done: Vec<StoreItem>,
 }
 
 /// The IDs of the objects of each kind that went.
@@ -587,10 +624,17 @@ fn merge<T: Keyed>(list: &mut Vec<T>, changed: Vec<T>, removed: &[u64]) {
 
 impl Store {
     /// Applies `event`: for each kind, its new and changed objects, then the IDs that went of that kind only, as the
-    /// kinds share the IDs 1, 2, 3. An item that is done or dropped leaves the store. The degraded states of the event
-    /// replace those of the store.
+    /// kinds share the IDs 1, 2, 3. An item that is done or dropped leaves the open items: a done item goes to `done`,
+    /// and an item that is not done leaves `done`. The degraded states of the event replace those of the store.
     pub fn apply(&mut self, event: Event) {
         let Event { changed, removed } = event;
+        let ids: Vec<u64> = changed.items.iter().map(|item| item.id).collect();
+        let done: Vec<StoreItem> = changed
+            .items
+            .iter()
+            .filter(|item| item.state == ItemState::Done)
+            .cloned()
+            .collect();
 
         merge(&mut self.persons, changed.persons, &removed.persons);
         merge(&mut self.rules, changed.rules, &removed.rules);
@@ -601,6 +645,8 @@ impl Store {
         merge(&mut self.items, changed.items, &removed.items);
         self.items
             .retain(|item| !matches!(item.state, ItemState::Done | ItemState::Dropped));
+        self.done.retain(|item| !ids.contains(&item.id));
+        merge(&mut self.done, done, &removed.items);
         self.degraded = changed.degraded;
     }
 }
@@ -704,8 +750,8 @@ pub enum Request {
     Mark(u64, MessageMark),
     /// Change a rule.
     Rule(RuleChange),
-    /// End the contract `slug` as `status`.
-    End { slug: String, status: ParleyEnd },
+    /// Set the work item `id` done or dropped.
+    Item { id: u64, state: ItemEnd },
     /// Stop the agent `target` as `cli`.
     Stop(Target),
     /// Add the person `name`.
@@ -766,7 +812,7 @@ pub fn send<M: From<Noted> + From<AddedThread> + From<LoggedMessage>>(
         Request::Held(id, decision) => host::store::held(env, &project, id, decision).err(),
         Request::Mark(id, mark) => host::store::mark(env, &project, id, mark).err(),
         Request::Rule(change) => host::store::rule(env, &project, &change).err(),
-        Request::End { slug, status } => host::end_parley(env, &project, &slug, status).err(),
+        Request::Item { id, state } => host::store::set_item(env, &project, id, state).err(),
         Request::Stop(target) => host::stop(env, &project, host::CLI, &target).err(),
         Request::Person { name } => host::store::person_add(env, &project, &name).err(),
         Request::Thread { topic, persons } => {
@@ -831,5 +877,25 @@ pub fn read<M: From<ReadThread> + Send + 'static>(
             thread: id,
             read,
         }));
+    });
+}
+
+/// The read of the done work items of the project `project`: the items, or the error of the read.
+#[derive(Debug)]
+pub struct ReadDone {
+    pub project: String,
+    pub read: Result<Vec<StoreItem>, String>,
+}
+
+/// Reads the done work items of `project` on a thread of its own, and sends the read as a `ReadDone`, also when it
+/// fails. With no host, there are none: home already shows that no host runs.
+pub fn read_done<M: From<ReadDone> + Send + 'static>(env: Env, project: String, sender: Sender<M>) {
+    thread::spawn(move || {
+        let read = match host::store::done_items(&env, &project) {
+            Err(Error::Absent) => Ok(Vec::new()),
+            read => read.map_err(|error| error.to_string()),
+        };
+        // The send fails only when the app ended, and then no one waits for the result.
+        let _ = sender.send(M::from(ReadDone { project, read }));
     });
 }

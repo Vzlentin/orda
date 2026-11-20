@@ -128,7 +128,7 @@ pub fn start_with(sandbox: &Sandbox, fixtures: &Path, change: impl FnOnce(Env) -
     let host = Host::serve(sandbox, "orda", &with_contract_item(sandbox));
     let mut app = App::start(change(sandbox.fake(&repo, fixtures)), None).unwrap();
     wait_until(&mut app, "the contract and its work item", |model| {
-        !model.contracts().is_empty() && !model.store_items().is_empty()
+        model.parleys().iter().any(|parley| parley.contract) && !model.store_items().is_empty()
     });
     open_new(&mut app);
 
@@ -970,7 +970,7 @@ pub fn starting(sandbox: &Sandbox) -> (PathBuf, Started) {
     wait_until(&mut app, "home and a read", |model| {
         *model.view() == View::Home
             && lists(sandbox) > before
-            && model.contracts().is_empty()
+            && !model.parleys().iter().any(|parley| parley.contract)
             && model.store_items().is_empty()
     });
     app.receive(Duration::from_millis(200));

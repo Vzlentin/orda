@@ -1951,7 +1951,7 @@ fn the_contract_stops_no_envoy_that_saves_to_the_vault() {
 }
 
 #[test]
-fn d_then_y_on_the_contract_of_a_live_envoy_stops_it_once_the_store_ends_the_contract() {
+fn a_live_envoy_of_a_contract_stops_once_the_store_ends_the_contract() {
     let sandbox = Sandbox::new();
     let (host, mut app) = read_back(&sandbox, &fixture("host"));
     host.push("watch-tree", &saving("open"));
@@ -1968,17 +1968,6 @@ fn d_then_y_on_the_contract_of_a_live_envoy_stops_it_once_the_store_ends_the_con
             .count()
     };
     let before = needs_you(app.model());
-    let at = app
-        .model()
-        .home()
-        .iter()
-        .position(|line| matches!(line, HomeLine::Contract(parley, _) if parley.slug == SLUG))
-        .unwrap();
-    for _ in 0..at {
-        press(&mut app, KeyCode::Down);
-    }
-    presses(&mut app, &[KeyCode::Char('d'), KeyCode::Char('y')]);
-    assert_eq!(host.requests_of("parley", &mut app, 1)[0]["action"], "end");
     assert!(host.requests_of("stop", &mut app, 0).is_empty());
 
     push_store(&host, json!({ "parleys": [store_parley("done", GOAL)] }));

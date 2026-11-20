@@ -3,29 +3,28 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 
-use super::contract::{ContractPlace, Parley};
+use super::contract::Parley;
 use super::lone::{ASK, LoneAsk};
 use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::wiki::structure::Break;
 use super::{Agent, AgentState, Mark, Model, Role, Run, State};
 use crate::host::{CALLER, VERSION};
-use crate::project::{ItemStage, MessageState, Rule, StoreItem};
+use crate::project::{MessageState, Rule, StoreItem};
 use crate::watch::Link;
 
 /// The title of the line of home with no host, 30 columns: the room of a title at 40 columns.
 const NO_HOST: &str = "no host: start an agent with n";
 
-/// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract with its place, an
-/// open parley that no envoy asks, an open ask with no parley, a work item in the inbox or ready, a held action or a
-/// wait of the store, an open rule of the store, or the notes that break the structure of the vault.
+/// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, an open parley that no envoy
+/// asks, an open ask with no parley, a held action or a wait of the store, an open rule of the store, or the notes that
+/// break the structure of the vault. A work item is a line of the list of the new screen, not of home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Rule(&'a Rule),
     Agent(&'a Agent),
     Run(&'a Run),
     Starting(&'a RunStart),
-    Contract(&'a Parley, ContractPlace),
     Parley(&'a Parley),
     Ask(&'a LoneAsk),
     Item(&'a StoreItem),
@@ -125,7 +124,7 @@ pub enum HomeKey {
 pub enum Opens<'a> {
     Run(&'a Run),
     Agent(&'a Agent),
-    /// A contract, which opens its contract screen, or an open parley that no envoy asks, which an envoy takes.
+    /// An open parley that no envoy asks, which an envoy takes.
     Parley(&'a Parley),
     /// An open ask with no parley, which opens its ask view.
     Ask(&'a LoneAsk),
@@ -155,7 +154,7 @@ impl<'a> HomeLine<'a> {
         match self {
             HomeLine::Agent(agent) => Some(Opens::Agent(agent)),
             HomeLine::Run(run) => Some(Opens::Run(run)),
-            HomeLine::Contract(parley, _) | HomeLine::Parley(parley) => Some(Opens::Parley(parley)),
+            HomeLine::Parley(parley) => Some(Opens::Parley(parley)),
             HomeLine::Ask(ask) => Some(Opens::Ask(ask)),
             HomeLine::Store(StoreLine::Draft(wait) | StoreLine::Sent(wait)) => {
                 Some(Opens::Wait(wait))
@@ -180,7 +179,6 @@ impl<'a> HomeLine<'a> {
             HomeLine::Run(_)
             | HomeLine::Agent(_)
             | HomeLine::Starting(_)
-            | HomeLine::Contract(..)
             | HomeLine::Item(_)
             | HomeLine::Store(_)
             | HomeLine::Rule(_)
@@ -196,9 +194,7 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => HomeKey::Agent(agent.id.clone()),
             HomeLine::Run(run) => HomeKey::Run(run.id.clone()),
             HomeLine::Starting(start) => HomeKey::Starting(start.preview),
-            HomeLine::Contract(parley, _) | HomeLine::Parley(parley) => {
-                HomeKey::Parley(parley.slug.clone())
-            }
+            HomeLine::Parley(parley) => HomeKey::Parley(parley.slug.clone()),
             HomeLine::Ask(ask) => HomeKey::Ask(ask.id),
             HomeLine::Item(item) => HomeKey::Item(item.id),
             HomeLine::Store(line) => line.key(),
@@ -213,7 +209,6 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => agent.state.mark(),
             HomeLine::Run(run) => run.status.mark(),
             HomeLine::Starting(_) => Mark::Open,
-            HomeLine::Contract(..) => Mark::EndedWell,
             HomeLine::Parley(_) | HomeLine::Ask(_) => Mark::NeedsYou,
             HomeLine::Item(item) if item.needs_you => Mark::NeedsYou,
             HomeLine::Item(_) => Mark::Open,
@@ -230,7 +225,7 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => agent.role.name(),
             HomeLine::Run(run) => &run.workflow,
             HomeLine::Starting(start) => &start.workflow,
-            HomeLine::Contract(..) | HomeLine::Parley(_) => Role::Parley.name(),
+            HomeLine::Parley(_) => Role::Parley.name(),
             HomeLine::Ask(_) => ASK,
             HomeLine::Item(_) => "item",
             HomeLine::Store(line) => line.what(),
@@ -248,9 +243,7 @@ impl HomeLine<'_> {
             HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
             HomeLine::Run(run) => Cow::Borrowed(&run.title),
             HomeLine::Starting(start) => Cow::Borrowed(&start.title),
-            HomeLine::Contract(parley, _) | HomeLine::Parley(parley) => {
-                Cow::Borrowed(&parley.title)
-            }
+            HomeLine::Parley(parley) => Cow::Borrowed(&parley.title),
             HomeLine::Ask(ask) => Cow::Borrowed(ask.ask.line()),
             HomeLine::Item(item) => Cow::Owned(format!("{} · {}", item.id, item.title)),
             HomeLine::Store(line) => line.title(),
@@ -272,7 +265,6 @@ impl HomeLine<'_> {
             HomeLine::Rule(rule) => Some(rule.at),
             HomeLine::Ask(ask) => Some(ask.at),
             HomeLine::Starting(_)
-            | HomeLine::Contract(..)
             | HomeLine::Parley(_)
             | HomeLine::Item(_)
             | HomeLine::Host(_)
@@ -359,10 +351,9 @@ impl Model {
     }
 
     /// The lines of home: the degraded states of the host, the held actions, the open rules, the line of the notes that
-    /// break the structure of the vault when one does, the contracts with their places, then the drafts, the agents but
-    /// an idle khan that asks an open ask, the open parleys that no envoy asks, the open asks with no parley, the
-    /// runs, the sent messages but those that Orda logged, and the open work items in the inbox or ready, in ID order;
-    /// then the lines of this rest that need you go first, each in their order.
+    /// break the structure of the vault when one does, then the drafts, the agents but an idle khan that asks an open
+    /// ask, the open parleys that no envoy asks, the open asks with no parley, the runs, and the sent messages but those
+    /// that Orda logged; then the lines of this rest that need you go first, each in their order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let agents = self
             .agents()
@@ -383,12 +374,6 @@ impl Model {
                     .map(StoreLine::Sent)
                     .map(HomeLine::Store),
             )
-            .chain(
-                self.store_items()
-                    .iter()
-                    .filter(|item| matches!(item.stage, ItemStage::Inbox | ItemStage::Ready))
-                    .map(HomeLine::Item),
-            )
             .collect();
         rest.sort_by_key(|line| line.mark() != Mark::NeedsYou);
 
@@ -397,11 +382,6 @@ impl Model {
             .chain(self.held_lines().map(HomeLine::Store))
             .chain(self.open_rules().map(HomeLine::Rule))
             .chain((!self.vault.breaks.is_empty()).then_some(HomeLine::Vault(&self.vault.breaks)))
-            .chain(
-                self.contracts()
-                    .into_iter()
-                    .map(|(parley, place)| HomeLine::Contract(parley, place)),
-            )
             .chain(rest)
             .collect()
     }

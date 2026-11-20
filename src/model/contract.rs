@@ -1,15 +1,14 @@
 //! The parleys of the store: each open parley and each contract of the store of the project, with its numbered asks,
-//! where it is, and its terms; the place of each contract, from the runs that serve it or its work item, and the work
-//! item that a parley shapes; the envoy nodes, each with the parley that it serves or the new parley that Orda
-//! started it on, by its handle; the open parleys that no live envoy asks, and what `enter` on a parley of home
-//! opens. The agents of home, khan and the envoys with the title and the place of their parley, and the line of one
-//! by its node ID. The envoys that Orda stops: at once when their
-//! parley is done or dropped, and on a contract once their todos are done or dropped. Also the build again of all that
-//! comes from the watches of the tree and of the store together.
+//! where it is, and its terms; the work item that a parley shapes; the envoy nodes, each with the parley that it
+//! serves or the new parley that Orda started it on, by its handle; the open parleys that no live envoy asks, and what
+//! `enter` on a parley of home opens. The agents of home, khan and the envoys with the title and the place of their
+//! parley, and the line of one by its node ID. The envoys that Orda stops: at once when their parley is done or dropped,
+//! and on a contract once their todos are done or dropped. Also the build again of all that comes from the watches of
+//! the tree and of the store together.
 
 use super::ask::Ask;
 use super::parley::{ParleyView, Subject};
-use super::{Agent, AgentPlace, ChildNode, Model, Open, Place, Role, Runs, Serves, View};
+use super::{Agent, AgentPlace, ChildNode, Model, Open, Role, View};
 use crate::project::{ParleyStatus, Store, StoreAsk, StoreItem};
 
 /// An open parley or a contract of the store: its slug, its title, its goal, whether it is a contract, and its asks
@@ -42,59 +41,6 @@ pub enum Stage {
     Waiting,
     /// The parley is a contract.
     Contract,
-}
-
-/// Where a contract is, from the runs that serve it, as the run rule `model::place` puts them on home or off it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ContractPlace {
-    /// No run on home and no run that ended serves it.
-    Waits,
-    /// A run on home that is not at `Place::NotOnMain` serves it.
-    AtWork,
-    /// Each run on home that serves it is at `Place::NotOnMain`.
-    NotOnMain,
-    /// No run on home serves it, and a run that ended serves it.
-    OnMain,
-}
-
-impl ContractPlace {
-    /// The place of the contract `slug` in `runs`, from the runs that serve it and the runs that serve its open work
-    /// item `item`.
-    pub fn of(runs: &Runs, slug: &str, item: Option<u64>) -> ContractPlace {
-        let serves_it = |serves: &Option<Serves>| match serves {
-            Some(Serves::Parley(of)) => of == slug,
-            Some(Serves::Item(of)) => item == Some(*of),
-            None => false,
-        };
-        let home: Vec<_> = runs
-            .home
-            .iter()
-            .filter(|run| serves_it(&run.serves))
-            .collect();
-
-        if home
-            .iter()
-            .any(|run| !matches!(run.place, Place::NotOnMain(_)))
-        {
-            ContractPlace::AtWork
-        } else if !home.is_empty() {
-            ContractPlace::NotOnMain
-        } else if runs.ended.iter().any(|run| serves_it(&run.serves)) {
-            ContractPlace::OnMain
-        } else {
-            ContractPlace::Waits
-        }
-    }
-
-    /// The words of the place.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            ContractPlace::Waits => "waits",
-            ContractPlace::AtWork => "at work",
-            ContractPlace::NotOnMain => "not on main",
-            ContractPlace::OnMain => "on main",
-        }
-    }
 }
 
 /// A term of a contract: an ask with options and its answer.
@@ -277,21 +223,6 @@ impl Model {
             .collect()
     }
 
-    /// The contracts of the store, in ID order, each with its place. Until the first read of the runs ends, each
-    /// contract waits.
-    pub fn contracts(&self) -> Vec<(&Parley, ContractPlace)> {
-        let runs = self.listed();
-
-        self.parleys
-            .iter()
-            .filter(|parley| parley.contract)
-            .map(|parley| {
-                let item = self.shaped(&parley.slug).map(|item| item.id);
-                (parley, ContractPlace::of(runs, &parley.slug, item))
-            })
-            .collect()
-    }
-
     /// The open work item of the store that the parley `slug` shapes.
     pub fn shaped(&self, slug: &str) -> Option<&StoreItem> {
         self.store_items()
@@ -299,8 +230,8 @@ impl Model {
             .find(|item| item.shaped_by().any(|of| of == slug))
     }
 
-    /// `enter` on a parley of home: a contract opens its contract screen and gives nothing, and an open parley with no
-    /// agent gives the start of an envoy that takes it.
+    /// `enter` on a parley of home or of the board: a contract opens its contract screen and gives nothing, and an open
+    /// parley with no agent gives the start of an envoy that takes it.
     pub(super) fn open_parley(&mut self, parley: Parley) -> Option<Open> {
         if parley.contract {
             self.show_contract(parley);
@@ -310,7 +241,7 @@ impl Model {
         self.take(parley)
     }
 
-    /// `enter` on a contract of home: opens its contract screen, from the store, with no agent.
+    /// `enter` on a contract: opens its contract screen, from the store, with no agent.
     pub(super) fn show_contract(&mut self, parley: Parley) {
         let title = parley.title.clone();
         let slug = parley.slug.clone();

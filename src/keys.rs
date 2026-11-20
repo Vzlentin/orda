@@ -55,8 +55,10 @@ pub enum Action {
     Image,
     /// Save the changes of the map before a run.
     Save,
-    /// Act on the held action, the wait or the contract of the line of the cursor of home.
+    /// Act on the held action or the wait of the line of the cursor of home, or on the card of the cursor of the board.
     Store(StoreKey),
+    /// Open the board from home, or go back to home from the board.
+    Board,
     /// Open the knowledge screen from home.
     Knowledge,
     /// Fold or unfold the index beside a note of the vault.
@@ -69,7 +71,7 @@ pub enum Action {
     Log,
     /// Land the run of the line of the cursor of home on `main`, once confirmed.
     Land,
-    /// Answer the confirm of the end of a contract, of the land of a run, of the stop of an agent or of the delete of
+    /// Answer the confirm of the end of a work item, of the land of a run, of the stop of an agent or of the delete of
     /// a rule: `true` does it.
     Confirm(bool),
 }
@@ -97,7 +99,7 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 }
 
 /// The action of a key press in `mode`. On the draft line, `enter` sends, `esc` closes the line, `tab` and `shift tab`
-/// set the other kind of the edit field of a rule, a character types and `backspace` erases. While the end of a contract, the land
+/// set the other kind of the edit field of a rule, a character types and `backspace` erases. While the end of a work item, the land
 /// of a run, the stop of an agent or the delete of a rule waits, `y` does it and every other key with no Ctrl and no
 /// Alt cancels. On the rules of the knowledge screen, `y`, `x`, `t`, `c` and `d` decide, retire, edit, create and
 /// delete a rule, and the other keys are commands. In the other modes, `tab`, `shift tab`, `enter`, `esc` and the arrows
@@ -109,8 +111,8 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 /// person, `R` runs the workflow of the map before a run, `+` and `-` add a workflow to its chain and remove its last
 /// one, `+` adds a person to a thread, `m` sets the model of a
 /// role, `p` and `e` open a prompt and a script or the note of a person in the editor, `s` saves the changes, `y`,
-/// `x` and `u` act on a held action or a wait, `d` and `x` end a contract, `L` lands a run of home, `x` stops an
-/// agent, `K` opens the knowledge screen, `c` adds a person, `B` folds the index beside a note, and `l` opens the log
+/// `x` and `u` act on a held action or a wait, `d` and `x` end a work item of the board, `b` opens the board or goes
+/// back to home from it, `L` lands a run of home, `x` stops an agent, `K` opens the knowledge screen, `c` adds a person, `B` folds the index beside a note, and `l` opens the log
 /// of a box of a map. `e` also opens a thread in the editor, and `Ctrl-E` in a field opens the thread of a message
 /// field. `Ctrl-V` in a field pastes the image of the clipboard into the field of a message. `Ctrl-C` quits in each
 /// mode. Another key with Ctrl or Alt has no action.
@@ -208,6 +210,7 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('x'), Mode::Commands) => Some(Action::Store(StoreKey::Drop)),
         (KeyCode::Char('u'), Mode::Commands) => Some(Action::Store(StoreKey::Undo)),
         (KeyCode::Char('K'), Mode::Commands) => Some(Action::Knowledge),
+        (KeyCode::Char('b'), Mode::Commands) => Some(Action::Board),
         (KeyCode::Char('c'), Mode::Commands) => Some(Action::Person),
         (KeyCode::Char('B'), Mode::Commands) => Some(Action::Index),
         (KeyCode::Char('l'), Mode::Commands) => Some(Action::Log),

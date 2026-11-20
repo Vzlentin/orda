@@ -1,12 +1,13 @@
-//! The one-shot writes of Orda to the held actions, the messages, the rules, the persons and the threads of the store
-//! of the host: each opens a connection, sends one request with the caller `orda`, and gives the reply.
+//! The one-shot writes of Orda to the held actions, the messages, the rules, the persons, the threads and the work items
+//! of the store of the host, and the read of its done work items: each opens a connection, sends one request with the
+//! caller `orda`, and gives the reply.
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::{CALLER, Connection, Error};
 use crate::env::Env;
-use crate::project::{self, Author, Change, Decision, Held, StoreItem};
+use crate::project::{self, Author, Change, Decision, Held, ItemEnd, ItemList, StoreItem};
 
 /// Sends `request` with the caller `CALLER` to the host of `project` on a connection that closes after its reply, and
 /// gives the reply.
@@ -110,6 +111,26 @@ pub fn add_item(env: &Env, project: &str, title: &str) -> Result<StoreItem, Erro
         project,
         json!({ "type": "item", "action": "add", "title": title }),
     )
+}
+
+/// Sets the work item `id` to `state`, from an `item set` that closes after its reply, and gives the work item.
+pub fn set_item(env: &Env, project: &str, id: u64, state: ItemEnd) -> Result<StoreItem, Error> {
+    send(
+        env,
+        project,
+        json!({ "type": "item", "action": "set", "id": id, "state": state }),
+    )
+}
+
+/// The done work items, in ID order, from an `item list` that closes after its reply.
+pub fn done_items(env: &Env, project: &str) -> Result<Vec<StoreItem>, Error> {
+    let list: ItemList = send(
+        env,
+        project,
+        json!({ "type": "item", "action": "list", "state": "done" }),
+    )?;
+
+    Ok(list.items)
 }
 
 /// Adds the person `name`, from a `person add` that closes after its reply, and gives the person.

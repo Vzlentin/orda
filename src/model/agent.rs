@@ -228,9 +228,9 @@ impl Model {
         Some(view.target.clone())
     }
 
-    /// What `o` opens in Pi: the agent of the agent view, or of the line of the cursor of home: khan, a parley, or the
-    /// agent of a run. It gives nothing on a work item, a run that starts, a held action and a wait, in the library, on
-    /// a map and on a log.
+    /// What `o` opens in Pi: the agent of the agent view, of the line of the cursor of home: khan, a parley, or the
+    /// agent of a run, or of a building card of the board, as `board_pi` says. It gives nothing on a run that starts, a
+    /// held action and a wait, in the library, on a map and on a log.
     pub fn pi(&self) -> Option<Pick> {
         match &self.view {
             View::Agent(agent) => Some(Pick::Agent(agent.target.clone())),
@@ -239,7 +239,6 @@ impl Model {
                 HomeLine::Run(run) => Some(Pick::Run(run.id.clone())),
                 HomeLine::Item(_)
                 | HomeLine::Starting(_)
-                | HomeLine::Contract(..)
                 | HomeLine::Parley(_)
                 | HomeLine::Ask(_)
                 | HomeLine::Store(_)
@@ -247,6 +246,7 @@ impl Model {
                 | HomeLine::Host(_)
                 | HomeLine::Vault(_) => None,
             },
+            View::Board(_) => self.board_pi(),
             View::Library(_)
             | View::Map(_)
             | View::Log(_)

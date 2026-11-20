@@ -65,7 +65,7 @@ try {
 
 	const ROWS = [
 		{
-			files: ["built", "contract", "home", "library", "log", "map", "new", "recorded"].map((dir) => `${dir}/list.json`),
+			files: ["board", "built", "contract", "home", "library", "log", "map", "new", "recorded"].map((dir) => `${dir}/list.json`),
 			schema: LISTED,
 			unwrap: "array",
 		},
@@ -110,9 +110,9 @@ try {
 		{ files: ["host/item.jsonl"], schema: P.StagedItem, unwrap: "reply" },
 		{ files: ["host/ask-answer.jsonl"], schema: P.AskWrite, unwrap: "reply" },
 		{ files: ["host/parley-take.jsonl"], schema: P.ParleyAsks, unwrap: "reply" },
-		{ files: ["host/parley-end.jsonl"], schema: P.Parley, unwrap: "reply" },
+		{ files: ["board/item-list.jsonl"], schema: P.ItemList, unwrap: "reply" },
 		{
-			files: ["ask", "contract", "host", "items", "knowledge", "preview", "project", "stages", "store"].map((dir) => `${dir}/watch-project.jsonl`),
+			files: ["ask", "board", "contract", "host", "items", "knowledge", "preview", "project", "stages", "store"].map((dir) => `${dir}/watch-project.jsonl`),
 			schema: P.ProjectState,
 			unwrap: "reply",
 		},

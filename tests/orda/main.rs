@@ -6,6 +6,7 @@ mod answer;
 mod app;
 mod ask;
 mod binary;
+mod board;
 mod chain;
 mod clipboard;
 mod contract;

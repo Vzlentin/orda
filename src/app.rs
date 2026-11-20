@@ -1,9 +1,13 @@
 //! The app: its start, the update of its model by an event, the keys held while a map reads, the reads of the runs, the
 //! watches of the tree and of the store, the watch of the agent of the parley view, and the stop of the envoys that
-//! the model gives. Also the requests, answers and writes that it gives to the queue, the reads of the vault, and the
-//! temporary folder of the map before a run. The editor is in `editor`.
+//! the model gives. Also the requests, answers and writes that it gives to the queue, the reads of the vault and of the
+//! done work items of the board, and the temporary folder of the map before a run. The editor is in `editor`, and the
+//! messages of its threads are in `message`.
 
 mod editor;
+mod message;
+
+pub use message::Message;
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -16,26 +20,25 @@ use ratatui::crossterm::event::{Event, KeyEvent};
 use ratatui::layout::Size;
 
 use crate::agents::{self, Update};
-use crate::answer::{self, Heard, Listener, Unsent};
+use crate::answer::{self, Heard, Listener};
 use crate::clipboard;
-use crate::edit::{self, Edited};
+use crate::edit;
 use crate::env::{Env, Program};
 use crate::keys::{self, Action};
 use crate::link;
-use crate::model::agent::{Note, Noted};
+use crate::model::agent::Note;
 use crate::model::knowledge::StoreView;
-use crate::model::message::Pasted;
 use crate::model::read::Read as State;
 use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, View};
-use crate::pi::{self, Looked};
-use crate::preview::{self, Folder, Outlined, Previewed, Ran};
-use crate::project::{self, AddedThread, LoggedMessage, ReadThread, Request, Store};
+use crate::pi;
+use crate::preview::{self, Folder, Previewed};
+use crate::project::{self, Request, Store};
 use crate::projects::{self, Error};
 use crate::queue::Queue;
-use crate::runs::{self, Ask, Logged, Opened, Read, Reader};
+use crate::runs::{self, Ask, Read, Reader};
 use crate::start::{self, Started};
-use crate::vault::{self, Checked, Tracked, Writer};
+use crate::vault::{self, Checked, Writer};
 use crate::views;
 use crate::watch::{Link, Report, Watcher};
 
@@ -46,171 +49,6 @@ pub enum Flow {
     Quit,
     /// The editor runs in the terminal of Orda: the loop leaves the screen, calls `App::edit`, and draws again.
     Edit,
-}
-
-/// What the threads of the app send to it.
-#[derive(Debug)]
-pub enum Message {
-    /// A read of the runs.
-    Read(Read),
-    /// An update of the watch of the tree.
-    Agents(Report<Update>),
-    /// A state of the watch of the store.
-    Store(Report<Link<Store>>),
-    /// The read of a thread of the store.
-    Thread(ReadThread),
-    /// A read of the map of a run.
-    Map(Opened),
-    /// A read of a log of a run.
-    Log(Logged),
-    /// What the host says of the agent of the agent view.
-    Look(Looked),
-    /// A note for the key line, such as the error of an `o` or of an editor.
-    Note(Noted),
-    /// What the watch of the envoy of the parley view says.
-    Heard(Heard),
-    /// The failure of the send of an answer.
-    Unsent(Unsent),
-    /// The end of a start from the new screen.
-    Started(Started),
-    /// The workflows of the new screen.
-    Outline(Outlined),
-    /// The read of a map before a run.
-    Preview(Previewed),
-    /// The end of the start of a run from a map before the run.
-    Ran(Ran),
-    /// A change of a prompt or a script of a map before a run by the editor.
-    Edited(Edited),
-    /// The end of a Git step of the folder of a project.
-    Git(Tracked),
-    /// The end of a check of the structure of the vault of a project.
-    Checked(Checked),
-    /// A thread that a `thread add` started.
-    Added(AddedThread),
-    /// A thread where a `message log` added a message.
-    Said(LoggedMessage),
-    /// The end of the read of the clipboard of `ctrl-v`.
-    Pasted(Pasted),
-}
-
-impl From<Pasted> for Message {
-    fn from(pasted: Pasted) -> Message {
-        Message::Pasted(pasted)
-    }
-}
-
-impl From<LoggedMessage> for Message {
-    fn from(logged: LoggedMessage) -> Message {
-        Message::Said(logged)
-    }
-}
-
-impl From<AddedThread> for Message {
-    fn from(added: AddedThread) -> Message {
-        Message::Added(added)
-    }
-}
-
-impl From<Checked> for Message {
-    fn from(checked: Checked) -> Message {
-        Message::Checked(checked)
-    }
-}
-
-impl From<Tracked> for Message {
-    fn from(tracked: Tracked) -> Message {
-        Message::Git(tracked)
-    }
-}
-
-impl From<Edited> for Message {
-    fn from(edited: Edited) -> Message {
-        Message::Edited(edited)
-    }
-}
-
-impl From<Outlined> for Message {
-    fn from(outlined: Outlined) -> Message {
-        Message::Outline(outlined)
-    }
-}
-
-impl From<Previewed> for Message {
-    fn from(previewed: Previewed) -> Message {
-        Message::Preview(previewed)
-    }
-}
-
-impl From<Ran> for Message {
-    fn from(ran: Ran) -> Message {
-        Message::Ran(ran)
-    }
-}
-
-impl From<Started> for Message {
-    fn from(started: Started) -> Message {
-        Message::Started(started)
-    }
-}
-
-impl From<Looked> for Message {
-    fn from(looked: Looked) -> Message {
-        Message::Look(looked)
-    }
-}
-
-impl From<Noted> for Message {
-    fn from(noted: Noted) -> Message {
-        Message::Note(noted)
-    }
-}
-
-impl From<Heard> for Message {
-    fn from(heard: Heard) -> Message {
-        Message::Heard(heard)
-    }
-}
-
-impl From<Unsent> for Message {
-    fn from(unsent: Unsent) -> Message {
-        Message::Unsent(unsent)
-    }
-}
-
-impl From<Read> for Message {
-    fn from(read: Read) -> Message {
-        Message::Read(read)
-    }
-}
-
-impl From<Logged> for Message {
-    fn from(logged: Logged) -> Message {
-        Message::Log(logged)
-    }
-}
-
-impl From<Opened> for Message {
-    fn from(opened: Opened) -> Message {
-        Message::Map(opened)
-    }
-}
-
-impl From<Report<Link<Store>>> for Message {
-    fn from(report: Report<Link<Store>>) -> Message {
-        Message::Store(report)
-    }
-}
-
-impl From<ReadThread> for Message {
-    fn from(read: ReadThread) -> Message {
-        Message::Thread(read)
-    }
-}
-
-impl From<Report<Update>> for Message {
-    fn from(report: Report<Update>) -> Message {
-        Message::Agents(report)
-    }
 }
 
 /// The watches of the tree and of the store of one project, and the check of the structure of its vault.
@@ -310,7 +148,9 @@ impl App {
     /// Applies the action of `event`. A resize keeps the size of the terminal. A paste types in the open field, as
     /// `Model::paste` says, and is never held. A key clears the note. A digit selects
     /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
-    /// the project asks for a read of its runs, watches its tree and its store, and makes its folder. `enter` on a run reads its map on a thread,
+    /// the project asks for a read of its runs, watches its tree and its store, and makes its folder, and on the board
+    /// reads its done work items on a thread. `b` on home opens the board and reads its done work items on a thread.
+    /// `enter` on a run reads its map on a thread,
     /// `l` on a map and `enter` on a call line of a log read a log on a thread,
     /// `enter` on an agent looks at it on a thread, and `enter` or `t` on an envoy watches it on a thread until its
     /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent, or written into the store, on the
@@ -379,6 +219,9 @@ impl App {
                     self.watches = Watches::start(&self.env, &project.name, &self.sender);
                     self.writer.make(&project.name);
                     self.reader.ask(Ask::Project(project));
+                    if matches!(self.model.view(), View::Board(_)) {
+                        self.read_done();
+                    }
                 }
             }
             Some(Action::Tab(turn)) => self.model.tab(turn),
@@ -390,8 +233,13 @@ impl App {
                 let open = self.model.answer();
                 self.read(open);
             }
+            Some(Action::Board) => {
+                if self.model.toggle_board() {
+                    self.read_done();
+                }
+            }
             Some(Action::New) => {
-                if *self.model.view() == View::Home {
+                if matches!(self.model.view(), View::Home | View::Board(_)) {
                     self.model.open_new();
                     let project = self.model.project().clone();
                     preview::list(self.env.clone(), project, self.sender.clone());
@@ -486,6 +334,7 @@ impl App {
                     None => self.model.move_step(to),
                 },
                 View::Map(_) if views::short(self.size.width) => self.model.move_list(to),
+                View::Board(_) if self.size.width < views::WIDE => self.model.move_board_list(to),
                 View::Preview(_) if views::short(self.size.width) => {
                     self.model.move_preview_list(to);
                 }
@@ -503,6 +352,12 @@ impl App {
             return Flow::Edit;
         }
         Flow::Continue
+    }
+
+    /// Reads the done work items of the selected project on a thread, for the board.
+    fn read_done(&self) {
+        let project = self.model.project().name.clone();
+        project::read_done(self.env.clone(), project, self.sender.clone());
     }
 
     /// Drops the folder of a map before a run that no longer shows, and forgets the files that it had open.
@@ -528,7 +383,7 @@ impl App {
     /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of an envoy, the read of
     /// a thread, also for the source of a rule, the resume of a run, which asks the reader to read the runs again when
     /// it succeeds, or the start of an agent, which first starts the host when none runs. The new screen on a
-    /// contract reads the workflows on a thread. The script of a chain goes into the folder of its map, the names of
+    /// contract or on a work item of the board reads the workflows on a thread. The script of a chain goes into the folder of its map, the names of
     /// the notes of the vault with its index into the knowledge screen, and the text of a note into its view, at once,
     /// with an empty text for the note of a person page that the vault does not have. The add of a person to a thread
     /// goes to the queue.
@@ -574,6 +429,10 @@ impl App {
             }
             Some(Open::Contract(slug)) => {
                 self.model.open_contract(&slug);
+                preview::list(self.env.clone(), project, self.sender.clone());
+            }
+            Some(Open::Item(id)) => {
+                self.model.open_item(id);
                 preview::list(self.env.clone(), project, self.sender.clone());
             }
             Some(Open::Start(begin)) => {
@@ -767,6 +626,7 @@ impl App {
                     self.model
                         .read_thread(&read.project, read.thread, read.read)
                 }
+                Message::Done(read) => self.model.read_done(&read.project, read.read),
                 Message::Added(added) => {
                     let open = self.model.added_thread(&added.project, &added.thread);
                     let took = open.is_some();

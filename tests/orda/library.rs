@@ -293,7 +293,10 @@ fn tab_opens_the_library_and_goes_back_to_home() {
     );
     assert_eq!(
         home[7],
-        format!("{:100}", " n new · K knowledge · tab library · q quit")
+        format!(
+            "{:100}",
+            " n new · b board · K knowledge · tab library · q quit"
+        )
     );
 
     press(&mut app, KeyCode::Tab);

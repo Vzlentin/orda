@@ -2,6 +2,7 @@
 
 pub mod agent;
 pub mod ask;
+pub mod board;
 pub mod chain;
 pub mod confirm;
 pub mod contract;
@@ -40,6 +41,7 @@ use serde::{Deserialize, Serialize};
 use ask::Ask;
 
 use agent::{AgentView, Note, Target, Task};
+use board::Board;
 use contract::{Parley, Stage};
 use edit::{Changes, Part};
 use home::{Answers, Opens, Vault};
@@ -303,6 +305,8 @@ pub struct Runs {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum View {
     Home,
+    /// The board of the work items.
+    Board(Board),
     Library(Library),
     Map(Box<Map>),
     /// The log of the step of a box of a map, or of a call of that step.
@@ -327,6 +331,8 @@ pub enum Open {
     Parley(String),
     /// The new screen on the contract with this slug.
     Contract(String),
+    /// The new screen on the open work item with this ID, from the board.
+    Item(u64),
     /// The spawn of an agent on a work item of the new screen.
     Start(Start),
     /// The read of the map before a run of a workflow, or of the empty map of `custom`.
@@ -382,7 +388,8 @@ pub enum Mode {
     /// The rules of the knowledge screen with no draft: `y`, `x`, `t`, `c` and `d` decide, retire, edit, create and delete a rule,
     /// and the other keys are commands.
     Rules,
-    /// The end of a contract, the stop of an agent or the delete of a rule waits: `y` does it, and another key does not.
+    /// The end of a work item, the land of a run, the stop of an agent or the delete of a rule waits: `y` does it, and
+    /// another key does not.
     Confirm,
 }
 
@@ -730,13 +737,13 @@ impl Model {
         library(self.ended())
     }
 
-    /// What the keys do: the draft line first, then the end of a contract, the land of a run, the stop of an agent or
-    /// the delete of a rule that waits on home, the agent view, the map or the rules, then the filter line and the new
-    /// screen, then the parley view, then the rules of the knowledge screen.
+    /// What the keys do: the draft line first, then the end of a work item, the land of a run, the stop of an agent or
+    /// the delete of a rule that waits on the board, home, the agent view, the map or the rules, then the filter line
+    /// and the new screen, then the parley view, then the rules of the knowledge screen.
     pub fn mode(&self) -> Mode {
         match &self.view {
             _ if self.draft.is_some() => Mode::Draft,
-            View::Home | View::Map(_) | View::Agent(_) | View::Store(_)
+            View::Home | View::Board(_) | View::Map(_) | View::Agent(_) | View::Store(_)
                 if self.confirming.is_some() =>
             {
                 Mode::Confirm
@@ -746,6 +753,7 @@ impl Model {
             View::New(_) => Mode::Line,
             View::Parley(_) => Mode::Letters,
             View::Home
+            | View::Board(_)
             | View::Library(_)
             | View::Map(_)
             | View::Log(_)
@@ -759,7 +767,7 @@ impl Model {
     /// goes back to home from the library. On the new screen, it moves the focus to the other section. On the draft
     /// line, it sets the other kind of the edit field of a rule, and does nothing on another draft. On a parley and a
     /// note, it selects the next link, or the link before. On the knowledge screen, it shows the next section, or the
-    /// section before. It does nothing on a map, on an agent, on a thread and on a source.
+    /// section before. It does nothing on the board, on a map, on an agent, on a thread and on a source.
     pub fn tab(&mut self, turn: Turn) {
         if self.draft.is_some() {
             self.switch_kind();
@@ -772,7 +780,7 @@ impl Model {
             View::New(view) => view.switch(),
             View::Parley(view) => view.tab(turn),
             View::Store(_) => self.tab_store(turn),
-            View::Map(_) | View::Log(_) | View::Agent(_) | View::Preview(_) => {}
+            View::Board(_) | View::Map(_) | View::Log(_) | View::Agent(_) | View::Preview(_) => {}
         }
     }
 
@@ -795,6 +803,7 @@ impl Model {
             View::Library(library) => library.edit(edit),
             View::New(view) => view.edit(edit),
             View::Home
+            | View::Board(_)
             | View::Map(_)
             | View::Log(_)
             | View::Agent(_)
@@ -805,7 +814,7 @@ impl Model {
     }
 
     /// Moves the cursor of the view: of home, the library, the new screen and the knowledge screen with `↑` and `↓`, and
-    /// of the map with the four arrows.
+    /// of the map and of the columns of the board with the four arrows.
     pub fn move_cursor(&mut self, to: Move) {
         match &mut self.view {
             View::Agent(_) | View::Parley(_) | View::Log(_) => {}
@@ -818,6 +827,7 @@ impl Model {
                 }
             }
             View::Library(_) => self.move_library(to),
+            View::Board(_) => self.move_board(to),
             View::Home => {
                 let lines = self.home();
                 let line = step(self.home_cursor(), to).and_then(|index| lines.get(index));
@@ -834,68 +844,63 @@ impl Model {
     /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
     /// a run, it goes down into the workflow of the box of the cursor, or adds the workflow of the list of `+` to the
     /// chain and gives the change of its script. An open parley of home with no agent gives the start of an envoy that
-    /// takes it. A contract of home opens its contract screen, with no agent, and gives nothing. An ask of home opens the
-    /// ask view, and gives its khan to watch. A draft and a sent message of home open the thread view, an open rule of
+    /// takes it. An ask of home opens the ask view, and gives its khan to watch. A draft and a sent message of home open the thread view, an open rule of
     /// home the rules of the knowledge screen on it with the read of the notes, the vault line the list of the notes
-    /// that break the structure, and in a view of the store, `enter` acts as `open_store` says.
-    /// It gives nothing on a work item and a held action of home, on an agent, on a parley, on a thread and on a source.
+    /// that break the structure, and in a view of the store, `enter` acts as `open_store` says. On the board, `enter`
+    /// acts as `board_open` says. It gives nothing on a work item and a held action of home, on an agent, on a parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
-        let (origin, id, workflow, title) = match &self.view {
+        match &self.view {
             View::Home => match self.home().get(self.home_cursor())?.opens()? {
-                Opens::Run(run) => (
-                    Origin::Home,
-                    run.id.clone(),
-                    run.workflow.clone(),
-                    run.title.clone(),
-                ),
-                Opens::Agent(agent) => {
-                    return Some(match agent.role {
-                        Role::Khan => self.show_agent(AgentView::khan(agent)),
-                        Role::Parley => self.show_envoy(agent.id.clone(), agent.title.clone()),
-                    });
+                Opens::Run(run) => {
+                    let run = run.clone();
+                    Some(self.open_map(Origin::Home, run.id, run.workflow, run.title))
                 }
+                Opens::Agent(agent) => Some(match agent.role {
+                    Role::Khan => self.show_agent(AgentView::khan(agent)),
+                    Role::Parley => self.show_envoy(agent.id.clone(), agent.title.clone()),
+                }),
                 Opens::Parley(parley) => {
                     let parley = parley.clone();
-                    return self.open_parley(parley);
+                    self.open_parley(parley)
                 }
                 Opens::Ask(ask) => {
                     let ask = ask.clone();
-                    return self.show_ask(ask);
+                    self.show_ask(ask)
                 }
                 Opens::Wait(wait) => {
                     let (thread, title) = (wait.thread.id, wait.title());
-                    return Some(self.open_thread(thread, title));
+                    Some(self.open_thread(thread, title))
                 }
-                Opens::Rule(rule) => return Some(self.show_rule(rule.id)),
-                Opens::Vault => return self.open_breaks(),
+                Opens::Rule(rule) => Some(self.show_rule(rule.id)),
+                Opens::Vault => self.open_breaks(),
             },
             View::Library(library) => {
+                let origin = Origin::Library(library.clone());
                 let lines = library.lines(self.ended());
-                let run = lines.get(library.cursor(&lines))?;
-                (
-                    Origin::Library(library.clone()),
-                    run.id.clone(),
-                    run.workflow.clone(),
-                    run.title.clone(),
-                )
+                let run = (*lines.get(library.cursor(&lines))?).clone();
+                Some(self.open_map(origin, run.id, run.workflow, run.title))
             }
-            View::Map(_) => return self.descend(),
-            View::Log(_) => return self.open_call(),
-            View::New(_) => return self.start(),
-            View::Preview(_) => return self.descend_preview(),
-            View::Store(_) => return self.open_store(),
-            View::Agent(_) | View::Parley(_) => return None,
-        };
+            View::Board(_) => self.board_open(),
+            View::Map(_) => self.descend(),
+            View::Log(_) => self.open_call(),
+            View::New(_) => self.start(),
+            View::Preview(_) => self.descend_preview(),
+            View::Store(_) => self.open_store(),
+            View::Agent(_) | View::Parley(_) => None,
+        }
+    }
 
+    /// Opens the map of the run `id`, with its workflow and its title, from `origin`, and gives its read.
+    fn open_map(&mut self, origin: Origin, id: String, workflow: String, title: String) -> Open {
         self.view = View::Map(Box::new(Map::open(origin, id.clone(), workflow, title)));
 
-        Some(Open::Map(id))
+        Open::Map(id)
     }
 
     /// Goes back: it closes the draft line first. In the library, it clears the filter and closes its line when the
     /// line is open, else it goes back to home. On a map, it goes up a level, and from the root level back to the view
     /// that opened the map. From an agent, it goes back to the view above it, and from a parley and the new screen to
-    /// home, but on a parley with a selected link, it clears the selection. On a map before a run, it closes the list
+    /// home, but on a parley with a selected link, it clears the selection. From the board, it goes back to home. On a map before a run, it closes the list
     /// of `+`, else goes up a level, and from the chain back to the new screen. In a view of the store, it goes back as
     /// `back_store` says. It does nothing on home.
     pub fn back(&mut self) {
@@ -905,7 +910,7 @@ impl Model {
 
         match &mut self.view {
             View::Home => {}
-            View::New(_) => self.view = View::Home,
+            View::Board(_) | View::New(_) => self.view = View::Home,
             View::Preview(_) => self.up_preview(),
             View::Agent(_) => self.close_agent(),
             View::Log(_) => self.close_log(),
@@ -942,7 +947,7 @@ impl Model {
             },
             View::Preview(preview) => preview.state.error(),
             View::Store(stack) => stack.top().error(),
-            View::Home | View::Library(_) | View::Agent(_) | View::New(_) => None,
+            View::Home | View::Board(_) | View::Library(_) | View::Agent(_) | View::New(_) => None,
         };
 
         let knowledge = self.knowledge().and_then(|_| self.store.error());
@@ -954,8 +959,8 @@ impl Model {
     /// the last read of that project, or `reading…` until its first read, empties the starts of `R`, the error, the Git
     /// error and the breaks of the vault, which are of the other project, has no host and no store until the watches
     /// start again, closes the draft line, and goes back from an agent and from a map to the view that opened the map,
-    /// or to home from khan, from a parley, from a map before a run and from the views of the store. It does nothing
-    /// when no project is there.
+    /// or to home from khan, from a parley, from a map before a run and from the views of the store. The board stays,
+    /// on its first card and with no done items read. It does nothing when no project is there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
         if index >= self.projects.len() {
             return false;
@@ -977,6 +982,7 @@ impl Model {
             self.leave_log();
             self.close_map();
             self.close_preview();
+            self.reset_board();
             if let View::Store(_) = self.view {
                 self.view = View::Home;
             }

@@ -5,13 +5,9 @@ use std::time::Duration;
 use orda::app::App;
 use orda::day::Zone;
 use orda::env::{Env, Program};
-use orda::host::VERSION;
 use orda::model::agent::Note;
-use orda::model::contract::ContractPlace;
 use orda::model::new::Section;
-use orda::model::{
-    Ended, HomeLine, Host, Mode, Model, Place, Project, Run, Runs, Serves, State, View, Watch,
-};
+use orda::model::{HomeLine, Host, Mode, Model, Place, Project, Run, Runs, Serves, State, View};
 use orda::project::{ItemStage, ItemState, ParleyStatus, Store, StoreItem};
 use orda::runs;
 use orda::watch::Link;
@@ -46,15 +42,6 @@ fn start(sandbox: &Sandbox) -> (Served, App) {
     start_with(sandbox, "contract")
 }
 
-/// The slugs of the contracts of `model`, each with its place.
-fn places(model: &Model) -> Vec<(&str, ContractPlace)> {
-    model
-        .contracts()
-        .into_iter()
-        .map(|(contract, place)| (contract.slug.as_str(), place))
-        .collect()
-}
-
 /// The store of the fixtures of `contract`.
 fn contract_store() -> Store {
     let line: Value =
@@ -72,64 +59,32 @@ fn push(host: &Served, value: Value) {
 }
 
 #[test]
-fn home_shows_each_contract_with_its_place_and_an_open_parley_with_no_agent() {
+fn home_shows_an_open_parley_with_no_agent_and_no_line_for_a_contract() {
     let sandbox = Sandbox::new();
     let (_host, app) = start(&sandbox);
 
+    let parleys: Vec<&str> = app
+        .model()
+        .home()
+        .iter()
+        .filter_map(|line| match line {
+            HomeLine::Parley(parley) => Some(parley.slug.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(parleys, ["fix-the-map"]);
     assert_eq!(
-        places(app.model()),
-        [
-            ("levels-and-shades", ContractPlace::Waits),
-            ("orda-agents-a-todo-and-a-view", ContractPlace::AtWork),
-            ("the-map-of-a-run", ContractPlace::OnMain),
-        ]
-    );
-    for width in [40, 100, 160] {
-        let heading = format!("Home with a contract ({width} columns)");
-        let rows = screen(&heading);
-        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
-    }
-}
-
-#[test]
-fn home_shows_the_contracts_while_the_first_read_of_the_runs_runs() {
-    let sandbox = Sandbox::new();
-    let repo = sandbox.dir("orda");
-    sandbox.repo(&repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo }).to_string());
-    let _host = Served::serve(&sandbox, "orda", &fixtures_from(&sandbox, "contract"));
-    let wait = sandbox.home.join("workflows.wait");
-    fs::write(&wait, "").unwrap();
-    let mut app = App::start(sandbox.fake(&repo, &fixture("contract")), None).unwrap();
-
-    wait_until(&mut app, "the contracts", |model| {
-        !model.contracts().is_empty()
-    });
-    assert!(app.model().reading());
-    assert_eq!(
-        places(app.model()),
-        [
-            ("levels-and-shades", ContractPlace::Waits),
-            ("orda-agents-a-todo-and-a-view", ContractPlace::Waits),
-            ("the-map-of-a-run", ContractPlace::Waits),
-        ]
-    );
-
-    // The read of the runs gives the place of each contract whose slug a run serves.
-    fs::remove_file(&wait).unwrap();
-    wait_until(&mut app, "the runs", |model| !model.reading());
-    assert_eq!(
-        places(app.model()),
-        [
-            ("levels-and-shades", ContractPlace::Waits),
-            ("orda-agents-a-todo-and-a-view", ContractPlace::AtWork),
-            ("the-map-of-a-run", ContractPlace::OnMain),
-        ]
+        app.model()
+            .parleys()
+            .iter()
+            .filter(|parley| parley.contract)
+            .count(),
+        3
     );
 }
 
 #[test]
-fn a_contract_that_is_done_or_dropped_leaves_home() {
+fn a_contract_that_is_done_or_dropped_leaves_the_parleys() {
     for status in ["done", "dropped"] {
         let sandbox = Sandbox::new();
         let (host, mut app) = start(&sandbox);
@@ -142,229 +97,30 @@ fn a_contract_that_is_done_or_dropped_leaves_home() {
             }] }),
         );
         wait_until(&mut app, "no contract levels-and-shades", |model| {
-            places(model)
-                .iter()
-                .all(|(slug, _)| *slug != "levels-and-shades")
+            model.parley("levels-and-shades").is_none()
         });
-        assert!(
-            !app.model().home().iter().any(|line| matches!(
-                line,
-                HomeLine::Contract(parley, _) if parley.slug == "levels-and-shades"
-            )),
-            "{status}"
-        );
     }
 }
 
-/// The `parley` requests of `host`, once it has `count` of them and a while after.
-fn parley_requests(host: &Served, app: &mut App, count: usize) -> Vec<Value> {
-    host.requests_of("parley", app, count);
-    app.receive(Duration::from_millis(100));
-    host.requests_of("parley", app, count)
-}
-
-/// The key line of `app` at 100 columns, with no margin.
-fn key_line(app: &App) -> String {
-    screen_of(app, 100, 10)[9].trim().to_owned()
-}
-
 #[test]
-fn d_on_a_contract_ends_it_as_done_only_after_y() {
+fn d_and_x_on_an_open_parley_of_home_send_nothing() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
 
-    // `n`, `esc` and an arrow each cancel the end, and the arrow does not move the cursor.
-    for cancel in [KeyCode::Char('n'), KeyCode::Esc, KeyCode::Down] {
-        press(&mut app, KeyCode::Char('d'));
-        assert_eq!(app.model().mode(), Mode::Confirm);
-        assert_eq!(key_line(&app), "end Decide the levels and shades? y/n");
-        for width in [40, 100, 160] {
-            let heading = format!("Home with a contract to end ({width} columns)");
-            let rows = screen(&heading);
-            assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
-        }
-
-        press(&mut app, cancel);
-        assert_eq!(app.model().mode(), Mode::Commands, "{cancel:?}");
-        assert_eq!(app.model().home_cursor(), 0, "{cancel:?}");
-    }
-    app.receive(Duration::from_millis(100));
-    assert!(
-        host.requests()
-            .iter()
-            .all(|request| request["type"] != "parley")
-    );
-
-    presses(&mut app, &[KeyCode::Char('d'), KeyCode::Char('y')]);
-    assert_eq!(app.model().mode(), Mode::Commands);
-    assert_eq!(
-        parley_requests(&host, &mut app, 1),
-        [json!({
-            "type": "parley", "action": "end", "caller": "orda",
-            "slug": "levels-and-shades", "status": "done"
-        })]
-    );
-}
-
-#[test]
-fn x_on_a_contract_ends_it_as_dropped_after_y() {
-    let sandbox = Sandbox::new();
-    let (host, mut app) = start(&sandbox);
-
-    press(&mut app, KeyCode::Char('x'));
-    assert_eq!(key_line(&app), "drop Decide the levels and shades? y/n");
-    press(&mut app, KeyCode::Char('y'));
-    assert_eq!(
-        parley_requests(&host, &mut app, 1),
-        [json!({
-            "type": "parley", "action": "end", "caller": "orda",
-            "slug": "levels-and-shades", "status": "dropped"
-        })]
-    );
-}
-
-#[test]
-fn d_on_a_line_that_is_not_a_contract_sends_nothing() {
-    let sandbox = Sandbox::new();
-    let (host, mut app) = start(&sandbox);
-
-    presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Down]);
     assert!(matches!(
         app.model().home()[app.model().home_cursor()],
         HomeLine::Parley(_)
     ));
-    presses(&mut app, &[KeyCode::Char('d'), KeyCode::Char('y')]);
-    assert_eq!(app.model().mode(), Mode::Commands);
+    for key in ['d', 'x'] {
+        presses(&mut app, &[KeyCode::Char(key), KeyCode::Char('y')]);
+        assert_eq!(app.model().mode(), Mode::Commands);
+    }
     app.receive(Duration::from_millis(100));
     assert!(
         host.requests()
             .iter()
-            .all(|request| request["type"] != "parley")
+            .all(|request| request["type"] != "parley" && request["type"] != "item")
     );
-}
-
-#[test]
-fn the_place_of_a_contract_comes_from_the_runs_that_serve_it() {
-    let sandbox = Sandbox::new();
-    let repo = sandbox.dir("orda");
-    let project = Project {
-        name: "orda".to_owned(),
-        dir: repo.clone(),
-    };
-    let built = runs::read(&sandbox.fake(&repo, &fixture("built")), &project).unwrap();
-    let waiting = runs::read(&sandbox.fake(&repo, &fixture("contract")), &project).unwrap();
-    let serving = |runs: &Runs, slug: &str| -> Vec<Place> {
-        runs.home
-            .iter()
-            .filter(|run| run.serves == Some(Serves::Parley(slug.to_owned())))
-            .map(|run| run.place.clone())
-            .collect()
-    };
-
-    let levels = serving(&built, "levels-and-shades");
-    assert!(
-        !levels.is_empty()
-            && levels
-                .iter()
-                .all(|place| matches!(place, Place::Steps(_) | Place::Status)),
-        "{levels:?}"
-    );
-    assert_eq!(
-        ContractPlace::of(&built, "levels-and-shades", None),
-        ContractPlace::AtWork
-    );
-    assert!(matches!(
-        serving(&built, "orda-agents-a-todo-and-a-view")[..],
-        [Place::NotOnMain(_)]
-    ));
-    assert_eq!(
-        ContractPlace::of(&built, "orda-agents-a-todo-and-a-view", None),
-        ContractPlace::NotOnMain
-    );
-    assert!(serving(&built, "the-map-of-a-run").is_empty());
-    assert_eq!(
-        ContractPlace::of(&built, "the-map-of-a-run", None),
-        ContractPlace::OnMain
-    );
-    assert_eq!(
-        ContractPlace::of(&waiting, "levels-and-shades", None),
-        ContractPlace::Waits
-    );
-}
-
-#[test]
-fn a_run_at_work_wins_over_a_run_not_on_main_and_a_run_on_main() {
-    let serves = Some(Serves::Parley("slug".to_owned()));
-    let run = |id: &str, state: State, place: Place| Run {
-        id: id.to_owned(),
-        workflow: "ship".to_owned(),
-        title: "a run".to_owned(),
-        status: status(state),
-        place,
-        started: None,
-        serves: serves.clone(),
-        branch: None,
-    };
-    let ended = |id: &str| Ended {
-        id: id.to_owned(),
-        when: None,
-        workflow: "ship".to_owned(),
-        title: "a run".to_owned(),
-        status: status(State::Done),
-        folder: None,
-        serves: serves.clone(),
-    };
-
-    // A run on main and a run not on main: not on main.
-    let runs = Runs {
-        home: vec![run("2", State::Done, Place::NotOnMain(None))],
-        ended: vec![ended("1"), ended("2")],
-    };
-    assert_eq!(
-        ContractPlace::of(&runs, "slug", None),
-        ContractPlace::NotOnMain
-    );
-
-    // A running run and a run that ended: at work.
-    let runs = Runs {
-        home: vec![run("2", State::Running, Place::Status)],
-        ended: vec![ended("1")],
-    };
-    assert_eq!(
-        ContractPlace::of(&runs, "slug", None),
-        ContractPlace::AtWork
-    );
-    assert_eq!(
-        ContractPlace::of(&runs, "other", None),
-        ContractPlace::Waits
-    );
-}
-
-#[test]
-fn a_run_that_serves_the_work_item_of_a_contract_puts_it_at_work() {
-    let runs = Runs {
-        home: vec![Run {
-            id: "1".to_owned(),
-            workflow: "ship".to_owned(),
-            title: "a run".to_owned(),
-            status: status(State::Running),
-            place: Place::Status,
-            started: None,
-            serves: Some(Serves::Item(4)),
-            branch: None,
-        }],
-        ended: vec![],
-    };
-
-    assert_eq!(
-        ContractPlace::of(&runs, "slug", Some(4)),
-        ContractPlace::AtWork
-    );
-    assert_eq!(
-        ContractPlace::of(&runs, "slug", Some(5)),
-        ContractPlace::Waits
-    );
-    assert_eq!(ContractPlace::of(&runs, "slug", None), ContractPlace::Waits);
 }
 
 #[test]
@@ -429,10 +185,21 @@ fn the_new_screen_lists_each_open_work_item_that_is_not_building_once() {
 }
 
 #[test]
-fn enter_opens_the_contract_screen_from_the_store() {
+fn enter_on_a_ready_card_of_the_board_opens_the_contract_screen_from_the_store() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
-    press(&mut app, KeyCode::Enter);
+    push(
+        &host,
+        json!({ "items": [{
+            "id": 8, "title": "Decide the levels and shades", "state": "open", "stage": "ready", "needsYou": false,
+            "at": 1, "by": "cli",
+            "edges": [{ "from": "parley:levels-and-shades", "kind": "shapes", "to": "item:8", "at": 1, "by": "cli" }]
+        }] }),
+    );
+    wait_until(&mut app, "the work item", |model| {
+        !model.store_items().is_empty()
+    });
+    presses(&mut app, &[KeyCode::Char('b'), KeyCode::Enter]);
 
     let View::Parley(view) = app.model().view() else {
         panic!("no contract screen");
@@ -450,20 +217,11 @@ fn enter_opens_the_contract_screen_from_the_store() {
     press(&mut app, KeyCode::Esc);
     assert_eq!(*app.model().view(), View::Home);
 
-    // Once the host gives the contract its work item, enter there opens the new screen on that work item.
-    push(
-        &host,
-        json!({ "items": [{
-            "id": 8, "title": "Decide the levels and shades", "state": "open", "stage": "ready", "needsYou": false,
-            "at": 1, "by": "cli",
-            "edges": [{ "from": "parley:levels-and-shades", "kind": "shapes", "to": "item:8", "at": 1, "by": "cli" }]
-        }] }),
+    // Enter on the contract screen opens the new screen on its work item.
+    presses(
+        &mut app,
+        &[KeyCode::Char('b'), KeyCode::Enter, KeyCode::Enter],
     );
-    wait_until(&mut app, "the work item", |model| {
-        !model.store_items().is_empty()
-    });
-    press(&mut app, KeyCode::Enter);
-    press(&mut app, KeyCode::Enter);
     let View::New(view) = app.model().view() else {
         panic!("no new screen");
     };
@@ -493,14 +251,6 @@ fn a_run_that_serves_a_parley_has_the_title_of_the_parley_and_builds_its_contrac
 
     assert_eq!(model.runs()[0].title, "orda: agents, a todo and a view");
     assert_eq!(model.ended()[0].title, "orda: the map of a run");
-    assert_eq!(
-        places(&model),
-        [
-            ("levels-and-shades", ContractPlace::Waits),
-            ("orda-agents-a-todo-and-a-view", ContractPlace::AtWork),
-            ("the-map-of-a-run", ContractPlace::OnMain),
-        ]
-    );
 
     // With no parley of its slug in the store, a run keeps the title of workflows.
     let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
@@ -556,6 +306,7 @@ fn a_run_that_serves_a_work_item_has_the_title_of_the_open_work_item_of_its_id_e
             text: None,
             state: ItemState::Open,
             edges: vec![],
+            at: 1,
             stage: ItemStage::Ready,
             needs_you: false,
         }],
@@ -567,45 +318,10 @@ fn a_run_that_serves_a_work_item_has_the_title_of_the_open_work_item_of_its_id_e
 }
 
 #[test]
-fn a_contract_comes_before_the_other_lines_that_need_you() {
-    let project = Project {
-        name: "orda".to_owned(),
-        dir: PathBuf::from("/orda"),
-    };
-    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
-    model.set_store(Link::Watched(contract_store()));
-    model.set_host(Host::Watched(Watch {
-        agents: Vec::new(),
-        children: Vec::new(),
-        version: VERSION,
-        live: 0,
-    }));
-
-    // The contracts show while the first read of the runs runs, and after it, before the open parley with no agent.
-    assert!(model.reading());
-    let home = model.home();
-    assert!(matches!(
-        home[0],
-        HomeLine::Contract(parley, ContractPlace::Waits) if parley.slug == "levels-and-shades"
-    ));
-    assert!(
-        matches!(home[3], HomeLine::Parley(parley) if parley.slug == "fix-the-map" && !parley.contract)
-    );
-    model.read("orda", Ok(Runs::default()));
-
-    let home = model.home();
-    assert!(matches!(home[0], HomeLine::Contract(parley, _) if parley.slug == "levels-and-shades"));
-    assert!(matches!(home[3], HomeLine::Parley(parley) if parley.slug == "fix-the-map"));
-}
-
-#[test]
 fn enter_on_an_open_parley_with_no_agent_takes_it_and_spawns_an_envoy_that_serves_it() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
-    presses(
-        &mut app,
-        &[KeyCode::Down, KeyCode::Down, KeyCode::Down, KeyCode::Enter],
-    );
+    press(&mut app, KeyCode::Enter);
 
     wait_until(
         &mut app,
@@ -657,19 +373,10 @@ pub fn start_built(sandbox: &Sandbox) -> (Served, App) {
 }
 
 #[test]
-fn a_run_that_serves_a_contract_has_its_title_and_the_contract_stays_on_home_at_its_place_and_leaves_new()
- {
+fn a_run_that_serves_a_contract_has_its_title_and_its_work_item_leaves_new() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start_built(&sandbox);
 
-    assert_eq!(
-        places(app.model()),
-        [
-            (BUILT[0], ContractPlace::AtWork),
-            (BUILT[1], ContractPlace::NotOnMain),
-            (BUILT[2], ContractPlace::OnMain),
-        ]
-    );
     let served: Vec<_> = app
         .model()
         .runs()
@@ -697,11 +404,6 @@ fn a_run_that_serves_a_contract_has_its_title_and_the_contract_stays_on_home_at_
             "orda: agents, a todo and a view",
         ]
     );
-    for width in [40, 100, 160] {
-        let heading = format!("Home with a built contract ({width} columns)");
-        let rows = screen(&heading);
-        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
-    }
 
     // The work item of a contract that a run serves is building, and leaves new.
     push(
@@ -747,17 +449,7 @@ fn the_library_has_the_title_of_the_contract_also_for_a_swept_run() {
 fn the_map_of_a_run_from_a_contract_has_the_title_of_the_contract() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = start_built(&sandbox);
-    presses(
-        &mut app,
-        &[
-            KeyCode::Down,
-            KeyCode::Down,
-            KeyCode::Down,
-            KeyCode::Down,
-            KeyCode::Down,
-            KeyCode::Enter,
-        ],
-    );
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Enter]);
     wait_until(
         &mut app,
         "the map",

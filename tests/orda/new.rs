@@ -1135,7 +1135,7 @@ fn the_new_screen_lists_the_open_work_items_that_are_not_building_in_id_order() 
 }
 
 #[test]
-fn enter_on_a_contract_opens_the_new_screen_on_its_work_item() {
+fn enter_on_the_contract_of_a_ready_card_opens_the_new_screen_on_its_work_item() {
     let mut model = bare();
     model.set_store(Link::Watched(store("c", "The c", "contract")));
     model.set_host(orda::model::Host::Watched(orda::model::Watch {
@@ -1144,6 +1144,7 @@ fn enter_on_a_contract_opens_the_new_screen_on_its_work_item() {
         version: orda::host::VERSION,
         live: 0,
     }));
+    assert!(model.toggle_board());
     assert_eq!(model.open(), None);
     assert!(matches!(model.view(), View::Parley(_)));
     model.open_contract("c");

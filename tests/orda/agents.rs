@@ -673,7 +673,7 @@ fn expected(width: usize) -> Vec<String> {
     rows.extend([" ".repeat(width), " ".repeat(width), " ".repeat(width)]);
     rows.push(format!(
         "{:width$}",
-        " enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit"
+        " enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit"
     ));
     rows
 }
@@ -951,7 +951,10 @@ fn no_host_shows_as_the_first_line_of_home_and_orda_tries_again() {
     assert_eq!(rows[2], screen("Home with no host (100 columns)")[2]);
     assert_eq!(
         rows[7],
-        format!("{:100}", " n new · K knowledge · tab library · q quit")
+        format!(
+            "{:100}",
+            " n new · b board · K knowledge · tab library · q quit"
+        )
     );
 
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
@@ -996,7 +999,10 @@ fn an_error_of_the_host_shows_as_a_line_of_home() {
     );
     assert_eq!(
         rows[7],
-        format!("{:160}", " n new · K knowledge · tab library · q quit")
+        format!(
+            "{:160}",
+            " n new · b board · K knowledge · tab library · q quit"
+        )
     );
     assert_eq!(
         terminal.backend().buffer()[(1, 7)].fg,
@@ -1005,13 +1011,13 @@ fn an_error_of_the_host_shows_as_a_line_of_home() {
 }
 
 #[test]
-fn an_event_of_the_store_that_makes_a_contract_shows_it_and_does_not_read_the_runs() {
+fn an_event_of_the_store_that_makes_a_contract_takes_it_and_does_not_read_the_runs() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_project();
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
     wait_agents(&mut app, 2);
-    assert!(app.model().contracts().is_empty());
+    assert!(!app.model().parleys().iter().any(|parley| parley.contract));
 
     let before = lists(&sandbox);
     host.push("watch-tree", r#"{"event":{"removed":["c0ffee02"]}}"#);
@@ -1024,7 +1030,7 @@ fn an_event_of_the_store_that_makes_a_contract_shows_it_and_does_not_read_the_ru
         .to_string(),
     );
     wait_until(&mut app, "the contract", |model| {
-        !model.contracts().is_empty()
+        model.parleys().iter().any(|parley| parley.contract)
     });
 
     assert_eq!(lists(&sandbox), before);

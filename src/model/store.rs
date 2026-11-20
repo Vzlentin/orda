@@ -1,13 +1,12 @@
 //! The store of the project in the model: the state of its watch, its open work items, and
-//! the lines of home for the held actions, the waits and the open rules, with the keys that act on them, on a contract
-//! of home and on a live agent, the end of a contract that waits for the confirm, and the answer to the confirm.
+//! the lines of home for the held actions, the waits and the open rules, with the keys that act on them, on a card of
+//! the board and on a live agent, and the answer to the confirm.
 
 use std::borrow::Cow;
 
 use super::confirm::Confirming;
 use super::reply::Submit;
 use super::{HomeKey, HomeLine, Mark, Model, View};
-use crate::host::ParleyEnd;
 use crate::project::{
     Author, Decision, Held, HeldState, Message, MessageMark, MessageState, Person, Request, Rule,
     RuleStatus, Store, StoreItem, Thread,
@@ -107,14 +106,14 @@ impl<'a> StoreLine<'a> {
     }
 }
 
-/// A key that acts on a line of the store on home, or on a contract of home.
+/// A key that acts on a line of the store on home, or on a card of the board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreKey {
     /// `y`: approve a held action, or mark a draft sent.
     Yes,
-    /// `d`: ask to end a contract as done.
+    /// `d`: ask to set a work item of the board done.
     Done,
-    /// `x`: drop a held action or a draft, or ask to end a contract as dropped.
+    /// `x`: drop a held action or a draft, or ask to drop a work item of the board.
     Drop,
     /// `u`: mark a sent message as a draft again.
     Undo,
@@ -191,33 +190,21 @@ impl Model {
         self.store.watched().map_or(&[], |store| &store.persons)
     }
 
-    /// The end of a contract, the land of a run or the stop of an agent that waits for `y`, while it waits.
+    /// The end of a work item, the land of a run, the stop of an agent or the delete of a rule that waits for `y`, while
+    /// it waits.
     pub fn confirming(&self) -> Option<&Confirming> {
         self.confirming.as_ref()
     }
 
     /// The request of `key` on the line of the cursor of home: `y` approves a held action and marks a
-    /// draft sent, `x` drops either, and `u` marks a sent message as a draft. On a contract of home, `d` and `x` make
-    /// its end as done or as dropped wait for the confirm, and give no request. On the agent view and the map, `x` makes
-    /// the stop of the live agent wait for the confirm, and gives no request. It gives nothing on another line and in
-    /// another view.
+    /// draft sent, `x` drops either, and `u` marks a sent message as a draft. On a card of the board, `d` and `x` make
+    /// the end of its work item wait for the confirm, as `board_key` says, and give no request. On the agent view and
+    /// the map, `x` makes the stop of the live agent wait for the confirm, and gives no request. It gives nothing on
+    /// another line and in another view.
     pub fn store_key(&mut self, key: StoreKey) -> Option<Request> {
         let line = match &self.view {
             View::Home => match *self.home().get(self.home_cursor())? {
                 HomeLine::Store(line) => line,
-                HomeLine::Contract(parley, _) => {
-                    let end = match key {
-                        StoreKey::Done => ParleyEnd::Done,
-                        StoreKey::Drop => ParleyEnd::Dropped,
-                        StoreKey::Yes | StoreKey::Undo => return None,
-                    };
-                    self.confirming = Some(Confirming::End(Ending {
-                        slug: parley.slug.clone(),
-                        title: parley.title.clone(),
-                        end,
-                    }));
-                    return None;
-                }
                 HomeLine::Agent(_)
                 | HomeLine::Run(_)
                 | HomeLine::Starting(_)
@@ -232,6 +219,10 @@ impl Model {
                 if key == StoreKey::Drop {
                     self.confirming = self.stoppable().map(Confirming::Stop);
                 }
+                return None;
+            }
+            View::Board(_) => {
+                self.board_key(key);
                 return None;
             }
             View::Library(_)
@@ -265,19 +256,11 @@ impl Model {
         }
     }
 
-    /// The answer to the confirm: the end of the contract, the land of the run, the stop of the agent or the delete of
+    /// The answer to the confirm: the end of the work item, the land of the run, the stop of the agent or the delete of
     /// the rule that waits, as `Confirming::answer` gives it when `yes`. It no longer waits.
     pub fn confirm(&mut self, yes: bool) -> Option<Submit> {
         let confirming = self.confirming.take()?;
 
         yes.then(|| confirming.answer())
     }
-}
-
-/// The end of a contract of home that waits for the confirm: its slug, its title, and the status that ends it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ending {
-    pub slug: String,
-    pub title: String,
-    pub end: ParleyEnd,
 }

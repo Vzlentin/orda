@@ -15,7 +15,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
  ✓  ship      Add the todo verbs to a script                          judge 1.00 · not on main   3d 
  ·  sent      Sam · own brand                                                sent 13 Nov 13:12  30m 
                                                                                                     
- y approve · x drop · n new · K knowledge · tab library · q quit                                    
+ y approve · x drop · n new · b board · K knowledge · tab library · q quit                          
 ```
 
 ## Home (160 columns)
@@ -31,7 +31,76 @@ The text screens of the design: the UI that the user signed off. Each block is o
  ✓  ship      Add the todo verbs to a script                                                                                      judge 1.00 · not on main   3d 
  ·  sent      Sam · own brand                                                                                                            sent 13 Nov 13:12  30m 
                                                                                                                                                                 
- y approve · x drop · n new · K knowledge · tab library · q quit                                                                                                
+ y approve · x drop · n new · b board · K knowledge · tab library · q quit                                                                                      
+```
+
+## Board (40 columns)
+
+```text
+Orda  orda  main         board · 9 items
+                                        
+inbox 3                                 
+  11  Add the todo verbs to a script    
+  14  Archive librlm and pi-rlm         
+  15  Show the age of an item on the bo…
+                                        
+shaping 1                               
+? 12  Decide the levels and shades      
+                                        
+ready 1                                 
+  13  Give workflows the item verbs     
+                                        
+building 2                              
+   9  orda: agents, a todo and a…   khan
+  10  Fix the flaky lock test of…   ship
+                                        
+done 2                                  
+   8  Move the harness toolcha…  9e03423
+   7  Propose the rule of the land queue
+                                        
+enter start · d done · x drop · esc home
+```
+
+## Board (100 columns)
+
+```text
+ Orda   orda  main                                                                  board · 9 items 
+                                                                                                    
+ inbox 3             shaping 1           ready 1             building 2          done 2             
+                                                                                                    
+   11                ? 12                  13                  9           khan    8        9e03423 
+ Add the todo verbs  Decide the levels   Give workflows the  orda: agents, a     Move the harness   
+ to a script         and shades          item verbs          todo and a view     toolchain to Vite+ 
+                                                                                                    
+   14                                                          10          ship    7                
+ Archive librlm and                                          Fix the flaky lock  Propose the rule   
+ pi-rlm                                                      test of harness     of the land queue  
+                                                                                                    
+   15                                                                                               
+ Show the age of an                                                                                 
+ item on the board                                                                                  
+                                                                                                    
+ enter start · d done · x drop · n new · esc home · q quit                                          
+```
+
+## Board (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                              board · 9 items 
+                                                                                                                                                                
+ inbox 3                         shaping 1                       ready 1                         building 2                      done 2                         
+                                                                                                                                                                
+   11                            ? 12                              13                              9                       khan    8                    9e03423 
+ Add the todo verbs to a script  Decide the levels and shades    Give workflows the item verbs   orda: agents, a todo and a      Move the harness toolchain to  
+                                                                                                 view                            Vite+                          
+   14                                                                                                                                                           
+ Archive librlm and pi-rlm                                                                         10                      ship    7                            
+                                                                                                 Fix the flaky lock test of      Propose the rule of the land   
+   15                                                                                            harness                         queue                          
+ Show the age of an item on the                                                                                                                                 
+ board                                                                                                                                                          
+                                                                                                                                                                
+ enter start · d done · x drop · n new · esc home · q quit                                                                                                      
 ```
 
 ## Library (100 columns)
@@ -964,7 +1033,7 @@ enter open · n new · tab library
  ?  ask       Ship item 2 before the review of item 1 ends?                               khan  30m 
  ◉  khan      orda: agents, a todo and a view                           campaign · item 2 of 2   1h 
                                                                                                     
- enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                       
+ enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit             
 ```
 
 ## Home with an ask (160 columns)
@@ -976,7 +1045,7 @@ enter open · n new · tab library
  ?  ask       Ship item 2 before the review of item 1 ends?                                                                                           khan  30m 
  ◉  khan      orda: agents, a todo and a view                                                                                       campaign · item 2 of 2   1h 
                                                                                                                                                                 
- enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                                                                                   
+ enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit                                                                         
 ```
 
 ## Home with an ask of an idle khan (40 columns)
@@ -998,7 +1067,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                     question 3 of 4      
  ?  ask       Ship item 2 before the review of item 1 ends?                               khan  30m 
                                                                                                     
- enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                       
+ enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit             
 ```
 
 ## Home with an ask of an idle khan (160 columns)
@@ -1009,7 +1078,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                                                                                 question 3 of 4      
  ?  ask       Ship item 2 before the review of item 1 ends?                                                                                           khan  30m 
                                                                                                                                                                 
- enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                                                                                   
+ enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit                                                                         
 ```
 
 ## Ask (40 columns)
@@ -2327,7 +2396,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                      question 3 of 4     
  ◉  khan      orda: agents, a todo and a view                            campaign · item 2 of 2  1h 
                                                                                                     
- enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                       
+ enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit             
 ```
 
 ## Home while it reads (160 columns)
@@ -2339,7 +2408,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                                                                                  question 3 of 4     
  ◉  khan      orda: agents, a todo and a view                                                                                        campaign · item 2 of 2  1h 
                                                                                                                                                                 
- enter open · n new · K knowledge · t answer · o in Pi · tab library · q quit                                                                                   
+ enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit                                                                         
 ```
 
 ## Library while it reads (40 columns)
@@ -2672,7 +2741,7 @@ n new · tab library
                                                                                                     
  ○  ship      Decide the levels and shades of the map                                     starting… 
                                                                                                     
- n new · K knowledge · tab library · q quit                                                         
+ n new · b board · K knowledge · tab library · q quit                                               
 ```
 
 ## Home with a run that starts (160 columns)
@@ -2682,7 +2751,7 @@ n new · tab library
                                                                                                                                                                 
  ○  ship      Decide the levels and shades of the map                                                                                                 starting… 
                                                                                                                                                                 
- n new · K knowledge · tab library · q quit                                                                                                                     
+ n new · b board · K knowledge · tab library · q quit                                                                                                           
 ```
 
 ## Empty home (40 columns)
@@ -2704,7 +2773,7 @@ n new · tab library
  Nothing needs you here.                                                                            
                                                                                                     
                                                                                                     
- n new · K knowledge · tab library · q quit                                                         
+ n new · b board · K knowledge · tab library · q quit                                               
 ```
 
 ## Empty home (160 columns)
@@ -2715,7 +2784,7 @@ n new · tab library
  Nothing needs you here.                                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
- n new · K knowledge · tab library · q quit                                                                                                                     
+ n new · b board · K knowledge · tab library · q quit                                                                                                           
 ```
 
 ## Home with another protocol (40 columns)
@@ -2737,7 +2806,7 @@ n new · tab library
  ?  host      protocol: Orda 36, host 30                                                            
                                                                                                     
                                                                                                     
- n new · K knowledge · tab library · q quit                                                         
+ n new · b board · K knowledge · tab library · q quit                                               
 ```
 
 ## Home with another protocol (160 columns)
@@ -2748,7 +2817,7 @@ n new · tab library
  ?  host      protocol: Orda 36, host 30                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
- n new · K knowledge · tab library · q quit                                                                                                                     
+ n new · b board · K knowledge · tab library · q quit                                                                                                           
 ```
 
 ## Home with no host (40 columns)
@@ -2770,7 +2839,7 @@ n new · tab library
  ?  host      no host: start an agent with n                                                        
                                                                                                     
                                                                                                     
- n new · K knowledge · tab library · q quit                                                         
+ n new · b board · K knowledge · tab library · q quit                                               
 ```
 
 ## Home with no host (160 columns)
@@ -2781,7 +2850,7 @@ n new · tab library
  ?  host      no host: start an agent with n                                                                                                                    
                                                                                                                                                                 
                                                                                                                                                                 
- n new · K knowledge · tab library · q quit                                                                                                                     
+ n new · b board · K knowledge · tab library · q quit                                                                                                           
 ```
 
 ## Home with a Git failure (40 columns)
@@ -2805,7 +2874,7 @@ n new · tab library
  ?  host      vault git: git init: No such file or directory (os error 2)                           
                                                                                                     
                                                                                                     
- n new · K knowledge · tab library · q quit                                                         
+ n new · b board · K knowledge · tab library · q quit                                               
 ```
 
 ## Home with a Git failure (160 columns)
@@ -2817,7 +2886,7 @@ n new · tab library
  ?  host      vault git: git init: No such file or directory (os error 2)                                                                                       
                                                                                                                                                                 
                                                                                                                                                                 
- n new · K knowledge · tab library · q quit                                                                                                                     
+ n new · b board · K knowledge · tab library · q quit                                                                                                           
 ```
 
 ## Home with notes that break the structure (40 columns)
@@ -2843,7 +2912,7 @@ n new · tab library
                                                                                                     
                                                                                                     
                                                                                                     
- n new · K knowledge · tab library · q quit                                                         
+ n new · b board · K knowledge · tab library · q quit                                               
 ```
 
 ## Home with notes that break the structure (160 columns)
@@ -2856,7 +2925,7 @@ n new · tab library
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
- n new · K knowledge · tab library · q quit                                                                                                                     
+ n new · b board · K knowledge · tab library · q quit                                                                                                           
 ```
 
 ## Notes that break the structure (40 columns)
@@ -2898,182 +2967,11 @@ no-type  no type
  ↑↓ move · esc back                                                                                                                                             
 ```
 
-## Home with items (40 columns)
-
-```text
-Orda  orda                   2 needs you
-                                        
-✓ parley  Export the board         waits
-? parley  Rename the stages     no agent
-? item    2 · Export the board     ready
-○ item    1 · Show the items in…   inbox
-                                        
-d done · x drop · tab library           
-```
-
-## Home with items (100 columns)
-
-```text
- Orda   orda                                                                            2 needs you 
-                                                                                                    
- ✓  parley    Export the board                                                     contract · waits 
- ?  parley    Rename the stages                                                            no agent 
- ?  item      2 · Export the board                                                            ready 
- ○  item      1 · Show the items in Orda                                                      inbox 
-                                                                                                    
- d done · x drop · enter open · n new · K knowledge · tab library · q quit                          
-```
-
-## Home with items (160 columns)
-
-```text
- Orda   orda                                                                                                                                        2 needs you 
-                                                                                                                                                                
- ✓  parley    Export the board                                                                                                                 contract · waits 
- ?  parley    Rename the stages                                                                                                                        no agent 
- ?  item      2 · Export the board                                                                                                                        ready 
- ○  item      1 · Show the items in Orda                                                                                                                  inbox 
-                                                                                                                                                                
- d done · x drop · enter open · n new · K knowledge · tab library · q quit                                                                                      
-```
-
-## Home with a contract (40 columns)
-
-```text
-Orda  orda  main             1 needs you
-                                        
-✓ parley  Decide the levels and…   waits
-✓ parley  orda: agents, a todo…  at work
-✓ parley  orda: the map of a r…  on main
-? parley  Fix the map           no agent
-◉ khan    orda: agents, a to…  implement
-                                        
-d done · x drop · tab library           
-```
-
-## Home with a contract (100 columns)
-
-```text
- Orda   orda  main                                                          1 needs you · 1 at work 
-                                                                                                    
- ✓  parley    Decide the levels and shades                                     contract · waits     
- ✓  parley    orda: agents, a todo and a view                                contract · at work     
- ✓  parley    orda: the map of a run                                         contract · on main     
- ?  parley    Fix the map                                                              no agent     
- ◉  khan      orda: agents, a todo and a view                                         implement  1d 
-                                                                                                    
- d done · x drop · enter open · n new · K knowledge · tab library · q quit                          
-```
-
-## Home with a contract (160 columns)
-
-```text
- Orda   orda  main                                                                                                                      1 needs you · 1 at work 
-                                                                                                                                                                
- ✓  parley    Decide the levels and shades                                                                                                 contract · waits     
- ✓  parley    orda: agents, a todo and a view                                                                                            contract · at work     
- ✓  parley    orda: the map of a run                                                                                                     contract · on main     
- ?  parley    Fix the map                                                                                                                          no agent     
- ◉  khan      orda: agents, a todo and a view                                                                                                     implement  1d 
-                                                                                                                                                                
- d done · x drop · enter open · n new · K knowledge · tab library · q quit                                                                                      
-```
-
-## Home with a contract to end (40 columns)
-
-```text
-Orda  orda  main             1 needs you
-                                        
-✓ parley  Decide the levels and…   waits
-✓ parley  orda: agents, a todo…  at work
-✓ parley  orda: the map of a r…  on main
-? parley  Fix the map           no agent
-◉ khan    orda: agents, a to…  implement
-                                        
-end Decide the levels and shades? y/n   
-```
-
-## Home with a contract to end (100 columns)
-
-```text
- Orda   orda  main                                                          1 needs you · 1 at work 
-                                                                                                    
- ✓  parley    Decide the levels and shades                                     contract · waits     
- ✓  parley    orda: agents, a todo and a view                                contract · at work     
- ✓  parley    orda: the map of a run                                         contract · on main     
- ?  parley    Fix the map                                                              no agent     
- ◉  khan      orda: agents, a todo and a view                                         implement  1d 
-                                                                                                    
- end Decide the levels and shades? y/n                                                              
-```
-
-## Home with a contract to end (160 columns)
-
-```text
- Orda   orda  main                                                                                                                      1 needs you · 1 at work 
-                                                                                                                                                                
- ✓  parley    Decide the levels and shades                                                                                                 contract · waits     
- ✓  parley    orda: agents, a todo and a view                                                                                            contract · at work     
- ✓  parley    orda: the map of a run                                                                                                     contract · on main     
- ?  parley    Fix the map                                                                                                                          no agent     
- ◉  khan      orda: agents, a todo and a view                                                                                                     implement  1d 
-                                                                                                                                                                
- end Decide the levels and shades? y/n                                                                                                                          
-```
-
-## Home with a built contract (40 columns)
-
-```text
-Orda  orda  main               2 at work
-                                        
-✓ parley  Decide the levels an…  at work
-✓ parley  orda: agents, a…   not on main
-✓ parley  orda: the map of a r…  on main
-◉ ship    Add a name option to he…  plan
-◉ ship    Decide the levels…   implement
-✓ ship    orda: agents, a…   not on main
-                                        
-d done · x drop · tab library           
-```
-
-## Home with a built contract (100 columns)
-
-```text
- Orda   orda  main                                                                        2 at work 
-                                                                                                    
- ✓  parley    Decide the levels and shades                                  contract · at work      
- ✓  parley    orda: agents, a todo and a view                           contract · not on main      
- ✓  parley    orda: the map of a run                                        contract · on main      
- ◉  ship      Add a name option to hello.py                                               plan  42m 
- ◉  ship      Decide the levels and shades                                           implement  42m 
- ✓  ship      orda: agents, a todo and a view                         judge 1.00 · not on main  42m 
-                                                                                                    
- d done · x drop · enter open · n new · K knowledge · tab library · q quit                          
-```
-
-## Home with a built contract (160 columns)
-
-```text
- Orda   orda  main                                                                                                                                    2 at work 
-                                                                                                                                                                
- ✓  parley    Decide the levels and shades                                                                                              contract · at work      
- ✓  parley    orda: agents, a todo and a view                                                                                       contract · not on main      
- ✓  parley    orda: the map of a run                                                                                                    contract · on main      
- ◉  ship      Add a name option to hello.py                                                                                                           plan  42m 
- ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
- ✓  ship      orda: agents, a todo and a view                                                                                     judge 1.00 · not on main  42m 
-                                                                                                                                                                
- d done · x drop · enter open · n new · K knowledge · tab library · q quit                                                                                      
-```
-
 ## Home with a run to land (40 columns)
 
 ```text
 Orda  orda  main               2 at work
                                         
-✓ parley  Decide the levels an…  at work
-✓ parley  orda: agents, a…   not on main
-✓ parley  orda: the map of a r…  on main
 ◉ ship    Add a name option to he…  plan
 ◉ ship    Decide the levels…   implement
 ✓ ship    orda: agents, a…   not on main
@@ -3086,14 +2984,11 @@ enter open · L land · tab library
 ```text
  Orda   orda  main                                                                        2 at work 
                                                                                                     
- ✓  parley    Decide the levels and shades                                  contract · at work      
- ✓  parley    orda: agents, a todo and a view                           contract · not on main      
- ✓  parley    orda: the map of a run                                        contract · on main      
  ◉  ship      Add a name option to hello.py                                               plan  42m 
  ◉  ship      Decide the levels and shades                                           implement  42m 
  ✓  ship      orda: agents, a todo and a view                         judge 1.00 · not on main  42m 
                                                                                                     
- enter open · L land · n new · K knowledge · o in Pi · tab library · q quit                         
+ enter open · L land · n new · b board · K knowledge · o in Pi · tab library · q quit               
 ```
 
 ## Home with a run to land (160 columns)
@@ -3101,14 +2996,11 @@ enter open · L land · tab library
 ```text
  Orda   orda  main                                                                                                                                    2 at work 
                                                                                                                                                                 
- ✓  parley    Decide the levels and shades                                                                                              contract · at work      
- ✓  parley    orda: agents, a todo and a view                                                                                       contract · not on main      
- ✓  parley    orda: the map of a run                                                                                                    contract · on main      
  ◉  ship      Add a name option to hello.py                                                                                                           plan  42m 
  ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
  ✓  ship      orda: agents, a todo and a view                                                                                     judge 1.00 · not on main  42m 
                                                                                                                                                                 
- enter open · L land · n new · K knowledge · o in Pi · tab library · q quit                                                                                     
+ enter open · L land · n new · b board · K knowledge · o in Pi · tab library · q quit                                                                           
 ```
 
 ## Home with a land to confirm (40 columns)
@@ -3116,9 +3008,6 @@ enter open · L land · tab library
 ```text
 Orda  orda  main               2 at work
                                         
-✓ parley  Decide the levels an…  at work
-✓ parley  orda: agents, a…   not on main
-✓ parley  orda: the map of a r…  on main
 ◉ ship    Add a name option to he…  plan
 ◉ ship    Decide the levels…   implement
 ✓ ship    orda: agents, a…   not on main
@@ -3131,9 +3020,6 @@ land ship/orda-agents on main? y/n
 ```text
  Orda   orda  main                                                                        2 at work 
                                                                                                     
- ✓  parley    Decide the levels and shades                                  contract · at work      
- ✓  parley    orda: agents, a todo and a view                           contract · not on main      
- ✓  parley    orda: the map of a run                                        contract · on main      
  ◉  ship      Add a name option to hello.py                                               plan  42m 
  ◉  ship      Decide the levels and shades                                           implement  42m 
  ✓  ship      orda: agents, a todo and a view                         judge 1.00 · not on main  42m 
@@ -3146,9 +3032,6 @@ land ship/orda-agents on main? y/n
 ```text
  Orda   orda  main                                                                                                                                    2 at work 
                                                                                                                                                                 
- ✓  parley    Decide the levels and shades                                                                                              contract · at work      
- ✓  parley    orda: agents, a todo and a view                                                                                       contract · not on main      
- ✓  parley    orda: the map of a run                                                                                                    contract · on main      
  ◉  ship      Add a name option to hello.py                                                                                                           plan  42m 
  ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
  ✓  ship      orda: agents, a todo and a view                                                                                     judge 1.00 · not on main  42m 
@@ -3259,7 +3142,7 @@ enter rules · tab library
  ?  draft     Benoit · double loyalty                                                 not sent  22m 
  ·  sent      Sam · own brand                                                sent 13 Nov 13:12  30m 
                                                                                                     
- enter rules · n new · K knowledge · tab library · q quit                                           
+ enter rules · n new · b board · K knowledge · tab library · q quit                                 
 ```
 
 ## Home with an open rule (160 columns)
@@ -3273,7 +3156,7 @@ enter rules · tab library
  ?  draft     Benoit · double loyalty                                                                                                             not sent  22m 
  ·  sent      Sam · own brand                                                                                                            sent 13 Nov 13:12  30m 
                                                                                                                                                                 
- enter rules · n new · K knowledge · tab library · q quit                                                                                                       
+ enter rules · n new · b board · K knowledge · tab library · q quit                                                                                             
 ```
 
 ## Log of a step (40 columns)

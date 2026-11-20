@@ -5,6 +5,7 @@ use orda::day::Zone;
 use orda::host::VERSION;
 use orda::model::agent::{Above, Leaf, Pick};
 use orda::model::ask::Ask;
+use orda::model::board::Slot;
 use orda::model::log::LogRead;
 use orda::model::map::{self, Move, Phase, Session, Source, Tree};
 use orda::model::read::Read;
@@ -18,7 +19,7 @@ use orda::model::{
 use orda::project::{ItemStage, ItemState, Store, StoreItem};
 use orda::watch::Link;
 
-use crate::support::{NOW, fixture, model_screen, screen, status};
+use crate::support::{NOW, fixture, model_screen, status};
 
 fn lines(lines: &[&str]) -> Vec<String> {
     lines.iter().map(|line| line.to_string()).collect()
@@ -319,7 +320,7 @@ fn a_read_keeps_the_cursor_on_its_run() {
     assert_eq!(cursor(&model).0, 0);
 }
 
-/// The model with the runs `1` and `2` on home, and an open work item in the inbox after them.
+/// The model with the runs `1` and `2` on home, and an open work item in the inbox, which has no line of home.
 fn home() -> Model {
     let mut model = model();
     model.read(
@@ -342,6 +343,7 @@ fn home() -> Model {
             text: None,
             state: ItemState::Open,
             edges: vec![],
+            at: 1,
             stage: ItemStage::Inbox,
             needs_you: false,
         }],
@@ -360,8 +362,7 @@ fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
 
     model.move_cursor(Move::Down);
     model.move_cursor(Move::Down);
-    model.move_cursor(Move::Down);
-    assert_eq!(model.home_cursor(), 2);
+    assert_eq!(model.home_cursor(), 1);
 
     model.read(
         "orda",
@@ -370,14 +371,20 @@ fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
             ended: Vec::new(),
         }),
     );
+    assert_eq!(model.home_cursor(), 2);
+
+    // The line of no host comes above the run, and the cursor stays on it.
+    model.set_host(Host::Absent);
     assert_eq!(model.home_cursor(), 3);
 
-    // The line of no host comes above the work item, and the cursor stays on it.
-    model.set_host(Host::Absent);
-    assert_eq!(model.home_cursor(), 4);
-
     // With its line gone, the cursor is on the first line.
-    model.set_store(Link::Absent);
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: vec![run("3"), run("2")],
+            ended: Vec::new(),
+        }),
+    );
     assert_eq!(model.home_cursor(), 0);
 }
 
@@ -419,16 +426,10 @@ fn no_host_gives_a_first_line_of_home_on_which_no_key_acts() {
 }
 
 #[test]
-fn enter_opens_the_map_of_a_run_of_home_and_enter_and_o_do_nothing_on_a_work_item() {
+fn enter_opens_the_map_of_a_run_of_home() {
     let mut model = home();
     model.move_cursor(Move::Down);
-    model.move_cursor(Move::Down);
 
-    assert_eq!(model.open(), None);
-    assert_eq!(model.pi(), None);
-    assert_eq!(*model.view(), View::Home);
-
-    model.move_cursor(Move::Up);
     assert_eq!(model.pi(), Some(Pick::Run("1".to_owned())));
     assert_eq!(model.open(), Some(Open::Map("1".to_owned())));
     let View::Map(map) = model.view() else {
@@ -633,67 +634,106 @@ fn staged_model() -> Model {
 }
 
 #[test]
-fn a_work_item_in_the_inbox_or_ready_has_a_line_of_home_with_its_stage() {
+fn home_has_no_line_for_a_work_item_or_a_contract() {
     let model = staged_model();
-    let lines = model.home();
-    let items: Vec<HomeLine> = lines
-        .iter()
-        .copied()
-        .filter(|line| matches!(line, HomeLine::Item(_)))
-        .collect();
+    let keys: Vec<HomeKey> = model.home().iter().map(|line| line.key()).collect();
 
-    // Item 2 waits for you, so it goes up with the lines that need you, above item 1. Items 3 and 4, shaping and
-    // building, have no line.
-    let keys: Vec<HomeKey> = items.iter().map(|line| line.key()).collect();
-    assert_eq!(keys, [HomeKey::Item(2), HomeKey::Item(1)]);
-    assert_eq!(items[0].mark(), Mark::NeedsYou);
-    assert_eq!(items[1].mark(), Mark::Open);
-    assert_eq!(items[0].what(), "item");
-    assert_eq!(items[0].title(), "2 · Export the board");
-    assert_eq!(items[1].title(), "1 · Show the items in Orda");
-    assert_eq!(items[0].since(), None);
-}
-
-#[test]
-fn draws_home_with_items_at_40_100_and_160_columns() {
-    let model = staged_model();
-
-    for width in [40, 100, 160] {
-        let heading = format!("Home with items ({width} columns)");
-        let expected = screen(&heading);
-
-        assert_eq!(
-            model_screen(&model, width, expected.len() as u16),
-            expected,
-            "{heading}"
-        );
-    }
-}
-
-#[test]
-fn no_key_acts_on_a_work_item_of_home() {
-    let mut model = staged_model();
-    while !matches!(model.home()[model.home_cursor()], HomeLine::Item(_)) {
-        model.move_cursor(Move::Down);
-    }
-
-    assert_eq!(model.open(), None);
-    assert_eq!(model.answer(), None);
-    assert_eq!(model.draft(), None);
-    assert_eq!(model.pi(), None);
-    for key in [
-        StoreKey::Yes,
-        StoreKey::Done,
-        StoreKey::Drop,
-        StoreKey::Undo,
-    ] {
-        assert_eq!(model.store_key(key), None);
-    }
-    assert_eq!(*model.view(), View::Home);
-    assert_eq!(model.confirming(), None);
-    // The key line has the keys of no line.
+    // The open parley `rename-the-stages` has no envoy. The contract `export-the-board` and the items have no line.
+    assert_eq!(keys, [HomeKey::Parley("rename-the-stages".to_owned())]);
+    // The key line has `b board` after `n new`.
     assert_eq!(
-        model_screen(&model, 100, 8)[7].trim_end(),
-        " n new · K knowledge · tab library · q quit"
+        model_screen(&model, 100, 6)[5].trim_end(),
+        " enter open · n new · b board · K knowledge · t answer · tab library · q quit"
+    );
+}
+
+#[test]
+fn an_inbox_card_whose_run_waits_to_land_shows_not_on_main() {
+    let mut model = staged_model();
+    let run = Run {
+        place: Place::NotOnMain(None),
+        serves: Some(model::Serves::Item(1)),
+        ..run("5")
+    };
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: vec![run],
+            ended: Vec::new(),
+        }),
+    );
+    assert!(model.toggle_board());
+
+    let columns = model.board_columns();
+    let slots: Vec<(u64, Option<Slot>)> = columns
+        .iter()
+        .flat_map(|column| column.cards.iter().map(|card| (card.item.id, card.slot)))
+        .collect();
+    // Item 2, ready, needs you and has no run. Item 4 is building with no khan and no run of home.
+    assert_eq!(
+        slots,
+        [(1, Some(Slot::NotOnMain)), (3, None), (2, None), (4, None)]
+    );
+    assert_eq!(
+        model_screen(&model, 40, 14)[3],
+        "   1  Show the items in Or…  not on main"
+    );
+}
+
+/// The slots of the cards of the board of `staged_model`, with the runs of home `home`, as their words.
+fn board_slots(home: Vec<Run>) -> Vec<(u64, Option<String>)> {
+    let mut model = staged_model();
+    model.read(
+        "orda",
+        Ok(Runs {
+            home,
+            ended: Vec::new(),
+        }),
+    );
+    assert!(model.toggle_board());
+
+    model
+        .board_columns()
+        .iter()
+        .flat_map(|column| column.cards.iter())
+        .map(|card| (card.item.id, card.slot.map(|slot| slot.text().to_owned())))
+        .collect()
+}
+
+#[test]
+fn a_run_at_work_that_serves_an_item_hides_not_on_main() {
+    let serving = |id: &str, place: Place| Run {
+        place,
+        serves: Some(model::Serves::Item(1)),
+        ..run(id)
+    };
+
+    let slots = board_slots(vec![
+        serving("5", Place::NotOnMain(None)),
+        serving("6", Place::Steps(vec!["research".to_owned()])),
+    ]);
+
+    assert_eq!(slots[0], (1, None));
+}
+
+#[test]
+fn a_run_that_serves_the_parley_that_shapes_an_item_puts_it_not_on_main() {
+    let landing = Run {
+        place: Place::NotOnMain(None),
+        serves: Some(model::Serves::Parley("export-the-board".to_owned())),
+        ..run("5")
+    };
+
+    let slots = board_slots(vec![landing]);
+
+    // Item 2, ready, is shaped by the contract `export-the-board`. Item 1 has no run.
+    assert_eq!(
+        slots,
+        [
+            (1, None),
+            (3, None),
+            (2, Some("not on main".to_owned())),
+            (4, None)
+        ]
     );
 }

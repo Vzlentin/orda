@@ -243,9 +243,10 @@ pub fn slug(text: &str) -> String {
 }
 
 impl Model {
-    /// `n` on home: opens the new screen on the typed line and `parley`. It does nothing in another view.
+    /// `n` on home or on the board: opens the new screen on the typed line and `parley`. It does nothing in another
+    /// view.
     pub fn open_new(&mut self) {
-        if self.view == View::Home {
+        if matches!(self.view, View::Home | View::Board(_)) {
             self.view = View::New(Box::new(NewView {
                 text: String::new(),
                 focus: Section::Item,
@@ -257,18 +258,30 @@ impl Model {
     }
 
     /// `enter` on the contract of the parley view: opens the new screen on the open work item that the contract `slug`
-    /// shapes, with the focus on `with`, and the first entry of `with` that is not `parley` selected. While the work
-    /// items do not have it, the typed line is selected. It does nothing in another view.
+    /// shapes, as `open_on` says. It does nothing in another view.
     pub fn open_contract(&mut self, slug: &str) {
-        if !matches!(self.view, View::Parley(_)) {
-            return;
+        if matches!(self.view, View::Parley(_)) {
+            self.open_on(self.shaped(slug).map(|item| item.id));
         }
+    }
+
+    /// `enter` on an inbox card of the board: opens the new screen on the open work item `id`, as `open_on` says. It
+    /// does nothing in another view.
+    pub fn open_item(&mut self, id: u64) {
+        if matches!(self.view, View::Board(_)) {
+            self.open_on(Some(id));
+        }
+    }
+
+    /// Opens the new screen on the open work item `item`, with the focus on `with`, and the first entry of `with` that
+    /// is not `parley` selected. While the work items do not have it, the typed line is selected.
+    fn open_on(&mut self, item: Option<u64>) {
         let mut view = NewView {
             text: String::new(),
             focus: Section::With,
             with: With::Parley,
             scripts: Vec::new(),
-            item: self.shaped(slug).map(|item| item.id),
+            item,
         };
 
         if let Some(with) = view
@@ -467,7 +480,7 @@ impl Model {
 
     /// Takes the end of the start of `project`: it ends the start, whatever its project. A start that failed leaves its
     /// error on the key line. An envoy that started opens its parley view, at its state, and gives it to watch: on a
-    /// new parley from the new screen, and on a parley that it takes from home. The slug of a new parley is kept by the
+    /// new parley from the new screen, and on a parley that it takes from home or from the board. The slug of a new parley is kept by the
     /// project and the handle of its envoy, whatever view and project show. Khan goes back to home from the new screen.
     pub fn started(&mut self, project: &str, begun: Result<Begun, String>) -> Option<Open> {
         let start = self.starting.take()?;
@@ -488,7 +501,7 @@ impl Model {
 
         match (start, &self.view) {
             (Start::Parley { slug, title, .. }, View::New(_))
-            | (Start::Take { slug, title }, View::Home) => {
+            | (Start::Take { slug, title }, View::Home | View::Board(_)) => {
                 Some(self.show_parley(begun.handle, slug, title))
             }
             (Start::Khan(_), View::New(_)) => {
