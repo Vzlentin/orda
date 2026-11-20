@@ -32,6 +32,7 @@ pub mod thread;
 pub mod walk;
 pub mod wiki;
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -564,12 +565,13 @@ pub struct Watch {
     pub live: usize,
 }
 
-/// A kurultai node under the project agent: its ID in the tree, the slug of its parley, its state as an agent of home,
-/// none once it ended, whether each of its todos is done or dropped, and its todos.
+/// An agent node under the project agent, which can be a kurultai: its ID in the tree, the slug of the parley that it
+/// serves, none when it serves another thing, its state as an agent of home, none once it ended, whether each of its
+/// todos is done or dropped, and its todos.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParleyNode {
     pub id: String,
-    pub slug: String,
+    pub slug: Option<String>,
     pub state: Option<AgentState>,
     pub settled: bool,
     pub todos: Vec<Task>,
@@ -598,6 +600,9 @@ pub struct Model {
     asks: Vec<LoneAsk>,
     /// The kurultais that Orda stopped at their contract.
     stopped: Vec<String>,
+    /// The slug of the new parley of each kurultai that Orda started, by the name of its project, then by its handle.
+    /// A kurultai of a new parley serves its spawner, so the tree does not give its parley.
+    started_parleys: HashMap<String, HashMap<String, String>>,
     /// The end of a contract of home, or the stop of an agent of the agent view or of the map, that waits for the
     /// confirm.
     confirming: Option<confirm::Confirming>,
@@ -651,6 +656,7 @@ impl Model {
             agents: Vec::new(),
             asks: Vec::new(),
             stopped: Vec::new(),
+            started_parleys: HashMap::new(),
             confirming: None,
             error: None,
             host: Link::default(),

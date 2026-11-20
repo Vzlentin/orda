@@ -61,7 +61,7 @@ fn fixtures(sandbox: &Sandbox) -> PathBuf {
         "value": {
             "nodes": [
                 { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [] },
-                { "id": "0dd0dd01", "parent": "agent", "name": "kurultai: fix-the-map", "kind": "agent", "serves": { "kind": "spawner" }, "state": "ended", "todos": [] }
+                { "id": "0dd0dd01", "parent": "agent", "name": "kurultai: fix-the-map", "kind": "agent", "serves": { "kind": "parley", "slug": "fix-the-map" }, "state": "ended", "todos": [] }
             ]
         }
     });
@@ -453,18 +453,18 @@ fn down_from_a_typed_line_goes_to_with_and_never_to_a_work_item() {
             format!("{short}tab · enter start on text · esc back")
         );
 
-        // `enter` on khan adds the typed text to the list, then spawns khan on it.
+        // `enter` on khan adds the typed text to the store, then spawns khan on it.
         presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Enter]);
         check_spawn(
             &spawned(&host, &mut app),
             &sandbox,
             "khan",
             &["khan"],
-            &format!("todo 7: {TYPED}"),
+            &format!("item 7: {TYPED}"),
         );
-        let sent = requests(&host, &["todo"]);
+        let sent = requests(&host, &["item"]);
         assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0]["text"], TYPED);
+        assert_eq!(sent[0]["title"], TYPED);
     }
 
     // From an empty line, `↓` selects the first work item.
@@ -538,9 +538,16 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
         &sandbox,
         "kurultai: decide-the-levels-and-shades-of-the-map",
         &["kurultai", "show-me"],
-        &format!("slug: decide-the-levels-and-shades-of-the-map\nquestion: {TYPED}\nview: 156x37"),
+        &format!(
+            "slug: decide-the-levels-and-shades-of-the-map\nitem: 7\nquestion: {TYPED}\nview: 156x37"
+        ),
     );
-    assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
+    // The typed text goes into the store first, and the kurultai serves its spawner, so that the work item shapes.
+    assert_eq!(
+        requests(&host, &["item", "spawn"])[0],
+        json!({ "type": "item", "action": "add", "caller": "orda", "title": TYPED })
+    );
+    assert_eq!(spawn.get("serves"), None);
 
     wait_until(
         &mut app,
@@ -554,7 +561,7 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
 }
 
 #[test]
-fn a_parley_on_a_todo_has_the_slug_and_the_text_of_the_todo() {
+fn a_parley_on_a_work_item_has_its_slug_its_id_and_its_title_and_adds_no_work_item() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox);
     app.update(&Event::Resize(160, 40));
@@ -565,12 +572,13 @@ fn a_parley_on_a_todo_has_the_slug_and_the_text_of_the_todo() {
         &sandbox,
         "kurultai: give-workflows-the-todo-verbs",
         &["kurultai", "show-me"],
-        "slug: give-workflows-the-todo-verbs\nquestion: Give workflows the todo verbs\nview: 156x37",
+        "slug: give-workflows-the-todo-verbs\nitem: 1\nquestion: Give workflows the todo verbs\nview: 156x37",
     );
+    assert_eq!(requests(&host, &["item"]), Vec::<Value>::new());
 }
 
 #[test]
-fn enter_with_khan_adds_a_typed_work_item_to_the_list_then_spawns_khan() {
+fn enter_with_khan_adds_a_typed_work_item_to_the_store_then_spawns_khan_that_serves_it() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox);
     // Khan takes no room of the parley view.
@@ -584,14 +592,15 @@ fn enter_with_khan_adds_a_typed_work_item_to_the_list_then_spawns_khan() {
         &sandbox,
         "khan",
         &["khan"],
-        &format!("todo 7: {TYPED}"),
+        &format!("item 7: {TYPED}"),
     );
+    assert_eq!(spawn["serves"], json!({ "item": 7 }));
 
-    let sent = requests(&host, &["todo", "spawn"]);
+    let sent = requests(&host, &["item", "spawn"]);
     assert_eq!(sent.len(), 2);
     assert_eq!(
         sent[0],
-        json!({ "type": "todo", "caller": "512", "action": "add", "text": TYPED, "handle": "agent" })
+        json!({ "type": "item", "action": "add", "caller": "orda", "title": TYPED })
     );
 
     wait_until(&mut app, "home", |model| *model.view() == View::Home);
@@ -622,7 +631,7 @@ fn enter_on_khan_starts_on_the_work_item_that_the_key_line_names_at_50_columns()
         "item 3: Archive librlm and pi-rlm",
     );
     assert_eq!(spawned(&host, &mut app)["serves"], json!({ "item": 3 }));
-    assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
+    assert_eq!(requests(&host, &["item"]), Vec::<Value>::new());
 }
 
 #[test]
@@ -649,7 +658,7 @@ fn khan_on_the_item_of_a_contract_gets_its_id_and_its_title_and_serves_it() {
         "item 4: orda: agents, a todo and a view",
     );
     assert_eq!(spawned(&host, &mut app)["serves"], json!({ "item": 4 }));
-    assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
+    assert_eq!(requests(&host, &["item"]), Vec::<Value>::new());
 }
 
 /// Writes `table` as the user table of the models of the roles of `sandbox`.
@@ -1039,6 +1048,7 @@ fn enter_starts_once_until_the_start_ends() {
         slug: "x".to_owned(),
         question: "-x".to_owned(),
         title: "-x".to_owned(),
+        item: None,
     };
     assert_eq!(model.open(), Some(Open::Start(start)));
     assert!(model.starting());

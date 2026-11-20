@@ -474,7 +474,27 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
     let repo = sandbox.home.join("orda").display().to_string();
     assert_eq!(
         start_args(&sandbox, &mut app),
-        ["ship", "--background", "--json", "--repo", &repo, TYPED]
+        [
+            "ship",
+            "--background",
+            "--json",
+            "--serves",
+            "7",
+            "--repo",
+            &repo,
+            TYPED
+        ]
+    );
+    // The typed text went into the store first, and the run serves its work item.
+    let added: Vec<Value> = app
+        .host
+        .requests()
+        .into_iter()
+        .filter(|request| request["type"] == "item")
+        .collect();
+    assert_eq!(
+        added,
+        [json!({ "type": "item", "action": "add", "caller": "orda", "title": TYPED })]
     );
     assert!(
         !sandbox.log().iter().any(|line| line.contains("--help")),
@@ -575,6 +595,31 @@ fn a_run_that_did_not_start_shows_its_error_and_the_map_stays() {
         app.model().note(),
         Some(&Note::Failed(format!("The run {RUN} is aborted")))
     );
+}
+
+#[test]
+fn a_typed_work_item_that_the_store_does_not_take_runs_nothing() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox, &fixture("new"));
+    fs::write(
+        sandbox.dir("fixtures-host").join("item-add.jsonl"),
+        format!(
+            "{}\n",
+            json!({ "ok": false, "error": "The store is locked" })
+        ),
+    )
+    .unwrap();
+    type_text(&mut app, TYPED);
+    pick(&mut app, 3);
+    press(&mut app, KeyCode::Char('R'));
+
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed("The store is locked".to_owned()))
+    );
+    assert!(matches!(app.model().view(), View::Preview(_)));
+    assert!(!fs::exists(sandbox.home.join("start.args")).unwrap());
 }
 
 #[test]
@@ -756,7 +801,16 @@ return { ...step2, subject: subjectOf(item) }
     let repo = sandbox.home.join("orda").display().to_string();
     assert_eq!(
         start_args(&sandbox, &mut app),
-        ["chain", "--background", "--json", "--repo", &repo, TYPED]
+        [
+            "chain",
+            "--background",
+            "--json",
+            "--serves",
+            "7",
+            "--repo",
+            &repo,
+            TYPED
+        ]
     );
     let files = fs::read_to_string(sandbox.home.join("start.files")).unwrap();
     assert!(
@@ -820,7 +874,16 @@ fn a_chain_needs_every_workflow_to_take_one_work_item() {
     let repo = sandbox.home.join("orda").display().to_string();
     assert_eq!(
         start_args(&sandbox, &mut app),
-        ["campaign", "--background", "--json", "--repo", &repo, TYPED]
+        [
+            "campaign",
+            "--background",
+            "--json",
+            "--serves",
+            "7",
+            "--repo",
+            &repo,
+            TYPED
+        ]
     );
 }
 

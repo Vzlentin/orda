@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{CALLER, Connection, Error};
 use crate::env::Env;
-use crate::project::{self, Author, Change, Decision, Held};
+use crate::project::{self, Author, Change, Decision, Held, StoreItem};
 
 /// Sends `request` with the caller `CALLER` to the host of `project` on a connection that closes after its reply, and
 /// gives the reply.
@@ -101,6 +101,15 @@ pub fn rule(
     request["type"] = json!("rule");
 
     send(env, project, request)
+}
+
+/// Adds the open work item `title`, from an `item add` that closes after its reply, and gives the work item.
+pub fn add_item(env: &Env, project: &str, title: &str) -> Result<StoreItem, Error> {
+    send(
+        env,
+        project,
+        json!({ "type": "item", "action": "add", "title": title }),
+    )
 }
 
 /// Adds the person `name`, from a `person add` that closes after its reply, and gives the person.

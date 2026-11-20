@@ -1,5 +1,5 @@
-//! The agents of home: the lines of khan, each with the work item of its conversation, and the kurultai nodes under the
-//! project agent, from the watch of the tree of the host; the count of its live agents; the read of the runs that a
+//! The agents of home: the lines of khan, each with the work item of its conversation, and the other agent nodes under
+//! the project agent, with the parley that each serves, from the watch of the tree of the host; the count of its live agents; the read of the runs that a
 //! change of a run node asks for; and the thread that watches the tree, so that the watch blocks no key and no draw.
 
 use std::collections::HashMap;
@@ -8,7 +8,8 @@ use std::sync::mpsc::Sender;
 
 use crate::env::Env;
 use crate::host::{
-    self, Connection, Entry, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View,
+    self, Connection, Entry, Error, Kind, Node, PROJECT_AGENT, Served, TodoState, Tree, TreeEvent,
+    View,
 };
 use crate::model::agent::Target;
 use crate::model::{Agent, AgentPlace, AgentState, Host, ParleyNode, Role, Watch};
@@ -17,7 +18,7 @@ use crate::watch::{self, Outbox, Report, Watcher};
 /// The name of the khan child.
 pub const KHAN: &str = "khan";
 
-/// The start of the name of a kurultai child, before the slug of its parley.
+/// The start of the name of a kurultai child that Orda spawns, before the slug of its parley.
 pub const KURULTAI: &str = "kurultai: ";
 
 /// The start of the ID of the node of a workflow run.
@@ -149,13 +150,12 @@ fn is_khan(node: &Node) -> bool {
     under_project_agent(node) && node.name == KHAN
 }
 
-/// The slug of the parley of `node` when it is a kurultai under the project agent.
-fn parley_slug(node: &Node) -> Option<&str> {
-    if !under_project_agent(node) {
-        return None;
+/// The slug of the parley that `node` serves, when it serves an open parley.
+fn served_slug(node: &Node) -> Option<&str> {
+    match &node.serves {
+        Some(Served::Parley { slug }) => Some(slug),
+        Some(Served::Other) | None => None,
     }
-
-    node.name.strip_prefix(KURULTAI)
 }
 
 /// The lines of khan of `tree`, in tree order, with the work items and their starts of `tasks` by node ID. The model
@@ -168,20 +168,19 @@ pub fn lines(tree: &Tree, tasks: &HashMap<String, Work>) -> Vec<Agent> {
         .collect()
 }
 
-/// The kurultai nodes under the project agent of `tree`, in any state, each with its state and its todos.
+/// The agent nodes under the project agent of `tree` but khan, which can be kurultais, in any state, each with the slug
+/// of the parley that it serves, its state and its todos. The model finds the parley of a node that serves its spawner.
 pub fn parleys(tree: &Tree) -> Vec<ParleyNode> {
     tree.nodes()
         .iter()
-        .filter_map(|node| {
-            let slug = parley_slug(node)?;
-
-            Some(ParleyNode {
-                id: node.id.clone(),
-                slug: slug.to_owned(),
-                state: state(node),
-                settled: settled(&node.todos),
-                todos: node.todos.iter().map(host::Todo::task).collect(),
-            })
+        .filter(|node| under_project_agent(node) && !is_khan(node))
+        .filter(|node| matches!(node.kind, Kind::Agent { .. }))
+        .map(|node| ParleyNode {
+            id: node.id.clone(),
+            slug: served_slug(node).map(str::to_owned),
+            state: state(node),
+            settled: settled(&node.todos),
+            todos: node.todos.iter().map(host::Todo::task).collect(),
         })
         .collect()
 }

@@ -206,11 +206,13 @@ impl NewView {
 /// What a start spawns.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Start {
-    /// A kurultai on a new parley: the slug of the parley and its question, and the title of its view.
+    /// A kurultai on a new parley: the slug of the parley and its question, the title of its view, and the ID of the
+    /// work item of the store that it shapes, none for a typed work item, which goes into the store first.
     Parley {
         slug: String,
         question: String,
         title: String,
+        item: Option<u64>,
     },
     /// A kurultai that takes the open parley `slug` of the store, with the title of its view.
     Take {
@@ -223,7 +225,7 @@ pub enum Start {
 /// The work item of khan.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Khan {
-    /// A typed work item, which goes into the list of the project first.
+    /// A typed work item, which goes into the store first.
     Typed(String),
     /// An open work item of the store, which khan serves.
     Item { id: u64, title: String },
@@ -450,6 +452,7 @@ impl Model {
                     title: question.to_owned(),
                     slug,
                     question: question.to_owned(),
+                    item: item.map(|item| item.item.id),
                 }
             }
             (With::Khan, Some(Item { item, parley: _ })) => Start::Khan(Khan::Item {
@@ -483,11 +486,14 @@ impl Model {
 
     /// Takes the end of the start of `project`: it ends the start, whatever its project. A start that failed leaves its
     /// error on the key line. A kurultai that started opens its parley view, at its state, and gives it to watch: on a
-    /// new parley from the new screen, and on a parley that it takes from home. Khan goes back to home from the new
-    /// screen.
+    /// new parley from the new screen, and on a parley that it takes from home. The slug of a new parley is kept by the
+    /// project and the handle of its kurultai, whatever view and project show. Khan goes back to home from the new screen.
     pub fn started(&mut self, project: &str, begun: Result<Begun, String>) -> Option<Open> {
         let start = self.starting.take()?;
 
+        if let (Start::Parley { slug, .. }, Ok(begun)) = (&start, &begun) {
+            self.keep_kurultai(project, &begun.handle, slug);
+        }
         if project != self.project().name {
             return None;
         }

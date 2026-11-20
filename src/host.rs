@@ -1,6 +1,6 @@
 //! The client of the socket of the harness host: `hello`, the requests, and the watch of the tree, as `client.ts` of
-//! harness speaks them, and the text of a parley from `harness parley show`. The lines from the host are parsed with
-//! serde into typed values here.
+//! harness speaks them, the text of a parley from `harness parley show`, and the start of the host when none listens.
+//! The lines from the host are parsed with serde into typed values here.
 
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
@@ -537,18 +537,6 @@ pub fn stop(env: &Env, project: &str, caller: &str, target: &Target) -> Result<(
         .map(|_| ())
 }
 
-/// Adds the todo `text` to the list of the project as `caller`, from a `todo` that closes after its reply, and gives the
-/// todo.
-pub fn add_todo(env: &Env, project: &str, caller: &Caller, text: &str) -> Result<Todo, Error> {
-    Connection::open(env, project)?.request(&json!({
-        "type": "todo",
-        "caller": caller.id,
-        "action": "add",
-        "text": text,
-        "handle": PROJECT_AGENT,
-    }))
-}
-
 /// The state of a todo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -659,6 +647,21 @@ pub struct Node {
     pub name: String,
     /// Its list of todos, in ID order.
     pub todos: Vec<Todo>,
+    /// What an agent node serves. A run node and a conversation of a task have none.
+    #[serde(default)]
+    pub serves: Option<Served>,
+}
+
+/// What an agent node serves, as far as Orda reads it: an open parley by its slug, else another kind.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Served {
+    Parley {
+        slug: String,
+    },
+    /// The spawner, a contract, a work item, the project, or a kind that Orda does not know.
+    #[serde(other)]
+    Other,
 }
 
 /// The reply of `watch-tree`.
@@ -890,4 +893,26 @@ pub fn take_parley(
 pub fn parley_show(env: &Env, project: &str, slug: &str) -> Result<String, String> {
     env::run_harness(env, &["--project", project, "parley", "show", slug])
         .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+}
+
+/// Sends a request to the host of `project` with `send`, and sends it again after a start of the host when no host
+/// listens.
+pub fn hosted<T>(
+    env: &Env,
+    project: &str,
+    send: impl Fn() -> Result<T, Error>,
+) -> Result<T, String> {
+    match send() {
+        Err(Error::Absent) => {
+            launch_host(env, project)?;
+            send()
+        }
+        sent => sent,
+    }
+    .map_err(|error| error.to_string())
+}
+
+/// Starts the host of `project` with `<harness> --project <project> tree --json`, which starts it when none runs.
+fn launch_host(env: &Env, project: &str) -> Result<(), String> {
+    env::run_harness(env, &["--project", project, "tree", "--json"]).map(|_| ())
 }

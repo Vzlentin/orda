@@ -1,12 +1,12 @@
 //! The start of an agent from the new screen, on a thread of its own so that no request blocks a key or a draw: the
-//! start of the host when none runs, the add of a typed work item of khan to the list of the project, the take of a
-//! parley of the store, and the spawn of the child of the project agent.
+//! start of the host when none runs, the add of a typed work item to the store, the take of a parley of the store, and
+//! the spawn of the child of the project agent.
 
 use std::sync::mpsc::Sender;
 use std::thread;
 
 use crate::agents::{KHAN, KURULTAI};
-use crate::env::{self, Env};
+use crate::env::Env;
 use crate::host::{self, Caller, Engine, Spawn};
 use crate::model::new::{Begun, Khan, Start};
 use crate::model::parley::ViewSize;
@@ -79,20 +79,19 @@ pub fn spawn<M: From<Started> + Send + 'static>(
     });
 }
 
-/// One start: the project agent as the caller, after a start of the host when no host listens, the todo of a typed
-/// work item of khan, or the take of the parley of a kurultai that takes one, then the spawn. A kurultai gets its
-/// prompt files, the slug of its parley, its question for a new parley, and the room `view` of the parley view. A
-/// kurultai that takes a parley serves it, and khan on a work item of the store serves it. A child that the spawn gives
+/// One start: the project agent as the caller, after a start of the host when no host listens, the add of a typed work
+/// item to the store, or the take of the parley of a kurultai that takes one, then the spawn. A kurultai gets its
+/// prompt files, the slug of its parley, for a new parley the ID of its work item and its question, and the room
+/// `view` of the parley view. A kurultai that takes a parley serves it, and khan serves its work item. A kurultai of a
+/// new parley serves its spawner: its work item is at `shaping` while the parley is open. A child that the spawn gives
 /// ended is an error.
 fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Begun, String> {
-    let caller = match host::project_agent(env, &project.name) {
-        Err(host::Error::Absent) => {
-            launch_host(env, &project.name)?;
-            host::project_agent(env, &project.name)
-        }
-        caller => caller,
-    }
-    .map_err(|error| error.to_string())?;
+    let caller = host::hosted(env, &project.name, || {
+        host::project_agent(env, &project.name)
+    })?;
+    let add = |title: &str| {
+        host::store::add_item(env, &project.name, title).map_err(|error| error.to_string())
+    };
     let kurultai = |item: String| {
         message(
             &[&KURULTAI_PROMPT, &SHOW_ME_PROMPT],
@@ -100,12 +99,23 @@ fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Be
         )
     };
     let (role, name, prompt, serves) = match start {
-        Start::Parley { slug, question, .. } => (
-            Role::Parley,
-            format!("{KURULTAI}{slug}"),
-            kurultai(format!("slug: {slug}\nquestion: {question}")),
-            None,
-        ),
+        Start::Parley {
+            slug,
+            question,
+            item,
+            ..
+        } => {
+            let item = match item {
+                Some(id) => *id,
+                None => add(question)?.id,
+            };
+            (
+                Role::Parley,
+                format!("{KURULTAI}{slug}"),
+                kurultai(format!("slug: {slug}\nitem: {item}\nquestion: {question}")),
+                None,
+            )
+        }
         Start::Take { slug, .. } => {
             host::take_parley(env, &project.name, host::CALLER, slug)
                 .map_err(|error| error.to_string())?;
@@ -117,21 +127,18 @@ fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Be
             )
         }
         Start::Khan(khan) => {
-            let (item, serves) = match khan {
+            let (id, title) = match khan {
                 Khan::Typed(text) => {
-                    let todo = host::add_todo(env, &project.name, &caller, text)
-                        .map_err(|error| error.to_string())?;
-                    (format!("todo {}: {}", todo.id, todo.text), None)
+                    let item = add(text)?;
+                    (item.id, item.title)
                 }
-                Khan::Item { id, title } => {
-                    (format!("item {id}: {title}"), Some(Serves::Item(*id)))
-                }
+                Khan::Item { id, title } => (*id, title.clone()),
             };
             (
                 Role::Khan,
                 KHAN.to_owned(),
-                message(&[&KHAN_PROMPT], &item),
-                serves,
+                message(&[&KHAN_PROMPT], &format!("item {id}: {title}")),
+                Some(Serves::Item(id)),
             )
         }
     };
@@ -172,9 +179,4 @@ fn engine(env: &Env, caller: &Caller, role: Role) -> Result<Engine, String> {
         model,
         thinking: roles.thinking(name).map(str::to_owned),
     })
-}
-
-/// Starts the host of `project` with `<harness> --project <project> tree --json`, which starts it when none runs.
-fn launch_host(env: &Env, project: &str) -> Result<(), String> {
-    env::run_harness(env, &["--project", project, "tree", "--json"]).map(|_| ())
 }

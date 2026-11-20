@@ -656,7 +656,7 @@ pub struct Preview {
 /// The work item of a map before a run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Work {
-    /// A typed text, which names nothing that the run builds.
+    /// A typed text, which the start of `R` adds to the store as a work item.
     Typed(String),
     /// An open work item of the store, which the run serves by its ID, with the slug of the contract that shapes it,
     /// whose text of `harness parley show` the run then gets.
@@ -674,49 +674,41 @@ impl Work {
             Work::Typed(text) | Work::Item { title: text, .. } => text,
         }
     }
-
-    /// The work item, as the run gets it: the typed text, the title of a work item, or the contract that shapes the
-    /// work item, whose text the start reads.
-    fn item(&self) -> LaunchItem {
-        match self {
-            Work::Item {
-                contract: Some(slug),
-                ..
-            } => LaunchItem::Contract(slug.clone()),
-            Work::Typed(text)
-            | Work::Item {
-                title: text,
-                contract: None,
-                ..
-            } => LaunchItem::Text(text.trim().to_owned()),
-        }
-    }
 }
 
 /// The hint of `R` and `e` on an empty chain.
 const EMPTY: &str = "add a workflow with +";
 
-/// The command of `R`: the arguments of `workflows`, for the map `id`, and the work item that comes last.
+/// The command of `R`, for the map `id`: the workflow, the directory of `--repo` when the workflow takes it, and the
+/// work item that comes last.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
     pub id: u64,
-    pub args: Vec<String>,
-    pub item: LaunchItem,
+    /// The workflow, or the chain.
+    pub workflow: String,
+    /// The directory of `--repo`, for a workflow that takes it.
+    pub repo: Option<String>,
+    /// The work item, which the run serves by its ID. The start adds a typed work item to the store first, and reads
+    /// the text of a contract with `harness parley show`.
+    pub work: Work,
     /// How the workflow takes the work item.
     pub text: Text,
 }
 
-/// The work item of `R`: a text, or the contract with this slug, whose text the start reads with `harness parley show`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum LaunchItem {
-    Text(String),
-    Contract(String),
-}
-
 impl Launch {
-    /// The arguments of `workflows`, with the work item `item` last as the workflow takes it.
-    pub fn with(&self, item: &str) -> Vec<String> {
-        let mut args = self.args.clone();
+    /// The arguments of `workflows`: the workflow in the background with `--json` and `--serves <serves>`, then
+    /// `--repo` when set, and the work item `item` last as the workflow takes it.
+    pub fn with(&self, serves: u64, item: &str) -> Vec<String> {
+        let mut args = vec![
+            self.workflow.clone(),
+            "--background".to_owned(),
+            "--json".to_owned(),
+            "--serves".to_owned(),
+            serves.to_string(),
+        ];
+        if let Some(repo) = &self.repo {
+            args.extend(["--repo".to_owned(), repo.clone()]);
+        }
         match &self.text {
             Text::Positional => args.push(item.to_owned()),
             Text::Option(name) => args.extend([format!("--{name}"), item.to_owned()]),
@@ -883,10 +875,10 @@ impl Model {
     }
 
     /// `R` on a map before a run: the command that runs its workflow, or the script of its chain of two or more
-    /// workflows, on the work item, in the background, with `--serves <ID>` for a todo and `--serves <slug>` for a
-    /// contract, which goes as the text of `harness parley show`. For an empty chain, in `main`, and for a workflow with no text argument, the key line says why it does not
-    /// run. It gives nothing while a start of `R` runs, while the list of `+` is open, before the read, and for a work
-    /// item with no letter or digit.
+    /// workflows, on the work item, in the background. The start gives it `--serves` with the ID of the work item, and a
+    /// contract goes as the text of `harness parley show`. For an empty chain, in `main`, and for a workflow with no
+    /// text argument, the key line says why it does not run. It gives nothing while a start of `R` runs, while the list
+    /// of `+` is open, before the read, and for a work item with no letter or digit.
     pub fn run(&mut self) -> Option<Open> {
         let View::Preview(preview) = &mut self.view else {
             return None;
@@ -921,22 +913,18 @@ impl Model {
             self.note = Some(Note::Hint(format!("{workflow} takes no work item")));
             return None;
         };
-        let item = preview.work.item();
+        let contract = matches!(
+            preview.work,
+            Work::Item {
+                contract: Some(_),
+                ..
+            }
+        );
 
-        if matches!(&item, LaunchItem::Text(text) if !text.chars().any(char::is_alphanumeric)) {
+        if !contract && !preview.work.title().chars().any(char::is_alphanumeric) {
             return None;
         }
-        let mut args: Vec<String> = [workflow, "--background", "--json"]
-            .map(String::from)
-            .to_vec();
-
-        if let Work::Item { id, .. } = &preview.work {
-            args.extend(["--serves".to_owned(), id.to_string()]);
-        }
-
-        if usage.repo {
-            args.extend(["--repo".to_owned(), dir.display().to_string()]);
-        }
+        let repo = usage.repo.then(|| dir.display().to_string());
         let text = text.clone();
         preview.running = true;
         let id = preview.id;
@@ -953,8 +941,9 @@ impl Model {
 
         Some(Open::Run(Launch {
             id,
-            args,
-            item,
+            workflow: workflow.to_owned(),
+            repo,
+            work: preview.work.clone(),
             text,
         }))
     }

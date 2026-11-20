@@ -1,8 +1,9 @@
 //! The parleys of the store: each open parley and each contract of the store of the project, with its numbered asks,
 //! where it is, and its terms; the place of each contract, from the runs that serve it or its work item, and the work
-//! item that a parley shapes; the open parleys that no live
-//! kurultai asks, and what `enter` on a parley of home opens. The agents of home, khan and the kurultais with the title
-//! and the place of their parley, and the line of one by its node ID. The kurultais that Orda stops: at once when their
+//! item that a parley shapes; the kurultai nodes, each with the parley that it serves or the new parley that Orda
+//! started it on, by its handle; the open parleys that no live kurultai asks, and what `enter` on a parley of home
+//! opens. The agents of home, khan and the kurultais with the title and the place of their parley, and the line of one
+//! by its node ID. The kurultais that Orda stops: at once when their
 //! parley is done or dropped, and on a contract once their todos are done or dropped. Also the build again of all that
 //! comes from the watches of the tree and of the store together.
 
@@ -224,30 +225,54 @@ impl Model {
 
     /// The slug of the parley of the kurultai with the node ID `id`.
     pub fn kurultai_slug(&self, id: &str) -> Option<&str> {
-        let watch = self.host.watched()?;
+        self.kurultais()
+            .find(|(node, _)| node.id == id)
+            .map(|(_, slug)| slug)
+    }
 
-        watch
-            .parleys
-            .iter()
-            .find(|node| node.id == id)
-            .map(|node| node.slug.as_str())
+    /// The kurultai nodes of the watch of the tree, each with the slug of its parley: the parley that it serves, else the
+    /// new parley that Orda started it on in the selected project. None with no watch of the tree.
+    fn kurultais(&self) -> impl Iterator<Item = (&ParleyNode, &str)> {
+        let started = self.started_parleys.get(&self.project().name);
+        self.host
+            .watched()
+            .into_iter()
+            .flat_map(|watch| watch.parleys.iter())
+            .filter_map(move |node| {
+                let slug = node
+                    .slug
+                    .as_deref()
+                    .or_else(|| started?.get(&node.id).map(String::as_str))?;
+                Some((node, slug))
+            })
+    }
+
+    /// Keeps `slug`, the new parley of the kurultai `handle` that Orda started in `project`, which the tree does not
+    /// give. The agents of home change only for the selected project.
+    pub(super) fn keep_kurultai(&mut self, project: &str, handle: &str, slug: &str) {
+        self.started_parleys
+            .entry(project.to_owned())
+            .or_default()
+            .insert(handle.to_owned(), slug.to_owned());
+        if project == self.project().name {
+            self.agents = self.home_agents();
+        }
     }
 
     /// The open parleys of the store that no live kurultai asks: a parley of a Pi chat, or of an agent that ended.
     /// With no watch of the tree, there are none.
     pub fn unasked(&self) -> Vec<&Parley> {
-        let Some(watch) = self.host.watched() else {
+        if self.host.watched().is_none() {
             return Vec::new();
-        };
+        }
 
         self.parleys
             .iter()
             .filter(|parley| !parley.contract)
             .filter(|parley| {
-                !watch
-                    .parleys
-                    .iter()
-                    .any(|node| node.state.is_some() && node.slug == parley.slug)
+                !self
+                    .kurultais()
+                    .any(|(node, slug)| node.state.is_some() && slug == parley.slug)
             })
             .collect()
     }
@@ -350,10 +375,9 @@ impl Model {
         let Some(watch) = self.host.watched() else {
             return Vec::new();
         };
-        let kurultais = watch
-            .parleys
-            .iter()
-            .filter_map(|node| self.kurultai_line(node));
+        let kurultais = self
+            .kurultais()
+            .filter_map(|(node, slug)| self.kurultai_line(node, slug));
 
         watch.agents.iter().cloned().chain(kurultais).collect()
     }
@@ -369,22 +393,23 @@ impl Model {
             .map(|parley| parley.status)
     }
 
-    /// The line of the kurultai `node`: the title and the place of its parley, else its slug at its state while the
-    /// store does not have its parley. An ended kurultai, and a kurultai whose parley is not open, have no line.
-    fn kurultai_line(&self, node: &ParleyNode) -> Option<Agent> {
+    /// The line of the kurultai `node` of the parley `slug`: the title and the place of its parley, else its slug at its
+    /// state while the store does not have its parley. An ended kurultai, and a kurultai whose parley is not open, have
+    /// no line.
+    fn kurultai_line(&self, node: &ParleyNode, slug: &str) -> Option<Agent> {
         let state = node.state?;
         if self
-            .status(&node.slug)
+            .status(slug)
             .is_some_and(|status| status != ParleyStatus::Open)
         {
             return None;
         }
-        let parley = self.parley(&node.slug);
+        let parley = self.parley(slug);
 
         Some(Agent {
             id: node.id.clone(),
             role: Role::Parley,
-            title: parley.map_or_else(|| node.slug.clone(), |parley| parley.title.clone()),
+            title: parley.map_or_else(|| slug.to_owned(), |parley| parley.title.clone()),
             state,
             place: parley.map_or(AgentPlace::State, Parley::place),
             todos: node.todos.clone(),
@@ -397,19 +422,16 @@ impl Model {
     /// kurultai node whose parley is a contract, or in a status that Orda does not know, once each of its todos is done
     /// or dropped.
     fn stops(&mut self) -> Vec<String> {
-        let stops: Vec<String> = self.host.watched().map_or_else(Vec::new, |watch| {
-            watch
-                .parleys
-                .iter()
-                .filter(|node| node.state.is_some() && !self.stopped.contains(&node.id))
-                .filter(|node| match self.status(&node.slug) {
-                    None | Some(ParleyStatus::Open) => false,
-                    Some(ParleyStatus::Done | ParleyStatus::Dropped) => true,
-                    Some(ParleyStatus::Contract | ParleyStatus::Unknown) => node.settled,
-                })
-                .map(|node| node.id.clone())
-                .collect()
-        });
+        let stops: Vec<String> = self
+            .kurultais()
+            .filter(|(node, _)| node.state.is_some() && !self.stopped.contains(&node.id))
+            .filter(|(node, slug)| match self.status(slug) {
+                None | Some(ParleyStatus::Open) => false,
+                Some(ParleyStatus::Done | ParleyStatus::Dropped) => true,
+                Some(ParleyStatus::Contract | ParleyStatus::Unknown) => node.settled,
+            })
+            .map(|(node, _)| node.id.clone())
+            .collect();
         self.stopped.extend(stops.iter().cloned());
 
         stops

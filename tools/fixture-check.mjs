@@ -107,7 +107,7 @@ try {
 			schema: P.ThreadMessages,
 			unwrap: "reply",
 		},
-		{ files: ["host/todo.jsonl"], schema: P.Todo, unwrap: "reply" },
+		{ files: ["host/item.jsonl"], schema: P.StagedItem, unwrap: "reply" },
 		{ files: ["host/ask-answer.jsonl"], schema: P.AskWrite, unwrap: "reply" },
 		{ files: ["host/parley-take.jsonl"], schema: P.ParleyAsks, unwrap: "reply" },
 		{ files: ["host/parley-end.jsonl"], schema: P.Parley, unwrap: "reply" },

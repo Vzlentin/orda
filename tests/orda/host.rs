@@ -11,7 +11,7 @@ use orda::host::{
 };
 use orda::model::Serves;
 use orda::model::agent::Target;
-use orda::project::ParleyStatus;
+use orda::project::{ItemStage, ParleyStatus};
 use serde_json::{Value, json};
 
 use crate::support::{Host, READ, Sandbox, fixture, fixtures_with};
@@ -357,6 +357,36 @@ fn the_requests_of_asks_and_parleys_send_their_lines_and_parse_their_replies() {
             }),
             json!({ "type": "parley", "action": "end", "caller": "orda", "slug": "store-and-vault", "status": "done" }),
             json!({ "type": "parley", "action": "take", "caller": "019a7f3a", "slug": "store-and-vault" }),
+        ]
+    );
+}
+
+#[test]
+fn item_add_sends_the_title_as_orda_and_gives_the_new_work_item_in_the_inbox() {
+    let sandbox = Sandbox::new();
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let env = sandbox.env(&sandbox.home);
+
+    let item =
+        host::store::add_item(&env, "orda", "Decide the levels and shades of the map").unwrap();
+    assert_eq!(
+        (item.id, item.title.as_str(), item.stage, item.edges.len()),
+        (
+            7,
+            "Decide the levels and shades of the map",
+            ItemStage::Inbox,
+            0
+        )
+    );
+    let requests: Vec<Value> = host
+        .requests()
+        .into_iter()
+        .filter(|request| request["type"] != "hello")
+        .collect();
+    assert_eq!(
+        requests,
+        [
+            json!({ "type": "item", "action": "add", "caller": "orda", "title": "Decide the levels and shades of the map" })
         ]
     );
 }

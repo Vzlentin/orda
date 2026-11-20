@@ -1094,7 +1094,7 @@ fn parley_tree() -> Tree {
         agents: Vec::new(),
         parleys: vec![ParleyNode {
             id: "c0ffee02".to_owned(),
-            slug: SLUG.to_owned(),
+            slug: Some(SLUG.to_owned()),
             state: Some(AgentState::Idle),
             settled: true,
             todos: Vec::new(),

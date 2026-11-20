@@ -6,9 +6,10 @@ use orda::app::App;
 use orda::day::Zone;
 use orda::host::{Node, Tree, TreeEvent, VERSION, View};
 use orda::model::agent::Task;
+use orda::model::new::{Begun, Start};
 use orda::model::{
-    Agent, AgentPlace, AgentState, Host as HostState, Mark, Model, ParleyNode, Place, Project,
-    Role, Watch,
+    Agent, AgentPlace, AgentState, Edit, Host as HostState, Mark, Model, Open, ParleyNode, Place,
+    Project, Role, Watch,
 };
 use orda::project::Store;
 use orda::watch::Link;
@@ -123,7 +124,7 @@ fn a_state_that_orda_does_not_know_reads_as_idle_or_open() {
 
 fn kurultai_node(state: &str) -> Node {
     serde_json::from_value(json!({
-        "id": "c0ffee02", "parent": "agent", "name": "kurultai: levels-and-shades", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": []
+        "id": "c0ffee02", "parent": "agent", "name": "kurultai: levels-and-shades", "kind": "agent", "serves": { "kind": "parley", "slug": "levels-and-shades" }, "state": state, "todos": []
     }))
     .unwrap()
 }
@@ -159,8 +160,8 @@ fn a_kurultai_node_has_the_slug_of_its_parley_its_state_and_its_todos() {
     let nodes = agents::parleys(&tree);
     assert_eq!(nodes.len(), 1);
     assert_eq!(
-        (nodes[0].slug.as_str(), nodes[0].state),
-        ("levels-and-shades", Some(AgentState::Error))
+        (nodes[0].slug.as_deref(), nodes[0].state),
+        (Some("levels-and-shades"), Some(AgentState::Error))
     );
     assert_eq!(
         nodes[0]
@@ -291,6 +292,139 @@ fn a_kurultai_has_its_slug_and_its_state_until_the_store_has_its_parley() {
     }
     model.set_host(ended);
     assert!(model.agents().is_empty());
+}
+
+/// The model of the project `orda` with the idle agent node `c0ffee02` named `name` under the project agent, which
+/// serves `serves`.
+fn served_model(name: &str, serves: serde_json::Value) -> Model {
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: "/tmp/orda".into(),
+    };
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    let node: Node = serde_json::from_value(json!({
+        "id": "c0ffee02", "parent": "agent", "name": name, "kind": "agent", "serves": serves, "state": "idle",
+        "todos": []
+    }))
+    .unwrap();
+    model.set_host(HostState::Watched(Watch {
+        agents: Vec::new(),
+        parleys: parley_nodes(node),
+        version: VERSION,
+        live: 1,
+    }));
+    model
+}
+
+/// The slugs of the open parleys of `model` that no kurultai asks, which home shows at `no agent`.
+fn unasked(model: &Model) -> Vec<&str> {
+    model
+        .unasked()
+        .iter()
+        .map(|parley| parley.slug.as_str())
+        .collect()
+}
+
+#[test]
+fn a_node_that_serves_a_parley_is_its_kurultai_whatever_its_name() {
+    let mut model = served_model(
+        "council",
+        json!({ "kind": "parley", "slug": "levels-and-shades" }),
+    );
+    model.set_store(Link::Watched(parley_store("open", &["open"], None)));
+
+    let line = &model.agents()[0];
+    assert_eq!(
+        (line.role, line.title.as_str()),
+        (Role::Parley, "Decide the levels and shades")
+    );
+    assert_eq!(model.kurultai_slug("c0ffee02"), Some("levels-and-shades"));
+    assert!(unasked(&model).is_empty());
+}
+
+#[test]
+fn a_kurultai_name_on_a_node_that_serves_its_spawner_and_that_orda_did_not_start_finds_no_parley() {
+    let mut model = served_model("kurultai: levels-and-shades", json!({ "kind": "spawner" }));
+    model.set_store(Link::Watched(parley_store("open", &["open"], None)));
+
+    assert!(model.agents().is_empty());
+    assert_eq!(model.kurultai_slug("c0ffee02"), None);
+    assert_eq!(unasked(&model), ["levels-and-shades"]);
+    // Its parley shows with no agent, and no stop goes to the node at the end of the parley.
+    let ended = parley_store("done", &["answered"], None);
+    assert!(model.set_store(Link::Watched(ended)).is_empty());
+}
+
+#[test]
+fn the_kurultai_of_a_new_parley_that_orda_started_is_found_by_its_handle_and_stops_at_done() {
+    let mut model = served_model("council", json!({ "kind": "spawner" }));
+    model.set_store(Link::Watched(parley_store("open", &["open"], None)));
+    assert_eq!(unasked(&model), ["levels-and-shades"]);
+
+    model.open_new();
+    for char in "Levels and shades".chars() {
+        model.edit(Edit::Type(char));
+    }
+    assert!(matches!(
+        model.open(),
+        Some(Open::Start(Start::Parley { item: None, .. }))
+    ));
+    let begun = Begun {
+        handle: "c0ffee02".to_owned(),
+        state: AgentState::Busy,
+    };
+    model.started("orda", Ok(begun));
+
+    assert_eq!(model.kurultai_slug("c0ffee02"), Some("levels-and-shades"));
+    assert_eq!(model.agents()[0].title, "Decide the levels and shades");
+    assert!(unasked(&model).is_empty());
+    let ended = parley_store("done", &["answered"], None);
+    assert_eq!(model.set_store(Link::Watched(ended.clone())), ["c0ffee02"]);
+    assert!(model.agents().is_empty());
+    assert!(model.set_store(Link::Watched(ended)).is_empty());
+}
+
+#[test]
+fn the_kurultai_of_a_new_parley_is_kept_for_its_project_when_the_user_changes_project_during_the_start()
+ {
+    let projects = ["orda", "other"].map(|name| Project {
+        name: name.to_owned(),
+        dir: format!("/tmp/{name}").into(),
+    });
+    let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0), NOW);
+    model.open_new();
+    for char in "Levels and shades".chars() {
+        model.edit(Edit::Type(char));
+    }
+    assert!(matches!(
+        model.open(),
+        Some(Open::Start(Start::Parley { item: None, .. }))
+    ));
+
+    model.select(1, None);
+    let begun = Begun {
+        handle: "c0ffee02".to_owned(),
+        state: AgentState::Busy,
+    };
+    model.started("orda", Ok(begun));
+    model.select(0, None);
+    let node: Node = serde_json::from_value(json!({
+        "id": "c0ffee02", "parent": "agent", "name": "council", "kind": "agent", "serves": { "kind": "spawner" },
+        "state": "idle", "todos": []
+    }))
+    .unwrap();
+    model.set_host(HostState::Watched(Watch {
+        agents: Vec::new(),
+        parleys: parley_nodes(node),
+        version: VERSION,
+        live: 1,
+    }));
+    model.set_store(Link::Watched(parley_store("open", &["open"], None)));
+
+    assert_eq!(model.kurultai_slug("c0ffee02"), Some("levels-and-shades"));
+    assert!(unasked(&model).is_empty());
+    let ended = parley_store("done", &["answered"], None);
+    assert_eq!(model.set_store(Link::Watched(ended)), ["c0ffee02"]);
 }
 
 /// The todos of the kurultai: the todo that saves the answer of the ask 1 of `parley_store`, in `state`. The host adds
@@ -494,7 +628,7 @@ fn the_idle_stage_conversations_of_a_run_are_not_live_agents() {
         { "id": "task:wf:20261110T100001-a1b2c301#1", "parent": "agent", "name": "wf", "kind": "run", "state": "running", "todos": [] },
         { "id": "conversation:41", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/plan", "kind": "agent", "state": "idle", "todos": [] },
         { "id": "conversation:42", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/implement", "kind": "agent", "state": "busy", "todos": [] },
-        { "id": "c0ffee02", "parent": "agent", "name": "kurultai: header", "kind": "agent", "serves": { "kind": "spawner" }, "state": "idle", "todos": [] }
+        { "id": "c0ffee02", "parent": "agent", "name": "kurultai: header", "kind": "agent", "serves": { "kind": "parley", "slug": "header" }, "state": "idle", "todos": [] }
     ]))
     .unwrap();
 
@@ -598,7 +732,7 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
 
     host.push(
         "watch-tree", &json!({ "event": { "nodes": [
-            { "id": "0dd5e1f3", "parent": "agent", "name": "kurultai: no-file", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] },
+            { "id": "0dd5e1f3", "parent": "agent", "name": "kurultai: no-file", "kind": "agent", "serves": { "kind": "parley", "slug": "no-file" }, "state": "busy", "todos": [] },
             { "id": "0dd5e1f4", "parent": "agent", "name": "helper", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] }
         ] } })
         .to_string(),
