@@ -341,6 +341,7 @@ fn home() -> Model {
             title: "Give workflows the todo verbs".to_owned(),
             text: None,
             state: ItemState::Open,
+            edges: vec![],
             stage: ItemStage::Inbox,
             needs_you: false,
         }],

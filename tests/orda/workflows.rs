@@ -102,12 +102,12 @@ fn parses_an_unstarted_run_and_what_a_run_serves() {
     let sandbox = Sandbox::new();
     let env = script(
         &sandbox,
-        r#"printf '%s' '[{"runId":"r-2","state":"unstarted","repository":null},{"runId":"r-1","workflow":"ship","title":"t","state":"done","serves":{"todo":7},"repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","serves":{"parley":"fix-the-map"},"repository":null,"steps":[]}]'"#,
+        r#"printf '%s' '[{"runId":"r-2","state":"unstarted","repository":null},{"runId":"r-1","workflow":"ship","title":"t","state":"done","serves":{"item":7},"repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","serves":{"parley":"fix-the-map"},"repository":null,"steps":[]}]'"#,
     );
     let listed = workflows::list(&env, &project("main", &sandbox.home)).unwrap();
 
     assert!(matches!(&listed[0], Listed::Unstarted(unstarted) if unstarted.run_id == "r-2"));
-    assert_eq!(run(&listed[1]).serves, Some(Serves::Todo(7)));
+    assert_eq!(run(&listed[1]).serves, Some(Serves::Item(7)));
     assert_eq!(
         run(&listed[2]).serves,
         Some(Serves::Parley("fix-the-map".to_owned()))

@@ -8,13 +8,13 @@ use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 use super::home::Columns;
-use super::{ACCENT, BACKGROUND, ERROR, MUTED, TEXT, cut, cut_spans, tail};
+use super::{ACCENT, BACKGROUND, ERROR, MUTED, TEXT, color, cut, cut_spans, tail};
 use crate::model::Model;
-use crate::model::new::{Item, NewView, Row, Section, With};
+use crate::model::new::{NewView, Row, Section, With};
 
 /// The key line of the new screen, in its short form when `short`. `enter` starts an agent, opens the map before the
 /// run of a workflow, which the line names, or opens the empty map of `custom`. The line then names what `enter` works
-/// on: `on text` while the typed line is not empty, else `on todo` or `on contract` for the selected work item. When
+/// on: `on text` while the typed line is not empty, else `on item` for the selected work item. When
 /// `enter` starts nothing on the selection (`NewView::enter_starts`), the line has no `enter`. Typing only writes the work item, so the long form
 /// names it only while the work item has the focus.
 pub fn keys(model: &Model, view: &NewView, short: bool) -> String {
@@ -27,8 +27,7 @@ pub fn keys(model: &Model, view: &NewView, short: bool) -> String {
     let item = view.cursor(&items).map(|index| &items[index]);
     let on = match item {
         _ if !view.text.is_empty() => " on text",
-        Some(Item::Todo(_)) => " on todo",
-        Some(Item::Contract(_)) => " on contract",
+        Some(_) => " on item",
         None => "",
     };
     let keys = if view.enter_starts(&items) {
@@ -150,8 +149,8 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     let first = cursor.map_or(0, |cursor| (cursor + 1).saturating_sub(shown));
 
     for (index, item) in items.iter().enumerate().skip(first).take(shown) {
-        let place = item.place().map(|place| (place.to_owned(), MUTED));
-        let line = columns.row(Some(item.mark()), item.what(), item.title(), place, false);
+        let place = Some((item.place().to_owned(), color(item.mark())));
+        let line = columns.row(Some(item.mark()), item.what(), &item.title(), place, false);
         put(line, INDENT, Pick::of(cursor == Some(index), on_item));
     }
 

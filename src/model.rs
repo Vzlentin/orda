@@ -75,12 +75,12 @@ pub struct Status {
     pub result: Option<RunResult>,
 }
 
-/// What a run builds, or what a spawned child serves: a parley by slug, or a todo of the list of the project by ID.
+/// What a run builds, or what a spawned child serves: a parley by slug, or a work item of the store by ID.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Serves {
     Parley(String),
-    Todo(u64),
+    Item(u64),
 }
 
 /// The state of a run.

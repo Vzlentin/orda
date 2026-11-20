@@ -8,7 +8,7 @@ use orda::env::{Env, Program};
 use orda::host::VERSION;
 use orda::model::agent::Note;
 use orda::model::contract::ContractPlace;
-use orda::model::new::{Item, Section};
+use orda::model::new::Section;
 use orda::model::{
     Ended, HomeLine, Host, Mode, Model, Place, Project, Run, Runs, Serves, State, View, Watch,
 };
@@ -18,7 +18,7 @@ use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
-use crate::preview::{pick, start_args, start_with as start_preview};
+use crate::preview::{CONTRACT_ITEM, pick, start_args, start_with as start_preview};
 use crate::support::{
     Host as Served, NOW, Sandbox, fixture, fixtures_from, press, presses, screen, screen_of,
     status, store_event, wait_until,
@@ -270,7 +270,7 @@ fn the_place_of_a_contract_comes_from_the_runs_that_serve_it() {
         "{levels:?}"
     );
     assert_eq!(
-        ContractPlace::of(&built, "levels-and-shades"),
+        ContractPlace::of(&built, "levels-and-shades", None),
         ContractPlace::AtWork
     );
     assert!(matches!(
@@ -278,16 +278,16 @@ fn the_place_of_a_contract_comes_from_the_runs_that_serve_it() {
         [Place::NotOnMain(_)]
     ));
     assert_eq!(
-        ContractPlace::of(&built, "orda-agents-a-todo-and-a-view"),
+        ContractPlace::of(&built, "orda-agents-a-todo-and-a-view", None),
         ContractPlace::NotOnMain
     );
     assert!(serving(&built, "the-map-of-a-run").is_empty());
     assert_eq!(
-        ContractPlace::of(&built, "the-map-of-a-run"),
+        ContractPlace::of(&built, "the-map-of-a-run", None),
         ContractPlace::OnMain
     );
     assert_eq!(
-        ContractPlace::of(&waiting, "levels-and-shades"),
+        ContractPlace::of(&waiting, "levels-and-shades", None),
         ContractPlace::Waits
     );
 }
@@ -320,15 +320,51 @@ fn a_run_at_work_wins_over_a_run_not_on_main_and_a_run_on_main() {
         home: vec![run("2", State::Done, Place::NotOnMain(None))],
         ended: vec![ended("1"), ended("2")],
     };
-    assert_eq!(ContractPlace::of(&runs, "slug"), ContractPlace::NotOnMain);
+    assert_eq!(
+        ContractPlace::of(&runs, "slug", None),
+        ContractPlace::NotOnMain
+    );
 
     // A running run and a run that ended: at work.
     let runs = Runs {
         home: vec![run("2", State::Running, Place::Status)],
         ended: vec![ended("1")],
     };
-    assert_eq!(ContractPlace::of(&runs, "slug"), ContractPlace::AtWork);
-    assert_eq!(ContractPlace::of(&runs, "other"), ContractPlace::Waits);
+    assert_eq!(
+        ContractPlace::of(&runs, "slug", None),
+        ContractPlace::AtWork
+    );
+    assert_eq!(
+        ContractPlace::of(&runs, "other", None),
+        ContractPlace::Waits
+    );
+}
+
+#[test]
+fn a_run_that_serves_the_work_item_of_a_contract_puts_it_at_work() {
+    let runs = Runs {
+        home: vec![Run {
+            id: "1".to_owned(),
+            workflow: "ship".to_owned(),
+            title: "a run".to_owned(),
+            status: status(State::Running),
+            place: Place::Status,
+            started: None,
+            serves: Some(Serves::Item(4)),
+            branch: None,
+        }],
+        ended: vec![],
+    };
+
+    assert_eq!(
+        ContractPlace::of(&runs, "slug", Some(4)),
+        ContractPlace::AtWork
+    );
+    assert_eq!(
+        ContractPlace::of(&runs, "slug", Some(5)),
+        ContractPlace::Waits
+    );
+    assert_eq!(ContractPlace::of(&runs, "slug", None), ContractPlace::Waits);
 }
 
 #[test]
@@ -350,30 +386,43 @@ fn with_no_store_home_shows_no_parley_and_no_contract() {
 }
 
 #[test]
-fn the_new_screen_lists_the_same_contracts() {
-    let sandbox = Sandbox::new();
-    let (_host, mut app) = start(&sandbox);
-    press(&mut app, KeyCode::Char('n'));
-    wait_until(&mut app, "the work items", |model| {
-        !model.items().is_empty()
-    });
+fn the_new_screen_lists_each_open_work_item_that_is_not_building_once() {
+    let project = Project {
+        name: "orda".to_owned(),
+        dir: PathBuf::from("/orda"),
+    };
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    let line: Value =
+        serde_json::from_str(&fs::read_to_string(fixture("stages/watch-project.jsonl")).unwrap())
+            .unwrap();
+    model.set_store(Link::Watched(
+        serde_json::from_value(line["value"].clone()).unwrap(),
+    ));
+    model.read("orda", Ok(Runs::default()));
+    model.open_new();
 
-    let items: Vec<&str> = app
-        .model()
+    // Item 2, which the contract `export-the-board` shapes, shows once, and needs you; item 4, which an agent builds,
+    // does not show.
+    let items: Vec<(u64, &str, bool)> = model
         .items()
         .into_iter()
-        .map(|item| match item {
-            Item::Contract(contract) => contract.slug.as_str(),
-            Item::Todo(item) => item.title.as_str(),
-        })
+        .map(|item| (item.item.id, item.place(), item.parley.is_some()))
         .collect();
-    assert_eq!(items, ["levels-and-shades"]);
+    assert_eq!(
+        items,
+        [
+            (1, "inbox", false),
+            (2, "ready", true),
+            (3, "shaping", true)
+        ]
+    );
+    assert_eq!(model.items()[1].mark(), orda::model::Mark::NeedsYou);
 }
 
 #[test]
 fn enter_opens_the_contract_screen_from_the_store() {
     let sandbox = Sandbox::new();
-    let (_host, mut app) = start(&sandbox);
+    let (host, mut app) = start(&sandbox);
     press(&mut app, KeyCode::Enter);
 
     let View::Parley(view) = app.model().view() else {
@@ -392,7 +441,18 @@ fn enter_opens_the_contract_screen_from_the_store() {
     press(&mut app, KeyCode::Esc);
     assert_eq!(*app.model().view(), View::Home);
 
-    // enter there opens the new screen on the contract.
+    // Once the host gives the contract its work item, enter there opens the new screen on that work item.
+    push(
+        &host,
+        json!({ "items": [{
+            "id": 8, "title": "Decide the levels and shades", "state": "open", "stage": "ready", "needsYou": false,
+            "at": 1, "by": "cli",
+            "edges": [{ "from": "parley:levels-and-shades", "kind": "shapes", "to": "item:8", "at": 1, "by": "cli" }]
+        }] }),
+    );
+    wait_until(&mut app, "the work item", |model| {
+        !model.store_items().is_empty()
+    });
     press(&mut app, KeyCode::Enter);
     press(&mut app, KeyCode::Enter);
     let View::New(view) = app.model().view() else {
@@ -400,11 +460,8 @@ fn enter_opens_the_contract_screen_from_the_store() {
     };
     assert_eq!(view.focus, Section::With);
     let items = app.model().items();
-    let item = view.cursor(&items).map(|index| items[index]);
-    assert!(
-        matches!(item, Some(Item::Contract(contract)) if contract.slug == "levels-and-shades"),
-        "{item:?}"
-    );
+    let item = view.cursor(&items).map(|index| items[index].item.id);
+    assert_eq!(item, Some(8));
 }
 
 #[test]
@@ -457,20 +514,20 @@ fn a_run_that_serves_a_parley_has_the_title_of_the_parley_and_builds_its_contrac
 }
 
 #[test]
-fn a_run_that_serves_a_todo_has_the_title_of_the_open_work_item_of_its_id_else_its_title() {
+fn a_run_that_serves_a_work_item_has_the_title_of_the_open_work_item_of_its_id_else_its_title() {
     let project = Project {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
     };
     let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
-    let run = |id: &str, todo: u64| Run {
+    let run = |id: &str, item: u64| Run {
         id: id.to_owned(),
         workflow: "ship".to_owned(),
         title: "the title of workflows".to_owned(),
         status: status(State::Running),
         place: Place::Status,
         started: None,
-        serves: Some(Serves::Todo(todo)),
+        serves: Some(Serves::Item(item)),
         branch: None,
     };
 
@@ -489,6 +546,7 @@ fn a_run_that_serves_a_todo_has_the_title_of_the_open_work_item_of_its_id_else_i
             title: "Rename the todo states".to_owned(),
             text: None,
             state: ItemState::Open,
+            edges: vec![],
             stage: ItemStage::Ready,
             needs_you: false,
         }],
@@ -593,7 +651,7 @@ pub fn start_built(sandbox: &Sandbox) -> (Served, App) {
 fn a_run_that_serves_a_contract_has_its_title_and_the_contract_stays_on_home_at_its_place_and_leaves_new()
  {
     let sandbox = Sandbox::new();
-    let (_host, mut app) = start_built(&sandbox);
+    let (host, mut app) = start_built(&sandbox);
 
     assert_eq!(
         places(app.model()),
@@ -636,16 +694,21 @@ fn a_run_that_serves_a_contract_has_its_title_and_the_contract_stays_on_home_at_
         assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
     }
 
-    press(&mut app, KeyCode::Char('n'));
-    app.receive(Duration::from_millis(300));
-    assert!(
-        !app.model()
-            .items()
-            .iter()
-            .any(|item| matches!(item, Item::Contract(_))),
-        "{:?}",
-        app.model().items()
+    // The work item of a contract that a run serves is building, and leaves new.
+    push(
+        &host,
+        json!({ "items": [{
+            "id": 8, "title": "Decide the levels and shades", "state": "open", "stage": "building", "needsYou": false,
+            "at": 1, "by": "cli",
+            "edges": [{ "from": format!("parley:{}", BUILT[0]), "kind": "shapes", "to": "item:8", "at": 1, "by": "cli" }]
+        }] }),
     );
+    wait_until(&mut app, "the work item", |model| {
+        !model.store_items().is_empty()
+    });
+    press(&mut app, KeyCode::Char('n'));
+    assert!(matches!(app.model().view(), View::New(_)));
+    assert_eq!(app.model().items(), []);
 }
 
 #[test]
@@ -711,7 +774,7 @@ fn fake_harness(env: Env) -> Env {
 }
 
 #[test]
-fn r_on_a_contract_serves_its_slug_with_the_text_of_parley_show_and_a_show_that_fails_starts_no_run()
+fn r_on_the_item_of_a_contract_serves_the_item_with_the_text_of_parley_show_and_a_show_that_fails_starts_no_run()
  {
     let sandbox = Sandbox::new();
     fs::write(
@@ -732,7 +795,7 @@ fn r_on_a_contract_serves_its_slug_with_the_text_of_parley_show_and_a_show_that_
             "--background",
             "--json",
             "--serves",
-            "orda-agents-a-todo-and-a-view",
+            &CONTRACT_ITEM.to_string(),
             "--repo",
             &repo,
             "--item",

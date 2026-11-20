@@ -13,7 +13,7 @@ use super::map::{self, Levels, Move};
 use super::new::NewView;
 use super::read::Read;
 use super::runs::RunStart;
-use super::{Model, Open, Serves, View};
+use super::{Model, Open, View};
 
 /// An entry of `workflows outline --json`: a script with a checked meta, or a script whose meta is bad, with the error
 /// that a run of it gives.
@@ -658,36 +658,37 @@ pub struct Preview {
 pub enum Work {
     /// A typed text, which names nothing that the run builds.
     Typed(String),
-    /// A todo of the host, which the run serves by its ID.
-    Todo { id: u64, text: String },
-    /// A contract of the store, which the run serves by its slug, and gets as the text of `harness parley show`.
-    Contract { slug: String, title: String },
+    /// An open work item of the store, which the run serves by its ID, with the slug of the contract that shapes it,
+    /// whose text of `harness parley show` the run then gets.
+    Item {
+        id: u64,
+        title: String,
+        contract: Option<String>,
+    },
 }
 
 impl Work {
-    /// The work item, as the top line shows it: the typed text, the text of a todo, or the title of a contract.
+    /// The work item, as the top line shows it: the typed text, or the title of the work item.
     pub fn title(&self) -> &str {
         match self {
-            Work::Typed(text) | Work::Todo { text, .. } => text,
-            Work::Contract { title, .. } => title,
+            Work::Typed(text) | Work::Item { title: text, .. } => text,
         }
     }
 
-    /// The work item, as the run gets it: the typed text or the text of a todo, and nothing for a contract, whose text
-    /// the start reads.
-    fn text(&self) -> Option<&str> {
+    /// The work item, as the run gets it: the typed text, the title of a work item, or the contract that shapes the
+    /// work item, whose text the start reads.
+    fn item(&self) -> LaunchItem {
         match self {
-            Work::Typed(text) | Work::Todo { text, .. } => Some(text),
-            Work::Contract { .. } => None,
-        }
-    }
-
-    /// What the run serves: the todo by its ID, the contract by its slug, and nothing for a typed text.
-    fn serves(&self) -> Option<Serves> {
-        match self {
-            Work::Todo { id, .. } => Some(Serves::Todo(*id)),
-            Work::Contract { slug, .. } => Some(Serves::Parley(slug.clone())),
-            Work::Typed(_) => None,
+            Work::Item {
+                contract: Some(slug),
+                ..
+            } => LaunchItem::Contract(slug.clone()),
+            Work::Typed(text)
+            | Work::Item {
+                title: text,
+                contract: None,
+                ..
+            } => LaunchItem::Text(text.trim().to_owned()),
         }
     }
 }
@@ -920,11 +921,7 @@ impl Model {
             self.note = Some(Note::Hint(format!("{workflow} takes no work item")));
             return None;
         };
-        let item = match (&preview.work, preview.work.text()) {
-            (_, Some(text)) => LaunchItem::Text(text.trim().to_owned()),
-            (Work::Contract { slug, .. }, None) => LaunchItem::Contract(slug.clone()),
-            (Work::Typed(_) | Work::Todo { .. }, None) => return None,
-        };
+        let item = preview.work.item();
 
         if matches!(&item, LaunchItem::Text(text) if !text.chars().any(char::is_alphanumeric)) {
             return None;
@@ -933,10 +930,8 @@ impl Model {
             .map(String::from)
             .to_vec();
 
-        match preview.work.serves() {
-            Some(Serves::Todo(id)) => args.extend(["--serves".to_owned(), id.to_string()]),
-            Some(Serves::Parley(slug)) => args.extend(["--serves".to_owned(), slug]),
-            None => {}
+        if let Work::Item { id, .. } = &preview.work {
+            args.extend(["--serves".to_owned(), id.to_string()]);
         }
 
         if usage.repo {

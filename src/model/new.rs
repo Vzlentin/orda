@@ -1,14 +1,14 @@
-//! The new screen: a work item, typed or picked from the open work items of the store and the contracts that wait, and
-//! the agent that starts on it. Also the start of a kurultai that takes an open parley of home, and the end of a start,
+//! The new screen: a work item, typed or picked from the open work items of the store that are not building, and the
+//! agent that starts on it. Also the start of a kurultai that takes an open parley of home, and the end of a start,
 //! which opens the parley view of a kurultai.
 
 use super::agent::Note;
-use super::contract::{ContractPlace, Parley};
+use super::contract::Parley;
 use super::map::Move;
 use super::preview::{Script, Work};
-use super::store::item_mark;
+use super::store::{item_mark, item_title};
 use super::{AgentState, Edit, Mark, Model, Open, Role, View, step};
-use crate::project::StoreItem;
+use crate::project::{ItemStage, StoreItem};
 
 /// The most characters of a slug.
 const SLUG: usize = 40;
@@ -78,59 +78,36 @@ impl Row {
     }
 }
 
-/// A work item of the list of the new screen: an open work item of the store, or a contract that waits.
+/// A work item of the list of the new screen: an open work item of the store, and the open parley or the contract of
+/// the store that shapes it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Item<'a> {
-    Todo(&'a StoreItem),
-    Contract(&'a Parley),
+pub struct Item<'a> {
+    pub item: &'a StoreItem,
+    pub parley: Option<&'a Parley>,
 }
 
-/// What the selection of the list keeps across the events of the tree.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Key {
-    Todo(u64),
-    Contract(String),
-}
-
-/// The place of a contract on its line.
-const CONTRACT: &str = "contract";
-
-impl<'a> Item<'a> {
-    fn key(self) -> Key {
-        match self {
-            Item::Todo(todo) => Key::Todo(todo.id),
-            Item::Contract(contract) => Key::Contract(contract.slug.clone()),
-        }
+impl Item<'_> {
+    /// What the selection of the list keeps across the events of the store: the ID of the work item.
+    fn key(self) -> u64 {
+        self.item.id
     }
 
     pub fn mark(self) -> Mark {
-        match self {
-            Item::Todo(item) => item_mark(item),
-            Item::Contract(_) => Mark::EndedWell,
-        }
+        item_mark(self.item)
     }
 
-    /// What it is: `todo` or `parley`.
     pub fn what(self) -> &'static str {
-        match self {
-            Item::Todo(_) => "todo",
-            Item::Contract(_) => Role::Parley.name(),
-        }
+        "item"
     }
 
-    pub fn title(self) -> &'a str {
-        match self {
-            Item::Todo(item) => &item.title,
-            Item::Contract(contract) => &contract.title,
-        }
+    /// Its ID and its title.
+    pub fn title(self) -> String {
+        item_title(self.item)
     }
 
-    /// Where it is: `contract` for a contract. A todo is nowhere.
-    pub fn place(self) -> Option<&'static str> {
-        match self {
-            Item::Todo(_) => None,
-            Item::Contract(_) => Some(CONTRACT),
-        }
+    /// Where it is: its stage.
+    pub fn place(self) -> &'static str {
+        self.item.stage.as_str()
     }
 }
 
@@ -143,8 +120,8 @@ pub struct NewView {
     pub with: With,
     /// The scripts of `workflows outline --json` in the directory of the project, in its order.
     scripts: Vec<Script>,
-    /// The selected work item of the list, or none for the typed line.
-    item: Option<Key>,
+    /// The ID of the selected work item of the list, or none for the typed line.
+    item: Option<u64>,
 }
 
 impl NewView {
@@ -154,17 +131,17 @@ impl NewView {
         if !self.text.is_empty() {
             return None;
         }
-        let key = self.item.as_ref()?;
+        let key = self.item?;
 
-        items.iter().position(|item| item.key() == *key)
+        items.iter().position(|item| item.key() == key)
     }
 
-    /// Whether `enter` can start something on the selected work item of `items` with `with`. `parley` on a contract
-    /// starts nothing, because a contract takes no answer.
+    /// Whether `enter` can start something on the selected work item of `items` with `with`. `parley` on a work item
+    /// that an open parley or a contract shapes starts nothing, because it has its parley.
     pub fn enter_starts(&self, items: &[Item]) -> bool {
         let item = self.cursor(items).map(|index| items[index]);
 
-        !matches!((&self.with, item), (With::Parley, Some(Item::Contract(_))))
+        !(self.with == With::Parley && item.is_some_and(|item| item.parley.is_some()))
     }
 
     /// The rows of `with`: `parley`, `khan`, the workflows with a row of their own that `outline` gives with a good
@@ -248,8 +225,8 @@ pub enum Start {
 pub enum Khan {
     /// A typed work item, which goes into the list of the project first.
     Typed(String),
-    /// The work item as khan gets it: `todo <id>: <text>`, or `contract <slug>: <title>`.
-    Item(String),
+    /// An open work item of the store, which khan serves.
+    Item { id: u64, title: String },
 }
 
 /// The child that a start spawned: its handle and its state.
@@ -296,9 +273,9 @@ impl Model {
         }
     }
 
-    /// `enter` on the contract of the parley view: opens the new screen on the contract `slug`, with the focus on
-    /// `with`, and the first entry of `with` that is not `parley` selected. While the work items do not have the
-    /// contract, the typed line is selected. It does nothing in another view.
+    /// `enter` on the contract of the parley view: opens the new screen on the open work item that the contract `slug`
+    /// shapes, with the focus on `with`, and the first entry of `with` that is not `parley` selected. While the work
+    /// items do not have it, the typed line is selected. It does nothing in another view.
     pub fn open_contract(&mut self, slug: &str) {
         if !matches!(self.view, View::Parley(_)) {
             return;
@@ -308,7 +285,7 @@ impl Model {
             focus: Section::With,
             with: With::Parley,
             scripts: Vec::new(),
-            item: Some(Key::Contract(slug.to_owned())),
+            item: self.shaped(slug).map(|item| item.id),
         };
 
         if let Some(with) = view
@@ -322,35 +299,22 @@ impl Model {
         self.view = View::New(Box::new(view));
     }
 
-    /// The work items of the list of the new screen: the open work items of the store, those that need you first, each
-    /// in ID order, without those that have a parley, then the contracts that wait. A work item has a parley when the
-    /// slug of its title is the slug of a parley of the store or of a kurultai node of the tree.
+    /// The work items of the list of the new screen: the open work items of the store that are not building, in ID
+    /// order, each with the open parley or the contract of the store that shapes it.
     pub fn items(&self) -> Vec<Item<'_>> {
         if !matches!(self.view, View::New(_)) {
             return Vec::new();
         }
-        let nodes = self.host.watched().map_or(&[][..], |watch| &watch.parleys);
-        let has_parley = |item: &StoreItem| {
-            let slug = slug(&item.title);
-            self.parleys().iter().any(|parley| parley.slug == slug)
-                || nodes.iter().any(|node| node.slug == slug)
-        };
-        let mut items: Vec<&StoreItem> = self
-            .store_items()
-            .iter()
-            .filter(|item| !has_parley(item))
-            .collect();
-        items.sort_by_key(|item| !item.needs_you);
 
-        items
-            .into_iter()
-            .map(Item::Todo)
-            .chain(
-                self.contracts()
-                    .into_iter()
-                    .filter(|(_, place)| *place == ContractPlace::Waits)
-                    .map(|(parley, _)| Item::Contract(parley)),
-            )
+        self.store_items()
+            .iter()
+            .filter(|item| item.stage != ItemStage::Building)
+            .map(|item| Item {
+                item,
+                parley: item
+                    .shaped_by()
+                    .find_map(|slug| self.parleys().iter().find(|parley| parley.slug == slug)),
+            })
             .collect()
     }
 
@@ -384,7 +348,7 @@ impl Model {
     pub(super) fn move_new(&mut self, to: Move) {
         let typed = matches!(&self.view, View::New(view) if !view.text.is_empty());
         let listed = if typed { Vec::new() } else { self.items() };
-        let items: Vec<Option<Key>> = std::iter::once(None)
+        let items: Vec<Option<u64>> = std::iter::once(None)
             .chain(listed.into_iter().map(|item| Some(item.key())))
             .collect();
         let View::New(view) = &mut self.view else {
@@ -410,7 +374,7 @@ impl Model {
                 };
                 if let Some(item) = items.get(next) {
                     view.focus = Section::Item;
-                    view.item = item.clone();
+                    view.item = *item;
                 } else if let Some(with) = rows.get(next - items.len()).and_then(Row::first) {
                     view.focus = Section::With;
                     view.with = with;
@@ -437,8 +401,8 @@ impl Model {
 
     /// `enter` on the new screen: the start of the selected work item with the selected agent, whatever the focus, or the
     /// map before the run of the selected workflow, or the empty map of `custom`. It gives nothing while a start runs,
-    /// for a typed text with no letter or digit, for a parley with no slug, and for a kurultai on a contract, which
-    /// takes no answer.
+    /// for a typed text with no letter or digit, for a parley with no slug, and for a kurultai on a work item that a
+    /// parley shapes.
     pub(super) fn start(&mut self) -> Option<Open> {
         if self.starting.is_some() {
             return None;
@@ -461,13 +425,12 @@ impl Model {
 
         if let Some(workflow) = map {
             let work = match item {
-                Some(Item::Contract(contract)) => Work::Contract {
-                    slug: contract.slug.clone(),
-                    title: contract.title.clone(),
-                },
-                Some(Item::Todo(item)) => Work::Todo {
+                Some(Item { item, parley }) => Work::Item {
                     id: item.id,
-                    text: item.title.clone(),
+                    title: item.title.clone(),
+                    contract: parley
+                        .filter(|parley| parley.contract)
+                        .map(|parley| parley.slug.clone()),
                 },
                 None => Work::Typed(text.to_owned()),
             };
@@ -477,7 +440,7 @@ impl Model {
 
         let start = match (&view.with, item) {
             (With::Parley, item) => {
-                let question = item.map_or(text, |item| item.title());
+                let question = item.map_or(text, |item| item.item.title.as_str());
                 let slug = slug(question);
 
                 if slug.is_empty() {
@@ -489,13 +452,10 @@ impl Model {
                     question: question.to_owned(),
                 }
             }
-            (With::Khan, Some(Item::Todo(item))) => {
-                Start::Khan(Khan::Item(format!("todo {}: {}", item.id, item.title)))
-            }
-            (With::Khan, Some(Item::Contract(contract))) => Start::Khan(Khan::Item(format!(
-                "contract {}: {}",
-                contract.slug, contract.title
-            ))),
+            (With::Khan, Some(Item { item, parley: _ })) => Start::Khan(Khan::Item {
+                id: item.id,
+                title: item.title.clone(),
+            }),
             (With::Khan, None) if text.chars().any(char::is_alphanumeric) => {
                 Start::Khan(Khan::Typed(text.to_owned()))
             }

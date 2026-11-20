@@ -214,9 +214,9 @@ stop khan? y/n
                                                                                                     
  work item                                                                                          
  › Decide the levels and shades of the map▏                                                         
-   ○  todo      Give workflows the todo verbs                                                       
-   ○  todo      Archive librlm and pi-rlm                                                           
-   ✓  parley    orda: agents, a todo and a view                                            contract 
+   ○  item      1 · Give workflows the todo verbs                                             inbox 
+   ○  item      3 · Archive librlm and pi-rlm                                                 inbox 
+   ○  item      4 · orda: agents, a todo and a view                                           ready 
                                                                                                     
  with                                                                                               
  ▸ parley       the questions first                                                                 
@@ -225,7 +225,7 @@ stop khan? y/n
    ship         one item, onto a new branch                                                         
    thermoloop   review a change, and fix it in rounds                                               
    custom       an empty map                                                                        
-   rpi · implement · fix · judge · optimize                                                         
+   fix · implement · judge · optimize · rpi                                                         
                                                                                                     
  type, or ↑↓ · tab · enter start on text · esc back                                                 
 ```
@@ -237,9 +237,9 @@ new
                                         
 work item                               
 › …ide the levels and shades of the map▏
-  ○ todo    Give workflows the todo ver…
-  ○ todo    Archive librlm and pi-rlm   
-  ✓ parley  orda: agents, a t…  contract
+  ○ item    1 · Give workflows t…  inbox
+  ○ item    3 · Archive librlm a…  inbox
+  ○ item    4 · orda: agents, a…   ready
                                         
 with                                    
   parley    the questions first         
@@ -256,15 +256,15 @@ tab · enter start on text · esc back
                                                                                                                                                                 
  work item                                                                                                                                                      
  › ▏                                                                                                                                                            
- ▸ ○  todo      Give workflows the todo verbs                                                                                                                   
-   ○  todo      Archive librlm and pi-rlm                                                                                                                       
-   ✓  parley    orda: agents, a todo and a view                                                                                                        contract 
+ ▸ ○  item      1 · Give workflows the todo verbs                                                                                                         inbox 
+   ○  item      3 · Archive librlm and pi-rlm                                                                                                             inbox 
+   ○  item      4 · orda: agents, a todo and a view                                                                                                       ready 
                                                                                                                                                                 
  with                                                                                                                                                           
    parley       the questions first                                                                                                                             
    khan         it picks the workflows, and it lands                                                                                                            
                                                                                                                                                                 
- ↑↓ · tab · enter start on todo · esc back                                                                                                                      
+ ↑↓ · tab · enter start on item · esc back                                                                                                                      
 ```
 
 ## New (50 columns)
@@ -274,9 +274,9 @@ new
                                                   
 work item                                         
 › Decide the levels and shades of the map▏        
-  ○ todo    Give workflows the todo verbs         
-  ○ todo    Archive librlm and pi-rlm             
-  ✓ parley  orda: agents, a todo and a…   contract
+  ○ item    1 · Give workflows the todo ve…  inbox
+  ○ item    3 · Archive librlm and pi-rlm    inbox
+  ○ item    4 · orda: agents, a todo and a…  ready
                                                   
 with                                              
 ▸ parley      the questions first                 
@@ -297,9 +297,9 @@ tab · enter start on text · esc back
                                                                                                     
  work item                                                                                          
  › Decide the levels and shades of the map▏                                                         
-   ○  todo      Give workflows the todo verbs                                                       
-   ○  todo      Archive librlm and pi-rlm                                                           
-   ✓  parley    orda: agents, a todo and a view                                            contract 
+   ○  item      1 · Give workflows the todo verbs                                             inbox 
+   ○  item      3 · Archive librlm and pi-rlm                                                 inbox 
+   ○  item      4 · orda: agents, a todo and a view                                           ready 
                                                                                                     
  with                                                                                               
    parley       the questions first                                                                 
@@ -362,9 +362,9 @@ with
                                                                                                     
  work item                                                                                          
  › Decide the levels and shades of the map▏                                                         
-   ○  todo      Give workflows the todo verbs                                                       
-   ○  todo      Archive librlm and pi-rlm                                                           
-   ✓  parley    orda: agents, a todo and a view                                            contract 
+   ○  item      1 · Give workflows the todo verbs                                             inbox 
+   ○  item      3 · Archive librlm and pi-rlm                                                 inbox 
+   ○  item      4 · orda: agents, a todo and a view                                           ready 
                                                                                                     
  with                                                                                               
  ▸ parley       the questions first                                                                 

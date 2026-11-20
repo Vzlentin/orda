@@ -1,5 +1,6 @@
 //! The parleys of the store: each open parley and each contract of the store of the project, with its numbered asks,
-//! where it is, and its terms; the place of each contract, from the runs that serve it; the open parleys that no live
+//! where it is, and its terms; the place of each contract, from the runs that serve it or its work item, and the work
+//! item that a parley shapes; the open parleys that no live
 //! kurultai asks, and what `enter` on a parley of home opens. The agents of home, khan and the kurultais with the title
 //! and the place of their parley, and the line of one by its node ID. The kurultais that Orda stops: at once when their
 //! parley is done or dropped, and on a contract once their todos are done or dropped. Also the build again of all that
@@ -8,7 +9,7 @@
 use super::ask::Ask;
 use super::parley::{ParleyView, Subject};
 use super::{Agent, AgentPlace, Model, Open, ParleyNode, Place, Role, Runs, Serves, View};
-use crate::project::{ParleyStatus, Store, StoreAsk};
+use crate::project::{ParleyStatus, Store, StoreAsk, StoreItem};
 
 /// An open parley or a contract of the store: its slug, its title, its goal, whether it is a contract, and its asks
 /// that are open or answered, in the order of their numbers.
@@ -56,10 +57,14 @@ pub enum ContractPlace {
 }
 
 impl ContractPlace {
-    /// The place of the contract `slug` in `runs`.
-    pub fn of(runs: &Runs, slug: &str) -> ContractPlace {
-        let serves_it =
-            |serves: &Option<Serves>| matches!(serves, Some(Serves::Parley(of)) if of == slug);
+    /// The place of the contract `slug` in `runs`, from the runs that serve it and the runs that serve its open work
+    /// item `item`.
+    pub fn of(runs: &Runs, slug: &str, item: Option<u64>) -> ContractPlace {
+        let serves_it = |serves: &Option<Serves>| match serves {
+            Some(Serves::Parley(of)) => of == slug,
+            Some(Serves::Item(of)) => item == Some(*of),
+            None => false,
+        };
         let home: Vec<_> = runs
             .home
             .iter()
@@ -255,8 +260,18 @@ impl Model {
         self.parleys
             .iter()
             .filter(|parley| parley.contract)
-            .map(|parley| (parley, ContractPlace::of(runs, &parley.slug)))
+            .map(|parley| {
+                let item = self.shaped(&parley.slug).map(|item| item.id);
+                (parley, ContractPlace::of(runs, &parley.slug, item))
+            })
             .collect()
+    }
+
+    /// The open work item of the store that the parley `slug` shapes.
+    pub fn shaped(&self, slug: &str) -> Option<&StoreItem> {
+        self.store_items()
+            .iter()
+            .find(|item| item.shaped_by().any(|of| of == slug))
     }
 
     /// `enter` on a parley of home: a contract opens its contract screen and gives nothing, and an open parley with no

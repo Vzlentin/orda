@@ -82,7 +82,8 @@ pub fn spawn<M: From<Started> + Send + 'static>(
 /// One start: the project agent as the caller, after a start of the host when no host listens, the todo of a typed
 /// work item of khan, or the take of the parley of a kurultai that takes one, then the spawn. A kurultai gets its
 /// prompt files, the slug of its parley, its question for a new parley, and the room `view` of the parley view. A
-/// kurultai that takes a parley serves it. A child that the spawn gives ended is an error.
+/// kurultai that takes a parley serves it, and khan on a work item of the store serves it. A child that the spawn gives
+/// ended is an error.
 fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Begun, String> {
     let caller = match host::project_agent(env, &project.name) {
         Err(host::Error::Absent) => {
@@ -116,19 +117,21 @@ fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Be
             )
         }
         Start::Khan(khan) => {
-            let item = match khan {
+            let (item, serves) = match khan {
                 Khan::Typed(text) => {
                     let todo = host::add_todo(env, &project.name, &caller, text)
                         .map_err(|error| error.to_string())?;
-                    format!("todo {}: {}", todo.id, todo.text)
+                    (format!("todo {}: {}", todo.id, todo.text), None)
                 }
-                Khan::Item(item) => item.clone(),
+                Khan::Item { id, title } => {
+                    (format!("item {id}: {title}"), Some(Serves::Item(*id)))
+                }
             };
             (
                 Role::Khan,
                 KHAN.to_owned(),
                 message(&[&KHAN_PROMPT], &item),
-                None,
+                serves,
             )
         }
     };

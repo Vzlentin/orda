@@ -414,8 +414,38 @@ pub struct StoreItem {
     #[serde(default)]
     pub text: Option<String>,
     pub state: ItemState,
+    pub edges: Vec<ItemEdge>,
     pub stage: ItemStage,
     pub needs_you: bool,
+}
+
+impl StoreItem {
+    /// The slugs of the parleys that shape it: the `from` of each of its `shapes` edges that is `parley:<slug>`.
+    pub fn shaped_by(&self) -> impl Iterator<Item = &str> {
+        self.edges
+            .iter()
+            .filter(|edge| edge.kind == EdgeKind::Shapes)
+            .filter_map(|edge| edge.from.strip_prefix("parley:"))
+    }
+}
+
+/// An edge to a work item: the node that it comes from, such as `parley:<slug>` or `agent:<id>`, and its kind.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct ItemEdge {
+    pub from: String,
+    pub kind: EdgeKind,
+}
+
+/// The kind of an edge to a work item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum EdgeKind {
+    Serves,
+    Shapes,
+    Landed,
+    /// A kind that Orda does not know.
+    #[serde(other)]
+    Unknown,
 }
 
 /// The kind of a degraded state of the host.

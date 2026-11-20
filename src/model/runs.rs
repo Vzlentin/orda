@@ -175,7 +175,7 @@ fn title(
             .find(|parley| parley.slug == *slug)
             .map_or(title, |parley| parley.title.as_str())
             .to_owned(),
-        Some(Serves::Todo(id)) => items
+        Some(Serves::Item(id)) => items
             .iter()
             .find(|item| item.id == *id)
             .map_or(title, |item| item.title.as_str())

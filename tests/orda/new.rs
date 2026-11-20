@@ -34,16 +34,27 @@ const TYPED: &str = "Decide the levels and shades of the map";
 
 /// The fixtures of the host with a tree of the project agent and an ended kurultai of the parley `fix-the-map`, and a
 /// store with the open parley `levels-and-shades` of the fixtures of `host` and the contract
-/// `orda-agents-a-todo-and-a-view` of the fixtures of `preview`. The store has two open work items, an item whose slug
-/// is that of the parley `levels-and-shades`, and an item whose slug is that of the kurultai node.
+/// `orda-agents-a-todo-and-a-view` of the fixtures of `preview`. The store has four open work items: two in the inbox,
+/// one that an agent builds, and the item of the contract, which is ready.
 fn fixtures(sandbox: &Sandbox) -> PathBuf {
     let fixtures = copy(sandbox, "host");
-    let item = |id: u64, title: &str| json!({ "id": id, "title": title, "state": "open", "edges": [], "at": 1, "by": "cli", "stage": "inbox", "needsYou": false });
+    let item = |id: u64, title: &str, stage: &str, edge: Option<(&str, &str)>| {
+        let edges: Vec<Value> = edge
+            .map(|(from, kind)| json!({ "from": from, "kind": kind, "to": format!("item:{id}"), "at": 1, "by": "cli" }))
+            .into_iter()
+            .collect();
+        json!({ "id": id, "title": title, "state": "open", "edges": edges, "at": 1, "by": "cli", "stage": stage, "needsYou": false })
+    };
     let items = json!([
-        item(1, "Give workflows the todo verbs"),
-        item(2, "Levels and shades"),
-        item(3, "Archive librlm and pi-rlm"),
-        item(4, "Fix the map!")
+        item(1, "Give workflows the todo verbs", "inbox", None),
+        item(2, "Fix the map!", "building", Some(("agent:1", "serves"))),
+        item(3, "Archive librlm and pi-rlm", "inbox", None),
+        item(
+            4,
+            "orda: agents, a todo and a view",
+            "ready",
+            Some(("parley:orda-agents-a-todo-and-a-view", "shapes"))
+        )
     ]);
     let tree = json!({
         "ok": true,
@@ -106,11 +117,8 @@ fn open_on(sandbox: &Sandbox, outline: Option<&Path>) -> (Host, App) {
             .is_some_and(|store| store.items.len() == 4)
     });
     press(&mut app, KeyCode::Char('n'));
-    wait_until(&mut app, "the contract", |model| {
-        model
-            .items()
-            .iter()
-            .any(|item| matches!(item, Item::Contract(_)))
+    wait_until(&mut app, "the item of the contract", |model| {
+        model.items().iter().any(|item| item.item.id == 4)
     });
 
     (host, app)
@@ -332,10 +340,10 @@ fn the_key_line_of_the_new_screen_says_what_enter_does_with_the_selection() {
     press(&mut app, KeyCode::Down);
     assert_eq!(
         keys(&app, 100),
-        "type, or ↑↓ · tab · enter start on todo · esc back"
+        "type, or ↑↓ · tab · enter start on item · esc back"
     );
     presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
-    // `parley` on a contract starts nothing, so the line has no `enter`.
+    // `parley` on the item of a contract starts nothing, so the line has no `enter`.
     assert_eq!(keys(&app, 40), "tab · esc back");
     assert_eq!(keys(&app, 100), "type, or ↑↓ · tab · esc back");
     assert_eq!(keys(&app, 160), "type, or ↑↓ · tab · esc back");
@@ -469,7 +477,7 @@ fn down_from_a_typed_line_goes_to_with_and_never_to_a_work_item() {
     );
     assert_eq!(
         keys(&app, 100),
-        "type, or ↑↓ · tab · enter start on todo · esc back"
+        "type, or ↑↓ · tab · enter start on item · esc back"
     );
 }
 
@@ -479,13 +487,16 @@ fn the_entries_scroll_and_with_keeps_its_rows() {
     let (_host, mut app) = open(&sandbox);
     presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Down]);
 
-    // Two rows for the entries: the contract and the todo above it.
+    // Two rows for the entries: the last work item and the one above it.
     let rows = screen_of(&app, 40, 11);
     assert_eq!(rows[3].trim_end(), "› ▏");
-    assert_eq!(rows[4].trim_end(), "  ○ todo    Archive librlm and pi-rlm");
+    assert_eq!(
+        rows[4].trim_end(),
+        "  ○ item    3 · Archive librlm a…  inbox"
+    );
     assert_eq!(
         rows[5].trim_end(),
-        "  ✓ parley  orda: agents, a t…  contract"
+        "  ○ item    4 · orda: agents, a…   ready"
     );
     assert_eq!(rows[7].trim_end(), "with");
 
@@ -503,7 +514,7 @@ fn the_entries_scroll_and_with_keeps_its_rows() {
     assert_eq!(screen_of(&app, 40, 11)[3].trim_end(), "› q▏");
     assert_eq!(
         screen_of(&app, 40, 11)[4].trim_end(),
-        "  ○ todo    Give workflows the todo ver…"
+        "  ○ item    1 · Give workflows t…  inbox"
     );
 
     // Every character types, and esc goes back to home.
@@ -590,14 +601,17 @@ fn enter_with_khan_adds_a_typed_work_item_to_the_list_then_spawns_khan() {
 fn enter_on_khan_starts_on_the_work_item_that_the_key_line_names_at_50_columns() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox);
-    // With an empty typed line, `↓` selects a todo, and the focus then goes to `khan`: the todo keeps `▸`.
+    // With an empty typed line, `↓` selects a work item, and the focus then goes to `khan`: the work item keeps `▸`.
     presses(
         &mut app,
         &[KeyCode::Down, KeyCode::Down, KeyCode::Tab, KeyCode::Down],
     );
     let rows = screen_of(&app, 50, 14);
-    assert_eq!(rows[5].trim_end(), "▸ ○ todo    Archive librlm and pi-rlm");
-    assert_eq!(rows[13].trim_end(), "tab · enter start on todo · esc back");
+    assert_eq!(
+        rows[5].trim_end(),
+        "▸ ○ item    3 · Archive librlm and pi-rlm    inbox"
+    );
+    assert_eq!(rows[13].trim_end(), "tab · enter start on item · esc back");
 
     press(&mut app, KeyCode::Enter);
     check_spawn(
@@ -605,13 +619,14 @@ fn enter_on_khan_starts_on_the_work_item_that_the_key_line_names_at_50_columns()
         &sandbox,
         "khan",
         &["khan"],
-        "todo 3: Archive librlm and pi-rlm",
+        "item 3: Archive librlm and pi-rlm",
     );
+    assert_eq!(spawned(&host, &mut app)["serves"], json!({ "item": 3 }));
     assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
 }
 
 #[test]
-fn khan_on_a_contract_gets_its_slug_and_its_title() {
+fn khan_on_the_item_of_a_contract_gets_its_id_and_its_title_and_serves_it() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox);
     presses(
@@ -631,8 +646,9 @@ fn khan_on_a_contract_gets_its_slug_and_its_title() {
         &sandbox,
         "khan",
         &["khan"],
-        "contract orda-agents-a-todo-and-a-view: orda: agents, a todo and a view",
+        "item 4: orda: agents, a todo and a view",
     );
+    assert_eq!(spawned(&host, &mut app)["serves"], json!({ "item": 4 }));
     assert_eq!(requests(&host, &["todo"]), Vec::<Value>::new());
 }
 
@@ -865,15 +881,28 @@ fn bare() -> Model {
     model
 }
 
-/// The store with the parley `slug` titled `title` in `status`, with no ask.
+/// The store with the parley `slug` titled `title` in `status`, with no ask, and the open work item 5 that it shapes, at
+/// `ready` for a contract, else at `shaping`.
 fn store(slug: &str, title: &str, status: &str) -> Store {
-    serde_json::from_value(store_event(json!({ "parleys": [{
-        "id": 1, "slug": slug, "title": title, "goal": "A goal", "status": status, "at": 1, "by": "orda"
-    }] })))
+    let stage = if status == "contract" {
+        "ready"
+    } else {
+        "shaping"
+    };
+
+    serde_json::from_value(store_event(json!({
+        "parleys": [{
+            "id": 1, "slug": slug, "title": title, "goal": "A goal", "status": status, "at": 1, "by": "orda"
+        }],
+        "items": [{
+            "id": 5, "title": title, "state": "open", "stage": stage, "needsYou": false, "at": 1, "by": "orda",
+            "edges": [{ "from": format!("parley:{slug}"), "kind": "shapes", "to": "item:5", "at": 1, "by": "orda" }]
+        }]
+    })))
     .unwrap()
 }
 
-/// A model on the project `orda` with the new screen open, and the contract `c`.
+/// A model on the project `orda` with the new screen open, and the contract `c` with its work item 5.
 fn model() -> Model {
     let mut model = bare();
     model.set_store(Link::Watched(store("c", "The c", "contract")));
@@ -1035,12 +1064,84 @@ fn enter_starts_once_until_the_start_ends() {
 }
 
 #[test]
-fn a_parley_on_a_contract_starts_nothing() {
-    let mut model = model();
-    model.move_cursor(orda::model::map::Move::Down);
+fn a_parley_on_a_work_item_that_a_parley_shapes_starts_nothing() {
+    for status in ["contract", "open"] {
+        let mut model = bare();
+        model.set_store(Link::Watched(store("c", "The c", status)));
+        model.open_new();
+        model.move_cursor(orda::model::map::Move::Down);
+        assert_eq!(selection(&model), (Section::Item, With::Parley, Some(0)));
 
+        assert_eq!(model.open(), None, "{status}");
+        assert!(!model.starting());
+    }
+
+    // A work item that no parley of the store shapes takes a parley.
+    let mut model = bare();
+    let mut lone = store("c", "The c", "contract");
+    lone.parleys.clear();
+    model.set_store(Link::Watched(lone));
+    model.open_new();
+    model.move_cursor(orda::model::map::Move::Down);
+    assert!(matches!(
+        model.open(),
+        Some(Open::Start(Start::Parley { slug, .. })) if slug == "the-c"
+    ));
+}
+
+#[test]
+fn the_new_screen_lists_the_open_work_items_that_are_not_building_in_id_order() {
+    let mut model = bare();
+    let item = |id: u64, stage: &str, needs_you: bool| json!({ "id": id, "title": format!("item {id}"), "state": "open", "edges": [], "at": 1, "by": "cli", "stage": stage, "needsYou": needs_you });
+    model.set_store(Link::Watched(
+        serde_json::from_value(store_event(json!({ "items": [
+            item(1, "inbox", false),
+            item(2, "building", false),
+            item(3, "shaping", false),
+            item(4, "ready", true),
+            item(5, "unknown", false)
+        ] })))
+        .unwrap(),
+    ));
+    model.open_new();
+
+    let listed: Vec<(u64, &str, String)> = model
+        .items()
+        .into_iter()
+        .map(|item| (item.item.id, item.place(), item.title()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (1, "inbox", "1 · item 1".to_owned()),
+            (3, "shaping", "3 · item 3".to_owned()),
+            (4, "ready", "4 · item 4".to_owned()),
+            (5, "unknown", "5 · item 5".to_owned()),
+        ]
+    );
+}
+
+#[test]
+fn enter_on_a_contract_opens_the_new_screen_on_its_work_item() {
+    let mut model = bare();
+    model.set_store(Link::Watched(store("c", "The c", "contract")));
+    model.set_host(orda::model::Host::Watched(orda::model::Watch {
+        agents: Vec::new(),
+        parleys: Vec::new(),
+        version: orda::host::VERSION,
+        live: 0,
+    }));
     assert_eq!(model.open(), None);
-    assert!(!model.starting());
+    assert!(matches!(model.view(), View::Parley(_)));
+    model.open_contract("c");
+
+    let View::New(view) = model.view() else {
+        panic!("no new screen: {:?}", model.view())
+    };
+    assert_eq!(view.focus, Section::With);
+    let items = model.items();
+    let item = view.cursor(&items).map(|index| items[index].item.id);
+    assert_eq!(item, Some(5));
 }
 
 #[test]
@@ -1116,9 +1217,11 @@ fn draws_the_styles_of_the_new_screen() {
     assert_eq!(buffer[(5, 3)].symbol(), "▏");
     assert_eq!(buffer[(5, 3)].fg, ACCENT);
 
-    // The mark of a contract is green, and `contract` and the descriptions are muted.
-    assert_eq!(buffer[(3, 6)].fg, Color::Rgb(0xa2, 0xaf, 0x5f));
-    assert_eq!(buffer[(91, 6)].fg, MUTED);
+    // The open mark of a work item and its stage have the color of the mark, and the descriptions are muted.
+    assert_eq!(buffer[(3, 6)].symbol(), "○");
+    assert_eq!(buffer[(3, 6)].fg, MUTED);
+    assert_eq!(buffer[(94, 6)].symbol(), "r");
+    assert_eq!(buffer[(94, 6)].fg, MUTED);
     assert_eq!(buffer[(16, 9)].fg, MUTED);
 
     // `↓` from the typed text moves the focus to `with`: the heading of `with` is bold white, `parley` has the
@@ -1202,7 +1305,7 @@ fn one_other_workflow_draws_as_the_row_of_the_other_workflows() {
     assert!(cell.modifier.contains(Modifier::BOLD) && cell.fg == TEXT);
 }
 
-/// The ID and the text of the selected todo, after the workflows and `↓` on the new screen of `open_on`.
+/// The ID and the title of the selected work item, item 1, after the workflows and `↓` on the new screen of `open_on`.
 fn select_todo(app: &mut App) -> (String, String) {
     wait_until(
         app,
@@ -1215,15 +1318,16 @@ fn select_todo(app: &mut App) -> (String, String) {
         panic!("{:?}", model.view())
     };
     let items = model.items();
-    let Some(Item::Todo(todo)) = view.cursor(&items).map(|index| items[index]) else {
+    let Some(Item { item, .. }) = view.cursor(&items).map(|index| items[index]) else {
         panic!("{items:?}")
     };
+    assert_eq!(item.id, 1);
 
-    (todo.id.to_string(), todo.title.clone())
+    (item.id.to_string(), item.title.clone())
 }
 
 #[test]
-fn r_runs_ship_on_a_todo_with_its_id_as_what_it_serves() {
+fn r_runs_ship_on_a_work_item_with_its_id_as_what_it_serves() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = open_on(&sandbox, Some(&fixture("new")));
     let (id, text) = select_todo(&mut app);
@@ -1247,7 +1351,7 @@ fn r_runs_ship_on_a_todo_with_its_id_as_what_it_serves() {
 }
 
 #[test]
-fn r_runs_the_chain_of_custom_on_a_todo_with_its_id_as_what_it_serves() {
+fn r_runs_the_chain_of_custom_on_a_work_item_with_its_id_as_what_it_serves() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = open_on(&sandbox, Some(&fixture("new")));
     let (id, text) = select_todo(&mut app);

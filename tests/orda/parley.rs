@@ -10,7 +10,7 @@ use orda::model::agent::{Note, Target};
 use orda::model::ask::{Answer, Ask, Choice};
 use orda::model::contract::{Parley, ParleyAsk, Stage};
 use orda::model::map::Move;
-use orda::model::new::{Item, Section, With};
+use orda::model::new::{Section, With};
 use orda::model::parley::{ParleyState, Said, Sent, Took, ViewSize, ViewStage};
 use orda::model::reply::{Recipient, Submit};
 use orda::model::{
@@ -1867,18 +1867,27 @@ fn the_contract_stops_the_kurultai_and_enter_opens_the_new_screen_on_it() {
     assert_eq!(inputs(&host), Vec::<Value>::new());
     assert_eq!(asks(&host).len(), 1);
 
+    // The host gives the contract its work item, which the new screen selects.
+    push_store(
+        &host,
+        json!({ "items": [{
+            "id": 9, "title": "Decide the levels and shades", "state": "open", "stage": "ready", "needsYou": false,
+            "at": 1, "by": "cli",
+            "edges": [{ "from": format!("parley:{SLUG}"), "kind": "shapes", "to": "item:9", "at": 1, "by": "cli" }]
+        }] }),
+    );
+    wait_until(&mut app, "the item of the contract", |model| {
+        model.store_items().iter().any(|item| item.id == 9)
+    });
     press(&mut app, KeyCode::Enter);
-    wait_until(&mut app, "the contract", |model| !model.items().is_empty());
+    wait_until(&mut app, "the item", |model| !model.items().is_empty());
     let View::New(view) = app.model().view() else {
         panic!("no new screen");
     };
     assert_eq!((view.focus, &view.with), (Section::With, &With::Khan));
     let items = app.model().items();
-    let item = view.cursor(&items).map(|index| items[index]);
-    assert!(
-        matches!(item, Some(Item::Contract(contract)) if contract.slug == SLUG),
-        "{item:?}"
-    );
+    let item = view.cursor(&items).map(|index| items[index].item.id);
+    assert_eq!(item, Some(9));
     assert_eq!(host.requests_of("stop", &mut app, 1).len(), 1);
 }
 

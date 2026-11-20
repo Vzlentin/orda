@@ -125,14 +125,35 @@ pub fn start_with(sandbox: &Sandbox, fixtures: &Path, change: impl FnOnce(Env) -
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_projects(&json!({ "orda": repo }).to_string());
-    let host = Host::serve(sandbox, "orda", &fixtures_from(sandbox, "preview"));
+    let host = Host::serve(sandbox, "orda", &with_contract_item(sandbox));
     let mut app = App::start(change(sandbox.fake(&repo, fixtures)), None).unwrap();
-    wait_until(&mut app, "the contract", |model| {
-        !model.contracts().is_empty()
+    wait_until(&mut app, "the contract and its work item", |model| {
+        !model.contracts().is_empty() && !model.store_items().is_empty()
     });
     open_new(&mut app);
 
     Started { host, app }
+}
+
+/// The ID of the work item of the contract `orda-agents-a-todo-and-a-view`.
+pub const CONTRACT_ITEM: u64 = 4;
+
+/// The fixtures of `preview`, whose store also has the work item of its contract, ready.
+fn with_contract_item(sandbox: &Sandbox) -> PathBuf {
+    let fixtures = fixtures_from(sandbox, "preview");
+    let path = fixtures.join("watch-project.jsonl");
+    let mut store: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    store["value"]["items"] = json!([{
+        "id": CONTRACT_ITEM, "title": "orda: agents, a todo and a view", "state": "open", "stage": "ready",
+        "needsYou": false, "at": 1, "by": "cli",
+        "edges": [{
+            "from": "parley:orda-agents-a-todo-and-a-view", "kind": "shapes", "to": format!("item:{CONTRACT_ITEM}"),
+            "at": 1, "by": "cli"
+        }]
+    }]);
+    fs::write(&path, format!("{store}\n")).unwrap();
+
+    fixtures
 }
 
 /// Presses `n`, and waits for the workflows of the new screen.
@@ -480,7 +501,7 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
 }
 
 #[test]
-fn r_runs_the_chain_of_custom_on_a_contract_with_its_slug_and_the_text_of_parley_show() {
+fn r_runs_the_chain_of_custom_on_the_item_of_a_contract_with_its_id_and_the_text_of_parley_show() {
     let sandbox = Sandbox::new();
     fs::write(
         sandbox.home.join("harness.out"),
@@ -508,7 +529,7 @@ fn r_runs_the_chain_of_custom_on_a_contract_with_its_slug_and_the_text_of_parley
             "--background",
             "--json",
             "--serves",
-            "orda-agents-a-todo-and-a-view",
+            &CONTRACT_ITEM.to_string(),
             "--repo",
             &repo,
             "# orda: agents, a todo and a view"
@@ -866,11 +887,11 @@ pub fn starting(sandbox: &Sandbox) -> (PathBuf, Started) {
     pick(&mut app, 3);
     press(&mut app, KeyCode::Char('R'));
     assert_eq!(app.model().starts().len(), 1);
-    // Home shows no contract.
+    // Home shows no contract and no work item.
     app.host.push(
         "watch-project",
         &json!({ "event": store_event(json!({ "removed": {
-            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [2], "asks": [], "items": []
+            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [2], "asks": [], "items": [CONTRACT_ITEM]
         } })) })
         .to_string(),
     );
@@ -884,7 +905,10 @@ pub fn starting(sandbox: &Sandbox) -> (PathBuf, Started) {
     };
     let before = lists(sandbox);
     wait_until(&mut app, "home and a read", |model| {
-        *model.view() == View::Home && lists(sandbox) > before && model.contracts().is_empty()
+        *model.view() == View::Home
+            && lists(sandbox) > before
+            && model.contracts().is_empty()
+            && model.store_items().is_empty()
     });
     app.receive(Duration::from_millis(200));
 

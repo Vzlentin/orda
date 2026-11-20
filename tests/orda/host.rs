@@ -403,7 +403,7 @@ fn a_spawn_sends_what_its_child_serves_only_when_it_serves_something() {
     let env = sandbox.env(&sandbox.home);
     let (caller, engine) = spawner();
     let parley = Serves::Parley("store-and-vault".to_owned());
-    let todo = Serves::Todo(7);
+    let item = Serves::Item(7);
     let spawn = |serves| Spawn {
         name: "parley: store",
         cwd: Path::new("/home/vzl/Dev/orda"),
@@ -411,7 +411,7 @@ fn a_spawn_sends_what_its_child_serves_only_when_it_serves_something() {
         serves,
     };
 
-    for serves in [None, Some(&parley), Some(&todo)] {
+    for serves in [None, Some(&parley), Some(&item)] {
         let child = host::spawn(&env, "orda", &caller, &engine, &spawn(serves)).unwrap();
         assert_eq!(child.handle, "c0ffee02");
     }
@@ -438,9 +438,9 @@ fn a_spawn_sends_what_its_child_serves_only_when_it_serves_something() {
     });
     let mut with_parley = line.clone();
     with_parley["serves"] = json!({ "parley": "store-and-vault" });
-    let mut with_todo = line.clone();
-    with_todo["serves"] = json!({ "todo": 7 });
-    assert_eq!(spawns, [line, with_parley, with_todo]);
+    let mut with_item = line.clone();
+    with_item["serves"] = json!({ "item": 7 });
+    assert_eq!(spawns, [line, with_parley, with_item]);
 }
 
 #[test]
