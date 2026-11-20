@@ -5,7 +5,7 @@
 use std::sync::mpsc::Sender;
 use std::thread;
 
-use crate::agents::{KHAN, KURULTAI};
+use crate::agents::{ENVOY, KHAN};
 use crate::env::Env;
 use crate::host::{self, Caller, Engine, Spawn};
 use crate::model::new::{Begun, Khan, Start};
@@ -19,12 +19,9 @@ struct Prompt {
     text: &'static str,
 }
 
-const KURULTAI_PROMPT: Prompt = Prompt {
-    path: concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/.workflows/prompts/kurultai.md"
-    ),
-    text: include_str!("../.workflows/prompts/kurultai.md"),
+const ENVOY_PROMPT: Prompt = Prompt {
+    path: concat!(env!("CARGO_MANIFEST_DIR"), "/.workflows/prompts/envoy.md"),
+    text: include_str!("../.workflows/prompts/envoy.md"),
 };
 
 const SHOW_ME_PROMPT: Prompt = Prompt {
@@ -60,7 +57,7 @@ fn message(prompts: &[&Prompt], item: &str) -> String {
     format!("{files}Task:\n{item}")
 }
 
-/// Starts `start` on the host of `project` on a thread of its own, and sends its end to `sender`. A kurultai gets
+/// Starts `start` on the host of `project` on a thread of its own, and sends its end to `sender`. An envoy gets
 /// `view`, the room of the parley view.
 pub fn spawn<M: From<Started> + Send + 'static>(
     env: Env,
@@ -80,9 +77,9 @@ pub fn spawn<M: From<Started> + Send + 'static>(
 }
 
 /// One start: the project agent as the caller, after a start of the host when no host listens, the add of a typed work
-/// item to the store, or the take of the parley of a kurultai that takes one, then the spawn. A kurultai gets its
+/// item to the store, or the take of the parley of an envoy that takes one, then the spawn. An envoy gets its
 /// prompt files, the slug of its parley, for a new parley the ID of its work item and its question, and the room
-/// `view` of the parley view. A kurultai that takes a parley serves it, and khan serves its work item. A kurultai of a
+/// `view` of the parley view. An envoy that takes a parley serves it, and khan serves its work item. An envoy of a
 /// new parley serves its spawner: its work item is at `shaping` while the parley is open. A child that the spawn gives
 /// ended is an error.
 fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Begun, String> {
@@ -92,9 +89,9 @@ fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Be
     let add = |title: &str| {
         host::store::add_item(env, &project.name, title).map_err(|error| error.to_string())
     };
-    let kurultai = |item: String| {
+    let envoy = |item: String| {
         message(
-            &[&KURULTAI_PROMPT, &SHOW_ME_PROMPT],
+            &[&ENVOY_PROMPT, &SHOW_ME_PROMPT],
             &format!("{item}\n{}", view.line()),
         )
     };
@@ -111,8 +108,8 @@ fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Be
             };
             (
                 Role::Parley,
-                format!("{KURULTAI}{slug}"),
-                kurultai(format!("slug: {slug}\nitem: {item}\nquestion: {question}")),
+                format!("{ENVOY}{slug}"),
+                envoy(format!("slug: {slug}\nitem: {item}\nquestion: {question}")),
                 None,
             )
         }
@@ -121,8 +118,8 @@ fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Be
                 .map_err(|error| error.to_string())?;
             (
                 Role::Parley,
-                format!("{KURULTAI}{slug}"),
-                kurultai(format!("slug: {slug}")),
+                format!("{ENVOY}{slug}"),
+                envoy(format!("slug: {slug}")),
                 Some(Serves::Parley(slug.clone())),
             )
         }

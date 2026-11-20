@@ -1,6 +1,6 @@
 //! The parley view: the view and the title of the open ask of a parley of the store, or of an ask with no parley, the
 //! aside of the agent, then its options, each with its key, and the key of your own words. While the parley waits, the
-//! last answer of the kurultai. On the read-back and on the contract, the aside, the goal of the parley, then its
+//! last answer of the envoy. On the read-back and on the contract, the aside, the goal of the parley, then its
 //! terms. While the agent works on a `?` or an `A`, `working…` under the label of its answer. The wiki links of the
 //! view and the title of the ask, of the goal and of the terms, with the selected one.
 
@@ -34,11 +34,11 @@ const YOU_SAID: &str = "you said";
 /// The mark before the goal of a parley.
 const GOAL: &str = "goal";
 
-/// The first row of the view while the kurultai works and the parley waits with no answer to show, and the row under
+/// The first row of the view while the envoy works and the parley waits with no answer to show, and the row under
 /// the label of a sent `?` or `A` until its answer.
 const WORKING: &str = "working…";
 
-/// What the key line says while the kurultai works, and while khan works on the ask view. An ask with no agent names no
+/// What the key line says while the envoy works, and while khan works on the ask view. An ask with no agent names no
 /// agent while it writes its answer.
 const WORKS: &str = "the parley works · esc back";
 const KHAN_WORKS: &str = "khan works · esc back";
@@ -273,7 +273,7 @@ pub(super) fn room(body: Rect) -> ViewSize {
 }
 
 /// The lines of `view` in `width` columns, each with whether it has the background of the cursor. The aside block is
-/// the last answer of the kurultai under the label of the key that it answers, then a blank line: while the parley
+/// the last answer of the envoy under the label of the key that it answers, then a blank line: while the parley
 /// waits it always shows, and else only when it answers a `?` or an `A` of the view. While the agent works on a sent
 /// `?` or `A`, the label of its answer and `working…` are the aside block, in place of the aside. While the parley waits
 /// and the agent works with no aside, only `working…`. On a question and on an ask, its view and its title, a blank

@@ -17,7 +17,7 @@ use crate::watch::Link;
 const NO_HOST: &str = "no host: start an agent with n";
 
 /// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, a contract with its place, an
-/// open parley that no kurultai asks, an open ask with no parley, a work item in the inbox or ready, a held action or a
+/// open parley that no envoy asks, an open ask with no parley, a work item in the inbox or ready, a held action or a
 /// wait of the store, an open rule of the store, or the notes that break the structure of the vault.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
@@ -125,7 +125,7 @@ pub enum HomeKey {
 pub enum Opens<'a> {
     Run(&'a Run),
     Agent(&'a Agent),
-    /// A contract, which opens its contract screen, or an open parley that no kurultai asks, which a kurultai takes.
+    /// A contract, which opens its contract screen, or an open parley that no envoy asks, which an envoy takes.
     Parley(&'a Parley),
     /// An open ask with no parley, which opens its ask view.
     Ask(&'a LoneAsk),
@@ -144,7 +144,7 @@ pub enum Answers<'a> {
     Run(&'a Run),
     /// An idle khan.
     Khan(&'a Agent),
-    /// A kurultai, an open parley that no kurultai asks, or an open ask with no parley, which `t` opens as `enter` does.
+    /// An envoy, an open parley that no envoy asks, or an open ask with no parley, which `t` opens as `enter` does.
     Open,
 }
 
@@ -169,7 +169,7 @@ impl<'a> HomeLine<'a> {
         }
     }
 
-    /// What `t` answers on it: a waiting run, an idle khan, a kurultai, an open parley that no kurultai asks, or an open
+    /// What `t` answers on it: a waiting run, an idle khan, an envoy, an open parley that no envoy asks, or an open
     /// ask with no parley.
     pub fn answers(self) -> Option<Answers<'a>> {
         match self {
@@ -359,7 +359,7 @@ impl Model {
 
     /// The lines of home: the degraded states of the host, the held actions, the open rules, the line of the notes that
     /// break the structure of the vault when one does, the contracts with their places, then the drafts, the agents but
-    /// an idle khan that asks an open ask, the open parleys that no kurultai asks, the open asks with no parley, the
+    /// an idle khan that asks an open ask, the open parleys that no envoy asks, the open asks with no parley, the
     /// runs, the sent messages but those that Orda logged, and the open work items in the inbox or ready, in ID order;
     /// then the lines of this rest that need you go first, each in their order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {

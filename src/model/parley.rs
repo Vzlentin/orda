@@ -1,6 +1,6 @@
 //! The parley view: the open ask of a parley of the store, with its view and its options, the read-back or the contract
-//! of the parley, each with its goal and its terms, or the wait of the parley for its kurultai; or an open ask with no
-//! parley, the ask view. Also the last answer of its agent, a kurultai or khan, as the aside of the ask that it
+//! of the parley, each with its goal and its terms, or the wait of the parley for its envoy; or an open ask with no
+//! parley, the ask view. Also the last answer of its agent, an envoy or khan, as the aside of the ask that it
 //! answers, the rows of the view that show, and the keys that answer it: an answer, `ok` to the read-back included,
 //! goes into the store, `?` and `A` go to the agent, and `enter` on the contract opens the new screen. Also the
 //! selected link among the links of the view, whose note `enter` opens, and the open and the close of the view.
@@ -22,10 +22,10 @@ pub const OWN_WORDS: &str = "your own words";
 /// The label of an answer in own words whose text gives no label.
 const OWN_LABEL: &str = "own words";
 
-/// The key that asks the kurultai for the page of its open asks.
+/// The key that asks the envoy for the page of its open asks.
 const ARTIFACT: char = 'A';
 
-/// The key that asks the kurultai to explain its question.
+/// The key that asks the envoy to explain its question.
 const EXPLAIN: char = '?';
 
 /// The key that opens the draft of a correction on the read-back.
@@ -38,7 +38,7 @@ pub struct Said {
     pub text: String,
 }
 
-/// The state of the watch of the agent of the parley view: a kurultai, or the khan of an ask.
+/// The state of the watch of the agent of the parley view: an envoy, or the khan of an ask.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ParleyState {
     /// The reply of the watch has not come.
@@ -51,7 +51,7 @@ pub enum ParleyState {
     Ended(String),
 }
 
-/// The room of the body of the parley view, where the kurultai draws: its columns and its rows.
+/// The room of the body of the parley view, where the envoy draws: its columns and its rows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ViewSize {
     pub columns: u16,
@@ -59,7 +59,7 @@ pub struct ViewSize {
 }
 
 impl ViewSize {
-    /// The line that tells the kurultai the room of the view: `view: <columns>x<rows>`.
+    /// The line that tells the envoy the room of the view: `view: <columns>x<rows>`.
     pub fn line(self) -> String {
         format!("view: {}x{}", self.columns, self.rows)
     }
@@ -86,7 +86,7 @@ pub fn own_label(text: &str) -> String {
     }
 }
 
-/// The answer that the parley view sent, until the next answer of the kurultai.
+/// The answer that the parley view sent, until the next answer of the envoy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sent {
     /// The key of an option.
@@ -119,12 +119,12 @@ impl Sent {
     }
 }
 
-/// A key of the parley view that asks the kurultai for an answer that is not an answer to its ask.
+/// A key of the parley view that asks the envoy for an answer that is not an answer to its ask.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asked {
-    /// `?`, which asks the kurultai to explain its question.
+    /// `?`, which asks the envoy to explain its question.
     Explain,
-    /// `A`, which asks the kurultai for the page of its open asks.
+    /// `A`, which asks the envoy for the page of its open asks.
     Page,
 }
 
@@ -146,11 +146,11 @@ pub struct Took {
 
 /// What a key does in the parley view while its agent waits.
 enum Answer {
-    /// Sends this text to the kurultai, and keeps this answer as sent.
+    /// Sends this text to the envoy, and keeps this answer as sent.
     Send(String, Sent),
     /// Writes this answer of this ask into the store, and keeps this answer as sent.
     Store(AskRef, AnswerPick, Sent),
-    /// Opens a draft for this ask or this kurultai, with this text.
+    /// Opens a draft for this ask or this envoy, with this text.
     Draft(To, String),
     /// Nothing.
     Nothing,
@@ -167,7 +167,7 @@ fn link(text: &str) -> Option<String> {
     })
 }
 
-/// The aside of a parley view: the text of the last answer of the kurultai, and the key of the view, a `?` or an `A`,
+/// The aside of a parley view: the text of the last answer of the envoy, and the key of the view, a `?` or an `A`,
 /// that it answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Aside {
@@ -197,7 +197,7 @@ pub enum ViewStage<'a> {
 /// The parley view, which is the ask view on an ask with no parley.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParleyView {
-    /// The handle of its agent: the kurultai of its parley, or the khan of its ask. None for a contract that home
+    /// The handle of its agent: the envoy of its parley, or the khan of its ask. None for a contract that home
     /// opened, and for an ask that no khan of home asks.
     pub agent: Option<String>,
     /// The work item that it opened with: the slug, the typed text or the todo of the start, or the work item of the
@@ -205,11 +205,11 @@ pub struct ParleyView {
     pub work: String,
     pub subject: Subject,
     pub state: ParleyState,
-    /// The last answer of the kurultai.
+    /// The last answer of the envoy.
     pub aside: Option<Aside>,
     /// The entry of the last answer that the view took.
     shown: Option<Id>,
-    /// The answer that the view sent since the last answer of the kurultai, until a send fails.
+    /// The answer that the view sent since the last answer of the envoy, until a send fails.
     pub sent: Option<Sent>,
     /// Whether the last send waits for its turn: from the send until a busy line, a new answer, the failure of the send
     /// or the end of the watch.
@@ -436,15 +436,15 @@ impl ParleyView {
 }
 
 impl Model {
-    /// `enter` or `t` on the kurultai `handle` of home: shows the parley view of its parley, with `title` on its top
-    /// line, and gives the kurultai to watch.
-    pub(super) fn show_kurultai(&mut self, handle: String, title: String) -> Open {
-        let slug = self.kurultai_slug(&handle).unwrap_or_default().to_owned();
+    /// `enter` or `t` on the envoy `handle` of home: shows the parley view of its parley, with `title` on its top
+    /// line, and gives the envoy to watch.
+    pub(super) fn show_envoy(&mut self, handle: String, title: String) -> Open {
+        let slug = self.envoy_slug(&handle).unwrap_or_default().to_owned();
         self.show_parley(handle, slug, title)
     }
 
-    /// Shows the parley view of the kurultai `handle`, of the parley `slug`, with `title` on its top line, and gives the
-    /// kurultai to watch.
+    /// Shows the parley view of the envoy `handle`, of the parley `slug`, with `title` on its top line, and gives the
+    /// envoy to watch.
     pub(super) fn show_parley(&mut self, handle: String, slug: String, title: String) -> Open {
         let parley = self.parley(&slug).cloned();
         let subject = Subject::Parley { slug, parley: None };
@@ -482,7 +482,7 @@ impl Model {
         true
     }
 
-    /// Takes the state of the watch of the kurultai of the parley view, and its answers in entry order, and gives what
+    /// Takes the state of the watch of the envoy of the parley view, and its answers in entry order, and gives what
     /// it took, or nothing when the view is not open. It takes the last answer of the reply of the watch, and then a new
     /// last answer only while the agent waits. That answer is the aside of the view, with the key of a `?` or an `A`
     /// that it answers. On a question and while the parley waits, a new answer scrolls the view to its last rows, and a
@@ -679,14 +679,14 @@ fn read_back_answer(slug: &str, parley: Option<&Parley>, key: char) -> Answer {
     }
 }
 
-/// What `key` does while the parley waits: `?` and `A` send, `a` opens an empty draft to `kurultai`, another letter
+/// What `key` does while the parley waits: `?` and `A` send, `a` opens an empty draft to `envoy`, another letter
 /// opens a draft with that letter, and another character does nothing.
-fn waiting_answer(kurultai: Recipient, key: char) -> Answer {
+fn waiting_answer(envoy: Recipient, key: char) -> Answer {
     match key {
         EXPLAIN => Answer::Send(EXPLAIN.to_string(), Sent::Asked(Asked::Explain)),
         ARTIFACT => Answer::Send(ARTIFACT.to_string(), Sent::Asked(Asked::Page)),
-        'a' => Answer::Draft(To::Answer(kurultai), String::new()),
-        key if key.is_ascii_alphabetic() => Answer::Draft(To::Answer(kurultai), key.to_string()),
+        'a' => Answer::Draft(To::Answer(envoy), String::new()),
+        key if key.is_ascii_alphabetic() => Answer::Draft(To::Answer(envoy), key.to_string()),
         _ => Answer::Nothing,
     }
 }

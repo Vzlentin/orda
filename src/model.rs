@@ -323,7 +323,7 @@ pub enum Open {
     Map(String),
     /// The view of this agent.
     Agent(Target),
-    /// The parley view of the agent with this handle, a kurultai or the khan of an ask, which watches it.
+    /// The parley view of the agent with this handle, an envoy or the khan of an ask, which watches it.
     Parley(String),
     /// The new screen on the contract with this slug.
     Contract(String),
@@ -485,7 +485,7 @@ impl Role {
     pub fn agent(self) -> &'static str {
         match self {
             Role::Khan => "khan",
-            Role::Parley => "kurultai",
+            Role::Parley => "envoy",
         }
     }
 }
@@ -532,7 +532,7 @@ pub enum AgentPlace {
     State,
 }
 
-/// A line of home for an agent under the project agent: khan or a kurultai.
+/// A line of home for an agent under the project agent: khan or an envoy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Agent {
     /// The ID of its node in the tree.
@@ -545,9 +545,9 @@ pub struct Agent {
     /// Its todos, in ID order.
     pub todos: Vec<Task>,
     /// Since when it works on its work item, in epoch milliseconds: for khan, the time of the first user message of its
-    /// conversation. Nothing for a kurultai, and for a khan whose view does not start its transcript.
+    /// conversation. Nothing for an envoy, and for a khan whose view does not start its transcript.
     pub since: Option<u64>,
-    /// The ID of the conversation of khan, which asks its asks of the store: nothing for a kurultai, and for a khan
+    /// The ID of the conversation of khan, which asks its asks of the store: nothing for an envoy, and for a khan
     /// whose watch failed.
     pub conversation: Option<String>,
 }
@@ -557,7 +557,7 @@ pub struct Agent {
 pub struct Watch {
     /// The agents, in tree order.
     pub agents: Vec<Agent>,
-    /// The kurultai nodes under the project agent, in any state.
+    /// The envoy nodes under the project agent, in any state.
     pub parleys: Vec<ParleyNode>,
     /// The protocol number of the host, from the `hello` of the watch.
     pub version: u64,
@@ -565,7 +565,7 @@ pub struct Watch {
     pub live: usize,
 }
 
-/// An agent node under the project agent, which can be a kurultai: its ID in the tree, the slug of the parley that it
+/// An agent node under the project agent, which can be an envoy: its ID in the tree, the slug of the parley that it
 /// serves, none when it serves another thing, its state as an agent of home, none once it ended, whether each of its
 /// todos is done or dropped, and its todos.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -598,10 +598,10 @@ pub struct Model {
     agents: Vec<Agent>,
     /// The open asks of the store with no parley that no run asks.
     asks: Vec<LoneAsk>,
-    /// The kurultais that Orda stopped at their contract.
+    /// The envoys that Orda stopped at their contract.
     stopped: Vec<String>,
-    /// The slug of the new parley of each kurultai that Orda started, by the name of its project, then by its handle.
-    /// A kurultai of a new parley serves its spawner, so the tree does not give its parley.
+    /// The slug of the new parley of each envoy that Orda started, by the name of its project, then by its handle.
+    /// An envoy of a new parley serves its spawner, so the tree does not give its parley.
     started_parleys: HashMap<String, HashMap<String, String>>,
     /// The end of a contract of home, or the stop of an agent of the agent view or of the map, that waits for the
     /// confirm.
@@ -833,7 +833,7 @@ impl Model {
     /// gives what to read for it. On a map, it goes down to the level under the selected try, or opens the agent under
     /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
     /// a run, it goes down into the workflow of the box of the cursor, or adds the workflow of the list of `+` to the
-    /// chain and gives the change of its script. An open parley of home with no agent gives the start of a kurultai that
+    /// chain and gives the change of its script. An open parley of home with no agent gives the start of an envoy that
     /// takes it. A contract of home opens its contract screen, with no agent, and gives nothing. An ask of home opens the
     /// ask view, and gives its khan to watch. A draft and a sent message of home open the thread view, an open rule of
     /// home the rules of the knowledge screen on it with the read of the notes, the vault line the list of the notes
@@ -851,7 +851,7 @@ impl Model {
                 Opens::Agent(agent) => {
                     return Some(match agent.role {
                         Role::Khan => self.show_agent(AgentView::khan(agent)),
-                        Role::Parley => self.show_kurultai(agent.id.clone(), agent.title.clone()),
+                        Role::Parley => self.show_envoy(agent.id.clone(), agent.title.clone()),
                     });
                 }
                 Opens::Parley(parley) => {
@@ -985,7 +985,7 @@ impl Model {
         changed
     }
 
-    /// Takes the state of the watch of the tree, with the cursor of home on its line, and gives the kurultais to stop, as
+    /// Takes the state of the watch of the tree, with the cursor of home on its line, and gives the envoys to stop, as
     /// `derive` says.
     pub fn set_host(&mut self, host: Host) -> Vec<String> {
         self.keep_cursor();

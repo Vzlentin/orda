@@ -300,7 +300,7 @@ impl Columns {
 /// The place of a run that `R` starts, until a read has it.
 const STARTING: &str = "starting…";
 
-/// The place of an open parley that no kurultai asks, and of an ask that no khan of home asks.
+/// The place of an open parley that no envoy asks, and of an ask that no khan of home asks.
 pub(super) const NO_AGENT: &str = "no agent";
 
 /// Where an ask with no parley is: `khan` when a khan of home asks it, else `no agent`.
@@ -313,7 +313,7 @@ pub(super) fn ask_place(ask: &LoneAsk) -> &'static str {
 
 /// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, for a
 /// run that starts and for a contract, else the color of the mark of the line. A contract is at `contract · ` and its
-/// place, the place alone in its short form, an open parley that no kurultai asks at `no agent`, and an ask with no
+/// place, the place alone in its short form, an open parley that no envoy asks at `no agent`, and an ask with no
 /// parley at `khan` or `no agent`. A work item is at its stage, `inbox` or `ready`, in both forms. An open
 /// rule and a line of the host are nowhere. A held action is at the name of the rule that it breaks, else at its
 /// reason, a draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its short

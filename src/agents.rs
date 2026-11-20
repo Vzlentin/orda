@@ -18,8 +18,8 @@ use crate::watch::{self, Outbox, Report, Watcher};
 /// The name of the khan child.
 pub const KHAN: &str = "khan";
 
-/// The start of the name of a kurultai child that Orda spawns, before the slug of its parley.
-pub const KURULTAI: &str = "kurultai: ";
+/// The start of the name of an envoy child that Orda spawns, before the slug of its parley.
+pub const ENVOY: &str = "envoy: ";
 
 /// The start of the ID of the node of a workflow run.
 const RUN: &str = "task:wf:";
@@ -159,7 +159,7 @@ fn served_slug(node: &Node) -> Option<&str> {
 }
 
 /// The lines of khan of `tree`, in tree order, with the work items and their starts of `tasks` by node ID. The model
-/// makes the lines of the kurultais from their nodes and the store.
+/// makes the lines of the envoys from their nodes and the store.
 pub fn lines(tree: &Tree, tasks: &HashMap<String, Work>) -> Vec<Agent> {
     tree.nodes()
         .iter()
@@ -168,7 +168,7 @@ pub fn lines(tree: &Tree, tasks: &HashMap<String, Work>) -> Vec<Agent> {
         .collect()
 }
 
-/// The agent nodes under the project agent of `tree` but khan, which can be kurultais, in any state, each with the slug
+/// The agent nodes under the project agent of `tree` but khan, which can be envoys, in any state, each with the slug
 /// of the parley that it serves, its state and its todos. The model finds the parley of a node that serves its spawner.
 pub fn parleys(tree: &Tree) -> Vec<ParleyNode> {
     tree.nodes()

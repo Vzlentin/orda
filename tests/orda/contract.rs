@@ -26,7 +26,7 @@ use crate::support::{
 
 /// The app on the project `orda`, with a host whose store has the parleys of the fixtures of `contract`: the contracts
 /// `levels-and-shades`, `orda-agents-a-todo-and-a-view`, whose slug the running khan of the runs of `contract` serves,
-/// and `the-map-of-a-run`, whose slug its done ship serves, and the open parley `fix-the-map` with no kurultai. Its
+/// and `the-map-of-a-run`, whose slug its done ship serves, and the open parley `fix-the-map` with no envoy. Its
 /// runs are those of the fixtures of `workflows`. It waits until the store and the runs came.
 fn start_with(sandbox: &Sandbox, workflows: &str) -> (Served, App) {
     let repo = sandbox.dir("orda");
@@ -590,7 +590,7 @@ fn a_contract_comes_before_the_other_lines_that_need_you() {
 }
 
 #[test]
-fn enter_on_an_open_parley_with_no_agent_takes_it_and_spawns_a_kurultai_that_serves_it() {
+fn enter_on_an_open_parley_with_no_agent_takes_it_and_spawns_an_envoy_that_serves_it() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
     presses(
@@ -612,7 +612,7 @@ fn enter_on_an_open_parley_with_no_agent_takes_it_and_spawns_a_kurultai_that_ser
     assert_eq!(requests[0]["caller"], "orda");
     assert_eq!(requests[0]["slug"], "fix-the-map");
     assert_eq!(requests[1]["type"], "spawn");
-    assert_eq!(requests[1]["name"], "kurultai: fix-the-map");
+    assert_eq!(requests[1]["name"], "envoy: fix-the-map");
     assert_eq!(requests[1]["serves"], json!({ "parley": "fix-the-map" }));
     // The task has the slug and the room of the view, and no question.
     let prompt = requests[1]["prompt"].as_str().unwrap();

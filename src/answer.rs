@@ -1,6 +1,6 @@
-//! The answers of Orda: the watch of the agent of the parley view, a kurultai or the khan of an ask, on a thread that
+//! The answers of Orda: the watch of the agent of the parley view, an envoy or the khan of an ask, on a thread that
 //! follows it until the view closes, and the send of an answer, the write of an answer to an ask of the store and the
-//! stop of a kurultai whose parley is no longer open, which the queue sends, so that no request blocks a key or a draw.
+//! stop of an envoy whose parley is no longer open, which the queue sends, so that no request blocks a key or a draw.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
@@ -15,8 +15,8 @@ use crate::model::parley::{ParleyState, Said};
 use crate::model::reply::{Recipient, Reply};
 use crate::workflows;
 
-/// The error of a kurultai whose child ended.
-const STOPPED: &str = "The kurultai stopped";
+/// The error of an envoy whose child ended.
+const STOPPED: &str = "The envoy stopped";
 
 /// What the watch of a parley says: the state of its agent, and its answers in entry order.
 #[derive(Debug)]
@@ -46,7 +46,7 @@ impl Listener {
     }
 }
 
-/// The state of the kurultai of a child in `state`. A state that Orda does not know reads as idle.
+/// The state of the envoy of a child in `state`. A state that Orda does not know reads as idle.
 fn state(state: ChildState) -> ParleyState {
     match state {
         ChildState::Busy => ParleyState::Busy,
@@ -161,7 +161,7 @@ pub fn answer<M: From<Unsent>>(
     }
 }
 
-/// Stops the kurultai `handle` on the host of `project` as the project agent, which spawned it, and waits for its reply.
+/// Stops the envoy `handle` on the host of `project` as the project agent, which spawned it, and waits for its reply.
 /// It sends the error to `sender` when the stop fails.
 pub fn stop<M: From<Noted>>(env: &Env, project: String, handle: &str, sender: &Sender<M>) {
     let stopped = host::project_agent(env, &project).and_then(|caller| {

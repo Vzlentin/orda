@@ -1,5 +1,5 @@
 //! The app: its start, the update of its model by an event, the keys held while a map reads, the reads of the runs, the
-//! watches of the tree and of the store, the watch of the agent of the parley view, and the stop of the kurultais that
+//! watches of the tree and of the store, the watch of the agent of the parley view, and the stop of the envoys that
 //! the model gives. Also the requests, answers and writes that it gives to the queue, the reads of the vault, and the
 //! temporary folder of the map before a run. The editor is in `editor`.
 
@@ -67,7 +67,7 @@ pub enum Message {
     Look(Looked),
     /// A note for the key line, such as the error of an `o` or of an editor.
     Note(Noted),
-    /// What the watch of the kurultai of the parley view says.
+    /// What the watch of the envoy of the parley view says.
     Heard(Heard),
     /// The failure of the send of an answer.
     Unsent(Unsent),
@@ -233,7 +233,7 @@ impl Watches {
 }
 
 /// The model, the environment that its reads use, the thread that reads the runs, the threads that watch the tree and
-/// the store of the selected project, the thread that watches the kurultai of the parley view, and the temporary folder of the map
+/// the store of the selected project, the thread that watches the envoy of the parley view, and the temporary folder of the map
 /// before a run that shows, with the threads that use such folders.
 #[derive(Debug)]
 pub struct App {
@@ -312,7 +312,7 @@ impl App {
     /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
     /// the project asks for a read of its runs, watches its tree and its store, and makes its folder. `enter` on a run reads its map on a thread,
     /// `l` on a map and `enter` on a call line of a log read a log on a thread,
-    /// `enter` on an agent looks at it on a thread, and `enter` or `t` on a kurultai watches it on a thread until its
+    /// `enter` on an agent looks at it on a thread, and `enter` or `t` on an envoy watches it on a thread until its
     /// view closes. `o` opens an agent in Pi on a thread, and an answer is sent, or written into the store, on the
     /// thread of the queue. `n` reads the workflows of the new screen on a thread. `enter` there starts its agent, or reads the map before a run
     /// of its workflow, on a thread. `R` on that map starts the run on a thread, `enter` in its list of `+` and `-`
@@ -525,7 +525,7 @@ impl App {
             .map(|(_, folder)| folder)
     }
 
-    /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of a kurultai, the read of
+    /// Starts the read of what `open` opens: the map of a run, the look at an agent, the watch of an envoy, the read of
     /// a thread, also for the source of a rule, the resume of a run, which asks the reader to read the runs again when
     /// it succeeds, or the start of an agent, which first starts the host when none runs. The new screen on a
     /// contract reads the workflows on a thread. The script of a chain goes into the folder of its map, the names of
@@ -839,7 +839,7 @@ impl App {
         }
     }
 
-    /// Takes what the watch of the kurultai of the parley view says, when it is of the watch that runs, and gives
+    /// Takes what the watch of the envoy of the parley view says, when it is of the watch that runs, and gives
     /// whether it took it. The link of an answer to `A` opens.
     fn heard(&mut self, heard: Heard) -> bool {
         if !self
@@ -859,7 +859,7 @@ impl App {
         true
     }
 
-    /// Stops each kurultai of `handles` on the thread of the queue.
+    /// Stops each envoy of `handles` on the thread of the queue.
     fn stop(&self, handles: Vec<String>) {
         for handle in handles {
             let project = self.model.project().name.clone();
@@ -888,7 +888,7 @@ impl App {
     /// Takes the end of a start, and gives whether it is of the selected project. A start that succeeded while no watch
     /// of the tree or of the store runs starts that watch again at once, so that its agent shows without the wait before
     /// the next try.
-    /// A kurultai that started is watched for its view.
+    /// An envoy that started is watched for its view.
     fn started(&mut self, started: Started) -> bool {
         let ok = started.begun.is_ok();
         let open = self.model.started(&started.project, started.begun);
@@ -917,7 +917,7 @@ impl App {
 
     /// Takes `report` when it is of the watcher of the selected project, and gives whether it took it. The runs are read
     /// on the timer only while no watch runs. Each report of the agents reads the agent of the agent view and the page of
-    /// the log view again. A kurultai whose parley is at its contract stops, as `derive` says.
+    /// the log view again. An envoy whose parley is at its contract stops, as `derive` says.
     fn take(&mut self, report: Report<Update>) -> bool {
         let Some(update) = self.watches.tree.take(report) else {
             return false;
@@ -942,7 +942,7 @@ impl App {
     }
 
     /// Takes `report` when it is of the watcher of the store of the selected project, and gives whether it took it. Each
-    /// watched store writes `rules.md`, and the writer changes only a file whose text differs. A kurultai whose parley
+    /// watched store writes `rules.md`, and the writer changes only a file whose text differs. An envoy whose parley
     /// came to its contract stops, as `derive` says.
     fn take_store(&mut self, report: Report<Link<Store>>) -> bool {
         let Some(store) = self.watches.store.take(report) else {

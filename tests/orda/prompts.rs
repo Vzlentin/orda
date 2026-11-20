@@ -1,4 +1,4 @@
-//! The tests of the prompts of `.workflows/prompts/`: the kurultai prompt `kurultai.md` and the khan prompt `khan.md`.
+//! The tests of the prompts of `.workflows/prompts/`: the envoy prompt `envoy.md` and the khan prompt `khan.md`.
 
 use std::fs;
 
@@ -91,8 +91,8 @@ fn the_khan_prompt_ends_a_contract_once_its_runs_are_on_main() {
 }
 
 #[test]
-fn the_kurultai_prompt_takes_an_existing_parley_before_anything_else() {
-    let text = prompt("kurultai.md");
+fn the_envoy_prompt_takes_an_existing_parley_before_anything_else() {
+    let text = prompt("envoy.md");
     let intro = &text[..text.find("\n## ").unwrap()];
 
     assert!(
@@ -104,8 +104,8 @@ fn the_kurultai_prompt_takes_an_existing_parley_before_anything_else() {
 }
 
 #[test]
-fn the_kurultai_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
-    let page = section("kurultai.md", "The page");
+fn the_envoy_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
+    let page = section("envoy.md", "The page");
 
     let serve = page.find("harness inspect").unwrap();
     let load = page.find("GET").unwrap();
@@ -116,8 +116,8 @@ fn the_kurultai_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
 }
 
 #[test]
-fn the_kurultai_prompt_has_the_page_write_the_answers_of_the_user() {
-    let page = section("kurultai.md", "The page");
+fn the_envoy_prompt_has_the_page_write_the_answers_of_the_user() {
+    let page = section("envoy.md", "The page");
 
     let write = page.find("harness page").unwrap();
     let read = page.find("readAsks()").unwrap();
@@ -126,7 +126,7 @@ fn the_kurultai_prompt_has_the_page_write_the_answers_of_the_user() {
     assert!(read < send && send < write && write < answer, "{page}");
     assert!(page.contains("no answer line goes through you"), "{page}");
 
-    let rules = section("kurultai.md", "Rules");
+    let rules = section("envoy.md", "Rules");
     assert!(
         rules.contains(
             "Orda, or the page of `A`, writes the answers of the user into the store, as the user."
@@ -136,8 +136,8 @@ fn the_kurultai_prompt_has_the_page_write_the_answers_of_the_user() {
 }
 
 #[test]
-fn the_kurultai_prompt_stops_the_server_that_it_started_at_the_contract() {
-    let contract = section("kurultai.md", "The contract");
+fn the_envoy_prompt_stops_the_server_that_it_started_at_the_contract() {
+    let contract = section("envoy.md", "The contract");
 
     assert!(contract.contains("When you started `harness inspect`"));
     assert!(contract.contains("kill <pid>"));
@@ -146,8 +146,8 @@ fn the_kurultai_prompt_stops_the_server_that_it_started_at_the_contract() {
 }
 
 #[test]
-fn the_kurultai_prompt_keeps_the_goal_and_the_title_and_never_writes_an_answer_of_the_user() {
-    let rules = section("kurultai.md", "Rules");
+fn the_envoy_prompt_keeps_the_goal_and_the_title_and_never_writes_an_answer_of_the_user() {
+    let rules = section("envoy.md", "Rules");
 
     assert!(rules.contains(
         "Never write an answer of the user yourself, except his correction at the read-back"
@@ -159,8 +159,8 @@ fn the_kurultai_prompt_keeps_the_goal_and_the_title_and_never_writes_an_answer_o
 }
 
 #[test]
-fn the_kurultai_prompt_writes_a_correction_on_the_ask_of_its_decision_and_asks_no_new_round() {
-    let rules = section("kurultai.md", "Rules");
+fn the_envoy_prompt_writes_a_correction_on_the_ask_of_its_decision_and_asks_no_new_round() {
+    let rules = section("envoy.md", "Rules");
 
     assert!(
         rules.contains("Never ask that decision again in a new round"),
@@ -182,8 +182,8 @@ fn the_kurultai_prompt_writes_a_correction_on_the_ask_of_its_decision_and_asks_n
 }
 
 #[test]
-fn the_kurultai_prompt_writes_the_new_goal_after_the_answer_to_the_goal_ask() {
-    let rules = section("kurultai.md", "Rules");
+fn the_envoy_prompt_writes_the_new_goal_after_the_answer_to_the_goal_ask() {
+    let rules = section("envoy.md", "Rules");
 
     assert!(
         rules.contains("When his answer to the goal ask is `b`, or his own words that change the goal, write the new goal with the `goal` field of your next `round`"),
@@ -196,18 +196,18 @@ fn the_kurultai_prompt_writes_the_new_goal_after_the_answer_to_the_goal_ask() {
 }
 
 #[test]
-fn the_kurultai_prompt_holds_its_stop_with_a_todo_while_its_server_runs() {
-    let rules = section("kurultai.md", "Rules");
+fn the_envoy_prompt_holds_its_stop_with_a_todo_while_its_server_runs() {
+    let rules = section("envoy.md", "Rules");
     assert!(!rules.contains("needs no todo of its own"), "{rules}");
 
-    let page = section("kurultai.md", "The page");
+    let page = section("envoy.md", "The page");
     let start = page.find("nohup harness inspect").unwrap();
     let todo = page
         .find("add the todo `Stop harness inspect <pid>`")
         .unwrap();
     assert!(start < todo, "{page}");
 
-    let contract = section("kurultai.md", "The contract");
+    let contract = section("envoy.md", "The contract");
     let kill = contract.find("kill <pid>").unwrap();
     let done = contract
         .find("set the todo `Stop harness inspect <pid>` to `done`")
@@ -223,8 +223,8 @@ fn the_kurultai_prompt_holds_its_stop_with_a_todo_while_its_server_runs() {
 }
 
 #[test]
-fn the_kurultai_prompt_explains_on_a_question_mark_and_asks_the_same_ask_again() {
-    let answers = section("kurultai.md", "The answers");
+fn the_envoy_prompt_explains_on_a_question_mark_and_asks_the_same_ask_again() {
+    let answers = section("envoy.md", "The answers");
 
     assert!(answers.contains("`?<n>` or `?`: explain"), "{answers}");
     assert!(

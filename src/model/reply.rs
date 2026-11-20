@@ -97,7 +97,7 @@ impl Draft {
 }
 
 /// What `enter` on the draft line or `y` on a confirm gives: an answer to send, the answer of the user to an ask of the
-/// store for the kurultai `to`, what to open, such as the write of the model of a role or the land of a run, a change
+/// store for the envoy `to`, what to open, such as the write of the model of a role or the land of a run, a change
 /// of the store, or the note of the vault of a link of the parley view, by its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Submit {
@@ -153,7 +153,7 @@ impl Model {
     /// `set_role`), the edit field of a rule gives its change (see `submit_rule`), the edit field of a new person its
     /// `person add`, and the edit field of a topic its `thread add` (see `submit_thread`), and the field of a message
     /// its `message log`. A draft in the parley view marks the answer as sent in your own words, and makes the agent
-    /// busy: the draft of an ask gives its write (see `submit_own`), and another draft goes to the kurultai, and ends
+    /// busy: the draft of an ask gives its write (see `submit_own`), and another draft goes to the envoy, and ends
     /// with the line of `size`, the room of the view. With no draft, it is `enter` in the parley view (see
     /// `parley_enter`).
     pub fn submit(&mut self, size: ViewSize) -> Option<Submit> {

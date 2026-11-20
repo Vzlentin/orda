@@ -122,14 +122,14 @@ fn a_state_that_orda_does_not_know_reads_as_idle_or_open() {
     );
 }
 
-fn kurultai_node(state: &str) -> Node {
+fn envoy_node(state: &str) -> Node {
     serde_json::from_value(json!({
-        "id": "c0ffee02", "parent": "agent", "name": "kurultai: levels-and-shades", "kind": "agent", "serves": { "kind": "parley", "slug": "levels-and-shades" }, "state": state, "todos": []
+        "id": "c0ffee02", "parent": "agent", "name": "envoy: levels-and-shades", "kind": "agent", "serves": { "kind": "parley", "slug": "levels-and-shades" }, "state": state, "todos": []
     }))
     .unwrap()
 }
 
-/// The kurultai nodes of a tree with `node`.
+/// The envoy nodes of a tree with `node`.
 fn parley_nodes(node: Node) -> Vec<ParleyNode> {
     let mut tree = Tree::default();
     tree.apply(TreeEvent::Nodes { nodes: vec![node] });
@@ -137,8 +137,8 @@ fn parley_nodes(node: Node) -> Vec<ParleyNode> {
 }
 
 #[test]
-fn a_kurultai_node_has_the_slug_of_its_parley_its_state_and_its_todos() {
-    let mut node = kurultai_node("error");
+fn an_envoy_node_has_the_slug_of_its_parley_its_state_and_its_todos() {
+    let mut node = envoy_node("error");
     node.todos = serde_json::from_value(json!([
         { "id": 1, "text": "Save to the vault: ask 1", "state": "done" },
         { "id": 2, "text": "Save to the vault: ask 2", "state": "doing" },
@@ -172,9 +172,9 @@ fn a_kurultai_node_has_the_slug_of_its_parley_its_state_and_its_todos() {
         [Mark::EndedWell, Mark::AtWork, Mark::Open]
     );
     assert!(!nodes[0].settled);
-    assert_eq!(parley_nodes(kurultai_node("ended"))[0].state, None);
+    assert_eq!(parley_nodes(envoy_node("ended"))[0].state, None);
 
-    let mut node = kurultai_node("idle");
+    let mut node = envoy_node("idle");
     node.todos = serde_json::from_value(json!([
         { "id": 1, "text": "Save to the vault: ask 1", "state": "done" },
         { "id": 2, "text": "Save to the vault: ask 2", "state": "dropped" }
@@ -183,22 +183,22 @@ fn a_kurultai_node_has_the_slug_of_its_parley_its_state_and_its_todos() {
     assert!(parley_nodes(node)[0].settled);
 }
 
-/// A model on the project `orda` with the kurultai `c0ffee02` of the parley `levels-and-shades` idle on its tree, and
+/// A model on the project `orda` with the envoy `c0ffee02` of the parley `levels-and-shades` idle on its tree, and
 /// `todos` on its list.
-fn kurultai_model(todos: serde_json::Value) -> Model {
+fn envoy_model(todos: serde_json::Value) -> Model {
     let project = Project {
         name: "orda".to_owned(),
         dir: "/tmp/orda".into(),
     };
     let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
-    let stops = model.set_host(kurultai_tree(todos));
+    let stops = model.set_host(envoy_tree(todos));
     assert!(stops.is_empty());
     model
 }
 
-/// The watch of a tree with the kurultai `c0ffee02` of the parley `levels-and-shades` idle, with `todos` on its list.
-fn kurultai_tree(todos: serde_json::Value) -> HostState {
-    let mut node = kurultai_node("idle");
+/// The watch of a tree with the envoy `c0ffee02` of the parley `levels-and-shades` idle, with `todos` on its list.
+fn envoy_tree(todos: serde_json::Value) -> HostState {
+    let mut node = envoy_node("idle");
     node.todos = serde_json::from_value(todos).unwrap();
 
     HostState::Watched(Watch {
@@ -251,8 +251,8 @@ fn parley_store(status: &str, states: &[&str], read_back: Option<&str>) -> Store
 }
 
 #[test]
-fn a_kurultai_has_the_title_of_its_parley_and_its_first_open_ask_with_options_or_the_read_back() {
-    let mut model = kurultai_model(json!([]));
+fn an_envoy_has_the_title_of_its_parley_and_its_first_open_ask_with_options_or_the_read_back() {
+    let mut model = envoy_model(json!([]));
     assert_eq!(model.agents()[0].title, "levels-and-shades");
 
     model.set_store(Link::Watched(parley_store(
@@ -276,8 +276,8 @@ fn a_kurultai_has_the_title_of_its_parley_and_its_first_open_ask_with_options_or
 }
 
 #[test]
-fn a_kurultai_has_its_slug_and_its_state_until_the_store_has_its_parley() {
-    let mut model = kurultai_model(json!([]));
+fn an_envoy_has_its_slug_and_its_state_until_the_store_has_its_parley() {
+    let mut model = envoy_model(json!([]));
     let line = &model.agents()[0];
 
     assert_eq!(line.role, Role::Parley);
@@ -286,9 +286,9 @@ fn a_kurultai_has_its_slug_and_its_state_until_the_store_has_its_parley() {
         ("levels-and-shades", AgentState::Idle, &AgentPlace::State)
     );
 
-    let mut ended = kurultai_tree(json!([]));
+    let mut ended = envoy_tree(json!([]));
     if let HostState::Watched(watch) = &mut ended {
-        watch.parleys = parley_nodes(kurultai_node("ended"));
+        watch.parleys = parley_nodes(envoy_node("ended"));
     }
     model.set_host(ended);
     assert!(model.agents().is_empty());
@@ -316,7 +316,7 @@ fn served_model(name: &str, serves: serde_json::Value) -> Model {
     model
 }
 
-/// The slugs of the open parleys of `model` that no kurultai asks, which home shows at `no agent`.
+/// The slugs of the open parleys of `model` that no envoy asks, which home shows at `no agent`.
 fn unasked(model: &Model) -> Vec<&str> {
     model
         .unasked()
@@ -326,7 +326,7 @@ fn unasked(model: &Model) -> Vec<&str> {
 }
 
 #[test]
-fn a_node_that_serves_a_parley_is_its_kurultai_whatever_its_name() {
+fn a_node_that_serves_a_parley_is_its_envoy_whatever_its_name() {
     let mut model = served_model(
         "council",
         json!({ "kind": "parley", "slug": "levels-and-shades" }),
@@ -338,17 +338,17 @@ fn a_node_that_serves_a_parley_is_its_kurultai_whatever_its_name() {
         (line.role, line.title.as_str()),
         (Role::Parley, "Decide the levels and shades")
     );
-    assert_eq!(model.kurultai_slug("c0ffee02"), Some("levels-and-shades"));
+    assert_eq!(model.envoy_slug("c0ffee02"), Some("levels-and-shades"));
     assert!(unasked(&model).is_empty());
 }
 
 #[test]
-fn a_kurultai_name_on_a_node_that_serves_its_spawner_and_that_orda_did_not_start_finds_no_parley() {
-    let mut model = served_model("kurultai: levels-and-shades", json!({ "kind": "spawner" }));
+fn an_envoy_name_on_a_node_that_serves_its_spawner_and_that_orda_did_not_start_finds_no_parley() {
+    let mut model = served_model("envoy: levels-and-shades", json!({ "kind": "spawner" }));
     model.set_store(Link::Watched(parley_store("open", &["open"], None)));
 
     assert!(model.agents().is_empty());
-    assert_eq!(model.kurultai_slug("c0ffee02"), None);
+    assert_eq!(model.envoy_slug("c0ffee02"), None);
     assert_eq!(unasked(&model), ["levels-and-shades"]);
     // Its parley shows with no agent, and no stop goes to the node at the end of the parley.
     let ended = parley_store("done", &["answered"], None);
@@ -356,7 +356,7 @@ fn a_kurultai_name_on_a_node_that_serves_its_spawner_and_that_orda_did_not_start
 }
 
 #[test]
-fn the_kurultai_of_a_new_parley_that_orda_started_is_found_by_its_handle_and_stops_at_done() {
+fn the_envoy_of_a_new_parley_that_orda_started_is_found_by_its_handle_and_stops_at_done() {
     let mut model = served_model("council", json!({ "kind": "spawner" }));
     model.set_store(Link::Watched(parley_store("open", &["open"], None)));
     assert_eq!(unasked(&model), ["levels-and-shades"]);
@@ -375,7 +375,7 @@ fn the_kurultai_of_a_new_parley_that_orda_started_is_found_by_its_handle_and_sto
     };
     model.started("orda", Ok(begun));
 
-    assert_eq!(model.kurultai_slug("c0ffee02"), Some("levels-and-shades"));
+    assert_eq!(model.envoy_slug("c0ffee02"), Some("levels-and-shades"));
     assert_eq!(model.agents()[0].title, "Decide the levels and shades");
     assert!(unasked(&model).is_empty());
     let ended = parley_store("done", &["answered"], None);
@@ -385,7 +385,7 @@ fn the_kurultai_of_a_new_parley_that_orda_started_is_found_by_its_handle_and_sto
 }
 
 #[test]
-fn the_kurultai_of_a_new_parley_is_kept_for_its_project_when_the_user_changes_project_during_the_start()
+fn the_envoy_of_a_new_parley_is_kept_for_its_project_when_the_user_changes_project_during_the_start()
  {
     let projects = ["orda", "other"].map(|name| Project {
         name: name.to_owned(),
@@ -421,21 +421,21 @@ fn the_kurultai_of_a_new_parley_is_kept_for_its_project_when_the_user_changes_pr
     }));
     model.set_store(Link::Watched(parley_store("open", &["open"], None)));
 
-    assert_eq!(model.kurultai_slug("c0ffee02"), Some("levels-and-shades"));
+    assert_eq!(model.envoy_slug("c0ffee02"), Some("levels-and-shades"));
     assert!(unasked(&model).is_empty());
     let ended = parley_store("done", &["answered"], None);
     assert_eq!(model.set_store(Link::Watched(ended)), ["c0ffee02"]);
 }
 
-/// The todos of the kurultai: the todo that saves the answer of the ask 1 of `parley_store`, in `state`. The host adds
+/// The todos of the envoy: the todo that saves the answer of the ask 1 of `parley_store`, in `state`. The host adds
 /// no todo for the read-back.
 fn saves(state: &str) -> serde_json::Value {
     json!([{ "id": 1, "text": "Save to the vault: ask 1", "state": state }])
 }
 
 #[test]
-fn a_contract_takes_the_kurultai_off_home_and_stops_it_once_when_its_todos_are_done() {
-    let mut model = kurultai_model(saves("done"));
+fn a_contract_takes_the_envoy_off_home_and_stops_it_once_when_its_todos_are_done() {
+    let mut model = envoy_model(saves("done"));
     let contract = parley_store("contract", &["answered"], Some("answered"));
 
     assert_eq!(
@@ -444,44 +444,41 @@ fn a_contract_takes_the_kurultai_off_home_and_stops_it_once_when_its_todos_are_d
     );
     assert!(model.agents().is_empty());
     assert!(model.set_store(Link::Watched(contract)).is_empty());
-    assert!(model.set_host(kurultai_tree(saves("done"))).is_empty());
+    assert!(model.set_host(envoy_tree(saves("done"))).is_empty());
 }
 
 #[test]
-fn a_contract_with_an_open_save_todo_stops_the_kurultai_only_once_the_todo_is_done_or_dropped() {
-    let mut model = kurultai_model(saves("open"));
+fn a_contract_with_an_open_save_todo_stops_the_envoy_only_once_the_todo_is_done_or_dropped() {
+    let mut model = envoy_model(saves("open"));
     let contract = parley_store("contract", &["answered"], Some("answered"));
 
     assert!(model.set_store(Link::Watched(contract)).is_empty());
     assert!(model.agents().is_empty());
-    assert!(model.set_host(kurultai_tree(saves("doing"))).is_empty());
-    assert_eq!(
-        model.set_host(kurultai_tree(saves("dropped"))),
-        ["c0ffee02"]
-    );
-    assert!(model.set_host(kurultai_tree(saves("done"))).is_empty());
+    assert!(model.set_host(envoy_tree(saves("doing"))).is_empty());
+    assert_eq!(model.set_host(envoy_tree(saves("dropped"))), ["c0ffee02"]);
+    assert!(model.set_host(envoy_tree(saves("done"))).is_empty());
 }
 
 #[test]
-fn an_open_todo_of_the_kurultai_that_is_not_a_save_holds_its_stop_at_the_contract() {
+fn an_open_todo_of_the_envoy_that_is_not_a_save_holds_its_stop_at_the_contract() {
     let todos = |state: &str| {
         json!([
             { "id": 1, "text": "Save to the vault: ask 1", "state": "done" },
             { "id": 2, "text": "Stop harness inspect 4242", "state": state }
         ])
     };
-    let mut model = kurultai_model(todos("open"));
+    let mut model = envoy_model(todos("open"));
     let contract = parley_store("contract", &["answered"], Some("answered"));
 
     assert!(model.set_store(Link::Watched(contract)).is_empty());
-    assert!(model.set_host(kurultai_tree(todos("doing"))).is_empty());
-    assert_eq!(model.set_host(kurultai_tree(todos("done"))), ["c0ffee02"]);
+    assert!(model.set_host(envoy_tree(todos("doing"))).is_empty());
+    assert_eq!(model.set_host(envoy_tree(todos("done"))), ["c0ffee02"]);
 }
 
 #[test]
-fn a_done_or_dropped_parley_stops_its_kurultai_once_whatever_its_todos_and_gives_it_no_line() {
+fn a_done_or_dropped_parley_stops_its_envoy_once_whatever_its_todos_and_gives_it_no_line() {
     for status in ["done", "dropped"] {
-        let mut model = kurultai_model(saves("open"));
+        let mut model = envoy_model(saves("open"));
         model.set_store(Link::Watched(parley_store("open", &["answered"], None)));
         assert_eq!(model.agents().len(), 1, "{status}");
 
@@ -494,7 +491,7 @@ fn a_done_or_dropped_parley_stops_its_kurultai_once_whatever_its_todos_and_gives
         assert!(model.agents().is_empty(), "{status}");
         assert!(model.set_store(Link::Watched(ended)).is_empty(), "{status}");
         assert!(
-            model.set_host(kurultai_tree(saves("open"))).is_empty(),
+            model.set_host(envoy_tree(saves("open"))).is_empty(),
             "{status}"
         );
         assert!(model.agents().is_empty(), "{status}");
@@ -502,9 +499,9 @@ fn a_done_or_dropped_parley_stops_its_kurultai_once_whatever_its_todos_and_gives
 }
 
 #[test]
-fn a_kurultai_line_never_shows_the_slug_once_the_store_has_its_parley() {
+fn an_envoy_line_never_shows_the_slug_once_the_store_has_its_parley() {
     for status in ["open", "contract", "done", "dropped", "paused"] {
-        let mut model = kurultai_model(saves("open"));
+        let mut model = envoy_model(saves("open"));
         model.set_store(Link::Watched(parley_store(status, &["answered"], None)));
 
         assert!(
@@ -628,7 +625,7 @@ fn the_idle_stage_conversations_of_a_run_are_not_live_agents() {
         { "id": "task:wf:20261110T100001-a1b2c301#1", "parent": "agent", "name": "wf", "kind": "run", "state": "running", "todos": [] },
         { "id": "conversation:41", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/plan", "kind": "agent", "state": "idle", "todos": [] },
         { "id": "conversation:42", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/implement", "kind": "agent", "state": "busy", "todos": [] },
-        { "id": "c0ffee02", "parent": "agent", "name": "kurultai: header", "kind": "agent", "serves": { "kind": "parley", "slug": "header" }, "state": "idle", "todos": [] }
+        { "id": "c0ffee02", "parent": "agent", "name": "envoy: header", "kind": "agent", "serves": { "kind": "parley", "slug": "header" }, "state": "idle", "todos": [] }
     ]))
     .unwrap();
 
@@ -732,7 +729,7 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
 
     host.push(
         "watch-tree", &json!({ "event": { "nodes": [
-            { "id": "0dd5e1f3", "parent": "agent", "name": "kurultai: no-file", "kind": "agent", "serves": { "kind": "parley", "slug": "no-file" }, "state": "busy", "todos": [] },
+            { "id": "0dd5e1f3", "parent": "agent", "name": "envoy: no-file", "kind": "agent", "serves": { "kind": "parley", "slug": "no-file" }, "state": "busy", "todos": [] },
             { "id": "0dd5e1f4", "parent": "agent", "name": "helper", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] }
         ] } })
         .to_string(),

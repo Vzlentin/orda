@@ -1,6 +1,6 @@
 //! The new screen: a work item, typed or picked from the open work items of the store that are not building, and the
-//! agent that starts on it. Also the start of a kurultai that takes an open parley of home, and the end of a start,
-//! which opens the parley view of a kurultai.
+//! agent that starts on it. Also the start of an envoy that takes an open parley of home, and the end of a start,
+//! which opens the parley view of an envoy.
 
 use super::agent::Note;
 use super::contract::Parley;
@@ -206,7 +206,7 @@ impl NewView {
 /// What a start spawns.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Start {
-    /// A kurultai on a new parley: the slug of the parley and its question, the title of its view, and the ID of the
+    /// An envoy on a new parley: the slug of the parley and its question, the title of its view, and the ID of the
     /// work item of the store that it shapes, none for a typed work item, which goes into the store first.
     Parley {
         slug: String,
@@ -214,7 +214,7 @@ pub enum Start {
         title: String,
         item: Option<u64>,
     },
-    /// A kurultai that takes the open parley `slug` of the store, with the title of its view.
+    /// An envoy that takes the open parley `slug` of the store, with the title of its view.
     Take {
         slug: String,
         title: String,
@@ -403,7 +403,7 @@ impl Model {
 
     /// `enter` on the new screen: the start of the selected work item with the selected agent, whatever the focus, or the
     /// map before the run of the selected workflow, or the empty map of `custom`. It gives nothing while a start runs,
-    /// for a typed text with no letter or digit, for a parley with no slug, and for a kurultai on a work item that a
+    /// for a typed text with no letter or digit, for a parley with no slug, and for an envoy on a work item that a
     /// parley shapes.
     pub(super) fn start(&mut self) -> Option<Open> {
         if self.starting.is_some() {
@@ -469,7 +469,7 @@ impl Model {
         Some(Open::Start(start))
     }
 
-    /// `enter` or `t` on an open parley of home that no kurultai asks: the start of a kurultai that takes it. It gives
+    /// `enter` or `t` on an open parley of home that no envoy asks: the start of an envoy that takes it. It gives
     /// nothing while a start runs.
     pub(super) fn take(&mut self, parley: Parley) -> Option<Open> {
         if self.starting.is_some() {
@@ -485,14 +485,14 @@ impl Model {
     }
 
     /// Takes the end of the start of `project`: it ends the start, whatever its project. A start that failed leaves its
-    /// error on the key line. A kurultai that started opens its parley view, at its state, and gives it to watch: on a
+    /// error on the key line. An envoy that started opens its parley view, at its state, and gives it to watch: on a
     /// new parley from the new screen, and on a parley that it takes from home. The slug of a new parley is kept by the
-    /// project and the handle of its kurultai, whatever view and project show. Khan goes back to home from the new screen.
+    /// project and the handle of its envoy, whatever view and project show. Khan goes back to home from the new screen.
     pub fn started(&mut self, project: &str, begun: Result<Begun, String>) -> Option<Open> {
         let start = self.starting.take()?;
 
         if let (Start::Parley { slug, .. }, Ok(begun)) = (&start, &begun) {
-            self.keep_kurultai(project, &begun.handle, slug);
+            self.keep_envoy(project, &begun.handle, slug);
         }
         if project != self.project().name {
             return None;

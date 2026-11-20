@@ -32,7 +32,7 @@ const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
 /// The typed work item of the new screen of `docs/screens.md`.
 const TYPED: &str = "Decide the levels and shades of the map";
 
-/// The fixtures of the host with a tree of the project agent and an ended kurultai of the parley `fix-the-map`, and a
+/// The fixtures of the host with a tree of the project agent and an ended envoy of the parley `fix-the-map`, and a
 /// store with the open parley `levels-and-shades` of the fixtures of `host` and the contract
 /// `orda-agents-a-todo-and-a-view` of the fixtures of `preview`. The store has four open work items: two in the inbox,
 /// one that an agent builds, and the item of the contract, which is ready.
@@ -61,7 +61,7 @@ fn fixtures(sandbox: &Sandbox) -> PathBuf {
         "value": {
             "nodes": [
                 { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [] },
-                { "id": "0dd0dd01", "parent": "agent", "name": "kurultai: fix-the-map", "kind": "agent", "serves": { "kind": "parley", "slug": "fix-the-map" }, "state": "ended", "todos": [] }
+                { "id": "0dd0dd01", "parent": "agent", "name": "envoy: fix-the-map", "kind": "agent", "serves": { "kind": "parley", "slug": "fix-the-map" }, "state": "ended", "todos": [] }
             ]
         }
     });
@@ -536,13 +536,13 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
     check_spawn(
         &spawn,
         &sandbox,
-        "kurultai: decide-the-levels-and-shades-of-the-map",
-        &["kurultai", "show-me"],
+        "envoy: decide-the-levels-and-shades-of-the-map",
+        &["envoy", "show-me"],
         &format!(
             "slug: decide-the-levels-and-shades-of-the-map\nitem: 7\nquestion: {TYPED}\nview: 156x37"
         ),
     );
-    // The typed text goes into the store first, and the kurultai serves its spawner, so that the work item shapes.
+    // The typed text goes into the store first, and the envoy serves its spawner, so that the work item shapes.
     assert_eq!(
         requests(&host, &["item", "spawn"])[0],
         json!({ "type": "item", "action": "add", "caller": "orda", "title": TYPED })
@@ -570,8 +570,8 @@ fn a_parley_on_a_work_item_has_its_slug_its_id_and_its_title_and_adds_no_work_it
     check_spawn(
         &spawned(&host, &mut app),
         &sandbox,
-        "kurultai: give-workflows-the-todo-verbs",
-        &["kurultai", "show-me"],
+        "envoy: give-workflows-the-todo-verbs",
+        &["envoy", "show-me"],
         "slug: give-workflows-the-todo-verbs\nitem: 1\nquestion: Give workflows the todo verbs\nview: 156x37",
     );
     assert_eq!(requests(&host, &["item"]), Vec::<Value>::new());
@@ -687,13 +687,13 @@ fn engine(spawn: &Value) -> (&str, &str, Option<&str>) {
 }
 
 #[test]
-fn a_kurultai_takes_the_model_and_the_thinking_of_its_role_in_the_user_table() {
+fn an_envoy_takes_the_model_and_the_thinking_of_its_role_in_the_user_table() {
     let sandbox = Sandbox::new();
     write_user_table(
         &sandbox,
         &json!({
             "*": { "model": "openai/gpt-5", "thinking": "low" },
-            "kurultai": { "model": "claude-pool/claude-fable-5-2", "thinking": "high" }
+            "envoy": { "model": "claude-pool/claude-fable-5-2", "thinking": "high" }
         }),
     );
     let (host, mut app) = open(&sandbox);
@@ -730,11 +730,11 @@ fn the_saved_table_wins_over_the_user_table_field_by_field() {
     let sandbox = Sandbox::new();
     write_saved_table(
         &sandbox,
-        &json!({ "kurultai": { "model": "openai/fable-5-2" } }),
+        &json!({ "envoy": { "model": "openai/fable-5-2" } }),
     );
     write_user_table(
         &sandbox,
-        &json!({ "kurultai": { "model": "anthropic/opus-5-5", "thinking": "xhigh" } }),
+        &json!({ "envoy": { "model": "anthropic/opus-5-5", "thinking": "xhigh" } }),
     );
     let (host, mut app) = open(&sandbox);
     type_text(&mut app, TYPED);
@@ -763,7 +763,7 @@ fn a_table_thinking_level_with_no_table_model_keeps_the_model_of_the_project_age
 #[test]
 fn a_table_model_with_no_provider_fails_the_start() {
     let sandbox = Sandbox::new();
-    write_user_table(&sandbox, &json!({ "kurultai": { "model": "fable-5-2" } }));
+    write_user_table(&sandbox, &json!({ "envoy": { "model": "fable-5-2" } }));
     let (host, mut app) = open(&sandbox);
     type_text(&mut app, TYPED);
     press(&mut app, KeyCode::Enter);
@@ -772,7 +772,7 @@ fn a_table_model_with_no_provider_fails_the_start() {
     assert_eq!(
         app.model().note(),
         Some(&Note::Failed(
-            "agents.json: kurultai.model must be <provider>/<id>, not fable-5-2".to_owned()
+            "agents.json: envoy.model must be <provider>/<id>, not fable-5-2".to_owned()
         ))
     );
     assert!(matches!(app.model().view(), View::New(_)));
@@ -816,7 +816,7 @@ fn with_no_host_enter_starts_the_host_with_harness_tree() {
 
     assert_eq!(
         spawned(&host, &mut app)["name"],
-        "kurultai: decide-the-levels-and-shades-of-the-map"
+        "envoy: decide-the-levels-and-shades-of-the-map"
     );
     wait_until(&mut app, "the parley view", |model| {
         matches!(model.view(), View::Parley(_))

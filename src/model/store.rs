@@ -140,7 +140,7 @@ impl Model {
         &self.store
     }
 
-    /// Takes the state of the watch of the store, with the cursor of home on its line, and gives the kurultais to stop, as
+    /// Takes the state of the watch of the store, with the cursor of home on its line, and gives the envoys to stop, as
     /// `derive` says.
     pub fn set_store(&mut self, store: Link<Store>) -> Vec<String> {
         self.keep_cursor();

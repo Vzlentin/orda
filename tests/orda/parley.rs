@@ -41,11 +41,11 @@ const GOAL: &str =
 /// The time of the objects of the store events of the tests.
 const AT: u64 = 1_794_575_554_000;
 
-/// The child of the kurultai in the watch events, in `state`.
+/// The child of the envoy in the watch events, in `state`.
 fn child(state: &str) -> Value {
     json!({
         "handle": "c0ffee02",
-        "name": "kurultai: levels-and-shades",
+        "name": "envoy: levels-and-shades",
         "state": state,
         "provider": "anthropic",
         "model": "claude-opus-4-5",
@@ -176,7 +176,7 @@ fn parley_in(state: ParleyState) -> impl Fn(&Model) -> bool {
     move |model| matches!(model.view(), View::Parley(view) if view.state == state)
 }
 
-/// Whether the parley view shows the answer `text` of the kurultai as its aside.
+/// Whether the parley view shows the answer `text` of the envoy as its aside.
 fn aside(text: &'static str) -> impl Fn(&Model) -> bool {
     move |model| matches!(model.view(), View::Parley(view) if view.aside.as_ref().is_some_and(|aside| aside.text == text))
 }
@@ -195,7 +195,7 @@ fn stored_at(stage: Stage) -> impl Fn(&Model) -> bool {
     }
 }
 
-/// Pushes the events of the watch of a turn of the kurultai with no new answer: busy, then idle. It waits until the
+/// Pushes the events of the watch of a turn of the envoy with no new answer: busy, then idle. It waits until the
 /// view takes them.
 fn idle(host: &Host, app: &mut App) {
     let busy = json!({ "event": { "change": {}, "child": child("busy") } });
@@ -257,7 +257,7 @@ fn open_on_question(sandbox: &Sandbox, ask: Value) -> (Host, App) {
     (host, app)
 }
 
-/// The messages of `inputs`, after a check that each one is a follow-up to the kurultai with its own request ID.
+/// The messages of `inputs`, after a check that each one is a follow-up to the envoy with its own request ID.
 fn messages(inputs: &[Value]) -> Vec<&str> {
     let mut ids: Vec<&str> = inputs
         .iter()
@@ -320,7 +320,7 @@ fn enter_on_the_parley_shows_its_question_at_100_columns() {
     let sandbox = Sandbox::new();
     let (_host, app) = open(&sandbox, KeyCode::Enter);
 
-    // The last answer of the kurultai answers no `?` or `A`, so it does not show.
+    // The last answer of the envoy answers no `?` or `A`, so it does not show.
     assert_eq!(screen_of(&app, 100, 12), screen("Parley (100 columns)"));
 }
 
@@ -454,7 +454,7 @@ fn own_words_write_own_with_their_plain_label_and_their_words() {
 }
 
 #[test]
-fn explain_and_artifact_go_to_the_kurultai_with_the_room_of_the_view() {
+fn explain_and_artifact_go_to_the_envoy_with_the_room_of_the_view() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox, KeyCode::Enter);
 
@@ -513,7 +513,7 @@ fn answer(id: u64, text: &str) -> Value {
     })
 }
 
-/// The event of the watch of the kurultai that brings the answer `text` with the entry `id`, after which it waits.
+/// The event of the watch of the envoy that brings the answer `text` with the entry `id`, after which it waits.
 fn said(id: u64, text: &str) -> String {
     json!({
         "event": {
@@ -842,7 +842,7 @@ fn a_sent_answer_shows_on_the_key_line_and_on_its_option_until_the_next_answer()
     assert_eq!(marked_rows(&app), [8]);
     assert_eq!(foregrounds(&app), [MUTED]);
 
-    // The store takes the answer: the view is on the next ask, whose option `b` has no mark while the kurultai works.
+    // The store takes the answer: the view is on the next ask, whose option `b` has no mark while the envoy works.
     push_store(&host, json!({ "asks": [answered(third(), "b")] }));
     wait_until(
         &mut app,
@@ -855,7 +855,7 @@ fn a_sent_answer_shows_on_the_key_line_and_on_its_option_until_the_next_answer()
         format!(" {:98} ", "the parley works · esc back")
     );
 
-    // The kurultai answers, and waits.
+    // The envoy answers, and waits.
     host.push_watch("c0ffee02", &said(50, "Next, the muted color."));
     wait_until(
         &mut app,
@@ -941,7 +941,7 @@ fn answers_of_the_page_of_a_move_the_view_to_the_next_ask_then_the_read_back() {
         wait_until(&mut app, &format!("{stage:?}"), at_stage(stage));
     }
 
-    // Orda writes no answer and sends nothing more to the kurultai.
+    // Orda writes no answer and sends nothing more to the envoy.
     app.receive(Duration::from_millis(200));
     assert_eq!(asks(&host), Vec::<Value>::new());
     assert_eq!(messages(&inputs(&host)), ["A\nview: 96x27"]);
@@ -1072,7 +1072,7 @@ const ROOM: ViewSize = ViewSize {
     rows: 27,
 };
 
-/// The last answer of the kurultai `c0ffee02` in the models of the tests.
+/// The last answer of the envoy `c0ffee02` in the models of the tests.
 fn asked_answer() -> Said {
     Said {
         entry: Id::Number(1),
@@ -1088,7 +1088,7 @@ fn host_store() -> Store {
     serde_json::from_value(line["value"].clone()).unwrap()
 }
 
-/// The watch of the tree with the idle kurultai `c0ffee02` of the parley `levels-and-shades`.
+/// The watch of the tree with the idle envoy `c0ffee02` of the parley `levels-and-shades`.
 fn parley_tree() -> Tree {
     Tree::Watched(Watch {
         agents: Vec::new(),
@@ -1104,7 +1104,7 @@ fn parley_tree() -> Tree {
     })
 }
 
-/// The model of the project `orda` in the parley view of the kurultai `c0ffee02`, with the store of the fixtures of
+/// The model of the project `orda` in the parley view of the envoy `c0ffee02`, with the store of the fixtures of
 /// `host`, on its question 3.
 fn asked() -> Model {
     let project = Project {
@@ -1190,7 +1190,7 @@ fn an_explanation_shows_under_its_label_until_the_next_answer() {
         "{rows:#?}"
     );
 
-    // The next answer of the kurultai, after an option, answers no key, so it does not show on the question.
+    // The next answer of the envoy, after an option, answers no key, so it does not show on the question.
     model.parley_key('a', ROOM);
     let next = Said {
         entry: Id::Number(3),
@@ -1240,7 +1240,7 @@ fn a_failed_send_to_another_agent_keeps_the_mark() {
 }
 
 #[test]
-fn a_kurultai_that_stops_shows_its_error_in_red() {
+fn an_envoy_that_stops_shows_its_error_in_red() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox, KeyCode::Enter);
 
@@ -1248,11 +1248,11 @@ fn a_kurultai_that_stops_shows_its_error_in_red() {
     host.push_watch("c0ffee02", &ended.to_string());
     wait_until(
         &mut app,
-        "a stopped kurultai",
-        parley_in(ParleyState::Ended("The kurultai stopped".to_owned())),
+        "a stopped envoy",
+        parley_in(ParleyState::Ended("The envoy stopped".to_owned())),
     );
 
-    assert_eq!(app.model().alert(), Some("The kurultai stopped"));
+    assert_eq!(app.model().alert(), Some("The envoy stopped"));
     presses(&mut app, &[KeyCode::Char('a'), KeyCode::Char('?')]);
     app.receive(Duration::from_millis(200));
     assert_eq!(inputs(&host), Vec::<Value>::new());
@@ -1414,13 +1414,10 @@ fn open_on(sandbox: &Sandbox, path: OsString) -> (Host, App) {
         wait_until(&mut app, "the Git line", |model| {
             model.home().first().map(|line| line.key()) == Some(HomeKey::VaultGit)
         });
-        // A Git line that comes after the agents leaves the cursor on the line of the kurultai.
-        let kurultai = HomeKey::Agent("c0ffee02".to_owned());
+        // A Git line that comes after the agents leaves the cursor on the line of the envoy.
+        let envoy = HomeKey::Agent("c0ffee02".to_owned());
         let lines = app.model().home();
-        let at = lines
-            .iter()
-            .position(|line| line.key() == kurultai)
-            .unwrap();
+        let at = lines.iter().position(|line| line.key() == envoy).unwrap();
         for _ in app.model().home_cursor()..at {
             press(&mut app, KeyCode::Down);
         }
@@ -1710,7 +1707,7 @@ fn a_correction_that_changes_only_the_goal_shows_the_new_goal() {
     press(&mut app, KeyCode::Enter);
     answers(&host, &mut app, 1);
 
-    // The kurultai changes the goal, and asks a new read-back.
+    // The envoy changes the goal, and asks a new read-back.
     let goal =
         "Each level of the map shows in its own shade, so a box tells its level by its shade";
     push_store(
@@ -1741,7 +1738,7 @@ fn a_correction_that_changes_only_the_goal_shows_the_new_goal() {
 }
 
 #[test]
-fn a_correction_that_the_kurultai_writes_on_its_ask_keeps_one_term_in_its_place() {
+fn a_correction_that_the_envoy_writes_on_its_ask_keeps_one_term_in_its_place() {
     let sandbox = Sandbox::new();
     let (host, mut app) = read_back(&sandbox, &fixture("host"));
     let correction = "2: one hue, lighter at each level";
@@ -1751,7 +1748,7 @@ fn a_correction_that_the_kurultai_writes_on_its_ask_keeps_one_term_in_its_place(
     press(&mut app, KeyCode::Enter);
     answers(&host, &mut app, 1);
 
-    // The kurultai writes the new answer on the ask 2, and asks a new read-back.
+    // The envoy writes the new answer on the ask 2, and asks a new read-back.
     let line = fs::read_to_string(fixture("parley/corrected.jsonl")).unwrap();
     host.push("watch-project", line.trim_end());
     host.push_watch("c0ffee02", &said(50, "The shades changed."));
@@ -1818,7 +1815,7 @@ fn contract() -> Value {
 }
 
 #[test]
-fn the_contract_stops_the_kurultai_and_enter_opens_the_new_screen_on_it() {
+fn the_contract_stops_the_envoy_and_enter_opens_the_new_screen_on_it() {
     let sandbox = Sandbox::new();
     let (host, mut app) = read_back(&sandbox, &fixture("host"));
 
@@ -1834,13 +1831,13 @@ fn the_contract_stops_the_kurultai_and_enter_opens_the_new_screen_on_it() {
         (Some("512"), Some("c0ffee02"))
     );
 
-    // The kurultai ends; its view keeps the terms, with no error.
+    // The envoy ends; its view keeps the terms, with no error.
     let ended = json!({ "event": { "change": {}, "child": child("ended") } });
     host.push_watch("c0ffee02", &ended.to_string());
     wait_until(
         &mut app,
-        "a stopped kurultai",
-        parley_in(ParleyState::Ended("The kurultai stopped".to_owned())),
+        "a stopped envoy",
+        parley_in(ParleyState::Ended("The envoy stopped".to_owned())),
     );
     assert_eq!(app.model().alert(), None);
     for width in [40, 100, 160] {
@@ -1858,7 +1855,7 @@ fn the_contract_stops_the_kurultai_and_enter_opens_the_new_screen_on_it() {
         assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
     }
 
-    // No key sends to the kurultai.
+    // No key sends to the envoy.
     presses(
         &mut app,
         &[KeyCode::Char('a'), KeyCode::Char('?'), KeyCode::Char('A')],
@@ -1891,7 +1888,7 @@ fn the_contract_stops_the_kurultai_and_enter_opens_the_new_screen_on_it() {
     assert_eq!(host.requests_of("stop", &mut app, 1).len(), 1);
 }
 
-/// The event of the watch of the tree of the fixtures, with `change` applied to the node of the kurultai `c0ffee02`.
+/// The event of the watch of the tree of the fixtures, with `change` applied to the node of the envoy `c0ffee02`.
 fn tree_with(change: impl Fn(&mut Value)) -> String {
     let tree: Value = serde_json::from_str(
         &fs::read_to_string(fixture("host").join("watch-tree.jsonl")).unwrap(),
@@ -1908,7 +1905,7 @@ fn tree_with(change: impl Fn(&mut Value)) -> String {
 }
 
 /// The event of the watch of the tree of the fixtures, with the todo `Save to the vault` of an ask in `state` on the
-/// kurultai `c0ffee02`.
+/// envoy `c0ffee02`.
 fn saving(state: &str) -> String {
     tree_with(|node| {
         node["todos"] =
@@ -1916,7 +1913,7 @@ fn saving(state: &str) -> String {
     })
 }
 
-/// Whether the kurultai `c0ffee02` in the watch of the tree has an open or doing todo.
+/// Whether the envoy `c0ffee02` in the watch of the tree has an open or doing todo.
 fn saves(model: &Model) -> bool {
     model.host().watched().is_some_and(|watch| {
         watch
@@ -1927,7 +1924,7 @@ fn saves(model: &Model) -> bool {
 }
 
 #[test]
-fn the_contract_stops_no_kurultai_that_saves_to_the_vault() {
+fn the_contract_stops_no_envoy_that_saves_to_the_vault() {
     for state in ["open", "doing"] {
         let sandbox = Sandbox::new();
         let (host, mut app) = read_back(&sandbox, &fixture("host"));
@@ -1944,7 +1941,7 @@ fn the_contract_stops_no_kurultai_that_saves_to_the_vault() {
             .collect();
         assert_eq!(stops, Vec::<Value>::new(), "{state}");
 
-        // Once the save ends, the kurultai stops, once.
+        // Once the save ends, the envoy stops, once.
         host.push("watch-tree", &saving("done"));
         let stops = host.requests_of("stop", &mut app, 1);
         assert_eq!(stops[0]["handle"], "c0ffee02", "{state}");
@@ -1955,7 +1952,7 @@ fn the_contract_stops_no_kurultai_that_saves_to_the_vault() {
 }
 
 #[test]
-fn d_then_y_on_the_contract_of_a_live_kurultai_stops_it_once_the_store_ends_the_contract() {
+fn d_then_y_on_the_contract_of_a_live_envoy_stops_it_once_the_store_ends_the_contract() {
     let sandbox = Sandbox::new();
     let (host, mut app) = read_back(&sandbox, &fixture("host"));
     host.push("watch-tree", &saving("open"));
@@ -2027,7 +2024,7 @@ fn all_answered() -> Value {
 }
 
 #[test]
-fn a_parley_with_no_open_ask_shows_the_last_answer_of_the_kurultai() {
+fn a_parley_with_no_open_ask_shows_the_last_answer_of_the_envoy() {
     let sandbox = Sandbox::new();
     let (host, mut app) = home(&sandbox);
     push_store(&host, all_answered());
@@ -2062,7 +2059,7 @@ fn a_parley_with_no_open_ask_shows_the_last_answer_of_the_kurultai() {
         assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
     }
 
-    // `a` opens an empty draft to the kurultai, which goes as an input, and `?` asks with no ask number.
+    // `a` opens an empty draft to the envoy, which goes as an input, and `?` asks with no ask number.
     press(&mut app, KeyCode::Char('a'));
     typed(&mut app, "go on");
     press(&mut app, KeyCode::Enter);
@@ -2097,7 +2094,7 @@ fn a_parley_that_works_with_no_open_ask_says_so() {
     press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "the parley", parley_in(ParleyState::Idle));
 
-    // The kurultai works, in its watch and in the tree.
+    // The envoy works, in its watch and in the tree.
     let busy = json!({ "event": { "change": {}, "child": child("busy") } });
     host.push_watch("c0ffee02", &busy.to_string());
     host.push(

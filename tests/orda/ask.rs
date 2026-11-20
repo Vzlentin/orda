@@ -226,14 +226,14 @@ fn the_counts_of_home_count_the_lines_of_home_with_an_ended_khan_and_an_answered
     );
     let host = Host::serve(&sandbox, "orda", &fixtures);
     let mut app = crate::support::start(&sandbox);
-    wait_until(&mut app, "home with the kurultai", |model| {
+    wait_until(&mut app, "home with the envoy", |model| {
         !model.reading() && model.agents().len() == 1 && model.live() > 0
     });
     drop(host);
 
     let model = app.model();
     let home = model.home();
-    // No line of khan and no line of the ask: the one line that needs you and the one live agent are the idle kurultai.
+    // No line of khan and no line of the ask: the one line that needs you and the one live agent are the idle envoy.
     assert!(
         home.iter().all(|line| !matches!(line, HomeLine::Ask(_))
             && !matches!(line, HomeLine::Agent(agent) if agent.id == KHAN)),

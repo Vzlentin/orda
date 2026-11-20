@@ -406,7 +406,7 @@ function hold(steps, held) {
 function pendingPrompt(asked, live, seconds) {
 	const orda = live
 		? `Orda still runs at \`${SOCK}\`.`
-		: `Orda had ended, so the drive started \`orda ${PROJECT}\` again at \`${SOCK}\`, at 120x34, on home. The parley of your first turn is still in the store of the project, so home and new show what your first turn left: its kurultai, a parley with no agent, or its contract.`
+		: `Orda had ended, so the drive started \`orda ${PROJECT}\` again at \`${SOCK}\`, at 120x34, on home. The parley of your first turn is still in the store of the project, so home and new show what your first turn left: its envoy, a parley with no agent, or its contract.`
 	return [
 		"## pending steps",
 		"",
