@@ -38,7 +38,8 @@ impl Server {
     /// Serves `program` at 40x10 on the socket `<temp>/<name>.sock`, and waits until the socket exists.
     fn start(sandbox: &Sandbox, name: &str, deadline: &str, program: &str) -> Server {
         let socket = sandbox.temp.join(format!("{name}.sock"));
-        let log = fs::File::create(sandbox.temp.join(format!("{name}.log"))).unwrap();
+        let log_path = sandbox.temp.join(format!("{name}.log"));
+        let log = fs::File::create(&log_path).unwrap();
         let child = tool(sandbox)
             .arg("serve")
             .arg(&socket)
@@ -57,14 +58,23 @@ impl Server {
             .stderr(log)
             .spawn()
             .unwrap();
-        let server = Server { child, socket };
-
+        let mut server = Server { child, socket };
+        let log = || fs::read_to_string(&log_path).unwrap_or_default();
         until(
             || {
                 thread::sleep(Duration::from_millis(20));
-                server.socket.exists().then_some(())
+                if server.socket.exists() {
+                    return Some(());
+                }
+                if let Some(status) = server.child.try_wait().unwrap() {
+                    panic!(
+                        "the server exited with {status} before its socket existed\n{}",
+                        log()
+                    );
+                }
+                None
             },
-            || format!("no socket {}", server.socket.display()),
+            || format!("no socket {}\n{}", server.socket.display(), log()),
         );
         server
     }
