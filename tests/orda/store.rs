@@ -264,6 +264,15 @@ fn a_key_of_another_line_sends_nothing() {
 fn enter_t_and_o_do_nothing_on_a_held_action() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = start(&sandbox);
+    // The cursor keeps the line that it was on when the lists came in, so it can be on a run: put it on the held action.
+    let held = keys(app.model())
+        .iter()
+        .position(|key| *key == HomeKey::Held(1))
+        .unwrap();
+    let lines = app.model().home().len();
+    presses(&mut app, &vec![KeyCode::Up; lines]);
+    presses(&mut app, &vec![KeyCode::Down; held]);
+    assert_eq!(app.model().home_cursor(), held);
 
     presses(
         &mut app,
