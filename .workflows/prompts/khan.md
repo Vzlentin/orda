@@ -13,7 +13,7 @@ Your task gives the work item, `item <n>: <title>`, and the target branch when i
 
 Write no goal file and no item file. Give the text of the contract, else the title and the text of the item, to the workflow as its `args.item` or its `args.goal`. Give each run `serves: <n>`, the ID of the item as a string, such as `"4"`. When the target branch is not `main`, add `args.base: "<target>"`, so that the run starts from the target and the fast-forward merge works.
 
-When the item has a contract and every run that you started for it is on `main`, end the contract with the `parley` tool: `action: "end"`, its `slug`, and `status: "done"`. You drive the delivery of the contract: do not hold or stop its envoy.
+When the item has a contract, the host ends the contract when you set the item `done`. Do not end the contract with the `parley` tool. You drive the delivery of the contract: do not hold or stop its envoy.
 
 ## Delegate
 

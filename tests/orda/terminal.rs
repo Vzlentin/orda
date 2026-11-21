@@ -395,8 +395,8 @@ fn ctrl_c_quits_the_binary_from_the_draft_line() {
     pty.wait("the waiting run on home", |rows| {
         rows.iter().any(|row| row.contains("question 3 of 4"))
     });
-    // The waiting run is below the line of no host.
-    pty.send("\x1b[Bt");
+    // The cursor starts on the waiting run, below the line of no host.
+    pty.send("t");
     pty.send("5 levels");
     pty.wait("the draft line", |rows| {
         rows[usize::from(HEIGHT) - 1].contains("question 3 of 4  5 levels")
@@ -430,8 +430,8 @@ fn a_paste_in_the_draft_line_types_its_text_and_no_key_of_it_acts() {
     pty.wait("the waiting run on home", |rows| {
         rows.iter().any(|row| row.contains("question 3 of 4"))
     });
-    // The waiting run is below the line of no host.
-    pty.send("\x1b[Bt");
+    // The cursor starts on the waiting run, below the line of no host.
+    pty.send("t");
     pty.wait("the draft line", |rows| {
         rows[usize::from(HEIGHT) - 1].starts_with(" question 3 of 4")
     });

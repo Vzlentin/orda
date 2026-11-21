@@ -2792,7 +2792,7 @@ n new · tab library
 ```text
 Orda  orda  main             1 needs you
                                         
-? host    protocol: Orda 36, host 30    
+? host    protocol: Orda 39, host 30    
                                         
                                         
 n new · tab library                     
@@ -2803,7 +2803,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                      1 needs you 
                                                                                                     
- ?  host      protocol: Orda 36, host 30                                                            
+ ?  host      protocol: Orda 39, host 30                                                            
                                                                                                     
                                                                                                     
  n new · b board · K knowledge · tab library · q quit                                               
@@ -2814,7 +2814,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                                                                                  1 needs you 
                                                                                                                                                                 
- ?  host      protocol: Orda 36, host 30                                                                                                                        
+ ?  host      protocol: Orda 39, host 30                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
  n new · b board · K knowledge · tab library · q quit                                                                                                           
@@ -2899,7 +2899,7 @@ Orda  orda  main             2 needs you
                                         
                                         
                                         
-n new · tab library                     
+enter open · n new · tab library        
 ```
 
 ## Home with notes that break the structure (100 columns)
@@ -2912,7 +2912,7 @@ n new · tab library
                                                                                                     
                                                                                                     
                                                                                                     
- n new · b board · K knowledge · tab library · q quit                                               
+ enter open · n new · b board · K knowledge · tab library · q quit                                  
 ```
 
 ## Home with notes that break the structure (160 columns)
@@ -2925,7 +2925,7 @@ n new · tab library
                                                                                                                                                                 
                                                                                                                                                                 
                                                                                                                                                                 
- n new · b board · K knowledge · tab library · q quit                                                                                                           
+ enter open · n new · b board · K knowledge · tab library · q quit                                                                                              
 ```
 
 ## Notes that break the structure (40 columns)

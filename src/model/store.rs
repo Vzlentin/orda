@@ -125,10 +125,13 @@ impl Model {
         &self.store
     }
 
-    /// Takes the state of the watch of the store, with the cursor of home on its line, and gives the envoys to stop, as
-    /// `derive` says.
+    /// Takes the state of the watch of the store, with the cursor of home on its line, learns the titles of a watched
+    /// store (see `Titles`), and gives the envoys to stop, as `derive` says.
     pub fn set_store(&mut self, store: Link<Store>) -> Vec<String> {
         self.keep_cursor();
+        if let Some(watched) = store.watched() {
+            self.titles.learn(watched);
+        }
         self.store = store;
         self.derive()
     }

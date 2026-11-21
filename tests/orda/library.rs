@@ -295,7 +295,7 @@ fn tab_opens_the_library_and_goes_back_to_home() {
         home[7],
         format!(
             "{:100}",
-            " n new · b board · K knowledge · tab library · q quit"
+            " enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit"
         )
     );
 

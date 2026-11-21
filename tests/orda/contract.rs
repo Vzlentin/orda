@@ -10,7 +10,7 @@ use orda::model::new::Section;
 use orda::model::{
     HomeKey, HomeLine, Host, Mode, Model, Place, Project, Run, Runs, Serves, State, View,
 };
-use orda::project::{ItemStage, ItemState, ParleyStatus, Store, StoreItem};
+use orda::project::{Event, ItemStage, ItemState, ParleyStatus, Removed, Store, StoreItem};
 use orda::runs;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -314,6 +314,72 @@ fn a_run_that_serves_a_work_item_has_the_title_of_the_open_work_item_of_its_id_e
 
     let titles: Vec<&str> = model.runs().iter().map(|run| run.title.as_str()).collect();
     assert_eq!(titles, ["Rename the todo states", "the title of workflows"]);
+}
+
+#[test]
+fn a_run_that_serves_a_work_item_keeps_its_title_when_it_is_done_and_with_no_store() {
+    let projects = ["orda", "other"].map(|name| Project {
+        name: name.to_owned(),
+        dir: PathBuf::from("/").join(name),
+    });
+    let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0), NOW);
+    let runs = || Runs {
+        home: vec![Run {
+            id: "1".to_owned(),
+            workflow: "ship".to_owned(),
+            title: "the title of workflows".to_owned(),
+            status: status(State::Done),
+            place: Place::Status,
+            started: None,
+            serves: Some(Serves::Item(7)),
+            branch: None,
+        }],
+        ended: Vec::new(),
+    };
+    let item = |state: ItemState| StoreItem {
+        id: 7,
+        title: "Rename the todo states".to_owned(),
+        text: None,
+        state,
+        edges: vec![],
+        at: 1,
+        stage: ItemStage::Ready,
+        needs_you: false,
+    };
+    model.read("orda", Ok(runs()));
+    let mut store = Store {
+        items: vec![item(ItemState::Open)],
+        ..Store::default()
+    };
+    model.set_store(Link::Watched(store.clone()));
+    assert_eq!(model.runs()[0].title, "Rename the todo states");
+
+    // An event makes the item done: it leaves the open items, and the run keeps its title.
+    store.apply(Event {
+        changed: Store {
+            items: vec![item(ItemState::Done)],
+            ..Store::default()
+        },
+        removed: Removed::default(),
+    });
+    assert!(store.items.is_empty());
+    model.set_store(Link::Watched(store));
+    assert_eq!(model.runs()[0].title, "Rename the todo states");
+
+    // With no store, the run keeps the last title of the store.
+    model.set_store(Link::Absent);
+    model.read("orda", Ok(runs()));
+    assert_eq!(model.runs()[0].title, "Rename the todo states");
+
+    // A new store with no item 7, such as after a restart of the host, keeps it too.
+    model.set_store(Link::Watched(Store::default()));
+    assert_eq!(model.runs()[0].title, "Rename the todo states");
+
+    // A project change forgets the titles of the project that the app left.
+    assert!(model.select(1, None));
+    assert!(model.select(0, None));
+    model.read("orda", Ok(runs()));
+    assert_eq!(model.runs()[0].title, "the title of workflows");
 }
 
 #[test]

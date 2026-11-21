@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use super::contract::Parley;
 use super::lone::{ASK, LoneAsk};
+use super::map::Move;
 use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::wiki::structure::Break;
@@ -189,6 +190,11 @@ impl<'a> HomeLine<'a> {
 }
 
 impl HomeLine<'_> {
+    /// Whether the cursor can be on it: a line of the host cannot, as no key acts on it.
+    pub fn selectable(self) -> bool {
+        !matches!(self, HomeLine::Host(_))
+    }
+
     pub fn key(self) -> HomeKey {
         match self {
             HomeLine::Agent(agent) => HomeKey::Agent(agent.id.clone()),
@@ -386,19 +392,36 @@ impl Model {
             .collect()
     }
 
-    /// The index of the cursor of home in `home()`: the line of its key, else the first line.
+    /// The index of the cursor of home in `home()`: the line of its key, else the first line that can be selected, else
+    /// 0.
     pub fn home_cursor(&self) -> usize {
         let lines = self.home();
 
         self.cursor
             .as_ref()
             .and_then(|key| lines.iter().position(|line| line.key() == *key))
+            .or_else(|| lines.iter().position(|line| line.selectable()))
             .unwrap_or(0)
     }
 
+    /// The key of the line that the cursor of home goes to with `to`: the first line that can be selected after the
+    /// cursor with `↓`, the last one before it with `↑`, and none with `←` and `→` or when no such line is.
+    pub(super) fn home_step(&self, to: Move) -> Option<HomeKey> {
+        let lines = self.home();
+        let cursor = self.home_cursor();
+        let line = match to {
+            Move::Down => lines.iter().skip(cursor + 1).find(|line| line.selectable()),
+            Move::Up => lines[..cursor].iter().rev().find(|line| line.selectable()),
+            Move::Left | Move::Right => None,
+        };
+
+        line.map(|line| line.key())
+    }
+
     /// Keeps the cursor of home on the line that it is on, before a change of the lines of home: with no line of its own,
-    /// at the start or after its line went, the cursor is on the first line, and it takes that line as its own. So a new
-    /// line above it does not move it.
+    /// at the start or after its line went, the cursor is on the first line that can be selected, and it takes that line
+    /// as its own when home has no line of the host. So a new line above it does not move it. While a line of the host
+    /// shows, a cursor with no line of its own takes none, and stays on the first line that can be selected.
     pub(super) fn keep_cursor(&mut self) {
         let lines = self.home();
         let kept = self
@@ -407,7 +430,11 @@ impl Model {
             .is_some_and(|key| lines.iter().any(|line| line.key() == *key));
 
         if !kept {
-            self.cursor = lines.first().map(|line| line.key());
+            self.cursor = if lines.iter().all(|line| line.selectable()) {
+                lines.first().map(|line| line.key())
+            } else {
+                None
+            };
         }
     }
 }

@@ -81,13 +81,14 @@ fn the_khan_prompt_never_names_the_project_list() {
 }
 
 #[test]
-fn the_khan_prompt_ends_a_contract_once_its_runs_are_on_main() {
+fn the_khan_prompt_leaves_the_end_of_a_contract_to_the_done_item() {
     let item = section("khan.md", "The work item");
 
-    assert!(item.contains("`main`"), "{item}");
-    assert!(item.contains("`parley` tool"), "{item}");
-    assert!(item.contains("action: \"end\""), "{item}");
-    assert!(item.contains("status: \"done\""), "{item}");
+    assert!(
+        item.contains("the host ends the contract when you set the item `done`"),
+        "{item}"
+    );
+    assert!(!item.contains("action: \"end\""), "{item}");
 }
 
 #[test]

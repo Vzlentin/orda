@@ -300,8 +300,8 @@ fn the_log_of_a_running_run_is_read_again_at_each_read_of_the_runs_and_keeps_its
     let fixtures = running(&sandbox);
     let mut app = App::start(sandbox.fake(&sandbox.home_project(), &fixtures), None).unwrap();
     assert!(app.receive(READ));
-    // The line of no host comes first.
-    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    // The cursor starts on the run, below the line of no host.
+    press(&mut app, KeyCode::Enter);
     wait_until(
         &mut app,
         "read of the map",
@@ -395,8 +395,8 @@ fn the_log_of_a_call_that_shows_its_last_line_follows_its_end_while_the_run_runs
     let fixtures = running(&sandbox);
     let mut app = App::start(sandbox.fake(&sandbox.home_project(), &fixtures), None).unwrap();
     assert!(app.receive(READ));
-    // The line of no host comes first.
-    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    // The cursor starts on the run, below the line of no host.
+    press(&mut app, KeyCode::Enter);
     wait_until(
         &mut app,
         "read of the map",

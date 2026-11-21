@@ -14,14 +14,13 @@ use crate::support::{
 };
 
 /// The app on the project `orda` of the fixtures of `home`, with its first read taken, and the cursor on the first line
-/// below the line of no host.
+/// that can be selected, below the line of no host.
 fn start(sandbox: &Sandbox) -> App {
     let repo = sandbox.home_project();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
     assert!(app.receive(READ));
     assert_eq!(app.model().error(), None);
-    press(&mut app, KeyCode::Down);
     app
 }
 
@@ -481,14 +480,14 @@ fn home_shows_a_first_line_when_the_host_speaks_another_protocol_number_and_goes
     let (host, app) = speaking(&sandbox, 35);
 
     assert_eq!(app.model().home()[0].key(), HomeKey::Protocol);
-    assert!(screen_of(&app, 100, 20)[2].contains("protocol: Orda 36, host 35"));
+    assert!(screen_of(&app, 100, 20)[2].contains("protocol: Orda 39, host 35"));
     assert!(host.requests().contains(&json!({ "type": "watch-tree" })));
 }
 
 #[test]
-fn home_shows_no_line_of_the_protocol_when_the_host_speaks_36() {
+fn home_shows_no_line_of_the_protocol_when_the_host_speaks_39() {
     let sandbox = Sandbox::new();
-    let (_host, app) = speaking(&sandbox, 36);
+    let (_host, app) = speaking(&sandbox, 39);
 
     assert!(
         app.model()

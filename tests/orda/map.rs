@@ -29,14 +29,13 @@ fn read(model: &Model) -> bool {
 }
 
 /// The app on home, on the project `orda` of `Sandbox::home_project`, with the campaign of the fixtures of `map` and
-/// its first read taken, and the cursor on the run, below the line of no host.
+/// its first read taken, and the cursor on the run, which it starts on, below the line of no host.
 fn home(sandbox: &Sandbox) -> App {
     let repo = sandbox.home_project();
     let mut app = App::start(sandbox.fake(&repo, &fixture("map")), None).unwrap();
 
     assert!(app.receive(READ));
     assert_eq!(app.model().runs().len(), 1);
-    press(&mut app, KeyCode::Down);
     app
 }
 

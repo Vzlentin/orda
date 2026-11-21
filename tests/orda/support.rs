@@ -570,14 +570,17 @@ pub fn presses(app: &mut App, codes: &[KeyCode]) {
 }
 
 /// Puts the cursor of home of `app` on the line `key`: it presses `Up` once for each line of home, so that the cursor
-/// is on the first line wherever it was, then `Down` to the line. It fails when home has no line `key`.
+/// is on the first line that can be selected wherever it was, then `Down` once for each line that can be selected
+/// before the line. It fails when home has no line `key`.
 pub fn select(app: &mut App, key: HomeKey) {
-    let keys: Vec<HomeKey> = app.model().home().iter().map(|line| line.key()).collect();
+    let lines = app.model().home();
+    let keys: Vec<HomeKey> = lines.iter().map(|line| line.key()).collect();
     let Some(at) = keys.iter().position(|line| *line == key) else {
         panic!("home has no line {key:?}: {keys:?}");
     };
+    let downs = lines[..at].iter().filter(|line| line.selectable()).count();
     presses(app, &vec![KeyCode::Up; keys.len()]);
-    presses(app, &vec![KeyCode::Down; at]);
+    presses(app, &vec![KeyCode::Down; downs]);
     assert_eq!(app.model().home_cursor(), at, "{key:?}: {keys:?}");
 }
 

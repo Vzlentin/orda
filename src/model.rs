@@ -54,7 +54,7 @@ use new::{NewView, Start};
 use parley::{ParleyState, ParleyView, ViewStage};
 use preview::{Fields, Launch, Preview};
 use reply::Draft;
-use runs::{Kept, RunStart};
+use runs::{Kept, RunStart, Titles};
 use stack::Stack;
 use walk::{Map, Origin};
 
@@ -599,6 +599,8 @@ pub struct Model {
     starts: Vec<RunStart>,
     /// The kept runs of the selected project, with the titles of what they serve.
     titled: Runs,
+    /// The last titles of the work items and the parleys of the store of the selected project.
+    titles: Titles,
     /// The open parleys and the contracts of the store.
     parleys: Vec<Parley>,
     /// The agents of home, from the watch of the tree with the parleys of the store.
@@ -659,6 +661,7 @@ impl Model {
             kept: Kept::default(),
             starts: Vec::new(),
             titled: Runs::default(),
+            titles: Titles::default(),
             parleys: Vec::new(),
             agents: Vec::new(),
             asks: Vec::new(),
@@ -829,10 +832,7 @@ impl Model {
             View::Library(_) => self.move_library(to),
             View::Board(_) => self.move_board(to),
             View::Home => {
-                let lines = self.home();
-                let line = step(self.home_cursor(), to).and_then(|index| lines.get(index));
-
-                if let Some(key) = line.map(|line| line.key()) {
+                if let Some(key) = self.home_step(to) {
                     self.cursor = Some(key);
                 }
             }
@@ -974,6 +974,7 @@ impl Model {
             self.error = None;
             self.host = Link::default();
             self.store = Link::default();
+            self.forget_titles();
             self.derive();
             self.vault = Vault::default();
             self.draft = None;

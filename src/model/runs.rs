@@ -1,11 +1,11 @@
 //! The runs of the projects in the model: the runs of the last read of each project that a read ended, the runs that
 //! `R` started, until a read has them, and the title of a run from the parley that it builds or the work item that it
-//! serves, as the store gives them now.
+//! serves, as the store of the selected project last gave them.
 
 use std::collections::BTreeMap;
 
 use super::{Ended, Model, Place, Run, Runs, Serves, State};
-use crate::project::{StoreItem, StoreParley};
+use crate::project::Store;
 
 /// The runs of each project whose first read ended, by project name: the runs of its last read that succeeded, or none
 /// after a first read that failed. A project with no runs here has its first read running.
@@ -37,6 +37,39 @@ impl Kept {
     /// Ends the first read of the project `name` after a read that failed, and keeps the runs that it has.
     pub fn failed(&mut self, name: &str) {
         self.0.entry(name.to_owned()).or_default();
+    }
+}
+
+/// The last titles that the watched store of the selected project gave: of its work items, open or done, by ID, and of
+/// its parleys, in any status, by slug. They stay while the store is not watched, and go on a project change.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Titles {
+    items: BTreeMap<u64, String>,
+    parleys: BTreeMap<String, String>,
+}
+
+impl Titles {
+    /// Takes the titles of the work items of `store`, open or done, by ID, and of its parleys, in any status, by slug.
+    pub(super) fn learn(&mut self, store: &Store) {
+        for item in store.items.iter().chain(&store.done) {
+            self.items.insert(item.id, item.title.clone());
+        }
+        for parley in &store.parleys {
+            self.parleys
+                .insert(parley.slug.clone(), parley.title.clone());
+        }
+    }
+
+    /// The title of a run with the title `title` that serves `serves`: the title of its parley or of its work item,
+    /// else `title`.
+    fn of(&self, serves: Option<&Serves>, title: &str) -> String {
+        match serves {
+            Some(Serves::Parley(slug)) => self.parleys.get(slug),
+            Some(Serves::Item(id)) => self.items.get(id),
+            None => None,
+        }
+        .map_or(title, String::as_str)
+        .to_owned()
     }
 }
 
@@ -76,20 +109,23 @@ impl Model {
         &self.titled.ended
     }
 
-    /// Gives the kept runs of the selected project the titles of what they serve, from the store now: the title of a
-    /// run that serves a parley of the store, in any status, is the title of that parley, and the title of a run that
-    /// serves an open work item, by its ID, is the title of that item.
+    /// Gives the kept runs of the selected project the titles of what they serve, from the last titles that the watched
+    /// store gave (see `Titles`): the title of a run that serves a parley, in any status, is the title of that parley,
+    /// and the title of a run that serves a work item, open or done, by its ID, is the title of that item.
     pub(super) fn retitle(&mut self) {
-        let parleys = self.store.watched().map_or(&[][..], |store| &store.parleys);
-        let items = self.store_items();
         let mut runs = self.listed().clone();
         for run in &mut runs.home {
-            run.title = title(run.serves.as_ref(), &run.title, parleys, items);
+            run.title = self.titles.of(run.serves.as_ref(), &run.title);
         }
         for run in &mut runs.ended {
-            run.title = title(run.serves.as_ref(), &run.title, parleys, items);
+            run.title = self.titles.of(run.serves.as_ref(), &run.title);
         }
         self.titled = runs;
+    }
+
+    /// Forgets the last titles of the store, which are of the project that the app leaves.
+    pub(super) fn forget_titles(&mut self) {
+        self.titles = Titles::default();
     }
 
     /// Forgets the starts of `R`, which are of the project that the app leaves. The runs of each project stay.
@@ -158,28 +194,5 @@ impl Model {
             .find(|old| old.id == run.id && old.status.state == State::Running)
             .map(|old| old.place.clone())
             .filter(|place| matches!(place, Place::Steps(_)))
-    }
-}
-
-/// The title of a run with the title `title` that serves `serves`: for a parley, the title of that parley in
-/// `parleys`; for a work item, the title of that item in the open work items `items`; else `title`.
-fn title(
-    serves: Option<&Serves>,
-    title: &str,
-    parleys: &[StoreParley],
-    items: &[StoreItem],
-) -> String {
-    match serves {
-        Some(Serves::Parley(slug)) => parleys
-            .iter()
-            .find(|parley| parley.slug == *slug)
-            .map_or(title, |parley| parley.title.as_str())
-            .to_owned(),
-        Some(Serves::Item(id)) => items
-            .iter()
-            .find(|item| item.id == *id)
-            .map_or(title, |item| item.title.as_str())
-            .to_owned(),
-        None => title.to_owned(),
     }
 }

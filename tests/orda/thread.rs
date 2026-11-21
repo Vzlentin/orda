@@ -152,7 +152,7 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
 fn the_model_takes_a_read_only_for_the_thread_that_shows_and_reads() {
     let mut model = knowledge_model();
     // Below the line of no host, the held action and the open rules 5 and 6, on the draft of thread 9.
-    for _ in 0..4 {
+    for _ in 0..3 {
         model.move_cursor(Move::Down);
     }
     assert_eq!(model.open(), Some(Open::Thread(9)));
@@ -245,7 +245,7 @@ fn enter_does_nothing_on_a_rule_with_no_source_and_a_missing_note() {
 #[test]
 fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
     let mut model = knowledge_model();
-    for _ in 0..4 {
+    for _ in 0..3 {
         model.move_cursor(Move::Down);
     }
     assert_eq!(model.open(), Some(Open::Thread(9)));
@@ -270,7 +270,7 @@ fn a_project_change_goes_back_to_home_from_a_thread_and_a_source() {
 fn a_message_of_a_state_or_a_direction_that_orda_does_not_know_shows_no_state() {
     let mut model = knowledge_model();
     // Below the line of no host, the held action and the open rules 5 and 6, on the draft of thread 9.
-    for _ in 0..4 {
+    for _ in 0..3 {
         model.move_cursor(Move::Down);
     }
     assert_eq!(model.open(), Some(Open::Thread(9)));
@@ -298,7 +298,7 @@ fn a_message_of_a_state_or_a_direction_that_orda_does_not_know_shows_no_state() 
 fn a_tab_in_a_message_shows_as_four_spaces_and_the_wrap_counts_it() {
     let mut model = knowledge_model();
     // Below the line of no host, the held action and the open rules 5 and 6, on the draft of thread 9.
-    for _ in 0..4 {
+    for _ in 0..3 {
         model.move_cursor(Move::Down);
     }
     assert_eq!(model.open(), Some(Open::Thread(9)));

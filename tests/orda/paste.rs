@@ -56,7 +56,6 @@ fn a_paste_in_a_line_puts_a_space_for_each_line_break() {
 fn a_paste_types_in_the_draft_line_and_no_character_of_it_acts() {
     let sandbox = Sandbox::new();
     let mut app = start_on(&sandbox, "home");
-    press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Char('t'));
 
     assert_eq!(paste(&mut app, "one\r\ntwo\rq\x1b\x03"), Flow::Continue);
