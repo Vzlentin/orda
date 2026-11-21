@@ -9,14 +9,14 @@ use orda::model::agent::Note;
 use orda::model::map::{self, Move, Phase, Session, Source, Took};
 use orda::model::read::Read;
 use orda::model::walk::{Cursor, Walk};
-use orda::model::{Model, Place, Project, Run, Runs, State, View, Watch};
+use orda::model::{HomeKey, Model, Place, Project, Run, Runs, State, View, Watch};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Size;
 use ratatui::style::Color;
 
 use crate::support::{
     Host, NOW, READ, Sandbox, copy, draw, fixture, model_screen, press, presses, replace, rows,
-    screen, screen_of, status, terminal, until, wait_until,
+    screen, screen_of, select, status, terminal, until, wait_until,
 };
 
 const SELECTED: Color = Color::Rgb(0x54, 0x37, 0x1d);
@@ -518,8 +518,10 @@ fn the_map_of_a_running_run_is_read_again_at_each_read_of_the_runs_until_the_run
     wait_until(&mut app, "runs and host", |model| {
         model.runs().len() == 1 && model.agents().len() == 2
     });
-    // The agents of the host come first.
-    presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
+    select(
+        &mut app,
+        HomeKey::Run("20261109T074611-83f4987b".to_owned()),
+    );
     open(&mut app);
     presses(&mut app, &[KeyCode::Right, KeyCode::Right]);
     assert_eq!(followed(app.model()), Some((5, 2, false)));

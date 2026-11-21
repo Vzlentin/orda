@@ -205,7 +205,7 @@ fn idle(host: &Host, app: &mut App) {
 }
 
 /// The app on the project `orda` with the host of the fixtures `fixtures`, in a terminal of 100 columns and 30 rows, on
-/// home with its two agents and the store.
+/// home with its two agents and the store, and the cursor on the envoy of the parley.
 fn home_with(sandbox: &Sandbox, fixtures: &Path) -> (Host, App) {
     let host = Host::serve(sandbox, "orda", fixtures);
     let mut app = crate::support::start(sandbox);
@@ -213,6 +213,7 @@ fn home_with(sandbox: &Sandbox, fixtures: &Path) -> (Host, App) {
     wait_until(&mut app, "agents", |model| {
         model.agents().len() == 2 && model.parley(SLUG).is_some()
     });
+    select(&mut app, HomeKey::Agent("c0ffee02".to_owned()));
 
     (host, app)
 }
@@ -222,7 +223,7 @@ fn home(sandbox: &Sandbox) -> (Host, App) {
     home_with(sandbox, &fixture("host"))
 }
 
-/// The app with the parley view open with `key` on the parley, the first line of home, and its question taken.
+/// The app with the parley view open with `key` on the envoy of the parley, and its question taken.
 fn open(sandbox: &Sandbox, key: KeyCode) -> (Host, App) {
     let (host, mut app) = home(sandbox);
     press(&mut app, key);

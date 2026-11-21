@@ -139,7 +139,7 @@ fn a_rule_that_is_decided_leaves_home_and_the_cursor_keeps_its_line() {
 fn the_keys_of_the_store_t_and_o_do_nothing_on_an_open_rule() {
     let sandbox = Sandbox::new();
     let (host, mut app) = knowledge_app(&sandbox);
-    press(&mut app, KeyCode::Down);
+    select(&mut app, HomeKey::Rule(5));
     assert!(app.model().pi().is_none());
 
     presses(

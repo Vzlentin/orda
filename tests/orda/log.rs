@@ -7,7 +7,7 @@ use orda::app::App;
 use orda::model::log::{self, LogView};
 use orda::model::map::{self, Source};
 use orda::model::read::Read;
-use orda::model::{Model, State, View};
+use orda::model::{HomeKey, Model, State, View};
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Size;
@@ -15,8 +15,8 @@ use ratatui::layout::Size;
 use serde_json::json;
 
 use crate::support::{
-    Host, READ, Sandbox, copy, fixture, press, presses, replace, screen, screen_of, status, until,
-    wait_until,
+    Host, READ, Sandbox, copy, fixture, press, presses, replace, screen, screen_of, select, status,
+    until, wait_until,
 };
 
 /// The run of the fixtures of `log`: a drive that ended, with the steps build, start, path and report.
@@ -338,8 +338,8 @@ fn the_log_of_a_running_run_is_read_again_at_each_update_of_the_tree() {
         "watch of the tree and read of the runs",
         |model| matches!(model.host(), Link::Watched(_)) && !model.runs().is_empty(),
     );
-    // The lines of the parley and of khan come first.
-    presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Enter]);
+    select(&mut app, HomeKey::Run(RUN.to_owned()));
+    press(&mut app, KeyCode::Enter);
     wait_until(
         &mut app,
         "read of the map",

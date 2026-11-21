@@ -4,7 +4,7 @@ use std::time::Duration;
 use orda::app::App;
 use orda::model::knowledge::{Section, StoreView};
 use orda::model::map::Move;
-use orda::model::{Model, Open, Turn, View};
+use orda::model::{HomeKey, Model, Open, Turn, View};
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::support::{
     Host, Sandbox, check_screens, fixtures_from, knowledge_app, knowledge_app_with,
     knowledge_model, knowledge_store, model_screen, open_section, press, presses, screen_of,
-    shown_section, wait_until,
+    select, shown_section, wait_until,
 };
 
 /// The IDs of the `thread` reads that the host got, once `count` came.
@@ -40,8 +40,8 @@ fn enter_on_a_draft_of_home_reads_and_draws_its_thread_and_esc_goes_back() {
     let sandbox = Sandbox::new();
     let (host, mut app) = knowledge_app(&sandbox);
 
-    // Below the held action and the open rules 5 and 6, on the draft of thread 9.
-    presses(&mut app, &[KeyCode::Down; 3]);
+    // The draft of thread 9.
+    select(&mut app, HomeKey::Message(19));
     press(&mut app, KeyCode::Enter);
     assert!(screen_of(&app, 100, 9)[2].starts_with(" reading… "));
     wait_until(&mut app, "thread", read_ended);
@@ -133,7 +133,7 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
     }
     let (_host, mut app) = knowledge_app_with(&sandbox, fixtures);
 
-    presses(&mut app, &[KeyCode::Down; 3]);
+    select(&mut app, HomeKey::Message(19));
     press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "failed read", read_ended);
     let screen = screen_of(&app, 100, 9);

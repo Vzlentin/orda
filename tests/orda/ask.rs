@@ -14,7 +14,7 @@ use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, Sandbox, draw, fixtures_from, press, replace, screen, screen_of, shift_tab,
+    Host, Sandbox, draw, fixtures_from, press, replace, screen, screen_of, select, shift_tab,
     shown_knowledge, store_event, terminal, wait_until,
 };
 
@@ -60,8 +60,7 @@ fn home_with(sandbox: &Sandbox, fixtures: &Path) -> (Host, App) {
 /// The app of `home_with` with the cursor on the ask, after `key` opens its view, and the view takes keys.
 fn open(sandbox: &Sandbox, key: KeyCode) -> (Host, App) {
     let (host, mut app) = home_with(sandbox, &fixtures(sandbox, true));
-    press(&mut app, KeyCode::Down);
-    assert_eq!(app.model().home_cursor(), 1);
+    select(&mut app, HomeKey::Ask(ASK));
     press(&mut app, key);
     wait_until(
         &mut app,
@@ -407,7 +406,7 @@ fn a_question_mark_asks_khan_by_its_handle_and_a_does_nothing() {
 fn the_keys_wait_while_khan_works() {
     let sandbox = Sandbox::new();
     let (host, mut app) = home_with(&sandbox, &fixtures(&sandbox, false));
-    press(&mut app, KeyCode::Down);
+    select(&mut app, HomeKey::Ask(ASK));
     press(&mut app, KeyCode::Enter);
     wait_until(
         &mut app,
@@ -442,7 +441,7 @@ fn an_ask_that_no_khan_of_home_asks_answers_with_no_agent_and_no_question_mark()
             && model.agents().len() == 2
             && model.asks().iter().any(|ask| ask.khan.is_none())
     });
-    press(&mut app, KeyCode::Down);
+    select(&mut app, HomeKey::Ask(ASK));
     let row = &screen_of(&app, 100, 30)[3];
     assert!(row.trim_end().ends_with("no agent  30m"), "{row}");
 
@@ -477,7 +476,7 @@ fn a_failed_write_of_an_ask_with_no_agent_lets_the_view_answer_again() {
     wait_until(&mut app, "the ask with no agent", |model| {
         model.agents().len() == 2 && !model.asks().is_empty()
     });
-    press(&mut app, KeyCode::Down);
+    select(&mut app, HomeKey::Ask(ASK));
     press(&mut app, KeyCode::Enter);
 
     press(&mut app, KeyCode::Char('b'));

@@ -8,7 +8,7 @@ use orda::model::map::{Move, Session};
 use orda::model::read::Read;
 use orda::model::reply::Submit;
 use orda::model::store::StoreKey;
-use orda::model::{Mark, Mode, Model, View};
+use orda::model::{HomeKey, Mark, Mode, Model, View};
 use orda::project::Request;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use crate::agent::{campaign_env, implement, start};
 use crate::map::at_work_with;
 use crate::support::{
-    Host, Sandbox, copy, fixture, model_screen, press, presses, replace, screen, screen_of,
+    Host, Sandbox, copy, fixture, model_screen, press, presses, replace, screen, screen_of, select,
     wait_until,
 };
 
@@ -73,8 +73,11 @@ fn live_map(sandbox: &Sandbox) -> (Host, App) {
     wait_until(&mut app, "runs and host", |model| {
         model.runs().len() == 1 && model.agents().len() == 2
     });
-    // The agents of the host come first.
-    presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Enter]);
+    select(
+        &mut app,
+        HomeKey::Run("20261109T074611-83f4987b".to_owned()),
+    );
+    press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "read of the map", ready);
     presses(&mut app, &[KeyCode::Right; 6]);
     (host, app)
@@ -85,7 +88,8 @@ fn khan(sandbox: &Sandbox) -> (Host, App) {
     let host = Host::serve(sandbox, "orda", &fixture("host"));
     let mut app = crate::support::start(sandbox);
     wait_until(&mut app, "khan", |model| model.agents().len() == 2);
-    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    select(&mut app, HomeKey::Agent("7f3a9c01".to_owned()));
+    press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "look at khan", looked);
     (host, app)
 }

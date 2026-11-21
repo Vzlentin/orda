@@ -7,7 +7,7 @@ use orda::env::Env;
 use orda::model::agent::{Above, Answer, Note, Target, Task};
 use orda::model::read::Read;
 use orda::model::scroll::Scroll;
-use orda::model::{Mark, Model, View};
+use orda::model::{HomeKey, Mark, Model, View};
 use orda::watch::Link;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::style::{Color, Modifier};
@@ -15,7 +15,7 @@ use serde_json::json;
 
 use crate::support::{
     Host, Sandbox, bold_split, copy, draw, fixture, press, presses, replace, rows, screen,
-    screen_of, terminal, until, wait_until,
+    screen_of, select, terminal, until, wait_until,
 };
 
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
@@ -190,13 +190,15 @@ fn enter_on_khan_opens_its_agent_with_the_todos_of_the_tree_and_its_last_answer(
     let mut app = crate::support::start(&sandbox);
     wait_until(&mut app, "khan", |model| model.agents().len() == 2);
 
-    // The parley comes first, as it needs you: enter on it opens the parley view, and esc goes back to home.
+    // Enter on the envoy of the parley opens the parley view, and esc goes back to home.
+    select(&mut app, HomeKey::Agent(ENVOY.to_owned()));
     press(&mut app, KeyCode::Enter);
     assert!(matches!(app.model().view(), View::Parley(_)));
     press(&mut app, KeyCode::Esc);
     assert_eq!(*app.model().view(), View::Home);
 
-    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    select(&mut app, HomeKey::Agent(KHAN.to_owned()));
+    press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "look at khan", looked);
 
     assert_eq!(
@@ -235,7 +237,8 @@ fn a_watch_reply_that_does_not_parse_shows_its_error_on_the_key_line_of_the_agen
     let mut app = crate::support::start(&sandbox);
     wait_until(&mut app, "khan", |model| model.agents().len() == 2);
 
-    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    select(&mut app, HomeKey::Agent(KHAN.to_owned()));
+    press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "the error of the look", |model| {
         model.note().is_some()
     });
@@ -282,6 +285,7 @@ fn an_idle_khan_with_no_todo_waits_for_you_on_home() {
     assert_eq!(home[0].what(), "khan");
     assert_eq!(home[0].mark(), Mark::NeedsYou);
 
+    select(&mut app, HomeKey::Agent(KHAN.to_owned()));
     press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "look at khan", looked);
     let View::Agent(agent) = app.model().view() else {
@@ -551,6 +555,9 @@ fn a_json_answer_that_ends_with_blank_lines_has_no_blank_row_before_the_prompt()
 
 /// The ID of khan in the fixtures of `host`, and the file of the reply to its `watch`.
 const KHAN: &str = "7f3a9c01";
+
+/// The handle of the envoy of the parley in the fixtures of `host`.
+const ENVOY: &str = "c0ffee02";
 const KHAN_WATCH: &str = "watch-7f3a9c01.jsonl";
 
 /// The answer of the agent view, if it shows one.
@@ -632,7 +639,8 @@ fn khan_view(sandbox: &Sandbox) -> (Host, PathBuf, App) {
     let host = Host::serve(sandbox, "orda", &fixtures);
     let mut app = crate::support::start(sandbox);
     wait_until(&mut app, "khan", |model| model.agents().len() == 2);
-    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    select(&mut app, HomeKey::Agent(KHAN.to_owned()));
+    press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "look at khan", looked);
     assert_eq!(
         answer(app.model()),
@@ -876,7 +884,11 @@ fn resumed_judge(sandbox: &Sandbox) -> App {
     )
     .unwrap();
     let mut app = start(sandbox.fake(&sandbox.home_project(), &fixtures));
-    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+    select(
+        &mut app,
+        HomeKey::Run("20261116T175218-927f0fc2".to_owned()),
+    );
+    press(&mut app, KeyCode::Enter);
     wait_until(&mut app, "read of the map", ready);
     presses(
         &mut app,

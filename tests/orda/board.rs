@@ -82,9 +82,8 @@ fn b_opens_the_board_and_esc_or_b_go_back_to_home_with_its_cursor() {
     let _host = Host::serve(&sandbox, "orda", &fixtures_from(&sandbox, "board"));
     let mut app = App::start(sandbox.fake(&repo, &fixture("board")), None).unwrap();
     wait_until(&mut app, "store, khan and runs", ready);
-    presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
-    let cursor = app.model().home()[app.model().home_cursor()].key();
-    assert_ne!(cursor, app.model().home()[0].key());
+    let cursor = app.model().home()[2].key();
+    crate::support::select(&mut app, cursor.clone());
 
     for back in [KeyCode::Esc, KeyCode::Char('b')] {
         press(&mut app, KeyCode::Char('b'));

@@ -3,23 +3,26 @@ use std::fs;
 use orda::app::App;
 use orda::model::agent::Note;
 use orda::model::ask::Ask;
-use orda::model::home::HomeLine;
+use orda::model::home::{HomeKey, HomeLine};
 use orda::model::{Place, View};
 use ratatui::crossterm::event::{Event, KeyCode};
 
 use crate::support::{
-    Host, READ, Sandbox, copy, fixture, press, presses, replace, screen_of, wait_until,
+    Host, READ, Sandbox, copy, fixture, press, presses, replace, screen_of, select, wait_until,
 };
 
+/// The waiting run of the fixtures of `home`.
+const WAITING: &str = "20261110T100001-a1b2c301";
+
 /// The app on the project `orda` of the fixtures of `home`, with no host, its first read taken, and the cursor on the
-/// first line below the line of no host.
+/// waiting run.
 fn start(sandbox: &Sandbox) -> App {
     let repo = sandbox.home_project();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
     assert!(app.receive(READ));
     assert_eq!(app.model().error(), None);
-    press(&mut app, KeyCode::Down);
+    select(&mut app, HomeKey::Run(WAITING.to_owned()));
     app
 }
 
@@ -35,7 +38,7 @@ fn t_on_a_waiting_run_resumes_it_with_the_answer() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox);
 
-    // The waiting run comes first: its question is the prompt of the draft line.
+    // The question of the waiting run is the prompt of the draft line.
     press(&mut app, KeyCode::Char('t'));
     type_text(&mut app, "5 levels");
     assert_eq!(
@@ -86,7 +89,7 @@ fn a_waiting_run_keeps_its_whole_question_and_shows_its_first_line() {
 
     let question = "question 3 of 4\nHow many levels get a shade in the map?";
     let place = app.model().home().into_iter().find_map(|line| match line {
-        HomeLine::Run(run) if run.id == "20261110T100001-a1b2c301" => Some(run.place.clone()),
+        HomeLine::Run(run) if run.id == WAITING => Some(run.place.clone()),
         _ => None,
     });
     assert_eq!(place, Some(Place::Question(Ask::new(question))));
@@ -161,7 +164,7 @@ fn t_on_an_idle_khan_sends_the_answer_as_input() {
     // An answer to khan has no line of the room of the parley view.
     app.update(&Event::Resize(100, 30));
 
-    // Both agents need you, so they keep their tree order: khan comes first.
+    select(&mut app, HomeKey::Agent("7f3a9c01".to_owned()));
     press(&mut app, KeyCode::Char('t'));
     assert_eq!(app.model().draft().unwrap().prompt, "khan");
     type_text(&mut app, "go on");
