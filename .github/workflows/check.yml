@@ -21,8 +21,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - uses: astral-sh/setup-uv@v7
-      # rust-cache saves the uv cache of the tests without its files, but keeps its links to Python.
-      - run: rm -rf target/tmp/uv-cache
+      # rust-cache saves the uv cache and the uv Python of the tests without their files, but keeps their links.
+      - run: rm -rf target/tmp/uv-cache target/tmp/uv-python
       - run: cargo test
   fixtures:
     runs-on: ubuntu-latest

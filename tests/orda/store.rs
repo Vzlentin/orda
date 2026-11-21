@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::support::{
     Host, Sandbox, aged, draw, fixture, fixtures_from, press, presses, rows, screen, screen_of,
-    store_event, terminal, through, wait_until,
+    select, store_event, terminal, through, wait_until,
 };
 
 /// The app on the project `orda` with the runs of the fixtures of `home`, and a host with the store of the fixtures of
@@ -173,6 +173,7 @@ fn a_wait_names_a_missing_person_by_its_id() {
 fn the_key_line_gives_the_keys_of_the_line_of_the_cursor() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = start(&sandbox);
+    select(&mut app, HomeKey::Held(1));
     let key_line = |app: &App, width: u16| screen_of(app, width, 11)[10].trim().to_owned();
 
     assert_eq!(
@@ -207,6 +208,7 @@ fn the_key_line_gives_the_keys_of_the_line_of_the_cursor() {
 fn each_key_sends_the_request_of_its_line() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
+    select(&mut app, HomeKey::Held(1));
 
     press(&mut app, KeyCode::Char('y'));
     host.requests_of("held", &mut app, 1);
@@ -237,6 +239,7 @@ fn each_key_sends_the_request_of_its_line() {
 fn a_key_of_another_line_sends_nothing() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
+    select(&mut app, HomeKey::Held(1));
 
     // On the held action, `u`; on the draft, `u`; on a run, `y`, `x` and `u`; on the sent message, `y` and `x`.
     press(&mut app, KeyCode::Char('u'));
@@ -264,15 +267,7 @@ fn a_key_of_another_line_sends_nothing() {
 fn enter_t_and_o_do_nothing_on_a_held_action() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = start(&sandbox);
-    // The cursor keeps the line that it was on when the lists came in, so it can be on a run: put it on the held action.
-    let held = keys(app.model())
-        .iter()
-        .position(|key| *key == HomeKey::Held(1))
-        .unwrap();
-    let lines = app.model().home().len();
-    presses(&mut app, &vec![KeyCode::Up; lines]);
-    presses(&mut app, &vec![KeyCode::Down; held]);
-    assert_eq!(app.model().home_cursor(), held);
+    select(&mut app, HomeKey::Held(1));
 
     presses(
         &mut app,

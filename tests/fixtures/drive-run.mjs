@@ -8,7 +8,9 @@
 // (the answer of `term.py` to a new deadline, `ok` by default), `store` (`"absent"` when the store of the project does
 // not exist yet, so that the drive seeds it; by default it exists) and `environment` (when true, it also
 // runs the command that makes the environment file and the command that makes the memory folder of the project, in
-// `S`; the runner does not run `git init`, so it makes `.git/info` of the project before the memory command).
+// `S`; the runner does not run `git init`, so it makes `.git/info` of the project before the memory command). The
+// runner runs the `grep` of the steps of the path for real, and answers the check of a checkout (`args.repo`,
+// `args.harness`, `args.workflows`) with the real path of the folder, or a failure when the folder does not exist.
 import { execSync } from "node:child_process"
 import { mkdirSync, readFileSync, realpathSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -26,10 +28,6 @@ const calls = []
 // The project of the drive, `<real path of S>/repo`, known once the drive asks for the real path of `S`.
 let repo = null
 
-const steps = readFileSync(join(root, "docs/drive.md"), "utf8")
-	.split("\n")
-	.filter((line) => /^[0-9]+\. /.test(line))
-	.join("\n")
 const seed = JSON.parse(readFileSync(join(root, "tools/drive-store.json"), "utf8"))
 const written = {
 	threads: [{ id: "t9", messages: [{ id: "m9", thread: "t9", text: seed.threads[0].messages[0].text }] }],
@@ -53,8 +51,10 @@ function sh(cmd) {
 		return ""
 	}
 	if (text === "git rev-parse --show-toplevel") return root
+	const checkout = text.match(/^cd '(.*)' && t=\$\(git rev-parse --show-toplevel\) /)
+	if (checkout) return realpathSync(checkout[1].split("'\\''").join("'"))
 	if (text.includes("drive-folder.sh") && text.includes(" open ")) return `${S}\n${T}`
-	if (text.startsWith("grep -E")) return steps
+	if (text.startsWith("grep -E")) return execSync(text, { shell: "/bin/sh", encoding: "utf8" }).trimEnd()
 	if (text.startsWith("git -C")) return "abc1234"
 	if (text === "date +%s") return String(next(clock, "clock values"))
 	if (text.includes("wait 60 'tab library'")) return "seen"

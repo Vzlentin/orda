@@ -26,8 +26,8 @@ use serde_json::{Value, json};
 
 use crate::support::{
     Host, NOW, Sandbox, bold_split, copy, draw, fixture, fixtures_with, model_screen, opened,
-    press, presses, rows, safe_path, screen, screen_of, start_on, store_event, terminal, until,
-    wait_until,
+    press, presses, rows, safe_path, screen, screen_of, select, start_on, store_event, terminal,
+    until, wait_until,
 };
 
 /// The slug of the parley of the fixtures.
@@ -1413,14 +1413,8 @@ fn open_on(sandbox: &Sandbox, path: OsString) -> (Host, App) {
         wait_until(&mut app, "the Git line", |model| {
             model.home().first().map(|line| line.key()) == Some(HomeKey::VaultGit)
         });
-        // A Git line that comes after the agents leaves the cursor on the line of the envoy.
-        let envoy = HomeKey::Agent("c0ffee02".to_owned());
-        let lines = app.model().home();
-        let at = lines.iter().position(|line| line.key() == envoy).unwrap();
-        for _ in app.model().home_cursor()..at {
-            press(&mut app, KeyCode::Down);
-        }
     }
+    select(&mut app, HomeKey::Agent("c0ffee02".to_owned()));
     press(&mut app, KeyCode::Enter);
     wait_until(
         &mut app,

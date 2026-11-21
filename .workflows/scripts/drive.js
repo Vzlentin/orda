@@ -1,11 +1,12 @@
 // The drive of Orda: a tester session drives a release build of Orda in a terminal of `tools/term.py`, as a user does,
 // along the path of `docs/drive.md`, and reports each step with the screen text as evidence. `--repo` is the Orda
-// checkout under test (default: the checkout of the start), `--harness` and `--workflows` are checkouts to drive in
-// place of the commands on `PATH`, and `--contract` is a drive contract that the tester also tries. The programs under
-// test get a Pi agent folder with no packages (`tools/pi-agent.sh`). Before the host starts, the drive loads the store
-// of `tools/drive-store.json` into the project, with the time of the load on its message, so that the tester has a
-// message to give as the source of a rule. Then it checks the version of the host's workflows task before the tester
-// starts (`tools/stack-check.mjs`).
+// checkout under test (default: the checkout of the start), and the path, the seed, the tools and the fixtures of the
+// drive come from it: only this script and the tester prompt come from the checkout of the start. `--harness` and
+// `--workflows` are checkouts to drive in place of the commands on `PATH`, and `--contract` is a drive contract that
+// the tester also tries. The programs under test get a Pi agent folder with no packages (`tools/pi-agent.sh`). Before
+// the host starts, the drive loads the store of `tools/drive-store.json` into the project, with the time of the load on
+// its message, so that the tester has a message to give as the source of a rule. Then it checks the version of the
+// host's workflows task before the tester starts (`tools/stack-check.mjs`).
 //
 // A step is passed, failed or pending. After the path, the drive asks the tester once again for the pending steps
 // whose needed steps passed or are also asked again, in the same Orda, or in a new one when Orda has ended.
@@ -33,9 +34,18 @@ export const meta = {
 	],
 }
 
+/** A failure that ends the drive before the tester answered the path, with the lines of the report that explain it. */
+class Stop extends Error {
+	constructor(reason, lines = []) {
+		super(reason)
+		this.lines = lines
+	}
+}
+
 const PROJECT = "qa"
 const MODEL = { "*": { model: "claude-pool/claude-sonnet-5-5", thinking: "medium" } }
-const top = await sh(["git", "rev-parse", "--show-toplevel"])
+// The checkout under test: the path, the seed, the tools and the fixtures of the drive come from it.
+const top = args.repo ? await checkout("repo", args.repo) : await sh(["git", "rev-parse", "--show-toplevel"])
 const FOLDER = `sh ${q(`${top}/tools/drive-folder.sh`)}`
 const SEED = `${top}/tools/drive-store.json`
 const [S, T] = (await sh(`${FOLDER} open ${q(runId)}`)).split("\n")
@@ -68,14 +78,6 @@ function write(path, text, { exec = false } = {}) {
 /** A shell program of `lines`. */
 function script(...lines) {
 	return ["#!/bin/sh", ...lines, ""].join("\n")
-}
-
-/** A failure that ends the drive before the tester answered the path, with the lines of the report that explain it. */
-class Stop extends Error {
-	constructor(reason, lines = []) {
-		super(reason)
-		this.lines = lines
-	}
 }
 
 /** A failure of the tester, or of the write of its answer, with the first line of the error in `detail`. */
@@ -172,8 +174,9 @@ async function checkout(name, path) {
 }
 
 /**
- * The checked arguments of the drive: the absolute checkouts, the text of the contract, and the commit of each
- * checkout in `commits`, with `PATH` for `harness` and `workflows` when the drive takes them from `PATH`.
+ * The checked arguments of the drive: the absolute checkouts of `--harness` and `--workflows`, the text of the
+ * contract, and the commit of each checkout in `commits`, with `PATH` for `harness` and `workflows` when the drive takes
+ * them from `PATH`.
  */
 async function resolve() {
 	if (typeof args.budget !== "number" || !Number.isFinite(args.budget) || args.budget <= 0) {
@@ -188,12 +191,11 @@ async function resolve() {
 		}
 	}
 	const inputs = {
-		repo: args.repo ? await checkout("repo", args.repo) : top,
 		harness: args.harness ? await checkout("harness", args.harness) : undefined,
 		workflows: args.workflows ? await checkout("workflows", args.workflows) : undefined,
 		contract,
 	}
-	const commits = { orda: await sh(`git -C ${q(inputs.repo)} rev-parse --short HEAD`) }
+	const commits = { orda: await sh(`git -C ${q(top)} rev-parse --short HEAD`) }
 	for (const name of ["harness", "workflows"]) {
 		commits[name] = inputs[name] ? await sh(`git -C ${q(inputs[name])} rev-parse --short HEAD`) : "PATH"
 	}
@@ -205,7 +207,7 @@ async function build(inputs) {
 	phase("build")
 
 	await sh(`mkdir -p ${q(`${S}/bin`)}`)
-	const builds = [{ name: "orda", dir: inputs.repo, cmd: "cargo build --release" }]
+	const builds = [{ name: "orda", dir: top, cmd: "cargo build --release" }]
 	for (const name of ["harness", "workflows"]) {
 		if (inputs[name]) builds.push({ name, dir: inputs[name], cmd: "{ [ -d node_modules ] || npm ci; } && npm run build" })
 	}
@@ -217,7 +219,7 @@ async function build(inputs) {
 		}
 	}
 
-	await sh(write(`${S}/bin/orda`, script(`exec ${q(`${inputs.repo}/target/release/orda`)} "$@"`), { exec: true }))
+	await sh(write(`${S}/bin/orda`, script(`exec ${q(`${top}/target/release/orda`)} "$@"`), { exec: true }))
 	for (const name of ["harness", "workflows"]) {
 		if (inputs[name]) {
 			await sh(write(`${S}/bin/${name}`, script(`exec node ${q(`${inputs[name]}/dist/cli.js`)} "$@"`), { exec: true }))

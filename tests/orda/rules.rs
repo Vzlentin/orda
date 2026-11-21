@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use crate::support::{
     Host as FakeHost, Sandbox, fixture, fixtures_from, knowledge_app, knowledge_app_with,
     knowledge_model, knowledge_store, model_screen, open_section, press, presses, screen,
-    screen_of, shown_knowledge, shown_section, store_event, wait_until,
+    screen_of, select, shown_knowledge, shown_section, store_event, wait_until,
 };
 
 /// The model of `knowledge_model` with a watched tree of the protocol of Orda and no agent, and the first read of the runs,
@@ -114,9 +114,8 @@ fn enter_on_an_open_rule_opens_the_rules_of_knowledge_on_it_and_esc_goes_back_to
 fn a_rule_that_is_decided_leaves_home_and_the_cursor_keeps_its_line() {
     let sandbox = Sandbox::new();
     let (host, mut app) = knowledge_app(&sandbox);
-    presses(&mut app, &[KeyCode::Down; 2]);
+    select(&mut app, HomeKey::Rule(6));
     let at = |model: &Model| model.home()[model.home_cursor()].key();
-    assert_eq!(at(app.model()), HomeKey::Rule(6));
 
     let line: Value = serde_json::from_str(
         &fs::read_to_string(fixture("knowledge/watch-project.jsonl")).unwrap(),

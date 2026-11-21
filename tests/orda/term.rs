@@ -14,6 +14,8 @@ use crate::support::{READ, Sandbox, output, safe_path, until};
 const TOOL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/term.py");
 /// The cache of `uv` is build state, so that each run does not fetch `pyte` again.
 const UV_CACHE: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/uv-cache");
+/// The Python of `uv` is also build state: a test never uses or installs into a Python of the user.
+const UV_PYTHON: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/uv-python");
 
 /// `uv run tools/term.py` with the directories of the sandbox.
 fn tool(sandbox: &Sandbox) -> Command {
@@ -24,7 +26,9 @@ fn tool(sandbox: &Sandbox) -> Command {
         .env("XDG_CONFIG_HOME", &sandbox.config)
         .env("XDG_STATE_HOME", &sandbox.state)
         .env("PATH", safe_path())
-        .env("UV_CACHE_DIR", UV_CACHE);
+        .env("UV_CACHE_DIR", UV_CACHE)
+        .env("UV_PYTHON_PREFERENCE", "only-managed")
+        .env("UV_PYTHON_INSTALL_DIR", UV_PYTHON);
     command
 }
 

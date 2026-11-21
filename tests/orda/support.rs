@@ -18,7 +18,7 @@ use orda::day::{Clock, Zone};
 use orda::env::{Env, Program, System};
 use orda::model::knowledge::{Knowledge, Section};
 use orda::model::preview::Script;
-use orda::model::{Model, Open, Project, State, Status, Turn, View};
+use orda::model::{HomeKey, Model, Open, Project, State, Status, Turn, View};
 use orda::project::Store;
 use orda::vault;
 use orda::views;
@@ -567,6 +567,18 @@ pub fn presses(app: &mut App, codes: &[KeyCode]) {
     for code in codes {
         press(app, *code);
     }
+}
+
+/// Puts the cursor of home of `app` on the line `key`: it presses `Up` once for each line of home, so that the cursor
+/// is on the first line wherever it was, then `Down` to the line. It fails when home has no line `key`.
+pub fn select(app: &mut App, key: HomeKey) {
+    let keys: Vec<HomeKey> = app.model().home().iter().map(|line| line.key()).collect();
+    let Some(at) = keys.iter().position(|line| *line == key) else {
+        panic!("home has no line {key:?}: {keys:?}");
+    };
+    presses(app, &vec![KeyCode::Up; keys.len()]);
+    presses(app, &vec![KeyCode::Down; at]);
+    assert_eq!(app.model().home_cursor(), at, "{key:?}: {keys:?}");
 }
 
 /// Takes the messages of `app` until `done` holds for its model, and fails after `READ`.

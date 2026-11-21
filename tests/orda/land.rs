@@ -1,19 +1,15 @@
 use std::fs;
 use std::time::{Duration, Instant};
 
-use orda::app::App;
 use orda::day::Zone;
 use orda::model::agent::Note;
 use orda::model::land::Landing;
 use orda::model::map::Move;
-use orda::model::{HomeLine, Mode, Model, Place, Project, Run, Runs, State};
+use orda::model::{HomeKey, HomeLine, Mode, Model, Place, Project, Run, Runs, State};
 use ratatui::crossterm::event::KeyCode;
 
-use crate::contract::start_built;
-use crate::support::{NOW, Sandbox, press, screen, screen_of, status, wait_until};
-
-/// The run of the fixtures of `built` at `not on main`, with the branch `ship/orda-agents`.
-const BUILT: &str = "20261113T130002-b0b0b002";
+use crate::contract::{BUILT_RUN, start_built};
+use crate::support::{NOW, Sandbox, press, screen, screen_of, select, status, wait_until};
 
 /// The number of reads of the runs that the fake `workflows` had.
 fn lists(sandbox: &Sandbox) -> usize {
@@ -24,24 +20,11 @@ fn lists(sandbox: &Sandbox) -> usize {
         .count()
 }
 
-/// Moves the cursor of home of `app` to the line of the run `id`.
-fn to_run(app: &mut App, id: &str) {
-    let at = app
-        .model()
-        .home()
-        .iter()
-        .position(|line| matches!(line, HomeLine::Run(run) if run.id == id))
-        .unwrap();
-    while app.model().home_cursor() < at {
-        press(app, KeyCode::Down);
-    }
-}
-
 #[test]
 fn l_on_a_run_at_not_on_main_asks_and_lands_its_branch_in_the_background_only_after_y() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = start_built(&sandbox);
-    to_run(&mut app, BUILT);
+    select(&mut app, HomeKey::Run(BUILT_RUN.to_owned()));
     for width in [40, 100, 160] {
         let heading = format!("Home with a run to land ({width} columns)");
         let rows = screen(&heading);
@@ -78,7 +61,7 @@ fn l_on_a_run_at_not_on_main_asks_and_lands_its_branch_in_the_background_only_af
     let args = fs::read_to_string(sandbox.home.join("land.args")).unwrap();
     assert_eq!(
         args.lines().collect::<Vec<_>>(),
-        ["land", BUILT, "--background"]
+        ["land", BUILT_RUN, "--background"]
     );
     let lands: Vec<String> = sandbox
         .log()
@@ -99,9 +82,11 @@ fn l_on_every_other_line_of_home_does_nothing() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = start_built(&sandbox);
     let count = app.model().home().len();
+    let first = app.model().home()[0].key();
+    select(&mut app, first);
 
     for at in 0..count {
-        let built = matches!(app.model().home()[at], HomeLine::Run(run) if run.id == BUILT);
+        let built = matches!(app.model().home()[at], HomeLine::Run(run) if run.id == BUILT_RUN);
         press(&mut app, KeyCode::Char('L'));
         assert_eq!(
             app.model().mode(),
@@ -170,7 +155,7 @@ fn a_run_at_not_on_main_with_no_branch_has_no_land() {
 fn a_land_that_fails_to_start_leaves_its_error_on_the_key_line() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = start_built(&sandbox);
-    to_run(&mut app, BUILT);
+    select(&mut app, HomeKey::Run(BUILT_RUN.to_owned()));
     fs::write(
         sandbox.home.join("workflows.fail"),
         "workflows: unknown run\n",

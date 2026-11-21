@@ -7,7 +7,9 @@ use orda::day::Zone;
 use orda::env::{Env, Program};
 use orda::model::agent::Note;
 use orda::model::new::Section;
-use orda::model::{HomeLine, Host, Mode, Model, Place, Project, Run, Runs, Serves, State, View};
+use orda::model::{
+    HomeKey, HomeLine, Host, Mode, Model, Place, Project, Run, Runs, Serves, State, View,
+};
 use orda::project::{ItemStage, ItemState, ParleyStatus, Store, StoreItem};
 use orda::runs;
 use orda::watch::Link;
@@ -17,7 +19,7 @@ use serde_json::{Value, json};
 use crate::preview::{CONTRACT_ITEM, pick, start_args, start_with as start_preview};
 use crate::support::{
     Host as Served, NOW, Sandbox, fixture, fixtures_from, press, presses, screen, screen_of,
-    status, store_event, wait_until,
+    select, status, store_event, wait_until,
 };
 
 /// The app on the project `orda`, with a host whose store has the parleys of the fixtures of `contract`: the contracts
@@ -106,11 +108,8 @@ fn a_contract_that_is_done_or_dropped_leaves_the_parleys() {
 fn d_and_x_on_an_open_parley_of_home_send_nothing() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
+    select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
 
-    assert!(matches!(
-        app.model().home()[app.model().home_cursor()],
-        HomeLine::Parley(_)
-    ));
     for key in ['d', 'x'] {
         presses(&mut app, &[KeyCode::Char(key), KeyCode::Char('y')]);
         assert_eq!(app.model().mode(), Mode::Commands);
@@ -321,6 +320,7 @@ fn a_run_that_serves_a_work_item_has_the_title_of_the_open_work_item_of_its_id_e
 fn enter_on_an_open_parley_with_no_agent_takes_it_and_spawns_an_envoy_that_serves_it() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
+    select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
     press(&mut app, KeyCode::Enter);
 
     wait_until(
@@ -354,6 +354,10 @@ const BUILT: [&str; 3] = [
     "orda-agents-a-todo-and-a-view",
     "the-map-of-a-run",
 ];
+
+/// The run of the fixtures of `built` that serves `orda-agents-a-todo-and-a-view`, at `not on main`, with the branch
+/// `ship/orda-agents`.
+pub const BUILT_RUN: &str = "20261113T130002-b0b0b002";
 
 /// The app of `start_with` with the runs of the fixtures of `built`, which serve the three contracts, and with no open
 /// parley in the store, once the store had the event.
@@ -449,7 +453,8 @@ fn the_library_has_the_title_of_the_contract_also_for_a_swept_run() {
 fn the_map_of_a_run_from_a_contract_has_the_title_of_the_contract() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = start_built(&sandbox);
-    presses(&mut app, &[KeyCode::Down, KeyCode::Down, KeyCode::Enter]);
+    select(&mut app, HomeKey::Run(BUILT_RUN.to_owned()));
+    press(&mut app, KeyCode::Enter);
     wait_until(
         &mut app,
         "the map",

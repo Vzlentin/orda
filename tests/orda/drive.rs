@@ -485,6 +485,67 @@ fn a_drive_with_no_pending_step_asks_the_tester_once() {
 }
 
 #[test]
+fn the_drive_takes_the_path_the_seed_and_the_tools_from_the_checkout_of_repo() {
+    let sandbox = Sandbox::new();
+    let copy = sandbox.temp.join("copy");
+    fs::create_dir_all(copy.join("docs")).unwrap();
+    fs::create_dir_all(copy.join("tools")).unwrap();
+    let own = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/drive.md")).unwrap();
+    let renamed = own.replacen(
+        "1. Start a parley on a typed text",
+        "1. Start a parley in the copy",
+        1,
+    );
+    assert_ne!(renamed, own);
+    fs::write(copy.join("docs/drive.md"), renamed).unwrap();
+    fs::copy(SEED, copy.join("tools/drive-store.json")).unwrap();
+    let run = drive_run(
+        &sandbox,
+        json!({
+            "args": { "repo": copy },
+            "store": "absent",
+            "answers": [path(["pass"; 11])],
+            "clock": [1_700_000_123],
+        }),
+    );
+
+    assert!(run["result"]["failure"].is_null(), "{}", run["result"]);
+    assert_eq!(
+        run["result"]["report"][1],
+        "✓ 1  Start a parley in the copy: evidence 1 `screen`"
+    );
+    let copy = fs::canonicalize(&copy).unwrap();
+    let copy = copy.to_str().unwrap();
+    let facts = &prompts(&run)[0];
+    assert!(
+        facts.contains(&format!("`{copy}/docs/drive.md`")),
+        "{facts}"
+    );
+    assert!(
+        facts.contains(&format!("`{copy}/tools/term.py`")),
+        "{facts}"
+    );
+    for tool in [
+        "tools/pi-agent.sh",
+        "tools/stack-check.mjs",
+        "tools/drive-folder.sh",
+        "tools/drive-store.json",
+        "tools/term.py",
+        "tests/fixtures/vault",
+    ] {
+        let calls = calls_with(&run, tool);
+        assert!(!calls.is_empty(), "{tool}");
+        for call in calls {
+            assert!(call.contains(&format!("{copy}/{tool}")), "{call}");
+        }
+    }
+    for own in ["/tools/", "/docs/"] {
+        let own = format!("{}{own}", env!("CARGO_MANIFEST_DIR"));
+        assert!(calls_with(&run, &own).is_empty(), "{own}");
+    }
+}
+
+#[test]
 fn the_drive_seeds_an_absent_store_with_the_time_of_the_load() {
     let sandbox = Sandbox::new();
     let run = drive_run(
