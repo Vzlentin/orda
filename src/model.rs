@@ -34,7 +34,6 @@ pub mod walk;
 pub mod wiki;
 
 use std::collections::HashMap;
-use std::fmt;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -114,16 +113,6 @@ impl From<String> for Label {
 impl From<&str> for Label {
     fn from(label: &str) -> Label {
         Label::from(label.to_owned())
-    }
-}
-
-impl fmt::Display for Label {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Label::Item(id) => write!(f, "item:{id}"),
-            Label::Parley(slug) => write!(f, "parley:{slug}"),
-            Label::Text(text) => f.write_str(text),
-        }
     }
 }
 
