@@ -10,7 +10,7 @@ use orda::model::map::Move;
 use orda::model::rules::RuleKey;
 use orda::model::store::StoreKey;
 use orda::model::{HomeKey, Host, Mode, Model, Open, Runs, View, Watch};
-use orda::project::RuleKind;
+use orda::project::{RuleKind, Served};
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
@@ -413,7 +413,7 @@ fn the_edit_of_a_rule_of_a_kind_that_orda_does_not_know_starts_as_conduct() {
     let mut model = knowledge_model();
     let mut store = knowledge_store();
     store.rules[4].kind = RuleKind::Unknown;
-    model.set_store(Link::Watched(store));
+    model.set_store(Link::Watched(Served::Store(store)));
     open_section(&mut model, Section::Rules);
 
     model.rule_key(RuleKey::Edit);

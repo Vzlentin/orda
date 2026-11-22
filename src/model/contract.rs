@@ -281,7 +281,7 @@ impl Model {
 
     /// Takes the parleys of the store, and gives the parley view its parley.
     fn take_parleys(&mut self) {
-        self.parleys = self.store.watched().map(Parley::of).unwrap_or_default();
+        self.parleys = self.watched_store().map(Parley::of).unwrap_or_default();
         if let View::Parley(view) = &mut self.view
             && let Some(slug) = view.slug()
         {
@@ -315,7 +315,7 @@ impl Model {
 
     /// The status of the parley `slug` in the store, in every status, none while the store does not have it.
     fn status(&self, slug: &str) -> Option<ParleyStatus> {
-        let store = self.store.watched()?;
+        let store = self.watched_store()?;
 
         store
             .parleys

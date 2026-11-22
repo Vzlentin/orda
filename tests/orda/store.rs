@@ -2,6 +2,7 @@ use std::fs;
 
 use orda::app::App;
 use orda::model::{HomeKey, Model};
+use orda::project::Served;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
@@ -145,8 +146,8 @@ fn a_held_action_with_no_rule_in_the_store_shows_its_reason() {
         json!({ "removed": { "persons": [], "rules": [1], "threads": [], "held": [], "parleys": [], "asks": [], "items": [] } }),
     );
     wait_until(&mut app, "rule removed", |model| match model.store() {
-        Link::Watched(store) => store.rules.is_empty(),
-        Link::Absent | Link::Error(_) => false,
+        Link::Watched(Served::Store(store)) => store.rules.is_empty(),
+        _ => false,
     });
 
     assert_eq!(
@@ -168,8 +169,8 @@ fn a_wait_names_a_missing_person_by_its_id() {
         json!({ "removed": { "persons": [2], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "items": [] } }),
     );
     wait_until(&mut app, "person removed", |model| match model.store() {
-        Link::Watched(store) => store.persons.len() == 1,
-        Link::Absent | Link::Error(_) => false,
+        Link::Watched(Served::Store(store)) => store.persons.len() == 1,
+        _ => false,
     });
 
     assert!(screen_of(&app, 100, 11)[3].starts_with(" ?  draft     person 2 · double loyalty "));

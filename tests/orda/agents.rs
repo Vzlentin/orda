@@ -11,7 +11,7 @@ use orda::model::{
     Agent, AgentPlace, AgentState, ChildNode, Edit, HarnessHost, Host as HostState, Label, Mark,
     Model, Open, Place, Role, Watch,
 };
-use orda::project::Store;
+use orda::project::{Served, Store};
 use orda::watch::Link;
 use ratatui::style::Color;
 use serde_json::json;
@@ -256,23 +256,27 @@ fn an_envoy_has_the_title_of_its_parley_and_its_first_open_ask_with_options_or_t
     let mut model = envoy_model(json!([]));
     assert_eq!(model.agents()[0].title, "levels-and-shades");
 
-    model.set_store(Link::Watched(parley_store(
+    model.set_store(Link::Watched(Served::Store(parley_store(
         "open",
         &["answered", "open", "dropped", "open"],
         None,
-    )));
+    ))));
     let line = &model.agents()[0];
     assert_eq!(line.title, "Decide the levels and shades");
     assert_eq!(line.place, AgentPlace::Question { n: 2, m: 4 });
 
-    model.set_store(Link::Watched(parley_store(
+    model.set_store(Link::Watched(Served::Store(parley_store(
         "open",
         &["answered", "answered"],
         Some("open"),
-    )));
+    ))));
     assert_eq!(model.agents()[0].place, AgentPlace::ReadBack);
 
-    model.set_store(Link::Watched(parley_store("open", &["answered"], None)));
+    model.set_store(Link::Watched(Served::Store(parley_store(
+        "open",
+        &["answered"],
+        None,
+    ))));
     assert_eq!(model.agents()[0].place, AgentPlace::State);
 }
 
@@ -329,7 +333,11 @@ fn unasked(model: &Model) -> Vec<&str> {
 #[test]
 fn a_node_with_a_parley_label_is_its_envoy_whatever_its_name() {
     let mut model = served_model("council", json!(["parley:levels-and-shades"]));
-    model.set_store(Link::Watched(parley_store("open", &["open"], None)));
+    model.set_store(Link::Watched(Served::Store(parley_store(
+        "open",
+        &["open"],
+        None,
+    ))));
 
     let line = &model.agents()[0];
     assert_eq!(
@@ -343,20 +351,32 @@ fn a_node_with_a_parley_label_is_its_envoy_whatever_its_name() {
 #[test]
 fn an_envoy_name_on_a_node_with_no_parley_label_that_orda_did_not_start_finds_no_parley() {
     let mut model = served_model("envoy: levels-and-shades", json!(["item:4"]));
-    model.set_store(Link::Watched(parley_store("open", &["open"], None)));
+    model.set_store(Link::Watched(Served::Store(parley_store(
+        "open",
+        &["open"],
+        None,
+    ))));
 
     assert!(model.agents().is_empty());
     assert_eq!(model.envoy_slug("c0ffee02"), None);
     assert_eq!(unasked(&model), ["levels-and-shades"]);
     // Its parley shows with no agent, and no stop goes to the node at the end of the parley.
     let ended = parley_store("done", &["answered"], None);
-    assert!(model.set_store(Link::Watched(ended)).is_empty());
+    assert!(
+        model
+            .set_store(Link::Watched(Served::Store(ended)))
+            .is_empty()
+    );
 }
 
 #[test]
 fn the_envoy_of_a_new_parley_that_orda_started_is_found_by_its_handle_and_stops_at_done() {
     let mut model = served_model("council", json!([]));
-    model.set_store(Link::Watched(parley_store("open", &["open"], None)));
+    model.set_store(Link::Watched(Served::Store(parley_store(
+        "open",
+        &["open"],
+        None,
+    ))));
     assert_eq!(unasked(&model), ["levels-and-shades"]);
 
     model.open_new();
@@ -377,9 +397,16 @@ fn the_envoy_of_a_new_parley_that_orda_started_is_found_by_its_handle_and_stops_
     assert_eq!(model.agents()[0].title, "Decide the levels and shades");
     assert!(unasked(&model).is_empty());
     let ended = parley_store("done", &["answered"], None);
-    assert_eq!(model.set_store(Link::Watched(ended.clone())), ["c0ffee02"]);
+    assert_eq!(
+        model.set_store(Link::Watched(Served::Store(ended.clone()))),
+        ["c0ffee02"]
+    );
     assert!(model.agents().is_empty());
-    assert!(model.set_store(Link::Watched(ended)).is_empty());
+    assert!(
+        model
+            .set_store(Link::Watched(Served::Store(ended)))
+            .is_empty()
+    );
 }
 
 #[test]
@@ -417,12 +444,19 @@ fn the_envoy_of_a_new_parley_is_kept_for_its_project_when_the_user_changes_proje
         version: VERSION,
         live: 1,
     }));
-    model.set_store(Link::Watched(parley_store("open", &["open"], None)));
+    model.set_store(Link::Watched(Served::Store(parley_store(
+        "open",
+        &["open"],
+        None,
+    ))));
 
     assert_eq!(model.envoy_slug("c0ffee02"), Some("levels-and-shades"));
     assert!(unasked(&model).is_empty());
     let ended = parley_store("done", &["answered"], None);
-    assert_eq!(model.set_store(Link::Watched(ended)), ["c0ffee02"]);
+    assert_eq!(
+        model.set_store(Link::Watched(Served::Store(ended))),
+        ["c0ffee02"]
+    );
 }
 
 /// The todos of the envoy: the todo that saves the answer of the ask 1 of `parley_store`, in `state`. The host adds
@@ -437,11 +471,15 @@ fn a_contract_takes_the_envoy_off_home_and_stops_it_once_when_its_todos_are_done
     let contract = parley_store("contract", &["answered"], Some("answered"));
 
     assert_eq!(
-        model.set_store(Link::Watched(contract.clone())),
+        model.set_store(Link::Watched(Served::Store(contract.clone()))),
         ["c0ffee02"]
     );
     assert!(model.agents().is_empty());
-    assert!(model.set_store(Link::Watched(contract)).is_empty());
+    assert!(
+        model
+            .set_store(Link::Watched(Served::Store(contract)))
+            .is_empty()
+    );
     assert!(model.set_host(envoy_tree(saves("done"))).is_empty());
 }
 
@@ -450,7 +488,11 @@ fn a_contract_with_an_open_save_todo_stops_the_envoy_only_once_the_todo_is_done_
     let mut model = envoy_model(saves("open"));
     let contract = parley_store("contract", &["answered"], Some("answered"));
 
-    assert!(model.set_store(Link::Watched(contract)).is_empty());
+    assert!(
+        model
+            .set_store(Link::Watched(Served::Store(contract)))
+            .is_empty()
+    );
     assert!(model.agents().is_empty());
     assert!(model.set_host(envoy_tree(saves("doing"))).is_empty());
     assert_eq!(model.set_host(envoy_tree(saves("dropped"))), ["c0ffee02"]);
@@ -468,7 +510,11 @@ fn an_open_todo_of_the_envoy_that_is_not_a_save_holds_its_stop_at_the_contract()
     let mut model = envoy_model(todos("open"));
     let contract = parley_store("contract", &["answered"], Some("answered"));
 
-    assert!(model.set_store(Link::Watched(contract)).is_empty());
+    assert!(
+        model
+            .set_store(Link::Watched(Served::Store(contract)))
+            .is_empty()
+    );
     assert!(model.set_host(envoy_tree(todos("doing"))).is_empty());
     assert_eq!(model.set_host(envoy_tree(todos("done"))), ["c0ffee02"]);
 }
@@ -477,17 +523,26 @@ fn an_open_todo_of_the_envoy_that_is_not_a_save_holds_its_stop_at_the_contract()
 fn a_done_or_dropped_parley_stops_its_envoy_once_whatever_its_todos_and_gives_it_no_line() {
     for status in ["done", "dropped"] {
         let mut model = envoy_model(saves("open"));
-        model.set_store(Link::Watched(parley_store("open", &["answered"], None)));
+        model.set_store(Link::Watched(Served::Store(parley_store(
+            "open",
+            &["answered"],
+            None,
+        ))));
         assert_eq!(model.agents().len(), 1, "{status}");
 
         let ended = parley_store(status, &["answered"], Some("answered"));
         assert_eq!(
-            model.set_store(Link::Watched(ended.clone())),
+            model.set_store(Link::Watched(Served::Store(ended.clone()))),
             ["c0ffee02"],
             "{status}"
         );
         assert!(model.agents().is_empty(), "{status}");
-        assert!(model.set_store(Link::Watched(ended)).is_empty(), "{status}");
+        assert!(
+            model
+                .set_store(Link::Watched(Served::Store(ended)))
+                .is_empty(),
+            "{status}"
+        );
         assert!(
             model.set_host(envoy_tree(saves("open"))).is_empty(),
             "{status}"
@@ -500,7 +555,11 @@ fn a_done_or_dropped_parley_stops_its_envoy_once_whatever_its_todos_and_gives_it
 fn an_envoy_line_never_shows_the_slug_once_the_store_has_its_parley() {
     for status in ["open", "contract", "done", "dropped", "paused"] {
         let mut model = envoy_model(saves("open"));
-        model.set_store(Link::Watched(parley_store(status, &["answered"], None)));
+        model.set_store(Link::Watched(Served::Store(parley_store(
+            status,
+            &["answered"],
+            None,
+        ))));
 
         assert!(
             model

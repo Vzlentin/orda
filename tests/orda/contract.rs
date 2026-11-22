@@ -9,7 +9,7 @@ use orda::model::new::Section;
 use orda::model::{
     HarnessHost, HomeKey, HomeLine, Host, Label, Mode, Model, Place, Run, Runs, State, View,
 };
-use orda::project::{Event, ItemStage, ItemState, ParleyStatus, Removed, Store, StoreItem};
+use orda::project::{Event, ItemStage, ItemState, ParleyStatus, Removed, Served, Store, StoreItem};
 use orda::runs;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 use crate::preview::{CONTRACT_ITEM, pick, start_args, start_with as start_preview};
 use crate::support::{
-    Host as Served, NOW, Sandbox, fake_projects, fixture, fixtures_from, press, presses, screen,
+    Host as FakeHost, NOW, Sandbox, fake_projects, fixture, fixtures_from, press, presses, screen,
     screen_of, select, status, store_event, wait_until,
 };
 
@@ -25,11 +25,11 @@ use crate::support::{
 /// `levels-and-shades`, `orda-agents-a-todo-and-a-view`, whose slug the running khan of the runs of `contract` serves,
 /// and `the-map-of-a-run`, whose slug its done ship serves, and the open parley `fix-the-map` with no envoy. Its
 /// runs are those of the fixtures of `workflows`. It waits until the store and the runs came.
-fn start_with(sandbox: &Sandbox, workflows: &str) -> (Served, App) {
+fn start_with(sandbox: &Sandbox, workflows: &str) -> (FakeHost, App) {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_hosts(&json!({ "orda": repo }).to_string());
-    let host = Served::serve(sandbox, "orda", &fixtures_from(sandbox, "contract"));
+    let host = FakeHost::serve(sandbox, "orda", &fixtures_from(sandbox, "contract"));
     let mut app = App::start(sandbox.fake(&repo, &fixture(workflows)), None).unwrap();
     wait_until(&mut app, "the store, the tree and the runs", |model| {
         !model.parleys().is_empty() && matches!(model.host(), Host::Watched(_)) && !model.reading()
@@ -39,7 +39,7 @@ fn start_with(sandbox: &Sandbox, workflows: &str) -> (Served, App) {
 }
 
 /// The app of `start_with` with the runs of the fixtures of `contract`.
-fn start(sandbox: &Sandbox) -> (Served, App) {
+fn start(sandbox: &Sandbox) -> (FakeHost, App) {
     start_with(sandbox, "contract")
 }
 
@@ -52,7 +52,7 @@ fn contract_store() -> Store {
 }
 
 /// Sends the event of the store with the lists of `value`, and the other lists empty.
-fn push(host: &Served, value: Value) {
+fn push(host: &FakeHost, value: Value) {
     host.push(
         "watch-project",
         &json!({ "event": store_event(value) }).to_string(),
@@ -149,9 +149,9 @@ fn the_new_screen_lists_each_open_work_item_that_is_not_building_once() {
     let line: Value =
         serde_json::from_str(&fs::read_to_string(fixture("stages/watch-project.jsonl")).unwrap())
             .unwrap();
-    model.set_store(Link::Watched(
+    model.set_store(Link::Watched(Served::Store(
         serde_json::from_value(line["value"].clone()).unwrap(),
-    ));
+    )));
     model.read("orda", Ok(Runs::default()));
     model.open_new();
 
@@ -244,7 +244,7 @@ fn a_run_with_a_parley_label_has_the_title_of_the_parley_also_when_it_is_done_an
     let parley = |slug: &str| [Label::Parley(slug.to_owned())];
     assert_eq!(runs.home[0].labels, parley("orda-agents-a-todo-and-a-view"));
     assert_eq!(runs.ended[0].labels, parley("the-map-of-a-run"));
-    model.set_store(Link::Watched(contract_store()));
+    model.set_store(Link::Watched(Served::Store(contract_store())));
     model.read("orda", Ok(runs.clone()));
 
     assert_eq!(model.runs()[0].title, "orda: agents, a todo and a view");
@@ -265,7 +265,7 @@ fn a_run_with_a_parley_label_has_the_title_of_the_parley_also_when_it_is_done_an
         parley.status = *status;
         parley.title.push_str(" (ended)");
     }
-    model.set_store(Link::Watched(store));
+    model.set_store(Link::Watched(Served::Store(store)));
     assert_eq!(
         model.runs()[0].title,
         "orda: agents, a todo and a view (ended)"
@@ -316,7 +316,7 @@ fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_text_label_el
     );
 
     // The store comes after the read of the runs.
-    model.set_store(Link::Watched(Store {
+    model.set_store(Link::Watched(Served::Store(Store {
         items: vec![StoreItem {
             id: 7,
             title: "Rename the todo states".to_owned(),
@@ -328,7 +328,7 @@ fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_text_label_el
             needs_you: false,
         }],
         ..Store::default()
-    }));
+    })));
 
     let titles: Vec<&str> = model.runs().iter().map(|run| run.title.as_str()).collect();
     assert_eq!(
@@ -380,7 +380,7 @@ fn a_run_with_an_item_label_keeps_its_title_when_it_is_done_and_with_no_store() 
         items: vec![item(ItemState::Open)],
         ..Store::default()
     };
-    model.set_store(Link::Watched(store.clone()));
+    model.set_store(Link::Watched(Served::Store(store.clone())));
     assert_eq!(model.runs()[0].title, "Rename the todo states");
 
     // An event makes the item done: it leaves the open items, and the run keeps its title.
@@ -392,7 +392,7 @@ fn a_run_with_an_item_label_keeps_its_title_when_it_is_done_and_with_no_store() 
         removed: Removed::default(),
     });
     assert!(store.items.is_empty());
-    model.set_store(Link::Watched(store));
+    model.set_store(Link::Watched(Served::Store(store)));
     assert_eq!(model.runs()[0].title, "Rename the todo states");
 
     // With no store, the run keeps the last title of the store.
@@ -401,7 +401,7 @@ fn a_run_with_an_item_label_keeps_its_title_when_it_is_done_and_with_no_store() 
     assert_eq!(model.runs()[0].title, "Rename the todo states");
 
     // A new store with no item 7, such as after a restart of the host, keeps it too.
-    model.set_store(Link::Watched(Store::default()));
+    model.set_store(Link::Watched(Served::Store(Store::default())));
     assert_eq!(model.runs()[0].title, "Rename the todo states");
 
     // A project change forgets the titles of the project that the app left.
@@ -456,7 +456,7 @@ pub const BUILT_RUN: &str = "20261113T130002-b0b0b002";
 
 /// The app of `start_with` with the runs of the fixtures of `built`, which serve the three contracts, and with no open
 /// parley in the store, once the store had the event.
-pub fn start_built(sandbox: &Sandbox) -> (Served, App) {
+pub fn start_built(sandbox: &Sandbox) -> (FakeHost, App) {
     let (host, mut app) = start_with(sandbox, "built");
     push(
         &host,

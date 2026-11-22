@@ -1,16 +1,18 @@
 //! The store of the project that the host keeps: its persons, rules, threads, held actions, parleys, asks and open work
-//! items, and the degraded states of the host, from the `watch-project` of the host, and the thread that watches it, so that the watch
-//! blocks no key and no draw. Also the requests that change the store or stop an agent, which the queue sends, the
-//! replies of a write of asks, and the reads of a thread and of the done work items, each on a thread of its own.
+//! items, and the degraded states of the host, from the `watch-project` of the host, or why the host does not serve it,
+//! and the thread that watches it, so that the watch blocks no key and no draw. Also the requests that change the store
+//! or stop an agent, which the queue sends, the replies of a write of asks, and the reads of a thread and of the done
+//! work items, each on a thread of its own.
 
 use std::ops::ControlFlow;
 use std::sync::mpsc::Sender;
 use std::thread;
 
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use crate::env::Env;
-use crate::host::{self, Connection, Error};
+use crate::host::{self, Connection, Error, Unserved};
 use crate::model::agent::{Note, Noted, Target};
 use crate::watch::{Link, Outbox, Report, Watcher};
 
@@ -642,9 +644,16 @@ impl Store {
     }
 }
 
+/// What a host gives for the store: the store, or why it does not serve it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Served {
+    Store(Store),
+    Unserved(Unserved),
+}
+
 /// Starts the watch of the store of `project`, which sends its reports to `reports`. It reports the store after the
 /// reply and after each event, and no host or an error only when it differs from the last state that it reported.
-pub fn watch<M: From<Report<Link<Store>>> + Send + 'static>(
+pub fn watch<M: From<Report<Link<Served>>> + Send + 'static>(
     env: Env,
     project: String,
     reports: Sender<M>,
@@ -652,17 +661,31 @@ pub fn watch<M: From<Report<Link<Store>>> + Send + 'static>(
     Watcher::start(env, project, reports, host::watch_project, follow)
 }
 
-/// One watch of the store: it reports the store after the reply and after each event. It gives the error that ends
-/// the watch, and breaks after the drop of the `Watcher`.
-fn follow<M: From<Report<Link<Store>>>>(
+/// One watch of the store: it reports the store after the reply and after each event. A host that does not serve the
+/// store is reported once, and the watch holds its connection until the host closes it, so that a restart of the host
+/// gives a new `hello`. It gives the error that ends the watch, and breaks after the drop of the `Watcher`.
+fn follow<M: From<Report<Link<Served>>>>(
     _: &Env,
     _: &str,
     mut connection: Connection,
-    mut store: Store,
-    outbox: &mut Outbox<M, Link<Store>>,
+    served: Served,
+    outbox: &mut Outbox<M, Link<Served>>,
 ) -> ControlFlow<(), Error> {
+    let mut store = match served {
+        Served::Store(store) => store,
+        Served::Unserved(unserved) => {
+            outbox.send(Link::Watched(Served::Unserved(unserved)))?;
+
+            loop {
+                if let Err(error) = connection.event::<IgnoredAny>() {
+                    return ControlFlow::Continue(error);
+                }
+            }
+        }
+    };
+
     loop {
-        outbox.send(Link::Watched(store.clone()))?;
+        outbox.send(Link::Watched(Served::Store(store.clone())))?;
 
         match connection.event::<Event>() {
             Ok(event) => store.apply(event),
@@ -879,11 +902,11 @@ pub struct ReadDone {
 }
 
 /// Reads the done work items of `project` on a thread of its own, and sends the read as a `ReadDone`, also when it
-/// fails. With no host, there are none: home already shows that no host runs.
+/// fails. With no host, or a host that does not serve the store, there are none: home already shows it.
 pub fn read_done<M: From<ReadDone> + Send + 'static>(env: Env, project: String, sender: Sender<M>) {
     thread::spawn(move || {
         let read = match host::store::done_items(&env, &project) {
-            Err(Error::Absent) => Ok(Vec::new()),
+            Err(Error::Absent | Error::Unserved(_)) => Ok(Vec::new()),
             read => read.map_err(|error| error.to_string()),
         };
         // The send fails only when the app ended, and then no one waits for the result.

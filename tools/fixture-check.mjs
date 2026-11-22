@@ -129,6 +129,10 @@ try {
 			skip: "harness has no schema for these replies, only TypeScript types",
 		},
 		{
+			files: ["hello/no-projects.jsonl", "hello/other-projects.jsonl"],
+			skip: "hand-written hello replies of a host with no projects entry or one of another protocol version: harness has only a TypeScript type for them",
+		},
+		{
 			files: ["769", "7f3a9c01", "agent", "c0ffee02"].map((handle) => `host/watch-${handle}.jsonl`),
 			skip: "harness has no schema for ConversationView and ChildInfo, only TypeScript types",
 		},

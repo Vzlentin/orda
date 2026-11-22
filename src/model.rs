@@ -59,7 +59,7 @@ use stack::Stack;
 use walk::{Map, Origin};
 
 use crate::day::Zone;
-use crate::project::Store;
+use crate::project::Served;
 use crate::watch::Link;
 
 /// A harness host: a name of `hosts.json`, or `main`, with its directory.
@@ -650,8 +650,8 @@ pub struct Model {
     confirming: Option<confirm::Confirming>,
     error: Option<String>,
     host: Host,
-    /// The watch of the store of the host.
-    store: Link<Store>,
+    /// The watch of the store of the host, or why the host does not serve it.
+    store: Link<Served>,
     /// The Git error and the notes that break the structure of the vault of the project.
     vault: Vault,
     view: View,

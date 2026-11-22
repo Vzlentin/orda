@@ -34,7 +34,7 @@ use crate::model::reply::{Reply, Submit};
 use crate::model::{Host, Model, Open, View};
 use crate::pi;
 use crate::preview::{self, Folder, Previewed};
-use crate::project::{self, Request, Store};
+use crate::project::{self, Request, Served};
 use crate::queue::Queue;
 use crate::runs::{self, Ask, Read, Reader};
 use crate::start::{self, Started};
@@ -807,12 +807,12 @@ impl App {
     /// Takes `report` when it is of the watcher of the store of the selected project, and gives whether it took it. Each
     /// watched store writes `rules.md`, and the writer changes only a file whose text differs. An envoy whose parley
     /// came to its contract stops, as `derive` says.
-    fn take_store(&mut self, report: Report<Link<Store>>) -> bool {
+    fn take_store(&mut self, report: Report<Link<Served>>) -> bool {
         let Some(store) = self.watches.store.take(report) else {
             return false;
         };
 
-        if let Link::Watched(new) = &store {
+        if let Link::Watched(Served::Store(new)) = &store {
             self.writer.write(&self.model.selected_host().name, new);
         }
         let stops = self.model.set_store(store);

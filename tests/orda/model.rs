@@ -16,7 +16,7 @@ use orda::model::{
     RunResult, Runs, Score, State, Status, Turn, View, Watch,
 };
 
-use orda::project::{ItemStage, ItemState, Store, StoreItem};
+use orda::project::{ItemStage, ItemState, Served, Store, StoreItem};
 use orda::watch::Link;
 
 use crate::support::{NOW, fixture, model_screen, status};
@@ -336,7 +336,7 @@ fn home() -> Model {
         version: VERSION,
         live: 0,
     }));
-    model.set_store(Link::Watched(Store {
+    model.set_store(Link::Watched(Served::Store(Store {
         items: vec![StoreItem {
             id: 7,
             title: "Give workflows the todo verbs".to_owned(),
@@ -348,7 +348,7 @@ fn home() -> Model {
             needs_you: false,
         }],
         ..Store::default()
-    }));
+    })));
     model
 }
 
@@ -648,9 +648,9 @@ fn staged_model() -> Model {
     )
     .unwrap();
     let mut model = model();
-    model.set_store(Link::Watched(
+    model.set_store(Link::Watched(Served::Store(
         serde_json::from_value(line["value"].clone()).unwrap(),
-    ));
+    )));
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
         children: Vec::new(),

@@ -117,14 +117,6 @@ impl NewView {
         items.iter().position(|item| item.key() == key)
     }
 
-    /// Whether `enter` can start something on the selected work item of `items` with `with`. `parley` on a work item
-    /// that an open parley or a contract shapes starts nothing, because it has its parley.
-    pub fn enter_starts(&self, items: &[Item]) -> bool {
-        let item = self.cursor(items).map(|index| items[index]);
-
-        !(self.with == With::Parley && item.is_some_and(|item| item.parley.is_some()))
-    }
-
     /// The rows of `with`: `parley`, `khan`, the workflows with a row of their own that `outline` gives with a good
     /// meta, `custom` when it gives one, one row of the other workflows with a good meta, when it has any, then one row
     /// for each script with a bad meta.
@@ -243,6 +235,20 @@ pub fn slug(text: &str) -> String {
 }
 
 impl Model {
+    /// Whether `enter` can start something on the selected work item of `view` with its `with`. `parley` on a work item
+    /// that an open parley or a contract shapes starts nothing, because it has its parley. When the host does not serve
+    /// the store, `parley` and `khan` start nothing.
+    pub fn enter_starts(&self, view: &NewView) -> bool {
+        let items = self.items();
+        let item = view.cursor(&items).map(|index| items[index]);
+
+        match view.with {
+            With::Parley | With::Khan if self.unserved().is_some() => false,
+            With::Parley => item.is_none_or(|item| item.parley.is_none()),
+            With::Khan | With::Workflow(_) | With::Custom => true,
+        }
+    }
+
     /// `n` on home or on the board: opens the new screen on the typed line and `parley`. It does nothing in another
     /// view.
     pub fn open_new(&mut self) {
@@ -406,10 +412,10 @@ impl Model {
         let View::New(view) = &self.view else {
             return None;
         };
-        let items = self.items();
-        if !view.enter_starts(&items) {
+        if !self.enter_starts(view) {
             return None;
         }
+        let items = self.items();
         let item = view.cursor(&items).map(|index| items[index]);
         let text = view.text.trim();
 

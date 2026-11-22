@@ -452,7 +452,10 @@ fn the_key_line_has_only_the_keys_that_act_on_the_line_of_the_cursor() {
 
 /// The host fixtures with a `hello` that says `version`.
 fn speaks(sandbox: &Sandbox, version: u64) -> PathBuf {
-    let hello = json!({ "ok": true, "value": { "version": version, "pid": 4242 } });
+    let hello = json!({
+        "ok": true,
+        "value": { "version": version, "pid": 4242, "entries": { "projects": 1 } },
+    });
     fixtures_with(sandbox, "hello", &format!("{hello}\n"))
 }
 

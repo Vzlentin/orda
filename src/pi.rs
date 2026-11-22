@@ -30,7 +30,9 @@ pub fn look<M: From<Looked> + Send + 'static>(
     thread::spawn(move || {
         let seen = match host::watch(&env, &project, &target) {
             Ok(watched) => Ok(Some(watched.seen())),
-            Err(host::Error::Failed(error)) => Err(error),
+            Err(error @ (host::Error::Failed(_) | host::Error::Unserved(_))) => {
+                Err(error.to_string())
+            }
             Err(host::Error::Absent | host::Error::Closed) => Ok(None),
         };
         // The send fails only when the app ended, and then no one waits for the look.

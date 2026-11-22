@@ -80,8 +80,7 @@ impl Model {
     /// goes back to home once its ask is no longer open.
     pub(super) fn take_asks(&mut self) {
         self.asks = self
-            .store
-            .watched()
+            .watched_store()
             .map(|store| LoneAsk::of(store, &self.agents))
             .unwrap_or_default();
 

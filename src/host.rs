@@ -1,7 +1,9 @@
 //! The client of the socket of the harness host: `hello`, the requests, and the watch of the tree, as `client.ts` of
-//! harness speaks them, the text of a parley from `projects parley show`, and the start of the host when none listens.
-//! The lines from the host are parsed with serde into typed values here.
+//! harness speaks them, the guard of the requests to the store of the projects entry, the text of a parley from
+//! `projects parley show`, and the start of the host when none listens. The lines from the host are parsed with serde
+//! into typed values here.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
@@ -15,7 +17,7 @@ use crate::env::{self, Env};
 use crate::model::agent::{Answer, Seen, Target, Task};
 use crate::model::parley::Said;
 use crate::model::{AgentState, Label, Mark, Serves};
-use crate::project::{AskWrite, ParleyAsks, Store, ThreadMessages};
+use crate::project::{AskWrite, ParleyAsks, Served, ThreadMessages};
 use crate::workflows::Id;
 
 pub mod store;
@@ -23,6 +25,13 @@ pub mod store;
 /// The version of the protocol that Orda was written for. Orda sends it in `hello`, and goes on with a host of another
 /// version.
 pub const VERSION: u64 = 44;
+
+/// The version of the protocol of the projects entry that Orda was written for. Orda sends a request to the store only
+/// to a host whose `hello` gives this version for the entry `projects`.
+pub const PROJECTS_VERSION: u64 = 1;
+
+/// The name of the entry of the host that serves the store.
+const PROJECTS: &str = "projects";
 
 /// The socket of the host `host`: `<state>/harness/<host>/host.sock`.
 pub fn socket(env: &Env, host: &str) -> PathBuf {
@@ -38,6 +47,28 @@ pub enum Error {
     Closed,
     /// An error reply, an invalid line or an error of the socket, with its text.
     Failed(String),
+    /// The host does not serve the store, so Orda sent no request to it.
+    Unserved(Unserved),
+}
+
+/// Why a host does not serve the store to Orda.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unserved {
+    /// The host has no projects entry loaded.
+    Unloaded,
+    /// The projects entry of the host speaks this protocol version, not `PROJECTS_VERSION`.
+    Projects(u64),
+}
+
+impl fmt::Display for Unserved {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Unserved::Unloaded => f.write_str("projects entry: not loaded"),
+            Unserved::Projects(host) => {
+                write!(f, "projects protocol: Orda {PROJECTS_VERSION}, host {host}")
+            }
+        }
+    }
 }
 
 impl fmt::Display for Error {
@@ -46,6 +77,7 @@ impl fmt::Display for Error {
             Error::Absent => f.write_str("no host"),
             Error::Closed => f.write_str("The harness host closed the connection"),
             Error::Failed(error) => f.write_str(error),
+            Error::Unserved(unserved) => unserved.fmt(f),
         }
     }
 }
@@ -86,19 +118,23 @@ fn parse(text: &str) -> Option<Line> {
     object.remove("event").map(Line::Event)
 }
 
-/// The reply of `hello`.
+/// The reply of `hello`: the protocol version of the host, and the protocol version of each loaded entry that gives
+/// one, by its name. A host with no `entries` has no entry loaded.
 #[derive(Deserialize)]
 struct Hello {
     version: u64,
+    #[serde(default)]
+    entries: HashMap<String, u64>,
 }
 
-/// A connection to the host, after its `hello`, with the protocol version of the host. The replies come in request
-/// order, and the events of the watch of the connection come between them.
+/// A connection to the host, after its `hello`, with the protocol version of the host and of its projects entry. The
+/// replies come in request order, and the events of the watch of the connection come between them.
 #[derive(Debug)]
 pub struct Connection {
     reader: BufReader<UnixStream>,
     writer: UnixStream,
     version: u64,
+    projects: Option<u64>,
 }
 
 impl Connection {
@@ -126,7 +162,26 @@ impl Connection {
             reader,
             writer,
             version: hello.version,
+            projects: hello.entries.get(PROJECTS).copied(),
         })
+    }
+
+    /// A connection to the host `host` for a request to the store, as `open` gives it. A host whose `hello` has no
+    /// projects entry, or a projects entry of another version, gives `Unserved`, and gets no request.
+    pub fn open_store(env: &Env, host: &str) -> Result<Connection, Error> {
+        let connection = Connection::open(env, host)?;
+        connection.serves_store().map_err(Error::Unserved)?;
+
+        Ok(connection)
+    }
+
+    /// Whether the host serves the store to Orda: its projects entry speaks `PROJECTS_VERSION`.
+    fn serves_store(&self) -> Result<(), Unserved> {
+        match self.projects {
+            Some(PROJECTS_VERSION) => Ok(()),
+            Some(version) => Err(Unserved::Projects(version)),
+            None => Err(Unserved::Unloaded),
+        }
     }
 
     /// The protocol version of the host, from its `hello`.
@@ -762,17 +817,22 @@ pub const CALLER: &str = "orda";
 pub const CLI: &str = "cli";
 
 /// Opens a connection to the host `host`, and sends `watch-project`. It gives the connection, whose events are
-/// `project::Event`s, and the store of the reply.
-pub fn watch_project(env: &Env, host: &str) -> Result<(Connection, Store), Error> {
+/// `project::Event`s, and the store of the reply. A host that does not serve the store gets no `watch-project`, and
+/// gives the connection with the reason.
+pub fn watch_project(env: &Env, host: &str) -> Result<(Connection, Served), Error> {
     let mut connection = Connection::open(env, host)?;
-    let store = connection.request(&json!({ "type": "watch-project" }))?;
+    let served = match connection.serves_store() {
+        Ok(()) => Served::Store(connection.request(&json!({ "type": "watch-project" }))?),
+        Err(unserved) => Served::Unserved(unserved),
+    };
 
-    Ok((connection, store))
+    Ok((connection, served))
 }
 
 /// The thread `id` and its messages, from a `thread read` that closes after its reply.
 pub fn read_thread(env: &Env, host: &str, id: u64) -> Result<ThreadMessages, Error> {
-    Connection::open(env, host)?.request(&json!({ "type": "thread", "action": "read", "id": id }))
+    Connection::open_store(env, host)?
+        .request(&json!({ "type": "thread", "action": "read", "id": id }))
 }
 
 /// An ask on the wire: by its ID, or by its number `n` in the parley `slug`.
@@ -828,7 +888,7 @@ impl AskAnswer {
 pub fn answer_asks(env: &Env, host: &str, answers: &[AskAnswer]) -> Result<AskWrite, Error> {
     let answers: Vec<Value> = answers.iter().map(AskAnswer::line).collect();
 
-    Connection::open(env, host)?.request(&json!({
+    Connection::open_store(env, host)?.request(&json!({
         "type": "ask",
         "action": "answer",
         "caller": CALLER,
@@ -840,7 +900,7 @@ pub fn answer_asks(env: &Env, host: &str, answers: &[AskAnswer]) -> Result<AskWr
 /// Makes `caller` the asker of the open asks of the parley `slug`, from a `parley take` that closes after its reply, and
 /// gives the parley and its asks.
 pub fn take_parley(env: &Env, host: &str, caller: &str, slug: &str) -> Result<ParleyAsks, Error> {
-    Connection::open(env, host)?.request(&json!({
+    Connection::open_store(env, host)?.request(&json!({
         "type": "parley",
         "action": "take",
         "caller": caller,

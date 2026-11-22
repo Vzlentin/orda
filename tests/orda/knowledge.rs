@@ -4,7 +4,7 @@ use orda::model::agent::Note;
 use orda::model::knowledge::{KnowledgeLine, Section};
 use orda::model::map::Move;
 use orda::model::{HomeKey, Mode, Open, Turn, View};
-use orda::project::Person;
+use orda::project::{Person, Served};
 use orda::vault;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -220,7 +220,7 @@ fn people_have_their_threads_and_the_day_of_the_last_message() {
         name: "Ana".to_owned(),
     });
     store.threads.retain(|thread| thread.thread.id != 10);
-    model.set_store(Link::Watched(store));
+    model.set_store(Link::Watched(Served::Store(store)));
     open_section(&mut model, Section::People);
 
     let rows: Vec<String> = model_screen(&model, 100, 8)[2..5]
@@ -240,12 +240,12 @@ fn people_have_their_threads_and_the_day_of_the_last_message() {
 #[test]
 fn each_empty_section_says_so_and_messages_have_no_enter() {
     let mut model = knowledge_model();
-    model.set_store(Link::Watched(
+    model.set_store(Link::Watched(Served::Store(
         serde_json::from_value(json!({
             "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "items": [], "degraded": []
         }))
         .unwrap(),
-    ));
+    )));
     open_section(&mut model, Section::Vault);
 
     for (text, keys) in [
@@ -314,7 +314,7 @@ fn the_cursor_of_the_rules_moves_scrolls_and_keeps_its_rule() {
         })))
         .unwrap(),
     );
-    model.set_store(Link::Watched(store));
+    model.set_store(Link::Watched(Served::Store(store)));
     let knowledge = shown_knowledge(&model).unwrap();
     assert_eq!(model.knowledge_cursor(knowledge), 3);
 }
@@ -328,7 +328,9 @@ fn model_with(change: impl FnOnce(&mut Value)) -> orda::model::Model {
     let mut store = line["value"].clone();
     change(&mut store);
     let mut model = knowledge_model();
-    model.set_store(Link::Watched(serde_json::from_value(store).unwrap()));
+    model.set_store(Link::Watched(Served::Store(
+        serde_json::from_value(store).unwrap(),
+    )));
     model
 }
 

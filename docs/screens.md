@@ -2820,6 +2820,228 @@ n new · tab library
  n new · b board · K knowledge · tab library · q quit                                                                                                           
 ```
 
+## Home with no projects entry (40 columns)
+
+```text
+Orda  orda  main             1 needs you
+                                        
+? host    projects entry: not loaded    
+                                        
+                                        
+n new · tab library                     
+```
+
+## Home with no projects entry (100 columns)
+
+```text
+ Orda   orda  main                                                                      1 needs you 
+                                                                                                    
+ ?  host      projects entry: not loaded                                                            
+                                                                                                    
+                                                                                                    
+ n new · b board · K knowledge · tab library · q quit                                               
+```
+
+## Home with no projects entry (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                  1 needs you 
+                                                                                                                                                                
+ ?  host      projects entry: not loaded                                                                                                                        
+                                                                                                                                                                
+                                                                                                                                                                
+ n new · b board · K knowledge · tab library · q quit                                                                                                           
+```
+
+## Home with another projects protocol (40 columns)
+
+```text
+Orda  orda  main             1 needs you
+                                        
+? host    projects protocol: Orda 1, ho…
+                                        
+                                        
+n new · tab library                     
+```
+
+## Home with another projects protocol (100 columns)
+
+```text
+ Orda   orda  main                                                                      1 needs you 
+                                                                                                    
+ ?  host      projects protocol: Orda 1, host 2                                                     
+                                                                                                    
+                                                                                                    
+ n new · b board · K knowledge · tab library · q quit                                               
+```
+
+## Home with another projects protocol (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                  1 needs you 
+                                                                                                                                                                
+ ?  host      projects protocol: Orda 1, host 2                                                                                                                 
+                                                                                                                                                                
+                                                                                                                                                                
+ n new · b board · K knowledge · tab library · q quit                                                                                                           
+```
+
+## Board with no projects entry (40 columns)
+
+```text
+Orda  orda  main         board · 0 items
+                                        
+projects entry: not loaded              
+                                        
+                                        
+esc home                                
+```
+
+## Board with no projects entry (100 columns)
+
+```text
+ Orda   orda  main                                                                  board · 0 items 
+                                                                                                    
+ projects entry: not loaded                                                                         
+                                                                                                    
+                                                                                                    
+ n new · esc home · q quit                                                                          
+```
+
+## Board with no projects entry (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                              board · 0 items 
+                                                                                                                                                                
+ projects entry: not loaded                                                                                                                                     
+                                                                                                                                                                
+                                                                                                                                                                
+ n new · esc home · q quit                                                                                                                                      
+```
+
+## Knowledge rules with no projects entry (40 columns)
+
+```text
+Orda  orda  main                   rules
+                                        
+projects entry: not loaded              
+                                        
+                                        
+tab · esc back                          
+```
+
+## Knowledge rules with no projects entry (100 columns)
+
+```text
+ Orda   orda  main                                                vault · rules · messages · people 
+                                                                                                    
+ projects entry: not loaded                                                                         
+                                                                                                    
+                                                                                                    
+ c new · tab · esc back                                                                             
+```
+
+## Knowledge rules with no projects entry (160 columns)
+
+```text
+ Orda   orda  main                                                                                                            vault · rules · messages · people 
+                                                                                                                                                                
+ projects entry: not loaded                                                                                                                                     
+                                                                                                                                                                
+                                                                                                                                                                
+ c new · tab · esc back                                                                                                                                         
+```
+
+## New with no projects entry (40 columns)
+
+```text
+new                                     
+                                        
+work item                               
+› ▏                                     
+  projects entry: not loaded            
+                                        
+with                                    
+▸ parley    the questions first         
+  khan      it picks the workflows, and…
+                                        
+                                        
+                                        
+                                        
+tab · esc back                          
+```
+
+## New with no projects entry (100 columns)
+
+```text
+ new                                                                                                
+                                                                                                    
+ work item                                                                                          
+ › ▏                                                                                                
+   projects entry: not loaded                                                                       
+                                                                                                    
+ with                                                                                               
+ ▸ parley       the questions first                                                                 
+   khan         it picks the workflows, and it lands                                                
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+ type, or ↑↓ · tab · esc back                                                                       
+```
+
+## New with no projects entry (160 columns)
+
+```text
+ new                                                                                                                                                            
+                                                                                                                                                                
+ work item                                                                                                                                                      
+ › ▏                                                                                                                                                            
+   projects entry: not loaded                                                                                                                                   
+                                                                                                                                                                
+ with                                                                                                                                                           
+ ▸ parley       the questions first                                                                                                                             
+   khan         it picks the workflows, and it lands                                                                                                            
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+                                                                                                                                                                
+ type, or ↑↓ · tab · esc back                                                                                                                                   
+```
+
+## Parley with no projects entry (40 columns)
+
+```text
+parley  levels-and-shades           idle
+                                        
+projects entry: not loaded              
+                                        
+                                        
+esc back                                
+```
+
+## Parley with no projects entry (100 columns)
+
+```text
+ parley  levels-and-shades                                                                     idle 
+                                                                                                    
+ projects entry: not loaded                                                                         
+                                                                                                    
+                                                                                                    
+ esc back                                                                                           
+```
+
+## Parley with no projects entry (160 columns)
+
+```text
+ parley  levels-and-shades                                                                                                                                 idle 
+                                                                                                                                                                
+ projects entry: not loaded                                                                                                                                     
+                                                                                                                                                                
+                                                                                                                                                                
+ esc back                                                                                                                                                       
+```
+
 ## Home with no host (40 columns)
 
 ```text

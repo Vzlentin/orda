@@ -5,13 +5,13 @@ use std::time::Duration;
 
 use orda::app::{App, Message};
 use orda::day::Zone;
-use orda::host::{self, Error};
+use orda::host::{self, Connection, Error};
 use orda::model::agent::Note;
 use orda::model::{HarnessHost, Model};
 use orda::project::{
     self, AnswerAuthor, AskKind, AskState, Author, Decision, DegradedKind, Direction, Event,
     HeldState, ItemStage, ItemState, MessageMark, MessageState, ParleyStatus, Request, RuleChange,
-    RuleKind, RuleStatus, Store,
+    RuleKind, RuleStatus, Served, Store,
 };
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -45,8 +45,8 @@ fn event(value: Value) -> Event {
 /// The store of the app, while it is watched.
 fn watched(app: &App) -> Option<&Store> {
     match app.model().store() {
-        Link::Watched(store) => Some(store),
-        Link::Absent | Link::Error(_) => None,
+        Link::Watched(Served::Store(store)) => Some(store),
+        _ => None,
     }
 }
 
@@ -212,8 +212,8 @@ fn an_event_of_the_host_changes_the_store_of_the_app() {
         .to_string(),
     );
     wait_until(&mut app, "event", |model| match model.store() {
-        Link::Watched(store) => store.persons.len() == 2,
-        Link::Absent | Link::Error(_) => false,
+        Link::Watched(Served::Store(store)) => store.persons.len() == 2,
+        _ => false,
     });
 
     let store = watched(&app).unwrap();
@@ -255,8 +255,10 @@ fn a_project_change_starts_a_new_watch_and_drops_the_old_store() {
     assert_eq!(*app.model().store(), Link::Absent);
 
     wait_until(&mut app, "store of other", |model| match model.store() {
-        Link::Watched(store) => store.persons.first().is_some_and(|person| person.id == 5),
-        Link::Absent | Link::Error(_) => false,
+        Link::Watched(Served::Store(store)) => {
+            store.persons.first().is_some_and(|person| person.id == 5)
+        }
+        _ => false,
     });
     assert!(
         other_host
@@ -342,13 +344,21 @@ fn titles(model: &Model) -> Vec<String> {
         .collect()
 }
 
+/// The connection and the store of the `watch-project` of the host `orda` of `sandbox`, which serves the store.
+fn watch_store(sandbox: &Sandbox) -> (Connection, Store) {
+    match host::watch_project(&sandbox.env(&sandbox.home), "orda").unwrap() {
+        (connection, Served::Store(store)) => (connection, store),
+        (_, served) => panic!("the host does not serve the store: {served:?}"),
+    }
+}
+
 #[test]
 fn a_host_of_protocol_15_gives_its_store() {
     let sandbox = Sandbox::new();
     let fixtures = fixtures_with(
         &sandbox,
         "hello",
-        "{\"ok\":true,\"value\":{\"version\":15,\"pid\":777}}\n",
+        "{\"ok\":true,\"value\":{\"version\":15,\"pid\":777,\"entries\":{\"projects\":1}}}\n",
     );
     fs::copy(
         fixture("project/watch-project.jsonl"),
@@ -357,7 +367,7 @@ fn a_host_of_protocol_15_gives_its_store() {
     .unwrap();
     let _host = Host::serve(&sandbox, "orda", &fixtures);
 
-    let (connection, store) = host::watch_project(&sandbox.env(&sandbox.home), "orda").unwrap();
+    let (connection, store) = watch_store(&sandbox);
 
     assert_eq!(connection.version(), 15);
     assert!(!store.rules.is_empty());
@@ -515,7 +525,7 @@ fn a_project_change_drops_the_store() {
     });
     let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0), NOW);
 
-    model.set_store(Link::Watched(recorded()));
+    model.set_store(Link::Watched(Served::Store(recorded())));
     assert!(model.select(1, None));
     assert_eq!(*model.store(), Link::Absent);
 }
@@ -546,8 +556,7 @@ fn a_state_a_status_a_kind_or_a_direction_that_orda_does_not_know_parses_in_the_
     let fixtures = fixtures_with(&sandbox, "watch-project", &lines);
     let _host = Host::serve(&sandbox, "orda", &fixtures);
 
-    let (mut connection, mut store) =
-        host::watch_project(&sandbox.env(&sandbox.home), "orda").unwrap();
+    let (mut connection, mut store) = watch_store(&sandbox);
     store.apply(connection.event::<Event>().unwrap());
 
     assert_eq!(store.rules[0].kind, RuleKind::Unknown);
@@ -602,8 +611,7 @@ fn the_items_of_the_watch_follow_their_stage_and_an_item_that_is_done_leaves() {
     let sandbox = Sandbox::new();
     let host = Host::serve(&sandbox, "orda", &items_host(&sandbox));
 
-    let (mut connection, mut store) =
-        host::watch_project(&sandbox.env(&sandbox.home), "orda").unwrap();
+    let (mut connection, mut store) = watch_store(&sandbox);
     assert_eq!(stages(&store), [(1, ItemStage::Inbox, false)]);
     assert_eq!(store.items[0].title, "Show the items in Orda");
     assert_eq!(
@@ -649,8 +657,8 @@ fn the_store_of_the_app_holds_the_open_items() {
     let mut app = start(&sandbox);
     wait_until(&mut app, "the item of the reply", |model| {
         match model.store() {
-            Link::Watched(store) => stages(store) == [(1, ItemStage::Inbox, false)],
-            Link::Absent | Link::Error(_) => false,
+            Link::Watched(Served::Store(store)) => stages(store) == [(1, ItemStage::Inbox, false)],
+            _ => false,
         }
     });
 
@@ -659,8 +667,8 @@ fn the_store_of_the_app_holds_the_open_items() {
     }
     wait_until(&mut app, "only the open item", |model| {
         match model.store() {
-            Link::Watched(store) => stages(store) == [(2, ItemStage::Inbox, false)],
-            Link::Absent | Link::Error(_) => false,
+            Link::Watched(Served::Store(store)) => stages(store) == [(2, ItemStage::Inbox, false)],
+            _ => false,
         }
     });
 }

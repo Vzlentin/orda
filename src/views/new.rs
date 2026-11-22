@@ -1,5 +1,5 @@
-//! The new screen: the line of a new work item, the list of the work items of the project, and what starts on the work
-//! item.
+//! The new screen: the line of a new work item, the list of the work items of the project, or why the host does not
+//! serve them, and what starts on the work item.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -14,9 +14,9 @@ use crate::model::{HomeLine, Model};
 
 /// The key line of the new screen, in its short form when `short`. `enter` starts an agent, opens the map before the
 /// run of a workflow, which the line names, or opens the empty map of `custom`. The line then names what `enter` works
-/// on: `on text` while the typed line is not empty, else `on item` for the selected work item. When
-/// `enter` starts nothing on the selection (`NewView::enter_starts`), the line has no `enter`. Typing only writes the work item, so the long form
-/// names it only while the work item has the focus.
+/// on: `on text` while the typed line is not empty, else `on item` for the selected work item. When `enter` starts
+/// nothing on the selection (`Model::enter_starts`), the line has no `enter`. Typing only writes the work item, so the
+/// long form names it only while the work item has the focus.
 pub fn keys(model: &Model, view: &NewView, short: bool) -> String {
     let enter = match &view.with {
         With::Parley | With::Khan => "start".to_owned(),
@@ -30,7 +30,7 @@ pub fn keys(model: &Model, view: &NewView, short: bool) -> String {
         Some(_) => " on item",
         None => "",
     };
-    let keys = if view.enter_starts(&items) {
+    let keys = if model.enter_starts(view) {
         format!("tab · enter {enter}{on} · esc back")
     } else {
         "tab · esc back".to_owned()
@@ -93,13 +93,13 @@ fn heading(view: &NewView, section: Section, text: &'static str) -> Line<'static
     Line::styled(text, style)
 }
 
-/// Draws `view` of `model` in `area`: the heading `work item`, the typed line, the work items, a blank line, then the
-/// heading `with` and its entries. The descriptions of `with`, and the errors of the scripts with a bad meta in the
-/// error color, start at one column: after the widest name and two spaces, and not before the titles of the work
-/// items. The work items scroll to keep the selected one in view, and
-/// `with` keeps its rows under them. Only the selected row of the section of the focus has the selected background.
-/// The selected row of the other section has `▸` in the accent color at its first column, except the typed line: with
-/// no `▸` on a work item, the typed line is the work item.
+/// Draws `view` of `model` in `area`: the heading `work item`, the typed line, the work items, or one muted row of why
+/// the host does not serve the store, a blank line, then the heading `with` and its entries. The descriptions of
+/// `with`, and the errors of the scripts with a bad meta in the error color, start at one column: after the widest name
+/// and two spaces, and not before the titles of the work items. The work items scroll to keep the selected one in
+/// view, and `with` keeps its rows under them. Only the selected row of the section of the focus has the selected
+/// background. The selected row of the other section has `▸` in the accent color at its first column, except the typed
+/// line: with no `▸` on a work item, the typed line is the work item.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: bool) {
     let items = model.items();
     let cursor = view.cursor(&items);
@@ -152,9 +152,14 @@ pub fn draw(frame: &mut Frame, area: Rect, model: &Model, view: &NewView, wide: 
     let shown = usize::from(area.height).saturating_sub(fixed);
     let first = cursor.map_or(0, |cursor| (cursor + 1).saturating_sub(shown));
 
-    for (index, line) in lines.iter().enumerate().skip(first).take(shown) {
-        let line = columns.line(*line, None, model.zone());
-        put(line, INDENT, Pick::of(cursor == Some(index), on_item));
+    if let Some(unserved) = model.unserved() {
+        let text = cut(&unserved.to_string(), usize::from(width), true);
+        put(Line::styled(text, Style::new().fg(MUTED)), INDENT, Pick::No);
+    } else {
+        for (index, line) in lines.iter().enumerate().skip(first).take(shown) {
+            let line = columns.line(*line, None, model.zone());
+            put(line, INDENT, Pick::of(cursor == Some(index), on_item));
+        }
     }
 
     put(Line::default(), 0, Pick::No);

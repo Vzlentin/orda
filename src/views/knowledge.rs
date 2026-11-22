@@ -1,5 +1,6 @@
 //! The knowledge screen: the names of its sections on the top line, and the lines of the section that shows, the
-//! entries of the vault, the rules, the threads of the messages or the people, with the keys of the section.
+//! entries of the vault, the rules, the threads of the messages or the people, or why the host does not serve the
+//! store, with the keys of the section.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -83,12 +84,18 @@ fn empty(section: Section) -> &'static str {
 }
 
 /// Draws the lines of the section of `knowledge` in `area`, from the one that keeps the cursor in view, or a muted
-/// line when it has none.
+/// line when it has none: why the host does not serve the store for a section of the store.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, knowledge: &Knowledge, wide: bool) {
     let lines = model.knowledge_lines(knowledge);
 
     if lines.is_empty() {
-        draw_empty(frame, area, empty(knowledge.section).to_owned());
+        let text = match (knowledge.section, model.unserved()) {
+            (Section::Rules | Section::Messages | Section::People, Some(unserved)) => {
+                unserved.to_string()
+            }
+            (section, _) => empty(section).to_owned(),
+        };
+        draw_empty(frame, area, text);
         return;
     }
 

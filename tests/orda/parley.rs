@@ -17,7 +17,7 @@ use orda::model::{
     AgentState, ChildNode, HarnessHost, HomeKey, HomeLine, Host as Tree, Mark, Model, Runs, View,
     Watch,
 };
-use orda::project::Store;
+use orda::project::{Served, Store};
 use orda::watch::Link;
 use orda::workflows::Id;
 use ratatui::crossterm::event::{Event, KeyCode};
@@ -1113,7 +1113,7 @@ fn asked() -> Model {
         dir: "/orda".into(),
     };
     let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
-    model.set_store(Link::Watched(host_store()));
+    model.set_store(Link::Watched(Served::Store(host_store())));
     model.set_host(parley_tree());
     model.open();
     model.heard(ParleyState::Idle, &[asked_answer()]);
@@ -2145,7 +2145,9 @@ fn home_shows_a_parley_that_reads_its_terms_back() {
         "parleys": [store_parley("open", GOAL)],
         "asks": read_back_asks(),
     }));
-    model.set_store(Link::Watched(serde_json::from_value(store).unwrap()));
+    model.set_store(Link::Watched(Served::Store(
+        serde_json::from_value(store).unwrap(),
+    )));
     model.set_host(parley_tree());
 
     assert_eq!(

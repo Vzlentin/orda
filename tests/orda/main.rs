@@ -46,6 +46,7 @@ mod term;
 mod terminal;
 mod thread;
 mod thread_file;
+mod unserved;
 mod unstarted;
 mod vault;
 mod vault_git;

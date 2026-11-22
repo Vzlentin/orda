@@ -19,7 +19,7 @@ use orda::env::{Env, Program, System};
 use orda::model::knowledge::{Knowledge, Section};
 use orda::model::preview::Script;
 use orda::model::{HarnessHost, HomeKey, Model, Open, State, Status, Turn, View};
-use orda::project::Store;
+use orda::project::{Served, Store};
 use orda::vault;
 use orda::views;
 use orda::watch::Link;
@@ -756,7 +756,7 @@ pub fn knowledge_model() -> Model {
         dir: PathBuf::from("/tmp").join(name),
     });
     let mut model = Model::new(hosts.to_vec(), 0, None, Zone::Fixed(0), NOW);
-    model.set_store(Link::Watched(knowledge_store()));
+    model.set_store(Link::Watched(Served::Store(knowledge_store())));
     model
 }
 

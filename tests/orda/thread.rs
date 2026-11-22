@@ -5,6 +5,7 @@ use orda::app::App;
 use orda::model::knowledge::{Section, StoreView};
 use orda::model::map::Move;
 use orda::model::{HomeKey, Model, Open, Turn, View};
+use orda::project::Served;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
@@ -216,7 +217,7 @@ fn enter_does_nothing_on_a_rule_with_no_source_and_a_missing_note() {
     let mut store = knowledge_store();
     let rule = store.rules.iter_mut().find(|rule| rule.id == 7).unwrap();
     (rule.source, rule.thread) = (None, None);
-    model.set_store(Link::Watched(store));
+    model.set_store(Link::Watched(Served::Store(store)));
     open_section(&mut model, Section::Rules);
 
     // The key line follows the cursor: rule 3 has a source, and rule 7, the last, has none.

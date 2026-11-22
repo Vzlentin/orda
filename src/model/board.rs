@@ -128,7 +128,7 @@ impl Model {
     /// The done work items: those that the watch gave as done, then those of the read with no ID of these, the newest
     /// first by the time of their last change. An item that the store has open again is not done.
     fn done_items(&self) -> Vec<&StoreItem> {
-        let watched = self.store.watched();
+        let watched = self.watched_store();
         let open = self.store_items();
         let kept = watched.map_or(&[][..], |store| &store.done[..]);
         let read = self.board().map_or(&[][..], |board| &board.read[..]);

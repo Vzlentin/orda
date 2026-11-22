@@ -10,7 +10,7 @@ use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::wiki::structure::Break;
 use super::{Agent, AgentState, Mark, Model, Role, Run, State};
-use crate::host::{CALLER, VERSION};
+use crate::host::{CALLER, Unserved, VERSION};
 use crate::project::{MessageState, Rule, StoreItem};
 use crate::watch::Link;
 
@@ -62,6 +62,8 @@ pub enum HostLine<'a> {
     Protocol { host: u64 },
     /// The error that ended the watch of the store.
     Store(&'a str),
+    /// The host does not serve the store: it has no projects entry, or one of another protocol number.
+    Unserved(Unserved),
     /// The error of the last Git step of the folder of the project.
     Git(&'a str),
 }
@@ -73,6 +75,8 @@ impl HostLine<'_> {
             HostLine::Tree(_) => HomeKey::TreeWatch,
             HostLine::Protocol { .. } => HomeKey::Protocol,
             HostLine::Store(_) => HomeKey::StoreWatch,
+            HostLine::Unserved(Unserved::Unloaded) => HomeKey::NoProjects,
+            HostLine::Unserved(Unserved::Projects(_)) => HomeKey::ProjectsProtocol,
             HostLine::Git(_) => HomeKey::VaultGit,
         }
     }
@@ -85,13 +89,15 @@ impl HostLine<'_> {
         "host"
     }
 
-    /// What to do with no host, the error of a watch or of Git, or the protocol numbers of Orda and of the host.
+    /// What to do with no host, the error of a watch or of Git, the protocol numbers of Orda and of the host, or why
+    /// the host does not serve the store.
     pub fn title(self) -> String {
         match self {
             HostLine::Absent => NO_HOST.to_owned(),
             HostLine::Tree(error) => format!("tree watch: {error}"),
             HostLine::Protocol { host } => format!("protocol: Orda {VERSION}, host {host}"),
             HostLine::Store(error) => format!("store watch: {error}"),
+            HostLine::Unserved(unserved) => unserved.to_string(),
             HostLine::Git(error) => format!("vault git: {error}"),
         }
     }
@@ -116,6 +122,8 @@ pub enum HomeKey {
     TreeWatch,
     Protocol,
     StoreWatch,
+    NoProjects,
+    ProjectsProtocol,
     VaultGit,
     Vault,
 }
@@ -293,8 +301,8 @@ fn vault_title(breaks: &[Break]) -> String {
 
 impl Model {
     /// The degraded states of the host: no host, the error that ended the watch of the tree, or its protocol number
-    /// while the tree is watched with a number other than Orda's, then the error that ended the watch of the store,
-    /// then the error of the last Git step of the folder of the project.
+    /// while the tree is watched with a number other than Orda's, then the error that ended the watch of the store or
+    /// why the host does not serve it, then the error of the last Git step of the folder of the project.
     fn host_lines(&self) -> impl Iterator<Item = HostLine<'_>> {
         let tree = match &self.host {
             Link::Absent => Some(HostLine::Absent),
@@ -306,6 +314,7 @@ impl Model {
 
         tree.into_iter()
             .chain(self.store.error().map(HostLine::Store))
+            .chain(self.unserved().map(HostLine::Unserved))
             .chain(self.vault.git.as_deref().map(HostLine::Git))
     }
 

@@ -1,15 +1,16 @@
-//! The store of the project in the model: the state of its watch, its open work items, and
-//! the lines of home for the held actions, the waits and the open rules, with the keys that act on them, on a card of
-//! the board and on a live agent, and the answer to the confirm.
+//! The store of the project in the model: the state of its watch, or why the host does not serve it, its open work
+//! items, and the lines of home for the held actions, the waits and the open rules, with the keys that act on them, on
+//! a card of the board and on a live agent, and the answer to the confirm.
 
 use std::borrow::Cow;
 
 use super::confirm::Confirming;
 use super::reply::Submit;
 use super::{HomeKey, HomeLine, Mark, Model, View};
+use crate::host::Unserved;
 use crate::project::{
     Author, Decision, Held, HeldState, Message, MessageMark, MessageState, Person, Request, Rule,
-    RuleStatus, Store, StoreItem, Thread,
+    RuleStatus, Served, Store, StoreItem, Thread,
 };
 use crate::watch::Link;
 
@@ -121,15 +122,31 @@ pub enum StoreKey {
 
 impl Model {
     /// The watch of the store of the host.
-    pub fn store(&self) -> &Link<Store> {
+    pub fn store(&self) -> &Link<Served> {
         &self.store
+    }
+
+    /// The store, while it is watched and the host serves it.
+    pub fn watched_store(&self) -> Option<&Store> {
+        match self.store.watched()? {
+            Served::Store(store) => Some(store),
+            Served::Unserved(_) => None,
+        }
+    }
+
+    /// Why the host does not serve the store, while the watch knows it.
+    pub fn unserved(&self) -> Option<Unserved> {
+        match self.store.watched()? {
+            Served::Unserved(unserved) => Some(*unserved),
+            Served::Store(_) => None,
+        }
     }
 
     /// Takes the state of the watch of the store, with the cursor of home on its line, learns the titles of a watched
     /// store (see `Titles`), and gives the envoys to stop, as `derive` says.
-    pub fn set_store(&mut self, store: Link<Store>) -> Vec<String> {
+    pub fn set_store(&mut self, store: Link<Served>) -> Vec<String> {
         self.keep_cursor();
-        if let Some(watched) = store.watched() {
+        if let Some(Served::Store(watched)) = store.watched() {
             self.titles.learn(watched);
         }
         self.store = store;
@@ -138,7 +155,7 @@ impl Model {
 
     /// The lines of the held actions in the state `held`, in ID order.
     pub fn held_lines(&self) -> impl Iterator<Item = StoreLine<'_>> {
-        self.store.watched().into_iter().flat_map(|store| {
+        self.watched_store().into_iter().flat_map(|store| {
             store
                 .held
                 .iter()
@@ -149,7 +166,7 @@ impl Model {
 
     /// The open rules, in the order of the store, which is ID order.
     pub fn open_rules(&self) -> impl Iterator<Item = &Rule> {
-        self.store.watched().into_iter().flat_map(|store| {
+        self.watched_store().into_iter().flat_map(|store| {
             store
                 .rules
                 .iter()
@@ -159,7 +176,7 @@ impl Model {
 
     /// The waits in the state `state`, in thread ID order and oldest first in a thread.
     pub fn waits(&self, state: MessageState) -> impl Iterator<Item = Wait<'_>> {
-        self.store.watched().into_iter().flat_map(move |store| {
+        self.watched_store().into_iter().flat_map(move |store| {
             store.threads.iter().flat_map(move |thread| {
                 thread
                     .waits
@@ -176,8 +193,7 @@ impl Model {
 
     /// The rule `id` of the store, while it is watched and has it.
     pub fn rule(&self, id: u64) -> Option<&Rule> {
-        self.store
-            .watched()?
+        self.watched_store()?
             .rules
             .iter()
             .find(|rule| rule.id == id)
@@ -185,12 +201,12 @@ impl Model {
 
     /// The open work items of the store, in ID order, while it is watched.
     pub fn store_items(&self) -> &[StoreItem] {
-        self.store.watched().map_or(&[], |store| &store.items)
+        self.watched_store().map_or(&[], |store| &store.items)
     }
 
     /// The persons of the store, while it is watched.
     pub fn persons(&self) -> &[Person] {
-        self.store.watched().map_or(&[], |store| &store.persons)
+        self.watched_store().map_or(&[], |store| &store.persons)
     }
 
     /// The end of a work item, the land of a run, the stop of an agent or the delete of a rule that waits for `y`, while

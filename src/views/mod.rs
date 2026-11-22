@@ -1,5 +1,6 @@
-//! The frame of every view: the top line, the view, and the key line on the last line, or in its place the field of
-//! a message, which grows up from it, with a note under it. Views do no I/O.
+//! The frame of every view: the top line, the view, or in place of the board and the parley why the host does not
+//! serve the store, and the key line on the last line, or in its place the field of a message, which grows up from
+//! it, with a note under it. Views do no I/O.
 
 pub mod agent;
 mod board;
@@ -200,6 +201,9 @@ pub fn draw(frame: &mut Frame, model: &Model) {
         };
         match model.view() {
             View::Home => home::draw(frame, body, model, wide),
+            View::Board(_) | View::Parley(_) if let Some(unserved) = model.unserved() => {
+                draw_empty(frame, body, unserved.to_string());
+            }
             View::Board(_) => board::draw(frame, body, model, wide),
             View::Library(library) => library::draw(frame, body, model, library, wide),
             View::Map(map) => map::draw(frame, body, map, short),

@@ -10,7 +10,7 @@ use orda::model::map::Move;
 use orda::model::new::{self, Begun, Item, Khan, Row, Section, Start, With};
 use orda::model::parley::ParleyState;
 use orda::model::{AgentState, HarnessHost, HomeLine, Model, Open, Runs, Turn, View};
-use orda::project::Store;
+use orda::project::{Served, Store};
 use orda::views;
 use orda::watch::Link;
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
@@ -112,8 +112,7 @@ fn open_on(sandbox: &Sandbox, outline: Option<&Path>) -> (Host, App) {
     let mut app = start_on(sandbox, outline);
     wait_until(&mut app, "the work items", |model| {
         model
-            .store()
-            .watched()
+            .watched_store()
             .is_some_and(|store| store.items.len() == 4)
     });
     press(&mut app, KeyCode::Char('n'));
@@ -914,7 +913,9 @@ fn store(slug: &str, title: &str, status: &str) -> Store {
 /// A model on the project `orda` with the new screen open, and the contract `c` with its work item 5.
 fn model() -> Model {
     let mut model = bare();
-    model.set_store(Link::Watched(store("c", "The c", "contract")));
+    model.set_store(Link::Watched(Served::Store(store(
+        "c", "The c", "contract",
+    ))));
     model.open_new();
     model
 }
@@ -1077,7 +1078,7 @@ fn enter_starts_once_until_the_start_ends() {
 fn a_parley_on_a_work_item_that_a_parley_shapes_starts_nothing() {
     for status in ["contract", "open"] {
         let mut model = bare();
-        model.set_store(Link::Watched(store("c", "The c", status)));
+        model.set_store(Link::Watched(Served::Store(store("c", "The c", status))));
         model.open_new();
         model.move_cursor(orda::model::map::Move::Down);
         assert_eq!(selection(&model), (Section::Item, With::Parley, Some(0)));
@@ -1090,7 +1091,7 @@ fn a_parley_on_a_work_item_that_a_parley_shapes_starts_nothing() {
     let mut model = bare();
     let mut lone = store("c", "The c", "contract");
     lone.parleys.clear();
-    model.set_store(Link::Watched(lone));
+    model.set_store(Link::Watched(Served::Store(lone)));
     model.open_new();
     model.move_cursor(orda::model::map::Move::Down);
     assert!(matches!(
@@ -1103,7 +1104,7 @@ fn a_parley_on_a_work_item_that_a_parley_shapes_starts_nothing() {
 fn the_new_screen_lists_the_open_work_items_that_are_not_building_in_id_order() {
     let mut model = bare();
     let item = |id: u64, stage: &str, needs_you: bool| json!({ "id": id, "title": format!("item {id}"), "state": "open", "edges": [], "at": 1, "by": "cli", "stage": stage, "needsYou": needs_you });
-    model.set_store(Link::Watched(
+    model.set_store(Link::Watched(Served::Store(
         serde_json::from_value(store_event(json!({ "items": [
             item(1, "inbox", false),
             item(2, "building", false),
@@ -1112,7 +1113,7 @@ fn the_new_screen_lists_the_open_work_items_that_are_not_building_in_id_order() 
             item(5, "unknown", false)
         ] })))
         .unwrap(),
-    ));
+    )));
     model.open_new();
 
     let listed: Vec<(u64, &str, String)> = model
@@ -1137,7 +1138,9 @@ fn the_new_screen_lists_the_open_work_items_that_are_not_building_in_id_order() 
 #[test]
 fn enter_on_the_contract_of_a_ready_card_opens_the_new_screen_on_its_work_item() {
     let mut model = bare();
-    model.set_store(Link::Watched(store("c", "The c", "contract")));
+    model.set_store(Link::Watched(Served::Store(store(
+        "c", "The c", "contract",
+    ))));
     model.set_host(orda::model::Host::Watched(orda::model::Watch {
         agents: Vec::new(),
         children: Vec::new(),
@@ -1182,14 +1185,14 @@ fn a_parley_from_typed_text_shows_the_title_of_its_parley_once_the_store_has_it(
     };
     assert_eq!(top(&model), "parley  levels");
 
-    model.set_store(Link::Watched(store(
+    model.set_store(Link::Watched(Served::Store(store(
         "levels",
         "The levels of the map",
         "open",
-    )));
+    ))));
     assert_eq!(top(&model), "parley  The levels of the map");
 
-    model.set_store(Link::Watched(Store::default()));
+    model.set_store(Link::Watched(Served::Store(Store::default())));
     assert_eq!(top(&model), "parley  levels");
 }
 

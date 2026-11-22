@@ -313,8 +313,7 @@ impl Model {
     /// The rules of the store that are not retired, the open rules first, each part in ID order.
     fn listed_rules(&self) -> impl Iterator<Item = &Rule> {
         let mut rules: Vec<&Rule> = self
-            .store
-            .watched()
+            .watched_store()
             .map(|store| {
                 store
                     .rules
@@ -356,8 +355,7 @@ impl Model {
     /// The threads of the store: the newest last message first, then those with no message in ID order.
     fn threads(&self) -> Vec<&ProjectThread> {
         let mut threads: Vec<&ProjectThread> = self
-            .store
-            .watched()
+            .watched_store()
             .map(|store| store.threads.iter().collect())
             .unwrap_or_default();
 

@@ -1,6 +1,6 @@
 //! The one-shot writes of Orda to the held actions, the messages, the rules, the persons, the threads and the work items
-//! of the store of the host, and the read of its done work items: each opens a connection, sends one request with the
-//! caller `orda`, and gives the reply.
+//! of the store of the host, and the read of its done work items: each opens a connection to a host that serves the
+//! store, sends one request with the caller `orda`, and gives the reply.
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -10,11 +10,11 @@ use crate::env::Env;
 use crate::project::{self, Author, Change, Decision, Held, ItemEnd, ItemList, StoreItem};
 
 /// Sends `request` with the caller `CALLER` to the host `host` on a connection that closes after its reply, and
-/// gives the reply.
+/// gives the reply. A host that does not serve the store gets no request, and gives `Unserved`.
 fn send<T: DeserializeOwned>(env: &Env, host: &str, mut request: Value) -> Result<T, Error> {
     request["caller"] = json!(CALLER);
 
-    Connection::open(env, host)?.request(&request)
+    Connection::open_store(env, host)?.request(&request)
 }
 
 /// Approves or drops the held action `id`, from a `held` that closes after its reply, and gives the held action.

@@ -52,6 +52,7 @@ impl<T> Link<T> {
         match error {
             Error::Absent | Error::Closed => Link::Absent,
             Error::Failed(error) => Link::Error(error),
+            Error::Unserved(unserved) => Link::Error(unserved.to_string()),
         }
     }
 }

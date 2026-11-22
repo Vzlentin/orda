@@ -107,7 +107,7 @@ impl Model {
     /// that the thread does not have, and for `Author` those that it has. The persons of the thread are those of the
     /// store, else those of its read, before the store has the thread. With neither, no person is of the thread.
     pub(super) fn persons_for(&self, view: &ThreadView, purpose: Purpose) -> Vec<&Person> {
-        let stored = self.store.watched().and_then(|store| {
+        let stored = self.watched_store().and_then(|store| {
             store
                 .threads
                 .iter()

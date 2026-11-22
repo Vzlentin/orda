@@ -7,7 +7,7 @@ use crate::model::agent::Noted;
 use crate::model::message::Pasted;
 use crate::pi::Looked;
 use crate::preview::{Outlined, Previewed, Ran};
-use crate::project::{AddedThread, LoggedMessage, ReadDone, ReadThread, Store};
+use crate::project::{AddedThread, LoggedMessage, ReadDone, ReadThread, Served};
 use crate::runs::{Logged, Opened, Read};
 use crate::start::Started;
 use crate::vault::{Checked, Tracked};
@@ -21,7 +21,7 @@ pub enum Message {
     /// An update of the watch of the tree.
     Agents(Report<Update>),
     /// A state of the watch of the store.
-    Store(Report<Link<Store>>),
+    Store(Report<Link<Served>>),
     /// The read of a thread of the store.
     Thread(ReadThread),
     /// The read of the done work items of the board.
@@ -162,8 +162,8 @@ impl From<Opened> for Message {
     }
 }
 
-impl From<Report<Link<Store>>> for Message {
-    fn from(report: Report<Link<Store>>) -> Message {
+impl From<Report<Link<Served>>> for Message {
+    fn from(report: Report<Link<Served>>) -> Message {
         Message::Store(report)
     }
 }
