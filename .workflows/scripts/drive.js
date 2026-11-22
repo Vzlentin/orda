@@ -4,7 +4,7 @@
 // drive come from it: only this script and the tester prompt come from the checkout of the start. `--projects` is the
 // projects checkout that the drive builds, and whose entry the host loads from the drive's `entries.json`. `--harness`
 // and `--workflows` are checkouts to drive in place of the commands on `PATH`, and `--contract` is a drive contract
-// that the tester also tries. Each checkout must be at its pin of `tools/stack.json`. The programs under test get a Pi
+// that the tester also tries. The programs under test get a Pi
 // agent folder with no packages (`tools/pi-agent.sh`). Before the host starts, the drive loads the store of
 // `tools/drive-store.json` into the host with `projects store load`, with the time of the load on its message, so that
 // the tester has a message to give as the source of a rule. Then it checks the version of the host's workflows task
@@ -47,7 +47,7 @@ class Stop extends Error {
 }
 
 const HOST = "qa"
-/** The checkouts that the drive can take, with a pin in `tools/stack.json` each. */
+/** The checkouts that the drive can take. */
 const CHECKOUTS = ["harness", "workflows", "projects"]
 /** The port of the inspect server of the drive. */
 const INSPECT_PORT = 7599
@@ -186,8 +186,7 @@ async function checkout(name, path) {
 /**
  * The checked arguments of the drive: the absolute checkouts of `--harness`, `--workflows` and `--projects`, the text
  * of the contract, the full commit of each checkout in `heads`, and the commit of each checkout in `commits`, with
- * `PATH` for `harness` and `workflows` when the drive takes them from `PATH`. Each checkout must be at its pin of
- * `tools/stack.json`.
+ * `PATH` for `harness` and `workflows` when the drive takes them from `PATH`.
  */
 async function resolve() {
 	if (typeof args.budget !== "number" || !Number.isFinite(args.budget) || args.budget <= 0) {
@@ -208,7 +207,6 @@ async function resolve() {
 		projects: await checkout("projects", args.projects),
 		contract,
 	}
-	const pins = JSON.parse(await sh(`cat ${q(`${top}/tools/stack.json`)}`))
 	const heads = {}
 	const commits = { orda: await sh(`git -C ${q(top)} rev-parse --short HEAD`) }
 	for (const name of CHECKOUTS) {
@@ -217,11 +215,6 @@ async function resolve() {
 			continue
 		}
 		heads[name] = await sh(`git -C ${q(inputs[name])} rev-parse HEAD`)
-		if (heads[name] !== pins[name]) {
-			throw new Stop(
-				`--${name} ${inputs[name]} is at ${heads[name].slice(0, 7)}, not at the pin ${String(pins[name]).slice(0, 7)} of tools/stack.json`,
-			)
-		}
 		commits[name] = await sh(`git -C ${q(inputs[name])} rev-parse --short HEAD`)
 	}
 	return { ...inputs, heads, commits }

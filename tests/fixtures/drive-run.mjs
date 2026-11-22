@@ -12,7 +12,7 @@
 // runner runs the `grep` of the steps of the path for real, and answers the check of a checkout (`args.repo`,
 // `args.harness`, `args.workflows`, `args.projects`) with the real path of the folder, or a failure when the folder
 // does not exist. It answers `git -C <checkout> rev-parse HEAD` with `heads[<name>]` of the scenario, or else with the
-// pin of `<name>` in `tools/stack.json`, and `--short` with `abc1234`. It runs each `cat` for real. It answers the read
+// fixed commit `HEAD`, and `--short` with `abc1234`. It runs each `cat` for real. It answers the read
 // of the store (`tools/store-read.mjs`) with a store whose seeded message is in thread 7 with the ID 8,
 // written to the log of the read.
 import { execSync } from "node:child_process"
@@ -32,7 +32,8 @@ const calls = []
 // The project of the drive, `<real path of S>/repo`, known once the drive asks for the real path of `S`.
 let repo = null
 
-const pins = JSON.parse(readFileSync(join(root, "tools/stack.json"), "utf8"))
+// The commit of a checkout that the scenario gives no head for.
+const HEAD = "fedcba9876543210fedcba9876543210fedcba98"
 const seed = JSON.parse(readFileSync(join(root, "tools/drive-store.json"), "utf8"))
 const read = {
 	persons: [{ id: 3, name: "Sam" }],
@@ -71,8 +72,8 @@ function sh(cmd) {
 	const head = text.match(/^git -C '(.*)' rev-parse HEAD$/)
 	if (head) {
 		const path = head[1].split("'\\''").join("'")
-		const name = Object.keys(pins).find((key) => scenario.args?.[key] && realpathSync(scenario.args[key]) === path)
-		return scenario.heads?.[name] ?? pins[name]
+		const name = ["harness", "workflows", "projects"].find((key) => scenario.args?.[key] && realpathSync(scenario.args[key]) === path)
+		return scenario.heads?.[name] ?? HEAD
 	}
 	if (text.startsWith("git -C")) return "abc1234"
 	if (text === "git rev-parse --short HEAD") return "def5678"
