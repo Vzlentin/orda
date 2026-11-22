@@ -370,7 +370,7 @@ async function start(inputs) {
 	const read = `${S}/store-read.log`
 	const storeRead = `node ${q(`${top}/tools/store-read.mjs`)} ${q(inputs.projects)} ${HOST}`
 	const askRead = `node ${q(`${top}/tools/ask-read.mjs`)} ${workflows} ${HOST}`
-	if (!(await ok(`${storeRead} > ${q(read)} 2>&1`))) {
+	if (!(await ok(`. ${q(ENV)} && ${storeRead} > ${q(read)} 2>&1`))) {
 		const lines = await tail(read)
 		throw new Stop(`the read of the store of ${HOST} failed: ${lines[0]}`, lines)
 	}

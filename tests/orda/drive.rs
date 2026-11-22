@@ -901,10 +901,11 @@ fn the_drive_builds_the_projects_checkout_and_runs_the_host_commands_with_host()
     );
     assert_eq!(calls_with(&run, "projects --host qa store load").len(), 1);
     assert_eq!(calls_with(&run, "harness --host qa tree").len(), 1);
-    assert_eq!(
-        calls_with(&run, &format!("store-read.mjs' '{projects}' qa > ")).len(),
-        1
-    );
+    let reads = calls_with(&run, &format!("store-read.mjs' '{projects}' qa > "));
+    assert_eq!(reads.len(), 1);
+    // The read connects to the host of the drive, which only the environment file names.
+    assert!(reads[0].starts_with(". '"), "{}", reads[0]);
+    assert!(reads[0].contains("/env.sh' && "), "{}", reads[0]);
     let facts = &prompts(&run)[0];
     assert!(
         facts.contains("harness PATH, workflows PATH, projects abc1234"),
