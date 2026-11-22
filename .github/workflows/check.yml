@@ -28,11 +28,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      # tools/stack.json pins the commits of harness and workflows whose schemas the fixtures must match.
+      # tools/stack.json pins the commits of harness, workflows and projects whose schemas the fixtures must match.
       - id: stack
         run: |
           echo "harness=$(jq -r .harness tools/stack.json)" >> "$GITHUB_OUTPUT"
           echo "workflows=$(jq -r .workflows tools/stack.json)" >> "$GITHUB_OUTPUT"
+          echo "projects=$(jq -r .projects tools/stack.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
         with:
           repository: Vzlentin/harness
@@ -43,6 +44,11 @@ jobs:
           repository: Vzlentin/workflows
           ref: ${{ steps.stack.outputs.workflows }}
           path: workflows
+      - uses: actions/checkout@v7
+        with:
+          repository: Vzlentin/projects
+          ref: ${{ steps.stack.outputs.projects }}
+          path: projects
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -50,4 +56,6 @@ jobs:
         working-directory: harness
       - run: npm ci
         working-directory: workflows
-      - run: node tools/fixture-check.mjs harness workflows
+      - run: npm ci
+        working-directory: projects
+      - run: node tools/fixture-check.mjs harness workflows projects

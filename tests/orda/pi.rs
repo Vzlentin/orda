@@ -113,7 +113,7 @@ fn with_agent(sandbox: &Sandbox, agent: Option<&str>) -> PathBuf {
     let fixtures = copy(sandbox, "map");
     let show = fixtures.join("show-20261109T074611-83f4987b.json");
     let text = fs::read_to_string(&show).unwrap();
-    let old = r#""agent":{"conversation":5094,"project":"orda"},"#;
+    let old = r#""agent":{"conversation":5094,"host":"orda"},"#;
     assert!(text.contains(old));
     fs::write(&show, text.replacen(old, agent.unwrap_or(""), 1)).unwrap();
     fixtures
@@ -135,7 +135,7 @@ fn o_on_a_run_of_home_opens_the_agent_in_its_show() {
     let repo = sandbox.home_project();
     let fixtures = with_agent(
         &sandbox,
-        Some(r#""agent":{"conversation":4993,"project":"orda"},"#),
+        Some(r#""agent":{"conversation":4993,"host":"orda"},"#),
     );
     let mut app = start(sandbox.fake(&repo, &fixtures));
 

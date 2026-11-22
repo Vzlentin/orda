@@ -1,13 +1,14 @@
-// The fixture check: `node fixture-check.mjs <harness> <workflows>` takes two checkouts built with `npm ci`, and fails
-// when a recorded file of tests/fixtures does not match its schema in them, or when a file is in no row of ROWS, in more
-// than one row, or named by a row but missing. A value matches a schema when a branch of the schema checks it and its
-// clean by that branch removes nothing, so that an unknown key also fails.
+// The fixture check: `node fixture-check.mjs <harness> <workflows> <projects>` takes three checkouts built with `npm ci`,
+// and fails when a recorded file of tests/fixtures does not match its schema in them, when a file is in no row of ROWS,
+// in more than one row, or named by a row but missing, or when a row has neither a schema nor a skip. A value matches a
+// schema when a branch of the schema checks it and its clean by that branch removes nothing, so that an unknown key also
+// fails.
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
-const [harness, workflows] = process.argv.slice(2)
+const [harness, workflows, projects] = process.argv.slice(2)
 const FIXTURES = join(dirname(dirname(fileURLToPath(import.meta.url))), "tests/fixtures")
 
 function load(path) {
@@ -54,11 +55,16 @@ function extra(value, clean, path = "") {
 }
 
 try {
-	if (harness === undefined || workflows === undefined) {
-		throw new Error("usage: node tools/fixture-check.mjs <harness> <workflows>")
+	if (harness === undefined || workflows === undefined || projects === undefined) {
+		throw new Error("usage: node tools/fixture-check.mjs <harness> <workflows> <projects>")
 	}
 	const { Value } = await load(createRequire(resolve(workflows, "package.json")).resolve("typebox/value"))
-	const P = await load(join(harness, "dist/protocol/index.js"))
+	const H = await load(join(harness, "dist/protocol/index.js"))
+	// projects has no protocol index: its schemas are in one module for each topic.
+	const J = Object.assign(
+		{},
+		...(await Promise.all(["project", "item", "project-watch"].map((name) => load(join(projects, `dist/protocol/${name}.js`))))),
+	)
 	const { LISTED } = await load(join(workflows, "dist/cli/commands/list.js"))
 	const { SHOWN } = await load(join(workflows, "dist/cli/commands/show.js"))
 	const { CATALOG_ENTRY } = await load(join(workflows, "dist/cli/commands/outline.js"))
@@ -90,11 +96,11 @@ try {
 		},
 		{ files: ["new/outline.json"], schema: CATALOG_ENTRY, unwrap: "array" },
 		{ files: ["new/outline-ship.json", "new/outline-bad.json"], schema: CATALOG_ENTRY, unwrap: "one" },
-		{ files: ["host/held.jsonl"], schema: P.HeldAction, unwrap: "reply" },
-		{ files: ["host/message.jsonl"], schema: P.Message, unwrap: "reply" },
-		{ files: ["host/rule.jsonl"], schema: P.Rule, unwrap: "reply" },
-		{ files: ["host/person-add.jsonl"], schema: P.Person, unwrap: "reply" },
-		{ files: ["knowledge/thread-add.jsonl", "knowledge/thread-join.jsonl"], schema: P.Thread, unwrap: "reply" },
+		{ files: ["host/held.jsonl"], schema: J.HeldAction, unwrap: "reply" },
+		{ files: ["host/message.jsonl"], schema: J.Message, unwrap: "reply" },
+		{ files: ["host/rule.jsonl"], schema: J.Rule, unwrap: "reply" },
+		{ files: ["host/person-add.jsonl"], schema: J.Person, unwrap: "reply" },
+		{ files: ["knowledge/thread-add.jsonl", "knowledge/thread-join.jsonl"], schema: J.Thread, unwrap: "reply" },
 		{
 			files: [
 				"host/thread.jsonl",
@@ -104,20 +110,20 @@ try {
 				"knowledge/thread-12.jsonl",
 				"knowledge/thread-9-logged.jsonl",
 			],
-			schema: P.ThreadMessages,
+			schema: J.ThreadMessages,
 			unwrap: "reply",
 		},
-		{ files: ["host/item.jsonl"], schema: P.StagedItem, unwrap: "reply" },
-		{ files: ["host/ask-answer.jsonl"], schema: P.AskWrite, unwrap: "reply" },
-		{ files: ["host/parley-take.jsonl"], schema: P.ParleyAsks, unwrap: "reply" },
-		{ files: ["board/item-list.jsonl"], schema: P.ItemList, unwrap: "reply" },
+		{ files: ["host/item.jsonl"], schema: J.StagedItem, unwrap: "reply" },
+		{ files: ["host/ask-answer.jsonl"], schema: H.AskWrite, unwrap: "reply" },
+		{ files: ["host/parley-take.jsonl"], schema: H.ParleyAsks, unwrap: "reply" },
+		{ files: ["board/item-list.jsonl"], schema: J.ItemList, unwrap: "reply" },
 		{
 			files: ["ask", "board", "contract", "host", "items", "knowledge", "preview", "project", "stages", "store"].map((dir) => `${dir}/watch-project.jsonl`),
-			schema: P.ProjectState,
+			schema: J.ProjectState,
 			unwrap: "reply",
 		},
-		{ files: ["contract", "host", "knowledge", "preview", "store"].map((dir) => `${dir}/watch-tree.jsonl`), schema: P.TreeReply, unwrap: "reply" },
-		{ files: ["project/events.jsonl", "items/events.jsonl", "parley/page-answers.jsonl", "parley/corrected.jsonl"], schema: P.ProjectEvent, unwrap: "event" },
+		{ files: ["contract", "host", "knowledge", "preview", "store"].map((dir) => `${dir}/watch-tree.jsonl`), schema: H.TreeReply, unwrap: "reply" },
+		{ files: ["project/events.jsonl", "items/events.jsonl", "parley/page-answers.jsonl", "parley/corrected.jsonl"], schema: J.ProjectEvent, unwrap: "event" },
 		{
 			files: ["hello", "spawn", "input", "stop"].map((name) => `host/${name}.jsonl`),
 			skip: "harness has no schema for these replies, only TypeScript types",
@@ -211,6 +217,9 @@ try {
 		if (rows.length > 1) failures.push(`${file} is in ${rows.length} rows of tools/fixture-check.mjs`)
 	}
 	for (const row of ROWS) {
+		if ((row.skip === undefined) === (row.schema === undefined)) {
+			failures.push(`the row of ${row.files[0]} needs either a schema or a skip`)
+		}
 		for (const file of row.files) {
 			if (!existsSync(join(FIXTURES, file))) failures.push(`${file} is named by a row but is missing`)
 		}

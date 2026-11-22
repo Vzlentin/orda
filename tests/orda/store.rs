@@ -1,3 +1,5 @@
+use std::fs;
+
 use orda::app::App;
 use orda::model::{HomeKey, Model};
 use orda::watch::Link;
@@ -11,17 +13,21 @@ use crate::support::{
 };
 
 /// The app on the project `orda` with the runs of the fixtures of `home`, and a host with the store of the fixtures of
-/// `store` and no agent, with its first read and its store taken.
+/// `store` and no agent, with its first read and its store taken. The first read waits until the store and the tree
+/// came, as with a real host, whose replies come before the `workflows` child ends: a store that comes after the runs
+/// and the tree finds the cursor on the first run, and keeps it there.
 fn start(sandbox: &Sandbox) -> (Host, App) {
     let repo = sandbox.home_project();
+    let wait = sandbox.home.join("workflows.wait");
+    fs::write(&wait, "").unwrap();
     let host = Host::serve(sandbox, "orda", &fixtures_from(sandbox, "store"));
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
-    wait_until(&mut app, "runs, store and tree", |model| {
-        model.runs().len() == 4
-            && matches!(model.store(), Link::Watched(_))
-            && matches!(model.host(), Link::Watched(_))
+    wait_until(&mut app, "store and tree", |model| {
+        matches!(model.store(), Link::Watched(_)) && matches!(model.host(), Link::Watched(_))
     });
+    fs::remove_file(&wait).unwrap();
+    wait_until(&mut app, "runs", |model| model.runs().len() == 4);
     (host, app)
 }
 
