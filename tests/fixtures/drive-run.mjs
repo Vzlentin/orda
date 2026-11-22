@@ -10,9 +10,11 @@
 // runs the command that makes the environment file and the command that makes the memory folder of the project, in
 // `S`; the runner does not run `git init`, so it makes `.git/info` of the project before the memory command). The
 // runner runs the `grep` of the steps of the path for real, and answers the check of a checkout (`args.repo`,
-// `args.harness`, `args.workflows`) with the real path of the folder, or a failure when the folder does not exist.
+// `args.harness`, `args.workflows`) with the real path of the folder, or a failure when the folder does not exist. It
+// answers the read of the store (`tools/store-read.mjs`) with a store whose seeded message is in thread 7 with the ID 8,
+// written to the log of the read.
 import { execSync } from "node:child_process"
-import { mkdirSync, readFileSync, realpathSync } from "node:fs"
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -29,8 +31,16 @@ const calls = []
 let repo = null
 
 const seed = JSON.parse(readFileSync(join(root, "tools/drive-store.json"), "utf8"))
-const written = {
-	threads: [{ id: "t9", messages: [{ id: "m9", thread: "t9", text: seed.threads[0].messages[0].text }] }],
+const read = {
+	persons: [{ id: 3, name: "Sam" }],
+	threads: [
+		{
+			id: 7,
+			topic: "main branch",
+			persons: [3],
+			messages: [{ id: 8, thread: 7, person: 3, state: "received", text: seed.threads[0].messages[0].text }],
+		},
+	],
 }
 
 function next(list, name) {
@@ -61,7 +71,6 @@ function sh(cmd) {
 	if (text.includes("wait 60 'tab library'")) return "seen"
 	if (text.includes("' deadline ")) return scenario.deadline ?? "ok"
 	if (text.includes("harness/entries.json")) return "{}"
-	if (text.startsWith("cat ") && text.endsWith("/store.json'")) return JSON.stringify(written)
 	if (text.startsWith("cat '")) return readFileSync(text.slice(5, -1), "utf8")
 	if (text.endsWith("&& pwd -P")) {
 		mkdirSync(S, { recursive: true })
@@ -79,6 +88,11 @@ function ok(cmd) {
 	calls.push({ fn: "ok", cmd })
 	if (cmd.includes("screen plain") && cmd.includes("ended*")) return next(running, "answers of the Orda check")
 	if (cmd.startsWith("[ -e") && cmd.includes("durable.sqlite")) return scenario.store !== "absent"
+	const storeRead = cmd.match(/\/tools\/store-read\.mjs' .* > '(.*)' 2>&1$/)
+	if (storeRead) {
+		mkdirSync(S, { recursive: true })
+		writeFileSync(storeRead[1], `${JSON.stringify(read)}\n`)
+	}
 	return true
 }
 

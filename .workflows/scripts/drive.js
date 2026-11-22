@@ -6,7 +6,8 @@
 // the tester also tries. The programs under test get a Pi agent folder with no packages (`tools/pi-agent.sh`). Before
 // the host starts, the drive loads the store of `tools/drive-store.json` into the project, with the time of the load on
 // its message, so that the tester has a message to give as the source of a rule. Then it checks the version of the
-// host's workflows task before the tester starts (`tools/stack-check.mjs`).
+// host's workflows task before the tester starts (`tools/stack-check.mjs`), and reads the seeded message back from
+// `project.sqlite` of the project (`tools/store-read.mjs`).
 //
 // A step is passed, failed or pending. After the path, the drive asks the tester once again for the pending steps
 // whose needed steps passed or are also asked again, in the same Orda, or in a new one when Orda has ended.
@@ -242,9 +243,10 @@ async function build(inputs) {
 }
 
 /**
- * Makes the state of the project, seeds its store, starts Orda in `term.py serve`, waits until Orda shows home, and
- * returns the repository of the project and the seeded message `{ id, thread, text, from, person }`. The repository is under the real path of `S`, because harness finds the project
- * of a command from the real path of its directory (`/private/tmp` on macOS, not `/tmp`).
+ * Makes the state of the project, seeds its store, starts the host, reads the seeded message back from the store,
+ * starts Orda in `term.py serve`, waits until Orda shows home, and returns the repository of the project, the commands
+ * `storeRead` and `askRead` of the store tools, and the seeded message `{ id, thread, text, from, person }`. The repository is under the real path of `S`, because harness finds
+ * the project of a command from the real path of its directory (`/private/tmp` on macOS, not `/tmp`).
  */
 async function start(inputs) {
 	phase("start")
@@ -329,13 +331,17 @@ async function start(inputs) {
 		throw new Stop(`the stack check failed: ${lines[0]}`, lines)
 	}
 
-	// The host gives the seeded message new IDs, and writes them to `store.json` soon after it starts.
-	const file = `${store}/store.json`
-	if (!(await ok(`i=0; while [ ! -f ${q(file)} ] && [ $i -lt 100 ]; do sleep 0.1; i=$((i+1)); done; [ -f ${q(file)} ]`))) {
-		throw new Stop(`the host of ${PROJECT} wrote no store.json in 10 s`)
+	// The drive reads the IDs of the seeded message from the store, and finds the message by its text. The pinned harness
+	// has no command that prints the threads, so the drive reads `project.sqlite` read-only, also while the host runs.
+	const read = `${S}/store-read.log`
+	const storeRead = `node ${q(`${top}/tools/store-read.mjs`)} ${q(`${store}/project.sqlite`)}`
+	const askRead = `node ${q(`${top}/tools/ask-read.mjs`)} ${workflows} ${PROJECT}`
+	if (!(await ok(`${storeRead} > ${q(read)} 2>&1`))) {
+		const lines = await tail(read)
+		throw new Stop(`the read of the store of ${PROJECT} failed: ${lines[0]}`, lines)
 	}
-	const written = JSON.parse(await sh(`cat ${q(file)}`))
-	const seeded = written.threads.flatMap((thread) => thread.messages).find((m) => m.text === message.text)
+	const stored = JSON.parse(await sh(`cat ${q(read)}`))
+	const seeded = stored.threads.flatMap((thread) => thread.messages).find((m) => m.text === message.text)
 	if (!seeded) throw new Stop(`the store of ${PROJECT} has no seeded message`)
 
 	// The vault of `qa` has the notes that step 8 walks, which follow the structure of the vault. A second start in the
@@ -347,6 +353,8 @@ async function start(inputs) {
 	await serve(repo, args.budget * 60)
 	return {
 		repo,
+		storeRead,
+		askRead,
 		seeded: { id: seeded.id, thread: seeded.thread, text: message.text, from: person.name, person: person.id },
 	}
 }
@@ -503,11 +511,12 @@ function parseOrStop(answer) {
 }
 
 /**
- * Runs the tester on the path in the project with the repository `repo` and the seeded message `seeded`, then once
+ * Runs the tester on the path in the project with the repository `repo`, the store tools `storeRead` and `askRead`,
+ * and the seeded message `seeded`, then once
  * again on the pending steps, then on the contract when there is one, and returns its steps and findings.
  */
 async function test({ contract, commits }, project) {
-	const { repo, seeded } = project
+	const { repo, storeRead, askRead, seeded } = project
 	phase("path")
 
 	const facts = [
@@ -516,6 +525,7 @@ async function test({ contract, commits }, project) {
 		`- The socket \`${SOCK}\`, where the drive already runs \`orda ${PROJECT}\` at 120x34. Its folder \`${T}\` takes the socket of another \`serve\`.`,
 		`- The state folder: \`${T}/state\` (\`$XDG_STATE_HOME\`).`,
 		`- The seeded message: thread \`${seeded.thread}\`, message \`${seeded.id}\`, from ${seeded.from} (person ${seeded.person}): \`${seeded.text}\`.`,
+		`- The store tools, in a shell that sources the environment file: \`<store read>\` is \`${storeRead}\`, and \`<ask read>\` is \`${askRead}\`.`,
 		`- The log of the fake \`open\`: \`${S}/open.log\`.`,
 		`- The path: \`${top}/docs/drive.md\`. The terminal tool: \`${top}/tools/term.py\`.`,
 		`- The commits under test: ${Object.entries(commits).map(([name, commit]) => `${name} ${commit}`).join(", ")}.`,

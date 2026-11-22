@@ -1,6 +1,7 @@
 //! The script of the drive, `.workflows/scripts/drive.js`: its syntax, its environment, the turn of its pending steps
 //! and its report (run by `tests/fixtures/drive-run.mjs`), the store that it seeds from `tools/drive-store.json`, the
-//! syntax of its stack check `tools/stack-check.mjs`, the Pi agent folder that `tools/pi-agent.sh` makes for it, and the
+//! syntax of its stack check `tools/stack-check.mjs`, of its store reads `tools/store-read.mjs` and
+//! `tools/ask-read.mjs`, and of their host connection `tools/workflows-host.mjs`, the Pi agent folder that `tools/pi-agent.sh` makes for it, and the
 //! folders of the drive that `tools/drive-folder.sh` makes and removes.
 
 use std::fs;
@@ -16,6 +17,10 @@ use crate::support::{Sandbox, output, safe_path};
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/.workflows/scripts/drive.js");
 const PI_AGENT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/pi-agent.sh");
 const STACK_CHECK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/stack-check.mjs");
+const STORE_READ: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/store-read.mjs");
+const ASK_READ: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/ask-read.mjs");
+const WORKFLOWS_HOST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/workflows-host.mjs");
+const PATH_DOC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/drive.md");
 const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/drive-folder.sh");
 const SEED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/drive-store.json");
 
@@ -87,17 +92,48 @@ fn the_drive_seeds_the_store_before_the_stack_check() {
     assert!(load < check, "the store load comes after the host starts");
 }
 
-#[test]
-fn the_stack_check_of_the_drive_parses() {
+/// Fails when `node --check` refuses the tool `file`.
+fn node_check_tool(file: &str) {
     let checked = output(
-        Command::new("node").arg("--check").arg(STACK_CHECK),
+        Command::new("node").arg("--check").arg(file),
         "node --check",
     );
     assert!(
         checked.status.success(),
-        "{}",
+        "{file}: {}",
         String::from_utf8_lossy(&checked.stderr)
     );
+}
+
+#[test]
+fn the_stack_check_of_the_drive_parses() {
+    node_check_tool(STACK_CHECK);
+}
+
+#[test]
+fn the_store_read_of_the_drive_parses() {
+    node_check_tool(STORE_READ);
+}
+
+#[test]
+fn the_ask_read_of_the_drive_parses() {
+    node_check_tool(ASK_READ);
+}
+
+#[test]
+fn the_host_connection_of_the_drive_tools_parses() {
+    node_check_tool(WORKFLOWS_HOST);
+}
+
+#[test]
+fn the_drive_and_its_path_name_no_store_json() {
+    for file in [SCRIPT, PATH_DOC] {
+        let text = fs::read_to_string(file)
+            .unwrap()
+            .replace("drive-store.json", "")
+            .replace("models-store.json", "");
+        assert!(!text.contains("store.json"), "{file} names store.json");
+    }
 }
 
 #[test]
@@ -469,6 +505,11 @@ fn a_drive_with_no_pending_step_asks_the_tester_once() {
 
     assert_eq!(prompts(&run).len(), 1);
     assert!(calls_with(&run, ORDA_CHECK).is_empty());
+    assert!(
+        prompts(&run)[0].contains("thread `7`, message `8`"),
+        "{}",
+        prompts(&run)[0]
+    );
     assert_eq!(run["result"]["status"], "passed");
     assert_eq!(
         header(&run),
@@ -525,9 +566,13 @@ fn the_drive_takes_the_path_the_seed_and_the_tools_from_the_checkout_of_repo() {
         facts.contains(&format!("`{copy}/tools/term.py`")),
         "{facts}"
     );
+    for tool in ["tools/store-read.mjs", "tools/ask-read.mjs"] {
+        assert!(facts.contains(&format!("node '{copy}/{tool}' ")), "{facts}");
+    }
     for tool in [
         "tools/pi-agent.sh",
         "tools/stack-check.mjs",
+        "tools/store-read.mjs",
         "tools/drive-folder.sh",
         "tools/drive-store.json",
         "tools/term.py",
