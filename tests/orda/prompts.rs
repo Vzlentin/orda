@@ -111,8 +111,8 @@ fn the_envoy_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
     let serve = page.find("harness inspect").unwrap();
     let load = page.find("GET").unwrap();
     let answer = page.find("Answer with `The page: <link>`").unwrap();
-    assert!(page.contains("no server listens"));
-    assert!(page.contains("& echo $!"));
+    assert!(page.contains("When no server listens, the command starts `harness inspect` itself"));
+    assert!(page.contains("harness inspect runs as pid <pid>"));
     assert!(serve < load && load < answer);
 }
 
@@ -140,9 +140,9 @@ fn the_envoy_prompt_has_the_page_write_the_answers_of_the_user() {
 fn the_envoy_prompt_stops_the_server_that_it_started_at_the_contract() {
     let contract = section("envoy.md", "The contract");
 
-    assert!(contract.contains("When you started `harness inspect`"));
+    assert!(contract.contains("When `harness page` started `harness inspect`"));
     assert!(contract.contains("kill <pid>"));
-    assert!(contract.contains("Never stop a server that you did not start."));
+    assert!(contract.contains("Never stop a server that `harness page` did not start for you."));
     assert!(contract.contains("set `design_sense`"));
 }
 
@@ -202,7 +202,7 @@ fn the_envoy_prompt_holds_its_stop_with_a_todo_while_its_server_runs() {
     assert!(!rules.contains("needs no todo of its own"), "{rules}");
 
     let page = section("envoy.md", "The page");
-    let start = page.find("nohup harness inspect").unwrap();
+    let start = page.find("harness inspect runs as pid <pid>").unwrap();
     let todo = page
         .find("add the todo `Stop harness inspect <pid>`")
         .unwrap();

@@ -59,7 +59,7 @@ On `A`:
 
 1. Load the skills `artifacts` (`~/.agents/skills/artifacts/SKILL.md`) and `show-me` (`~/.agents/skills/show-me/SKILL.md`).
 2. Write a page for the open asks of the parley from the store and from the material of the vault, in a folder of your own such as `/tmp/pages/<slug>/`, with its `index.html`. Each card of the page reads the asks with `readAsks()`, and at Send writes the answers with `sendAnswers([{ n, answer, label?, words? }])`, as the user. Never use `sendPrompt` for an answer: no answer line goes through you.
-3. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`. When its line of the link ends with `(no server listens: harness inspect serves the pages)`, start `harness inspect --tailscale`, with the same address options, detached from your turn, and print its PID: `nohup harness inspect --tailscale >/dev/null 2>&1 & echo $!`. Note that PID: you stop this server at the contract. Then add the todo `Stop harness inspect <pid>` with the `todo` tool: Orda does not stop you while it is open.
+3. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`. When no server listens, the command starts `harness inspect` itself, and prints `harness inspect runs as pid <pid>; log <log>` on stderr. Note that PID: you stop this server at the contract. Then add the todo `Stop harness inspect <pid>` with the `todo` tool: Orda does not stop you while it is open.
 4. Send a GET to the link, such as `curl -fsS -o /dev/null <link>`, and try again for some seconds until it succeeds. Answer with `The page: <link>`, after a GET of it succeeded. When the command prints more than one link, give the one with the Tailscale address.
 
 ## The contract
@@ -68,5 +68,5 @@ When no call is open, read back the terms: in one `round`, write the read-back, 
 
 His `ok` makes the parley a contract. Then:
 
-1. When you started `harness inspect` in this parley, stop it: `kill <pid>`, with the PID that you noted, then set the todo `Stop harness inspect <pid>` to `done`. Never stop a server that you did not start.
+1. When `harness page` started `harness inspect` in this parley, stop it: `kill <pid>`, with the PID that you noted, then set the todo `Stop harness inspect <pid>` to `done`. Never stop a server that `harness page` did not start for you.
 2. Finish each `Save to the vault` todo. Orda stops you once the parley is a contract and each of your todos is `done` or `dropped`.
