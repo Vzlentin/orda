@@ -66,7 +66,7 @@ fn the_khan_prompt_reads_a_contract_from_the_store_and_serves_it() {
     assert!(item.contains("`parley` tool"), "{item}");
     assert!(item.contains("action: \"read\""), "{item}");
     assert!(item.contains("parley:<slug> shapes item:<n>"), "{item}");
-    assert!(item.contains("serves: <n>"), "{item}");
+    assert!(item.contains("serves: \"item:<n>\""), "{item}");
     assert!(!item.contains("parley/<slug>"), "{item}");
     assert!(!item.contains("harness parley show"), "{item}");
 }

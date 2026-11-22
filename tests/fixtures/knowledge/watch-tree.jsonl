@@ -1,1 +1,1 @@
-{"ok":true,"value":{"nodes":[{"id":"agent","name":"orda agent","kind":"agent","serves":{"kind":"project"},"state":"idle","todos":[]}]}}
+{"ok":true,"value":{"nodes":[{"id":"agent","name":"orda agent","kind":"agent","state":"idle","todos":[]}]}}

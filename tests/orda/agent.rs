@@ -267,8 +267,8 @@ fn an_idle_khan_with_no_todo_waits_for_you_on_home() {
     let fixtures = copy(&sandbox, "host");
     replace(
         &fixtures.join("watch-tree.jsonl"),
-        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"busy","todos":[{"id":1,"text":"campaign · item 1 of 2","state":"done"},{"id":2,"text":"campaign · item 2 of 2","state":"doing"}]"#,
-        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"idle","todos":[]"#,
+        r#""name":"khan","kind":"agent","labels":["item:9"],"state":"busy","todos":[{"id":1,"text":"campaign · item 1 of 2","state":"done"},{"id":2,"text":"campaign · item 2 of 2","state":"doing"}]"#,
+        r#""name":"khan","kind":"agent","labels":["item:9"],"state":"idle","todos":[]"#,
     );
     replace(
         &fixtures.join("watch-7f3a9c01.jsonl"),
@@ -598,7 +598,7 @@ fn reply_of_khan(fixtures: &Path, state: &str, text: &str) {
 /// The event of the tree that gives khan the state `state`, with its todos of the fixtures.
 fn khan_event(state: &str) -> String {
     json!({ "event": { "nodes": [
-        { "id": KHAN, "parent": "agent", "name": "khan", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": [
+        { "id": KHAN, "parent": "agent", "name": "khan", "kind": "agent", "labels": [], "state": state, "todos": [
             { "id": 1, "text": "campaign · item 1 of 2", "state": "done" },
             { "id": 2, "text": "campaign · item 2 of 2", "state": "doing" }
         ] }

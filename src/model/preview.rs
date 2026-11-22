@@ -696,7 +696,7 @@ pub struct Launch {
 }
 
 impl Launch {
-    /// The arguments of `workflows`: the workflow in the background with `--json` and `--serves <serves>`, then
+    /// The arguments of `workflows`: the workflow in the background with `--json` and `--serves item:<serves>`, then
     /// `--repo` when set, and the work item `item` last as the workflow takes it.
     pub fn with(&self, serves: u64, item: &str) -> Vec<String> {
         let mut args = vec![
@@ -704,7 +704,7 @@ impl Launch {
             "--background".to_owned(),
             "--json".to_owned(),
             "--serves".to_owned(),
-            serves.to_string(),
+            format!("item:{serves}"),
         ];
         if let Some(repo) = &self.repo {
             args.extend(["--repo".to_owned(), repo.clone()]);

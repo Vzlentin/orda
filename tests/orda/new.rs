@@ -47,7 +47,7 @@ fn fixtures(sandbox: &Sandbox) -> PathBuf {
     };
     let items = json!([
         item(1, "Give workflows the todo verbs", "inbox", None),
-        item(2, "Fix the map!", "building", Some(("agent:1", "serves"))),
+        item(2, "Fix the map!", "building", None),
         item(3, "Archive librlm and pi-rlm", "inbox", None),
         item(
             4,
@@ -60,8 +60,8 @@ fn fixtures(sandbox: &Sandbox) -> PathBuf {
         "ok": true,
         "value": {
             "nodes": [
-                { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [] },
-                { "id": "0dd0dd01", "parent": "agent", "name": "envoy: fix-the-map", "kind": "agent", "serves": { "kind": "parley", "slug": "fix-the-map" }, "state": "ended", "todos": [] }
+                { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": [] },
+                { "id": "0dd0dd01", "parent": "agent", "name": "envoy: fix-the-map", "kind": "agent", "labels": ["parley:fix-the-map"], "state": "ended", "todos": [] }
             ]
         }
     });
@@ -1341,7 +1341,7 @@ fn select_todo(app: &mut App) -> (String, String) {
 }
 
 #[test]
-fn r_runs_ship_on_a_work_item_with_its_id_as_what_it_serves() {
+fn r_runs_ship_on_a_work_item_with_its_item_label_as_what_it_serves() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = open_on(&sandbox, Some(&fixture("new")));
     let (id, text) = select_todo(&mut app);
@@ -1356,7 +1356,7 @@ fn r_runs_ship_on_a_work_item_with_its_id_as_what_it_serves() {
             "--background",
             "--json",
             "--serves",
-            &id,
+            &format!("item:{id}"),
             "--repo",
             &repo,
             &text
@@ -1365,7 +1365,7 @@ fn r_runs_ship_on_a_work_item_with_its_id_as_what_it_serves() {
 }
 
 #[test]
-fn r_runs_the_chain_of_custom_on_a_work_item_with_its_id_as_what_it_serves() {
+fn r_runs_the_chain_of_custom_on_a_work_item_with_its_item_label_as_what_it_serves() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = open_on(&sandbox, Some(&fixture("new")));
     let (id, text) = select_todo(&mut app);
@@ -1382,7 +1382,7 @@ fn r_runs_the_chain_of_custom_on_a_work_item_with_its_id_as_what_it_serves() {
             "--background",
             "--json",
             "--serves",
-            &id,
+            &format!("item:{id}"),
             "--repo",
             &repo,
             &text

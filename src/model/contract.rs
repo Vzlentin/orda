@@ -346,6 +346,7 @@ impl Model {
             todos: node.todos.clone(),
             since: None,
             conversation: None,
+            item: None,
         })
     }
 

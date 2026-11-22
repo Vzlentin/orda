@@ -24,7 +24,7 @@ use crate::support::{
 /// The khan of the fixture tree, with `state` and `todos`.
 fn khan_node(state: &str, todos: serde_json::Value) -> Node {
     serde_json::from_value(json!({
-        "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": todos
+        "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "labels": ["item:9"], "state": state, "todos": todos
     }))
     .unwrap()
 }
@@ -75,6 +75,7 @@ fn khan_has_its_task_else_its_first_todo_else_khan_and_is_at_its_doing_todo() {
             ],
             since: Some(5),
             conversation: Some("31".to_owned()),
+            item: Some(9),
         })
     );
 
@@ -124,7 +125,7 @@ fn a_state_that_orda_does_not_know_reads_as_idle_or_open() {
 
 fn envoy_node(state: &str) -> Node {
     serde_json::from_value(json!({
-        "id": "c0ffee02", "parent": "agent", "name": "envoy: levels-and-shades", "kind": "agent", "serves": { "kind": "parley", "slug": "levels-and-shades" }, "state": state, "todos": []
+        "id": "c0ffee02", "parent": "agent", "name": "envoy: levels-and-shades", "kind": "agent", "labels": ["parley:levels-and-shades"], "state": state, "todos": []
     }))
     .unwrap()
 }
@@ -294,16 +295,16 @@ fn an_envoy_has_its_slug_and_its_state_until_the_store_has_its_parley() {
     assert!(model.agents().is_empty());
 }
 
-/// The model of the project `orda` with the idle agent node `c0ffee02` named `name` under the project agent, which
-/// serves `serves`.
-fn served_model(name: &str, serves: serde_json::Value) -> Model {
+/// The model of the project `orda` with the idle agent node `c0ffee02` named `name` under the project agent, with the
+/// labels `labels`.
+fn served_model(name: &str, labels: serde_json::Value) -> Model {
     let project = Project {
         name: "orda".to_owned(),
         dir: "/tmp/orda".into(),
     };
     let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
     let node: Node = serde_json::from_value(json!({
-        "id": "c0ffee02", "parent": "agent", "name": name, "kind": "agent", "serves": serves, "state": "idle",
+        "id": "c0ffee02", "parent": "agent", "name": name, "kind": "agent", "labels": labels, "state": "idle",
         "todos": []
     }))
     .unwrap();
@@ -326,11 +327,8 @@ fn unasked(model: &Model) -> Vec<&str> {
 }
 
 #[test]
-fn a_node_that_serves_a_parley_is_its_envoy_whatever_its_name() {
-    let mut model = served_model(
-        "council",
-        json!({ "kind": "parley", "slug": "levels-and-shades" }),
-    );
+fn a_node_with_a_parley_label_is_its_envoy_whatever_its_name() {
+    let mut model = served_model("council", json!(["parley:levels-and-shades"]));
     model.set_store(Link::Watched(parley_store("open", &["open"], None)));
 
     let line = &model.agents()[0];
@@ -343,8 +341,8 @@ fn a_node_that_serves_a_parley_is_its_envoy_whatever_its_name() {
 }
 
 #[test]
-fn an_envoy_name_on_a_node_that_serves_its_spawner_and_that_orda_did_not_start_finds_no_parley() {
-    let mut model = served_model("envoy: levels-and-shades", json!({ "kind": "spawner" }));
+fn an_envoy_name_on_a_node_with_no_parley_label_that_orda_did_not_start_finds_no_parley() {
+    let mut model = served_model("envoy: levels-and-shades", json!(["item:4"]));
     model.set_store(Link::Watched(parley_store("open", &["open"], None)));
 
     assert!(model.agents().is_empty());
@@ -357,7 +355,7 @@ fn an_envoy_name_on_a_node_that_serves_its_spawner_and_that_orda_did_not_start_f
 
 #[test]
 fn the_envoy_of_a_new_parley_that_orda_started_is_found_by_its_handle_and_stops_at_done() {
-    let mut model = served_model("council", json!({ "kind": "spawner" }));
+    let mut model = served_model("council", json!([]));
     model.set_store(Link::Watched(parley_store("open", &["open"], None)));
     assert_eq!(unasked(&model), ["levels-and-shades"]);
 
@@ -409,7 +407,7 @@ fn the_envoy_of_a_new_parley_is_kept_for_its_project_when_the_user_changes_proje
     model.started("orda", Ok(begun));
     model.select(0, None);
     let node: Node = serde_json::from_value(json!({
-        "id": "c0ffee02", "parent": "agent", "name": "council", "kind": "agent", "serves": { "kind": "spawner" },
+        "id": "c0ffee02", "parent": "agent", "name": "council", "kind": "agent", "labels": [],
         "state": "idle", "todos": []
     }))
     .unwrap();
@@ -599,7 +597,7 @@ fn the_live_agents_are_busy_anywhere_or_idle_under_the_project_agent() {
         .enumerate()
         .map(|(index, state)| {
             serde_json::from_value(json!({
-                "id": format!("n{index}"), "parent": "agent", "name": "helper", "kind": "agent", "serves": { "kind": "spawner" }, "state": state, "todos": []
+                "id": format!("n{index}"), "parent": "agent", "name": "helper", "kind": "agent", "labels": [], "state": state, "todos": []
             }))
             .unwrap()
         })
@@ -609,7 +607,7 @@ fn the_live_agents_are_busy_anywhere_or_idle_under_the_project_agent() {
         .unwrap()])
         .collect();
     let project: Node = serde_json::from_value(json!({
-        "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": []
+        "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": []
     }))
     .unwrap();
 
@@ -621,11 +619,11 @@ fn the_live_agents_are_busy_anywhere_or_idle_under_the_project_agent() {
 #[test]
 fn the_idle_stage_conversations_of_a_run_are_not_live_agents() {
     let nodes: Vec<Node> = serde_json::from_value(json!([
-        { "id": "agent", "name": "orda agent", "kind": "agent", "serves": { "kind": "project" }, "state": "idle", "todos": [] },
+        { "id": "agent", "name": "orda agent", "kind": "agent", "state": "idle", "todos": [] },
         { "id": "task:wf:20261110T100001-a1b2c301#1", "parent": "agent", "name": "wf", "kind": "run", "state": "running", "todos": [] },
         { "id": "conversation:41", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/plan", "kind": "agent", "state": "idle", "todos": [] },
         { "id": "conversation:42", "parent": "task:wf:20261110T100001-a1b2c301#1", "name": "wf:20261110T100001-a1b2c301/implement", "kind": "agent", "state": "busy", "todos": [] },
-        { "id": "c0ffee02", "parent": "agent", "name": "envoy: header", "kind": "agent", "serves": { "kind": "parley", "slug": "header" }, "state": "idle", "todos": [] }
+        { "id": "c0ffee02", "parent": "agent", "name": "envoy: header", "kind": "agent", "labels": ["parley:header"], "state": "idle", "todos": [] }
     ]))
     .unwrap();
 
@@ -729,8 +727,8 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
 
     host.push(
         "watch-tree", &json!({ "event": { "nodes": [
-            { "id": "0dd5e1f3", "parent": "agent", "name": "envoy: no-file", "kind": "agent", "serves": { "kind": "parley", "slug": "no-file" }, "state": "busy", "todos": [] },
-            { "id": "0dd5e1f4", "parent": "agent", "name": "helper", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] }
+            { "id": "0dd5e1f3", "parent": "agent", "name": "envoy: no-file", "kind": "agent", "labels": ["parley:no-file"], "state": "busy", "todos": [] },
+            { "id": "0dd5e1f4", "parent": "agent", "name": "helper", "kind": "agent", "labels": [], "state": "busy", "todos": [] }
         ] } })
         .to_string(),
     );
@@ -740,7 +738,7 @@ fn tree_events_add_change_and_remove_the_lines_and_khan_is_watched_once() {
 
     host.push(
         "watch-tree", &json!({ "event": { "nodes": [
-            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "serves": { "kind": "spawner" }, "state": "idle", "todos": [
+            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "labels": [], "state": "idle", "todos": [
                 { "id": 1, "text": "campaign · item 1 of 2", "state": "done" },
                 { "id": 2, "text": "campaign · item 2 of 2", "state": "open" }
             ] }
@@ -802,7 +800,7 @@ fn while_the_watch_runs_the_runs_are_read_after_an_event_of_a_run_node_and_not_o
     // A change of khan is not a run node.
     host.push(
         "watch-tree", &json!({ "event": { "nodes": [
-            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] }
+            { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "labels": [], "state": "busy", "todos": [] }
         ] } })
         .to_string(),
     );

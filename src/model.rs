@@ -79,11 +79,36 @@ pub struct Status {
 }
 
 /// What a run builds, or what a spawned child serves: a parley by slug, or a work item of the store by ID.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Serves {
     Parley(String),
     Item(u64),
+}
+
+impl Serves {
+    /// What the label `label` names: `item:<id>` or a bare `<id>` names a work item, and `parley:<slug>` a parley.
+    /// Another label names nothing.
+    pub fn of_label(label: &str) -> Option<Serves> {
+        if let Some(slug) = label.strip_prefix("parley:") {
+            return Some(Serves::Parley(slug.to_owned()));
+        }
+
+        label
+            .strip_prefix("item:")
+            .unwrap_or(label)
+            .parse()
+            .ok()
+            .map(Serves::Item)
+    }
+
+    /// The ID of the work item that the label `label` names, as `of_label` reads it.
+    pub fn item_of(label: &str) -> Option<u64> {
+        match Serves::of_label(label) {
+            Some(Serves::Item(id)) => Some(id),
+            _ => None,
+        }
+    }
 }
 
 /// The state of a run.
@@ -242,14 +267,14 @@ pub struct Run {
     pub id: String,
     /// What runs it: the name of its workflow.
     pub workflow: String,
-    /// Its work item: the title of what it serves, else the title that workflows gives.
+    /// Its work item: the title of the work item that a label names, else a label, else the title that workflows gives.
     pub title: String,
     pub status: Status,
     pub place: Place,
     /// When it started, in epoch milliseconds, if workflows gives it.
     pub started: Option<u64>,
-    /// What it builds, when its start named it.
-    pub serves: Option<Serves>,
+    /// Its labels, such as `item:<id>`, which its start gave with `--serves`.
+    pub labels: Vec<String>,
     /// Its branch, when workflows gives one.
     pub branch: Option<String>,
 }
@@ -268,8 +293,8 @@ pub struct Ended {
     pub status: Status,
     /// The name of the folder of its repository, if it has one.
     pub folder: Option<String>,
-    /// What it builds, when its start named it.
-    pub serves: Option<Serves>,
+    /// Its labels, such as `item:<id>`, which its start gave with `--serves`.
+    pub labels: Vec<String>,
 }
 
 impl Ended {
@@ -557,6 +582,8 @@ pub struct Agent {
     /// The ID of the conversation of khan, which asks its asks of the store: nothing for an envoy, and for a khan
     /// whose watch failed.
     pub conversation: Option<String>,
+    /// The ID of the work item of the first label of its node that names one, such as `item:<id>` for khan.
+    pub item: Option<u64>,
 }
 
 /// What a watch of the tree gives home.

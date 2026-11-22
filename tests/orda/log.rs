@@ -353,7 +353,7 @@ fn the_log_of_a_running_run_is_read_again_at_each_update_of_the_tree() {
 
     add_call_line(&fixtures);
     let event = json!({ "event": { "nodes": [
-        { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "serves": { "kind": "spawner" }, "state": "busy", "todos": [] }
+        { "id": "7f3a9c01", "parent": "agent", "name": "khan", "kind": "agent", "labels": [], "state": "busy", "todos": [] }
     ] } })
     .to_string();
     until(

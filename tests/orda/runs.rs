@@ -27,7 +27,7 @@ fn run(id: &str, workflow: &str, title: &str, status: Status, place: Place) -> R
         status,
         place,
         started: Some(TEN + second * 1000),
-        serves: None,
+        labels: Vec::new(),
         branch: None,
     }
 }
@@ -132,7 +132,7 @@ fn reads_the_runs_that_ended_the_newest_first() {
                 score,
             ),
             folder: folder.map(String::from),
-            serves: None,
+            labels: Vec::new(),
         };
 
     assert_eq!(

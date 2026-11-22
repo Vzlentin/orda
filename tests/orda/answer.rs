@@ -155,8 +155,8 @@ fn t_on_an_idle_khan_sends_the_answer_as_input() {
     let fixtures = copy(&sandbox, "host");
     replace(
         &fixtures.join("watch-tree.jsonl"),
-        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"busy""#,
-        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"idle""#,
+        r#""name":"khan","kind":"agent","labels":["item:9"],"state":"busy""#,
+        r#""name":"khan","kind":"agent","labels":["item:9"],"state":"idle""#,
     );
     let host = Host::serve(&sandbox, "orda", &fixtures);
     let mut app = crate::support::start(&sandbox);

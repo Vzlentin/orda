@@ -1,6 +1,6 @@
 //! The runs of the projects in the model: the runs of the last read of each project that a read ended, the runs that
-//! `R` started, until a read has them, and the title of a run from the parley that it builds or the work item that it
-//! serves, as the store of the selected project last gave them.
+//! `R` started, until a read has them, and the title of a run from its labels: the title of the work item that a label
+//! names, as the store of the selected project last gave it, else a label.
 
 use std::collections::BTreeMap;
 
@@ -40,36 +40,34 @@ impl Kept {
     }
 }
 
-/// The last titles that the watched store of the selected project gave: of its work items, open or done, by ID, and of
-/// its parleys, in any status, by slug. They stay while the store is not watched, and go on a project change.
+/// The last titles of the work items, open or done, by ID, that the watched store of the selected project gave. They
+/// stay while the store is not watched, and go on a project change.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Titles {
     items: BTreeMap<u64, String>,
-    parleys: BTreeMap<String, String>,
 }
 
 impl Titles {
-    /// Takes the titles of the work items of `store`, open or done, by ID, and of its parleys, in any status, by slug.
+    /// Takes the titles of the work items of `store`, open or done, by ID.
     pub(super) fn learn(&mut self, store: &Store) {
         for item in store.items.iter().chain(&store.done) {
             self.items.insert(item.id, item.title.clone());
         }
-        for parley in &store.parleys {
-            self.parleys
-                .insert(parley.slug.clone(), parley.title.clone());
-        }
     }
 
-    /// The title of a run with the title `title` that serves `serves`: the title of its parley or of its work item,
-    /// else `title`.
-    fn of(&self, serves: Option<&Serves>, title: &str) -> String {
-        match serves {
-            Some(Serves::Parley(slug)) => self.parleys.get(slug),
-            Some(Serves::Item(id)) => self.items.get(id),
-            None => None,
-        }
-        .map_or(title, String::as_str)
-        .to_owned()
+    /// The title of a run with the title `title` and the labels `labels`: the title of the work item of the first
+    /// label that names a work item of these titles, else the first label when it names no work item, else `title`.
+    fn of(&self, labels: &[String], title: &str) -> String {
+        labels
+            .iter()
+            .find_map(|label| self.items.get(&Serves::item_of(label)?))
+            .or_else(|| {
+                labels
+                    .first()
+                    .filter(|label| Serves::item_of(label).is_none())
+            })
+            .map_or(title, String::as_str)
+            .to_owned()
     }
 }
 
@@ -99,26 +97,25 @@ impl Model {
         self.kept.runs(&self.project().name)
     }
 
-    /// The runs of home, in their order, with the titles of what they serve.
+    /// The runs of home, in their order, with the titles of their labels.
     pub fn runs(&self) -> &[Run] {
         &self.titled.home
     }
 
-    /// The runs that ended, the newest first, also those of a script from stdin, with the titles of what they serve.
+    /// The runs that ended, the newest first, also those of a script from stdin, with the titles of their labels.
     pub fn ended(&self) -> &[Ended] {
         &self.titled.ended
     }
 
-    /// Gives the kept runs of the selected project the titles of what they serve, from the last titles that the watched
-    /// store gave (see `Titles`): the title of a run that serves a parley, in any status, is the title of that parley,
-    /// and the title of a run that serves a work item, open or done, by its ID, is the title of that item.
+    /// Gives the kept runs of the selected project the titles of their labels, from the last titles that the watched
+    /// store gave (see `Titles`).
     pub(super) fn retitle(&mut self) {
         let mut runs = self.listed().clone();
         for run in &mut runs.home {
-            run.title = self.titles.of(run.serves.as_ref(), &run.title);
+            run.title = self.titles.of(&run.labels, &run.title);
         }
         for run in &mut runs.ended {
-            run.title = self.titles.of(run.serves.as_ref(), &run.title);
+            run.title = self.titles.of(&run.labels, &run.title);
         }
         self.titled = runs;
     }

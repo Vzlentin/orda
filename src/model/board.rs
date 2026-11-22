@@ -66,13 +66,15 @@ pub struct Column<'a> {
     pub cards: Vec<Card<'a>>,
 }
 
-/// Whether `serves` names `item`, by its ID or by a parley that shapes it.
-fn serves_item(serves: Option<&Serves>, item: &StoreItem) -> bool {
-    match serves {
-        Some(Serves::Item(id)) => *id == item.id,
-        Some(Serves::Parley(slug)) => item.shaped_by().any(|of| of == slug),
-        None => false,
-    }
+/// Whether a label of `labels` names `item`, by its ID or by a parley that shapes it.
+fn serves_item(labels: &[String], item: &StoreItem) -> bool {
+    labels
+        .iter()
+        .filter_map(|label| Serves::of_label(label))
+        .any(|serves| match serves {
+            Serves::Item(id) => id == item.id,
+            Serves::Parley(slug) => item.shaped_by().any(|of| of == slug),
+        })
 }
 
 /// What a building item opens: the khan that serves it, or a run of home that serves it.
@@ -207,25 +209,23 @@ impl Model {
         let mut serving = self
             .runs()
             .iter()
-            .filter(|run| serves_item(run.serves.as_ref(), item))
+            .filter(|run| serves_item(&run.labels, item))
             .peekable();
 
         serving.peek().is_some() && serving.all(|run| matches!(run.place, Place::NotOnMain(_)))
     }
 
-    /// What builds `item`: the khan of home whose conversation serves it, else the first run of home that serves it.
+    /// What builds `item`: the khan of home whose work item is `item`, else the first run of home that serves it.
     fn builder<'a>(&'a self, item: &StoreItem) -> Option<Builder<'a>> {
-        let khan = self.agents.iter().find(|agent| {
-            agent.role == Role::Khan
-                && agent.conversation.as_deref().is_some_and(|conversation| {
-                    item.served_by_agents().any(|of| of == conversation)
-                })
-        });
+        let khan = self
+            .agents
+            .iter()
+            .find(|agent| agent.role == Role::Khan && agent.item == Some(item.id));
 
         khan.map(Builder::Khan).or_else(|| {
             self.runs()
                 .iter()
-                .find(|run| serves_item(run.serves.as_ref(), item))
+                .find(|run| serves_item(&run.labels, item))
                 .map(Builder::Run)
         })
     }
@@ -366,7 +366,7 @@ impl Model {
                 let run = self
                     .ended()
                     .iter()
-                    .find(|run| serves_item(run.serves.as_ref(), &item))?
+                    .find(|run| serves_item(&run.labels, &item))?
                     .clone();
                 Some(self.open_map(Origin::Home, run.id, run.workflow, run.title))
             }

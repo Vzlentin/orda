@@ -479,7 +479,7 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
             "--background",
             "--json",
             "--serves",
-            "7",
+            "item:7",
             "--repo",
             &repo,
             TYPED
@@ -549,7 +549,7 @@ fn r_runs_the_chain_of_custom_on_the_item_of_a_contract_with_its_id_and_the_text
             "--background",
             "--json",
             "--serves",
-            &CONTRACT_ITEM.to_string(),
+            &format!("item:{CONTRACT_ITEM}"),
             "--repo",
             &repo,
             "# orda: agents, a todo and a view"
@@ -806,7 +806,7 @@ return { ...step2, subject: subjectOf(item) }
             "--background",
             "--json",
             "--serves",
-            "7",
+            "item:7",
             "--repo",
             &repo,
             TYPED
@@ -879,7 +879,7 @@ fn a_chain_needs_every_workflow_to_take_one_work_item() {
             "--background",
             "--json",
             "--serves",
-            "7",
+            "item:7",
             "--repo",
             &repo,
             TYPED

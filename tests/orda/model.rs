@@ -192,7 +192,7 @@ fn run(id: &str) -> Run {
         status: status(State::Running),
         place: Place::Steps(vec!["research".to_owned()]),
         started: None,
-        serves: None,
+        labels: Vec::new(),
         branch: None,
     }
 }
@@ -205,7 +205,7 @@ fn ended(id: &str) -> Ended {
         title: "Add it".to_owned(),
         status: done(Some("shipped"), 0, None),
         folder: None,
-        serves: None,
+        labels: Vec::new(),
     }
 }
 
@@ -686,7 +686,7 @@ fn an_inbox_card_whose_run_waits_to_land_shows_not_on_main() {
     let mut model = staged_model();
     let run = Run {
         place: Place::NotOnMain(None),
-        serves: Some(model::Serves::Item(1)),
+        labels: vec!["item:1".to_owned()],
         ..run("5")
     };
     model.read(
@@ -738,7 +738,7 @@ fn board_slots(home: Vec<Run>) -> Vec<(u64, Option<String>)> {
 fn a_run_at_work_that_serves_an_item_hides_not_on_main() {
     let serving = |id: &str, place: Place| Run {
         place,
-        serves: Some(model::Serves::Item(1)),
+        labels: vec!["item:1".to_owned()],
         ..run(id)
     };
 
@@ -754,7 +754,7 @@ fn a_run_at_work_that_serves_an_item_hides_not_on_main() {
 fn a_run_that_serves_the_parley_that_shapes_an_item_puts_it_not_on_main() {
     let landing = Run {
         place: Place::NotOnMain(None),
-        serves: Some(model::Serves::Parley("export-the-board".to_owned())),
+        labels: vec!["parley:export-the-board".to_owned()],
         ..run("5")
     };
 

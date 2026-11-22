@@ -115,7 +115,7 @@ fn a_run_at_not_on_main_with_no_branch_has_no_land() {
         status: status(State::Done),
         place,
         started: None,
-        serves: None,
+        labels: Vec::new(),
         branch: branch.map(String::from),
     };
     let landable = |run: Run| {

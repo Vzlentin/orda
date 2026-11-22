@@ -50,7 +50,7 @@ fn child(state: &str) -> Value {
         "model": "claude-opus-4-5",
         "thinking": "high",
         "cwd": "/home/vzl/Dev/orda",
-        "serves": { "kind": "spawner" },
+        "labels": [],
     })
 }
 

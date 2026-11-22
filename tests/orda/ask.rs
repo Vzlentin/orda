@@ -143,6 +143,7 @@ fn khan(conversation: Option<&str>) -> Agent {
         todos: Vec::new(),
         since: None,
         conversation: conversation.map(str::to_owned),
+        item: None,
     }
 }
 
@@ -190,8 +191,8 @@ fn an_idle_khan_that_waits_for_its_ask_has_no_line_and_the_ask_counts_once() {
     let fixtures = fixtures(&sandbox, true);
     replace(
         &fixtures.join("watch-tree.jsonl"),
-        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"busy""#,
-        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"idle""#,
+        r#""name":"khan","kind":"agent","labels":["item:9"],"state":"busy""#,
+        r#""name":"khan","kind":"agent","labels":["item:9"],"state":"idle""#,
     );
     let (_host, app) = home_with(&sandbox, &fixtures);
 
@@ -215,8 +216,8 @@ fn the_counts_of_home_count_the_lines_of_home_with_an_ended_khan_and_an_answered
     let fixtures = fixtures(&sandbox, false);
     replace(
         &fixtures.join("watch-tree.jsonl"),
-        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"busy""#,
-        r#""name":"khan","kind":"agent","serves":{"kind":"spawner"},"state":"ended""#,
+        r#""name":"khan","kind":"agent","labels":["item:9"],"state":"busy""#,
+        r#""name":"khan","kind":"agent","labels":["item:9"],"state":"ended""#,
     );
     replace(
         &fixtures.join("watch-project.jsonl"),

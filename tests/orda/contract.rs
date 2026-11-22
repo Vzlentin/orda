@@ -7,10 +7,8 @@ use orda::day::Zone;
 use orda::env::{Env, Program};
 use orda::model::agent::Note;
 use orda::model::new::Section;
-use orda::model::{
-    HomeKey, HomeLine, Host, Mode, Model, Place, Project, Run, Runs, Serves, State, View,
-};
-use orda::project::{Event, ItemStage, ItemState, ParleyStatus, Removed, Store, StoreItem};
+use orda::model::{HomeKey, HomeLine, Host, Mode, Model, Place, Project, Run, Runs, State, View};
+use orda::project::{Event, ItemStage, ItemState, Removed, Store, StoreItem};
 use orda::runs;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -231,7 +229,7 @@ fn enter_on_a_ready_card_of_the_board_opens_the_contract_screen_from_the_store()
 }
 
 #[test]
-fn a_run_that_serves_a_parley_has_the_title_of_the_parley_and_builds_its_contract() {
+fn a_run_with_a_parley_label_shows_the_label_as_its_title() {
     let sandbox = Sandbox::new();
     let repo = sandbox.dir("orda");
     let env = sandbox.fake(&repo, &fixture("contract"));
@@ -242,57 +240,50 @@ fn a_run_that_serves_a_parley_has_the_title_of_the_parley_and_builds_its_contrac
     let mut model = Model::new(vec![project.clone()], 0, None, Zone::Fixed(0), NOW);
 
     let runs = runs::read(&env, &project).unwrap();
-    let serves = |slug: &str| Some(Serves::Parley(slug.to_owned()));
-    assert_eq!(runs.home[0].serves, serves("orda-agents-a-todo-and-a-view"));
-    assert_eq!(runs.ended[0].serves, serves("the-map-of-a-run"));
+    assert_eq!(
+        runs.home[0].labels,
+        ["parley:orda-agents-a-todo-and-a-view"]
+    );
+    assert_eq!(runs.ended[0].labels, ["parley:the-map-of-a-run"]);
     model.set_store(Link::Watched(contract_store()));
-    model.read("orda", Ok(runs.clone()));
-
-    assert_eq!(model.runs()[0].title, "orda: agents, a todo and a view");
-    assert_eq!(model.ended()[0].title, "orda: the map of a run");
-
-    // With no parley of its slug in the store, a run keeps the title of workflows.
-    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
     model.read("orda", Ok(runs));
-    assert_eq!(model.runs()[0].title, "Build the agents of orda");
 
-    // A store that comes after the read gives the titles, also of a parley that is done or dropped.
-    let mut store = contract_store();
-    for parley in &mut store.parleys {
-        parley.status = ParleyStatus::Done;
-        parley.title.push_str(" (done)");
-    }
-    model.set_store(Link::Watched(store));
     assert_eq!(
         model.runs()[0].title,
-        "orda: agents, a todo and a view (done)"
+        "parley:orda-agents-a-todo-and-a-view"
     );
-    assert_eq!(model.ended()[0].title, "orda: the map of a run (done)");
-    assert!(model.parleys().is_empty());
+    assert_eq!(model.ended()[0].title, "parley:the-map-of-a-run");
 }
 
 #[test]
-fn a_run_that_serves_a_work_item_has_the_title_of_the_open_work_item_of_its_id_else_its_title() {
+fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_label_else_its_title() {
     let project = Project {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
     };
     let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
-    let run = |id: &str, item: u64| Run {
+    let run = |id: &str, labels: &[&str]| Run {
         id: id.to_owned(),
         workflow: "ship".to_owned(),
         title: "the title of workflows".to_owned(),
         status: status(State::Running),
         place: Place::Status,
         started: None,
-        serves: Some(Serves::Item(item)),
+        labels: labels.iter().map(|label| (*label).to_owned()).collect(),
         branch: None,
     };
 
     model.read(
         "orda",
         Ok(Runs {
-            home: vec![run("2", 7), run("1", 8)],
+            home: vec![
+                run("6", &["item:7"]),
+                run("5", &["item:8"]),
+                run("4", &["7"]),
+                run("3", &["review", "item:8", "item:7"]),
+                run("2", &["review"]),
+                run("1", &[]),
+            ],
             ended: Vec::new(),
         }),
     );
@@ -313,11 +304,21 @@ fn a_run_that_serves_a_work_item_has_the_title_of_the_open_work_item_of_its_id_e
     }));
 
     let titles: Vec<&str> = model.runs().iter().map(|run| run.title.as_str()).collect();
-    assert_eq!(titles, ["Rename the todo states", "the title of workflows"]);
+    assert_eq!(
+        titles,
+        [
+            "Rename the todo states",
+            "the title of workflows",
+            "Rename the todo states",
+            "Rename the todo states",
+            "review",
+            "the title of workflows",
+        ]
+    );
 }
 
 #[test]
-fn a_run_that_serves_a_work_item_keeps_its_title_when_it_is_done_and_with_no_store() {
+fn a_run_with_an_item_label_keeps_its_title_when_it_is_done_and_with_no_store() {
     let projects = ["orda", "other"].map(|name| Project {
         name: name.to_owned(),
         dir: PathBuf::from("/").join(name),
@@ -331,7 +332,7 @@ fn a_run_that_serves_a_work_item_keeps_its_title_when_it_is_done_and_with_no_sto
             status: status(State::Done),
             place: Place::Status,
             started: None,
-            serves: Some(Serves::Item(7)),
+            labels: vec!["item:7".to_owned()],
             branch: None,
         }],
         ended: Vec::new(),
@@ -451,15 +452,9 @@ fn a_run_that_serves_a_contract_has_its_title_and_its_work_item_leaves_new() {
         .model()
         .runs()
         .iter()
-        .filter_map(|run| run.serves.clone())
+        .flat_map(|run| run.labels.clone())
         .collect();
-    assert_eq!(
-        served,
-        [
-            Serves::Parley(BUILT[0].to_owned()),
-            Serves::Parley(BUILT[1].to_owned())
-        ]
-    );
+    assert_eq!(served, ["item:8", "item:9"]);
     let titles: Vec<&str> = app
         .model()
         .runs()
@@ -567,7 +562,7 @@ fn r_on_the_item_of_a_contract_serves_the_item_with_the_text_of_parley_show_and_
             "--background",
             "--json",
             "--serves",
-            &CONTRACT_ITEM.to_string(),
+            &format!("item:{CONTRACT_ITEM}"),
             "--repo",
             &repo,
             "--item",

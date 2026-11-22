@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use orda::env::{Env, Program};
 use orda::model::agent::Answer;
-use orda::model::{self, Mark, Project, RunResult, Score, Serves, State, Status};
+use orda::model::{self, Mark, Project, RunResult, Score, State, Status};
 use orda::runs;
 use orda::workflows::{self, Call, CallEnd, Entry, Kind, Listed, ListedRun, Swept, Time};
 
@@ -76,7 +76,7 @@ fn parses_the_recorded_list() {
             status: status(State::Running),
             question: None,
             started_at: Some(Time(1_794_384_594)),
-            serves: None,
+            labels: Vec::new(),
             swept: None,
             repository: Some(PathBuf::from("/home/vzl/Dev/orda")),
             branch: None,
@@ -98,20 +98,18 @@ fn parses_the_recorded_list() {
 }
 
 #[test]
-fn parses_an_unstarted_run_and_what_a_run_serves() {
+fn parses_an_unstarted_run_and_the_labels_of_a_run() {
     let sandbox = Sandbox::new();
     let env = script(
         &sandbox,
-        r#"printf '%s' '[{"runId":"r-2","state":"unstarted","repository":null},{"runId":"r-1","workflow":"ship","title":"t","state":"done","serves":{"item":7},"repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","serves":{"parley":"fix-the-map"},"repository":null,"steps":[]}]'"#,
+        r#"printf '%s' '[{"runId":"r-2","state":"unstarted","repository":null},{"runId":"r-1","workflow":"ship","title":"t","state":"done","labels":["item:7"],"repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","repository":null,"steps":[]}]'"#,
     );
     let listed = workflows::list(&env, &project("main", &sandbox.home)).unwrap();
 
     assert!(matches!(&listed[0], Listed::Unstarted(unstarted) if unstarted.run_id == "r-2"));
-    assert_eq!(run(&listed[1]).serves, Some(Serves::Item(7)));
-    assert_eq!(
-        run(&listed[2]).serves,
-        Some(Serves::Parley("fix-the-map".to_owned()))
-    );
+    assert_eq!(run(&listed[1]).labels, ["item:7"]);
+    // A run of an earlier workflows has no labels.
+    assert!(run(&listed[2]).labels.is_empty());
     // A done run with no result ended well, with the text `done`.
     assert_eq!(run(&listed[1]).status.mark(), Mark::EndedWell);
     assert_eq!(run(&listed[1]).status.as_str(), "done");

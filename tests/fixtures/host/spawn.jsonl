@@ -1,1 +1,1 @@
-{"ok":true,"value":{"handle":"c0ffee02","name":"parley: decide-the-levels-and-shades-of-the-map","state":"busy","provider":"anthropic","model":"claude-opus-4-5","thinking":"high","cwd":"/home/vzl/Dev/orda","serves":{"kind":"spawner"}}}
+{"ok":true,"value":{"handle":"c0ffee02","name":"parley: decide-the-levels-and-shades-of-the-map","state":"busy","provider":"anthropic","model":"claude-opus-4-5","thinking":"high","cwd":"/home/vzl/Dev/orda","labels":[]}}

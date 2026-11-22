@@ -429,14 +429,6 @@ impl StoreItem {
             .filter_map(|edge| edge.from.strip_prefix("parley:"))
     }
 
-    /// The conversations of the agents that serve it: the `from` of each of its `serves` edges that is `agent:<id>`.
-    pub fn served_by_agents(&self) -> impl Iterator<Item = &str> {
-        self.edges
-            .iter()
-            .filter(|edge| edge.kind == EdgeKind::Serves)
-            .filter_map(|edge| edge.from.strip_prefix("agent:"))
-    }
-
     /// The commit of its last `landed` edge: the `to` of that edge, without `commit:`.
     pub fn landed(&self) -> Option<&str> {
         self.edges
@@ -474,7 +466,6 @@ pub struct ItemList {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EdgeKind {
-    Serves,
     Shapes,
     Landed,
     /// A kind that Orda does not know.

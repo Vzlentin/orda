@@ -22,7 +22,7 @@ pub mod store;
 
 /// The version of the protocol that Orda was written for. Orda sends it in `hello`, and goes on with a host of another
 /// version.
-pub const VERSION: u64 = 39;
+pub const VERSION: u64 = 43;
 
 /// The socket of the host of `project`: `<state>/harness/<project>/host.sock`.
 pub fn socket(env: &Env, project: &str) -> PathBuf {
@@ -647,21 +647,10 @@ pub struct Node {
     pub name: String,
     /// Its list of todos, in ID order.
     pub todos: Vec<Todo>,
-    /// What an agent node serves. A run node and a conversation of a task have none.
+    /// The labels of an agent node, such as `parley:<slug>` or `item:<id>`, which the host fixes at the spawn. A run
+    /// node and a conversation of a task have none.
     #[serde(default)]
-    pub serves: Option<Served>,
-}
-
-/// What an agent node serves, as far as Orda reads it: an open parley by its slug, else another kind.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-pub enum Served {
-    Parley {
-        slug: String,
-    },
-    /// The spawner, a contract, a work item, the project, or a kind that Orda does not know.
-    #[serde(other)]
-    Other,
+    pub labels: Vec<String>,
 }
 
 /// The reply of `watch-tree`.

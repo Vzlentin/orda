@@ -52,7 +52,7 @@ pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
                     .as_deref()
                     .and_then(Path::file_name)
                     .map(|name| name.to_string_lossy().into_owned()),
-                serves: run.serves.clone(),
+                labels: run.labels.clone(),
             });
         }
 
@@ -85,7 +85,7 @@ fn line(run: ListedRun, started: Option<u64>) -> Option<Run> {
         status: run.status,
         place,
         started,
-        serves: run.serves,
+        labels: run.labels,
         branch: run.branch,
     })
 }
