@@ -1,14 +1,14 @@
-// The stack check of a drive: `node stack-check.mjs <path> <project>` takes the workflows package of <path> (a
-// checkout, or the real path of the `workflows` command), and fails when the host of <project> has another version of
-// the task of that workflows. A `start` with the version -1 gives the version of the host and creates no task.
+// The stack check of a drive: `node stack-check.mjs <path> <host>` takes the workflows package of <path> (a
+// checkout, or the real path of the `workflows` command), and fails when the harness host <host> has another version
+// of the task of that workflows. A `start` with the version -1 gives the version of the host and creates no task.
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
-import { connectHost } from "./workflows-host.mjs"
+import { connectHost } from "./host-client.mjs"
 
-const [from, project] = process.argv.slice(2)
+const [from, name] = process.argv.slice(2)
 
 try {
-	const { dir, host } = await connectHost(from, project)
+	const { dir, client: host } = await connectHost(from, "@vzlentin/workflows", name)
 	try {
 		const { TASK } = await import(pathToFileURL(join(dir, "dist/run/version.js")).href)
 		try {

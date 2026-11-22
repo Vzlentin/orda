@@ -4,7 +4,8 @@
 #
 # The folder links the credentials, the models and the extensions of the user, and never copies them: `auth.json`,
 # `models.json`, `models-store.json` and `extensions/`. A link to a file that the user does not have is kept. Its
-# `settings.json` is the settings of the user with no packages, so that Pi loads no installed harness or workflows.
+# `settings.json` is the settings of the user with no packages, so that Pi loads no installed harness, workflows or
+# projects package.
 set -eu
 
 folder=$1

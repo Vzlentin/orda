@@ -1,13 +1,13 @@
-// The read of the asks of a drive: `node ask-read.mjs <path> <project>` takes the harness client of the workflows
-// package of <path> (a checkout, or the real path of the `workflows` command), and prints every ask of the running host
-// of <project> as one JSON array, in ID order. No command of the harness prints the asks, and `ask list` gives only the
+// The read of the asks of a drive: `node ask-read.mjs <path> <host>` takes the harness client of the workflows
+// package of <path> (a checkout, or the real path of the `workflows` command), and prints every ask of the running
+// harness host <host> as one JSON array, in ID order. No command of the harness prints the asks, and `ask list` gives only the
 // open ones, so the read asks `ask read` for the IDs 1, 2, 3 and on, until the host has no such ask.
-import { connectHost } from "./workflows-host.mjs"
+import { connectHost } from "./host-client.mjs"
 
-const [from, project] = process.argv.slice(2)
+const [from, name] = process.argv.slice(2)
 
 try {
-	const { host } = await connectHost(from, project)
+	const { client: host } = await connectHost(from, "@vzlentin/workflows", name)
 	try {
 		const asks = []
 		for (let id = 1; ; id++) {

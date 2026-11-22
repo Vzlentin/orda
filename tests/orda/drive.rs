@@ -1,13 +1,11 @@
 //! The script of the drive, `.workflows/scripts/drive.js`: its syntax, its environment, the turn of its pending steps
 //! and its report (run by `tests/fixtures/drive-run.mjs`), the store that it seeds from `tools/drive-store.json`, the
 //! syntax of its stack check `tools/stack-check.mjs`, of its store reads `tools/store-read.mjs` and
-//! `tools/ask-read.mjs`, and of their host connection `tools/workflows-host.mjs`, the Pi agent folder that `tools/pi-agent.sh` makes for it, and the
-//! folders of the drive that `tools/drive-folder.sh` makes and removes.
+//! `tools/ask-read.mjs`, and of their host connection `tools/host-client.mjs`, its checks of the projects checkout and
+//! of the pins of `tools/stack.json` and the Pi agent folder that `tools/pi-agent.sh` makes for it.
 
 use std::fs;
-use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Command;
 
 use serde_json::{Value, json};
 
@@ -19,10 +17,10 @@ const PI_AGENT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/pi-agent.sh")
 const STACK_CHECK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/stack-check.mjs");
 const STORE_READ: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/store-read.mjs");
 const ASK_READ: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/ask-read.mjs");
-const WORKFLOWS_HOST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/workflows-host.mjs");
+const HOST_CLIENT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/host-client.mjs");
 const PATH_DOC: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/docs/drive.md");
-const FOLDER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/drive-folder.sh");
 const SEED: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/drive-store.json");
+const STACK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tools/stack.json");
 
 #[test]
 fn the_drive_script_parses() {
@@ -87,7 +85,7 @@ fn the_drive_seeds_the_store_before_the_stack_check() {
         .find("store load")
         .expect("drive.js runs no store load");
     let check = script
-        .find("--project ${PROJECT} tree")
+        .find("--host ${HOST} tree")
         .expect("drive.js starts no host");
     assert!(load < check, "the store load comes after the host starts");
 }
@@ -122,7 +120,7 @@ fn the_ask_read_of_the_drive_parses() {
 
 #[test]
 fn the_host_connection_of_the_drive_tools_parses() {
-    node_check_tool(WORKFLOWS_HOST);
+    node_check_tool(HOST_CLIENT);
 }
 
 #[test]
@@ -212,208 +210,28 @@ fn the_pi_agent_folder_of_the_drive_has_no_package() {
     assert!(!models.exists());
 }
 
-/// A run ID of the drive that only the test `name` of this process uses.
-fn run_id(name: &str) -> String {
-    format!("orda-test-{}-{name}", std::process::id())
-}
-
-/// `tools/drive-folder.sh` with `args`, in the `HOME` of `sandbox`, and with `state` as `XDG_STATE_HOME` when given.
-fn drive_folder(sandbox: &Sandbox, state: Option<&Path>, args: &[&str]) -> Output {
-    let mut command = Command::new("sh");
-    command
-        .arg(FOLDER)
-        .args(args)
-        .env("HOME", &sandbox.home)
-        .env("XDG_CONFIG_HOME", &sandbox.config)
-        .env("PATH", safe_path());
-    match state {
-        Some(state) => command.env("XDG_STATE_HOME", state),
-        None => command.env_remove("XDG_STATE_HOME"),
-    };
-    output(&mut command, "drive-folder.sh")
-}
-
-/// The stdout lines of `done`, which must have exited 0.
-fn lines(done: &Output) -> Vec<String> {
-    assert!(
-        done.status.success(),
-        "{}",
-        String::from_utf8_lossy(&done.stderr)
-    );
-    String::from_utf8_lossy(&done.stdout)
-        .lines()
-        .map(str::to_owned)
-        .collect()
-}
-
-/// The folders `S` and `T` that `open` prints for `run`.
-fn open(sandbox: &Sandbox, state: Option<&Path>, run: &str) -> (PathBuf, PathBuf) {
-    let printed = lines(&drive_folder(sandbox, state, &["open", run]));
-    assert_eq!(printed.len(), 2, "{printed:?}");
-    (PathBuf::from(&printed[0]), PathBuf::from(&printed[1]))
-}
-
-/// The names of the entries of `dir`, sorted.
-fn names(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = fs::read_dir(dir)
-        .unwrap()
-        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    names.sort();
-    names
-}
-
-/// Makes in `s` the answers of the tester and the other things of a drive.
-fn fill(s: &Path) {
-    fs::write(s.join("answer-path.md"), "## path\n").unwrap();
-    fs::write(s.join("answer-contract.md"), "## findings\n").unwrap();
-    fs::write(s.join("env.sh"), "export A=1\n").unwrap();
-    fs::create_dir_all(s.join("repo/.git")).unwrap();
-    fs::write(s.join("state/host.log"), "log\n").unwrap();
-}
-
-#[test]
-fn the_drive_folder_is_in_the_folder_of_the_run_and_its_sockets_in_tmp() {
-    let sandbox = Sandbox::new();
-    let run = run_id("open");
-
-    let (s, t) = open(&sandbox, Some(&sandbox.state), &run);
-    assert_eq!(s, sandbox.state.join(format!("workflows/runs/{run}/drive")));
-    assert_eq!(t, PathBuf::from(format!("/tmp/drive-{run}")));
-    assert!(s.join("state").is_dir());
-    assert_eq!(fs::read_link(t.join("state")).unwrap(), s.join("state"));
-    lines(&drive_folder(
-        &sandbox,
-        Some(&sandbox.state),
-        &["close", &run, "failed"],
-    ));
-    assert!(!t.exists());
-
-    let (s, t) = open(&sandbox, None, &run);
-    assert_eq!(
-        s,
-        sandbox
-            .home
-            .join(format!(".local/state/workflows/runs/{run}/drive"))
-    );
-    lines(&drive_folder(&sandbox, None, &["close", &run, "failed"]));
-    assert!(!t.exists());
-}
-
-#[test]
-fn the_sockets_of_the_drive_stay_short_with_a_long_state_folder() {
-    let sandbox = Sandbox::new();
-    let state = sandbox.temp.join("s".repeat(120));
-    assert!(state.as_os_str().len() > 120);
-    let run = run_id("long");
-
-    let (s, t) = open(&sandbox, Some(&state), &run);
-    let term = t.join("term.sock");
-    let host = t.join("state/harness/qa/host.sock");
-    fs::create_dir_all(host.parent().unwrap()).unwrap();
-    for sock in [&term, &host] {
-        assert!(sock.as_os_str().len() < 104, "{}", sock.display());
-    }
-    let _term = UnixListener::bind(&term).unwrap();
-    let _host = UnixListener::bind(&host).unwrap();
-    assert!(s.join("state/harness/qa/host.sock").exists());
-
-    lines(&drive_folder(
-        &sandbox,
-        Some(&state),
-        &["close", &run, "failed"],
-    ));
-    assert!(!t.exists());
-}
-
-#[test]
-fn a_drive_that_passes_keeps_only_the_answers() {
-    let sandbox = Sandbox::new();
-    let run = run_id("passed");
-    let (s, t) = open(&sandbox, Some(&sandbox.state), &run);
-    fill(&s);
-
-    let kept = lines(&drive_folder(
-        &sandbox,
-        Some(&sandbox.state),
-        &["close", &run, "passed"],
-    ));
-    assert_eq!(names(&s), ["answer-contract.md", "answer-path.md"]);
-    assert!(!t.exists());
-    let answers = [s.join("answer-contract.md"), s.join("answer-path.md")];
-    assert_eq!(kept, answers.map(|file| file.to_str().unwrap().to_owned()));
-}
-
-#[test]
-fn a_drive_that_fails_keeps_all_of_its_state() {
-    let sandbox = Sandbox::new();
-    let run = run_id("failed");
-    let (s, t) = open(&sandbox, Some(&sandbox.state), &run);
-    fill(&s);
-
-    let kept = lines(&drive_folder(
-        &sandbox,
-        Some(&sandbox.state),
-        &["close", &run, "failed"],
-    ));
-    assert_eq!(
-        names(&s),
-        [
-            "answer-contract.md",
-            "answer-path.md",
-            "env.sh",
-            "repo",
-            "state"
-        ]
-    );
-    assert_eq!(
-        fs::read_to_string(s.join("state/host.log")).unwrap(),
-        "log\n"
-    );
-    assert!(!t.exists());
-    let answers = [s.join("answer-contract.md"), s.join("answer-path.md")];
-    assert_eq!(kept, answers.map(|file| file.to_str().unwrap().to_owned()));
-}
-
-#[test]
-fn the_drive_folder_refuses_a_bad_run_and_removes_nothing() {
-    let sandbox = Sandbox::new();
-    let runs = sandbox.state.join("workflows/runs");
-    // The folders that a bad run ID would name if the helper took it as a path.
-    let marks = [
-        runs.join("drive/keep"),
-        sandbox.state.join("workflows/x/drive/keep"),
-        runs.join("a/b/drive/keep"),
-    ];
-    for mark in &marks {
-        fs::create_dir_all(mark.parent().unwrap()).unwrap();
-        fs::write(mark, "").unwrap();
-    }
-
-    for run in ["", "../x", "a/b"] {
-        for args in [vec!["open", run], vec!["close", run, "passed"]] {
-            let done = drive_folder(&sandbox, Some(&sandbox.state), &args);
-            assert!(!done.status.success(), "{args:?}");
-            assert!(done.stdout.is_empty(), "{args:?}");
-        }
-    }
-    for mark in &marks {
-        assert!(mark.exists(), "{}", mark.display());
-    }
-    assert!(
-        !sandbox
-            .state
-            .join("workflows/runs/a/b/drive/state")
-            .exists()
-    );
-}
-
 const RUNNER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/drive-run.mjs");
 
 /// The run of the drive script by `tests/fixtures/drive-run.mjs` on `scenario`, with its folders in `sandbox`: the
-/// result, the prompts of the tester and the shell calls.
+/// result, the prompts of the tester and the shell calls. The drive gets a temporary `--projects` folder unless the
+/// scenario sets `args.projects`, and `null` there gives no `--projects`.
 fn drive_run(sandbox: &Sandbox, mut scenario: Value) -> Value {
     scenario["folder"] = json!(sandbox.temp);
+    if scenario.get("args").is_none() {
+        scenario["args"] = json!({});
+    }
+    let args = scenario["args"].as_object_mut().unwrap();
+    match args.get("projects") {
+        None => {
+            let projects = sandbox.temp.join("projects");
+            fs::create_dir_all(&projects).unwrap();
+            args.insert("projects".into(), json!(projects));
+        }
+        Some(Value::Null) => {
+            args.remove("projects");
+        }
+        Some(_) => {}
+    }
     let file = sandbox.temp.join("scenario.json");
     fs::write(&file, scenario.to_string()).unwrap();
     let done = output(
@@ -513,7 +331,7 @@ fn a_drive_with_no_pending_step_asks_the_tester_once() {
     assert_eq!(run["result"]["status"], "passed");
     assert_eq!(
         header(&run),
-        "drive 11 passed · 0 failed · 0 pending · orda abc1234 · script def5678 · project qa"
+        "drive 11 passed · 0 failed · 0 pending · orda abc1234 · script def5678 · host qa"
     );
     let step = run["result"]["steps"][0].as_object().unwrap();
     let mut keys: Vec<&str> = step.keys().map(String::as_str).collect();
@@ -540,6 +358,7 @@ fn the_drive_takes_the_path_the_seed_and_the_tools_from_the_checkout_of_repo() {
     assert_ne!(renamed, own);
     fs::write(copy.join("docs/drive.md"), renamed).unwrap();
     fs::copy(SEED, copy.join("tools/drive-store.json")).unwrap();
+    fs::copy(STACK, copy.join("tools/stack.json")).unwrap();
     let run = drive_run(
         &sandbox,
         json!({
@@ -575,6 +394,7 @@ fn the_drive_takes_the_path_the_seed_and_the_tools_from_the_checkout_of_repo() {
         "tools/store-read.mjs",
         "tools/drive-folder.sh",
         "tools/drive-store.json",
+        "tools/stack.json",
         "tools/term.py",
         "tests/fixtures/vault",
     ] {
@@ -700,7 +520,7 @@ fn the_drive_asks_again_in_the_same_orda_only_for_the_pending_steps_whose_needs_
     assert_eq!(run["result"]["status"], "failed");
     assert_eq!(
         header(&run),
-        "drive 8 passed · 1 failed · 2 pending · orda abc1234 · script def5678 · project qa"
+        "drive 8 passed · 1 failed · 2 pending · orda abc1234 · script def5678 · host qa"
     );
     assert_eq!(
         run["result"]["report"][7],
@@ -946,7 +766,7 @@ fn a_step_with_no_line_in_the_pending_answer_stays_pending() {
     assert!(run["result"]["findings"].as_array().unwrap().is_empty());
     assert_eq!(
         header(&run),
-        "drive 10 passed · 0 failed · 1 pending · orda abc1234 · script def5678 · project qa"
+        "drive 10 passed · 0 failed · 1 pending · orda abc1234 · script def5678 · host qa"
     );
 }
 
@@ -988,11 +808,180 @@ fn a_path_answer_in_another_form_fails_each_step_as_not_reached() {
         assert_eq!(evidence(&run, 3), "not reached");
         assert_eq!(
             header(&run),
-            "drive 0 passed · 11 failed · 0 pending · orda abc1234 · script def5678 · project qa"
+            "drive 0 passed · 11 failed · 0 pending · orda abc1234 · script def5678 · host qa"
         );
         assert_eq!(
             run["result"]["failure"],
             format!("the answer of the tester does not follow the form: {why}")
         );
     }
+}
+
+/// The pin of `name` in `tools/stack.json`.
+fn pin(name: &str) -> String {
+    let stack: Value = serde_json::from_str(&fs::read_to_string(STACK).unwrap()).unwrap();
+    stack[name].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_drive_with_no_projects_checkout_stops_before_the_build() {
+    let sandbox = Sandbox::new();
+    let run = drive_run(
+        &sandbox,
+        json!({ "args": { "projects": null }, "answers": [] }),
+    );
+
+    assert_eq!(
+        run["result"]["failure"],
+        "the drive needs --projects <checkout>"
+    );
+    assert_eq!(states(&run), ["failed"; 11]);
+    assert_eq!(evidence(&run, 1), "not reached");
+    assert!(prompts(&run).is_empty());
+    assert!(calls_with(&run, "cargo build").is_empty());
+}
+
+#[test]
+fn the_drive_names_its_host_loads_the_projects_entry_and_unsets_a_leaked_host() {
+    let sandbox = Sandbox::new();
+    let run = drive_run(
+        &sandbox,
+        json!({ "environment": true, "answers": [path(["pass"; 11])] }),
+    );
+
+    assert!(run["result"]["failure"].is_null(), "{}", run["result"]);
+    let s = fs::canonicalize(sandbox.temp.join("drive")).unwrap();
+    let harness = s.join("config/harness");
+    let hosts: Value =
+        serde_json::from_str(&fs::read_to_string(harness.join("hosts.json")).unwrap()).unwrap();
+    assert_eq!(hosts, json!({ "qa": s.join("repo") }));
+    assert!(!harness.join("projects.json").exists());
+    let entries: Value =
+        serde_json::from_str(&fs::read_to_string(harness.join("entries.json")).unwrap()).unwrap();
+    let projects = fs::canonicalize(sandbox.temp.join("projects")).unwrap();
+    assert_eq!(
+        entries["projects"],
+        json!(projects.join("dist/projects/index.js"))
+    );
+
+    let sourced = output(
+        Command::new("sh")
+            .arg("-c")
+            .arg(". \"$1\" && printf '%s %s' \"${HARNESS_HOST-unset}\" \"${ORDA_PROJECTS-unset}\"")
+            .arg("sh")
+            .arg(s.join("env.sh"))
+            .env("HOME", &sandbox.home)
+            .env("PATH", safe_path())
+            .env("HARNESS_HOST", "leaked")
+            .env("ORDA_PROJECTS", "leaked"),
+        "sh",
+    );
+    assert_eq!(String::from_utf8_lossy(&sourced.stdout), "unset unset");
+}
+
+#[test]
+fn the_drive_builds_the_projects_checkout_and_runs_the_host_commands_with_host() {
+    let sandbox = Sandbox::new();
+    let run = drive_run(
+        &sandbox,
+        json!({
+            "store": "absent",
+            "answers": [path(["pass"; 11])],
+            "clock": [1_700_000_123],
+        }),
+    );
+
+    assert!(run["result"]["failure"].is_null(), "{}", run["result"]);
+    let projects = fs::canonicalize(sandbox.temp.join("projects")).unwrap();
+    let projects = projects.to_str().unwrap();
+    let builds = calls_with(&run, "build-projects.log");
+    assert_eq!(builds.len(), 1);
+    assert!(
+        builds[0].starts_with(&format!("cd '{projects}' && ")),
+        "{}",
+        builds[0]
+    );
+    let wrappers = calls_with(&run, "/bin/projects'");
+    assert_eq!(wrappers.len(), 1);
+    assert!(
+        wrappers[0].contains(&format!("exec node '\\''{projects}/dist/cli.js'\\''")),
+        "{}",
+        wrappers[0]
+    );
+    assert_eq!(calls_with(&run, "projects --host qa store load").len(), 1);
+    assert_eq!(calls_with(&run, "harness --host qa tree").len(), 1);
+    assert_eq!(
+        calls_with(&run, &format!("store-read.mjs' '{projects}' qa > ")).len(),
+        1
+    );
+    let facts = &prompts(&run)[0];
+    assert!(
+        facts.contains("harness PATH, workflows PATH, projects abc1234"),
+        "{facts}"
+    );
+    assert!(facts.contains("The host: `qa`"), "{facts}");
+}
+
+#[test]
+fn a_checkout_off_its_pin_stops_the_drive() {
+    let sandbox = Sandbox::new();
+    let run = drive_run(
+        &sandbox,
+        json!({
+            "heads": { "projects": "0123456789abcdef0123456789abcdef01234567" },
+            "answers": [],
+        }),
+    );
+
+    let projects = fs::canonicalize(sandbox.temp.join("projects")).unwrap();
+    assert_eq!(
+        run["result"]["failure"],
+        format!(
+            "--projects {} is at 0123456, not at the pin {} of tools/stack.json",
+            projects.display(),
+            &pin("projects")[..7]
+        )
+    );
+    assert_eq!(states(&run), ["failed"; 11]);
+    assert!(calls_with(&run, "cargo build").is_empty());
+}
+
+#[test]
+fn a_workflows_checkout_that_bundles_another_harness_stops_the_drive() {
+    let sandbox = Sandbox::new();
+    let harness = sandbox.temp.join("harness");
+    let workflows = sandbox.temp.join("workflows");
+    fs::create_dir_all(&harness).unwrap();
+    fs::create_dir_all(workflows.join("node_modules")).unwrap();
+    let lock = |commit: &str| {
+        let resolved = format!("git+https://github.com/Vzlentin/harness.git#{commit}");
+        let text =
+            json!({ "packages": { "node_modules/@vzlentin/harness": { "resolved": resolved } } });
+        fs::write(
+            workflows.join("node_modules/.package-lock.json"),
+            text.to_string(),
+        )
+        .unwrap();
+    };
+    let args = json!({ "harness": harness, "workflows": workflows });
+
+    lock("1111111111111111111111111111111111111111");
+    let run = drive_run(&sandbox, json!({ "args": args, "answers": [] }));
+    let workflows = fs::canonicalize(&workflows).unwrap();
+    assert_eq!(
+        run["result"]["failure"],
+        format!(
+            "the workflows checkout bundles harness 1111111, not the --harness checkout at {}: run npm ci in {}",
+            &pin("harness")[..7],
+            workflows.display()
+        )
+    );
+    assert!(prompts(&run).is_empty());
+
+    lock(&pin("harness"));
+    let run = drive_run(
+        &sandbox,
+        json!({ "args": args, "answers": [path(["pass"; 11])] }),
+    );
+    assert!(run["result"]["failure"].is_null(), "{}", run["result"]);
 }

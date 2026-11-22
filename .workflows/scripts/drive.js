@@ -1,19 +1,21 @@
 // The drive of Orda: a tester session drives a release build of Orda in a terminal of `tools/term.py`, as a user does,
 // along the path of `docs/drive.md`, and reports each step with the screen text as evidence. `--repo` is the Orda
 // checkout under test (default: the checkout of the start), and the path, the seed, the tools and the fixtures of the
-// drive come from it: only this script and the tester prompt come from the checkout of the start. `--harness` and
-// `--workflows` are checkouts to drive in place of the commands on `PATH`, and `--contract` is a drive contract that
-// the tester also tries. The programs under test get a Pi agent folder with no packages (`tools/pi-agent.sh`). Before
-// the host starts, the drive loads the store of `tools/drive-store.json` into the project, with the time of the load on
-// its message, so that the tester has a message to give as the source of a rule. Then it checks the version of the
-// host's workflows task before the tester starts (`tools/stack-check.mjs`), and reads the seeded message back from
-// `project.sqlite` of the project (`tools/store-read.mjs`).
+// drive come from it: only this script and the tester prompt come from the checkout of the start. `--projects` is the
+// projects checkout that the drive builds, and whose entry the host loads from the drive's `entries.json`. `--harness`
+// and `--workflows` are checkouts to drive in place of the commands on `PATH`, and `--contract` is a drive contract
+// that the tester also tries. Each checkout must be at its pin of `tools/stack.json`. The programs under test get a Pi
+// agent folder with no packages (`tools/pi-agent.sh`). Before the host starts, the drive loads the store of
+// `tools/drive-store.json` into the host with `projects store load`, with the time of the load on its message, so that
+// the tester has a message to give as the source of a rule. Then it checks the version of the host's workflows task
+// before the tester starts (`tools/stack-check.mjs`), and reads the seeded message back through the projects entry of
+// the host (`tools/store-read.mjs`).
 //
 // A step is passed, failed or pending. After the path, the drive asks the tester once again for the pending steps
 // whose needed steps passed or are also asked again, in the same Orda, or in a new one when Orda has ended.
 //
 // The folders come from `tools/drive-folder.sh`. The drive keeps its state in `S`, the folder `drive` of the folder of
-// the run, and runs the project `qa` there. The sockets go through `T`, `/tmp/drive-<run>`: it takes the socket of
+// the run, and runs the host `qa` there. The sockets go through `T`, `/tmp/drive-<run>`: it takes the socket of
 // `term.py`, and its link `T/state` to `S/state` is the `XDG_STATE_HOME` of the programs under test, so that the socket
 // of the harness host also keeps a short path (104 bytes at most on macOS). At the end the drive always removes `T`. A
 // pass keeps only the answers of the tester in `S`, and a fail keeps all of `S`. The result field `answers` and the
@@ -24,6 +26,7 @@ export const meta = {
 		repo: { type: "string" },
 		harness: { type: "string" },
 		workflows: { type: "string" },
+		projects: { type: "string" },
 		contract: { type: "string" },
 		budget: { type: "number", default: 30 },
 	},
@@ -43,7 +46,9 @@ class Stop extends Error {
 	}
 }
 
-const PROJECT = "qa"
+const HOST = "qa"
+/** The checkouts that the drive can take, with a pin in `tools/stack.json` each. */
+const CHECKOUTS = ["harness", "workflows", "projects"]
 /** The port of the inspect server of the drive. */
 const INSPECT_PORT = 7599
 const MODEL = { "*": { model: "claude-pool/claude-sonnet-5-5", thinking: "medium" } }
@@ -179,14 +184,16 @@ async function checkout(name, path) {
 }
 
 /**
- * The checked arguments of the drive: the absolute checkouts of `--harness` and `--workflows`, the text of the
- * contract, and the commit of each checkout in `commits`, with `PATH` for `harness` and `workflows` when the drive takes
- * them from `PATH`.
+ * The checked arguments of the drive: the absolute checkouts of `--harness`, `--workflows` and `--projects`, the text
+ * of the contract, the full commit of each checkout in `heads`, and the commit of each checkout in `commits`, with
+ * `PATH` for `harness` and `workflows` when the drive takes them from `PATH`. Each checkout must be at its pin of
+ * `tools/stack.json`.
  */
 async function resolve() {
 	if (typeof args.budget !== "number" || !Number.isFinite(args.budget) || args.budget <= 0) {
 		throw new Stop(`--budget ${args.budget} is not a number of minutes above 0`)
 	}
+	if (!args.projects) throw new Stop("the drive needs --projects <checkout>")
 	let contract = ""
 	if (args.contract) {
 		try {
@@ -198,13 +205,43 @@ async function resolve() {
 	const inputs = {
 		harness: args.harness ? await checkout("harness", args.harness) : undefined,
 		workflows: args.workflows ? await checkout("workflows", args.workflows) : undefined,
+		projects: await checkout("projects", args.projects),
 		contract,
 	}
+	const pins = JSON.parse(await sh(`cat ${q(`${top}/tools/stack.json`)}`))
+	const heads = {}
 	const commits = { orda: await sh(`git -C ${q(top)} rev-parse --short HEAD`) }
-	for (const name of ["harness", "workflows"]) {
-		commits[name] = inputs[name] ? await sh(`git -C ${q(inputs[name])} rev-parse --short HEAD`) : "PATH"
+	for (const name of CHECKOUTS) {
+		if (!inputs[name]) {
+			commits[name] = "PATH"
+			continue
+		}
+		heads[name] = await sh(`git -C ${q(inputs[name])} rev-parse HEAD`)
+		if (heads[name] !== pins[name]) {
+			throw new Stop(
+				`--${name} ${inputs[name]} is at ${heads[name].slice(0, 7)}, not at the pin ${String(pins[name]).slice(0, 7)} of tools/stack.json`,
+			)
+		}
+		commits[name] = await sh(`git -C ${q(inputs[name])} rev-parse --short HEAD`)
 	}
-	return { ...inputs, commits }
+	return { ...inputs, heads, commits }
+}
+
+/**
+ * Stops the drive when the harness that the `--workflows` checkout bundles is not the `--harness` checkout: a host that
+ * workflows starts runs that bundled harness. `npm ci` writes `node_modules/.package-lock.json`, so the check comes
+ * after the builds.
+ */
+async function bundled(inputs) {
+	if (!inputs.harness || !inputs.workflows) return
+	const lock = JSON.parse(await sh(`cat ${q(`${inputs.workflows}/node_modules/.package-lock.json`)}`))
+	const resolved = lock.packages?.["node_modules/@vzlentin/harness"]?.resolved ?? ""
+	const commit = resolved.split("#")[1] ?? "none"
+	if (commit !== inputs.heads.harness) {
+		throw new Stop(
+			`the workflows checkout bundles harness ${commit.slice(0, 7)}, not the --harness checkout at ${inputs.heads.harness.slice(0, 7)}: run npm ci in ${inputs.workflows}`,
+		)
+	}
 }
 
 /** Builds each checkout, and writes the programs of `$S/bin`. */
@@ -213,7 +250,7 @@ async function build(inputs) {
 
 	await sh(`mkdir -p ${q(`${S}/bin`)}`)
 	const builds = [{ name: "orda", dir: top, cmd: "cargo build --release" }]
-	for (const name of ["harness", "workflows"]) {
+	for (const name of CHECKOUTS) {
 		if (inputs[name]) builds.push({ name, dir: inputs[name], cmd: "{ [ -d node_modules ] || npm ci; } && npm run build" })
 	}
 	for (const { name, dir, cmd } of builds) {
@@ -223,9 +260,10 @@ async function build(inputs) {
 			throw new Stop(`the build of ${name} failed`, await tail(file))
 		}
 	}
+	await bundled(inputs)
 
 	await sh(write(`${S}/bin/orda`, script(`exec ${q(`${top}/target/release/orda`)} "$@"`), { exec: true }))
-	for (const name of ["harness", "workflows"]) {
+	for (const name of CHECKOUTS) {
 		if (inputs[name]) {
 			await sh(write(`${S}/bin/${name}`, script(`exec node ${q(`${inputs[name]}/dist/cli.js`)} "$@"`), { exec: true }))
 		}
@@ -243,10 +281,11 @@ async function build(inputs) {
 }
 
 /**
- * Makes the state of the project, seeds its store, starts the host, reads the seeded message back from the store,
- * starts Orda in `term.py serve`, waits until Orda shows home, and returns the repository of the project, the commands
- * `storeRead` and `askRead` of the store tools, and the seeded message `{ id, thread, text, from, person }`. The repository is under the real path of `S`, because harness finds
- * the project of a command from the real path of its directory (`/private/tmp` on macOS, not `/tmp`).
+ * Makes the state of the host, seeds its store, starts the host, reads the seeded message back from the store,
+ * starts Orda in `term.py serve`, waits until Orda shows home, and returns the repository of the host, the commands
+ * `storeRead` and `askRead` of the store tools, and the seeded message `{ id, thread, text, from, person }`. The
+ * repository is under the real path of `S`, because harness finds the host of a command from the real path of its
+ * directory (`/private/tmp` on macOS, not `/tmp`).
  */
 async function start(inputs) {
 	phase("start")
@@ -254,16 +293,18 @@ async function start(inputs) {
 	const repo = `${await sh(`mkdir -p ${q(S)} && cd ${q(S)} && pwd -P`)}/repo`
 	const config = `${S}/config`
 	// The vault of `qa`, which `VAULT` gives to the agents, so that no agent of the drive writes into the vault of the user.
-	const vault = `${S}/state/orda/projects/${PROJECT}/vault`
+	const vault = `${S}/state/orda/projects/${HOST}/vault`
 	const entries = JSON.parse(
 		await sh(`cat "\${XDG_CONFIG_HOME:-$HOME/.config}/harness/entries.json" 2>/dev/null || echo '{}'`),
 	)
 	if (inputs.workflows) entries.workflows = `${inputs.workflows}/dist/entry.js`
+	// The projects entry loads from this file only: Pi loads no package, and `pi/entry.js` of a checkout does not resolve.
+	entries.projects = `${inputs.projects}/dist/projects/index.js`
 	await sh(
 		[
 			`mkdir -p ${q(`${config}/harness`)} ${q(`${config}/workflows`)} ${q(`${S}/state`)}`,
 			`ln -sfn "\${XDG_CONFIG_HOME:-$HOME/.config}/git" ${q(`${config}/git`)}`,
-			write(`${config}/harness/projects.json`, `${JSON.stringify({ [PROJECT]: repo })}\n`),
+			write(`${config}/harness/hosts.json`, `${JSON.stringify({ [HOST]: repo })}\n`),
 			write(`${config}/harness/entries.json`, `${JSON.stringify(entries, null, "\t")}\n`),
 			write(`${config}/workflows/agents.json`, `${JSON.stringify(MODEL)}\n`),
 			write(
@@ -275,7 +316,7 @@ async function start(inputs) {
 					`export VAULT=${q(vault)}`,
 					// The inspect server of the drive, apart from the one of the user on the default port 7501.
 					`export HARNESS_INSPECT_PORT=${INSPECT_PORT}`,
-					"unset HC_TERMINAL_ID HARNESS_PROJECT ORDA_HARNESS ORDA_WORKFLOWS",
+					"unset HC_TERMINAL_ID HARNESS_HOST ORDA_HARNESS ORDA_WORKFLOWS ORDA_PROJECTS",
 					"",
 				].join("\n"),
 			),
@@ -285,7 +326,7 @@ async function start(inputs) {
 	await sh(
 		`. ${q(ENV)} && [ -d ${q(`${repo}/.git`)} ] || { mkdir -p ${q(repo)} && cd ${q(repo)} && git init -q -b main && printf 'print("hello")\\n' > hello.py && git add -A && git commit -qm 'chore: start'; }`,
 	)
-	// The memory of the agents of the project: the host gives `MEMORY_DIR` to its sessions only when the folder exists,
+	// The memory of the agents of the host: the host gives `MEMORY_DIR` to its sessions only when the folder exists,
 	// and otherwise they write into the memory of the user. Git does not see the folder.
 	const exclude = `${repo}/.git/info/exclude`
 	await sh(
@@ -299,7 +340,7 @@ async function start(inputs) {
 	const seed = JSON.parse(await sh(`cat ${q(SEED)}`))
 	const message = seed.threads[0].messages[0]
 	const person = seed.persons.find((p) => p.id === message.from)
-	const store = `${S}/state/harness/${PROJECT}`
+	const store = `${S}/state/harness/${HOST}`
 	if (!(await ok(`[ -e ${q(`${store}/durable.sqlite`)} ]`))) {
 		message.at = Number(await sh("date +%s")) * 1000
 		const seedFile = `${S}/seed.json`
@@ -307,7 +348,7 @@ async function start(inputs) {
 		await sh(write(seedFile, `${JSON.stringify(seed, null, "\t")}\n`))
 		if (
 			!(await ok(
-				`. ${q(ENV)} && cd ${q(repo)} && harness --project ${PROJECT} store load ${q(seedFile)} > ${q(seedLog)} 2>&1`,
+				`. ${q(ENV)} && cd ${q(repo)} && projects --host ${HOST} store load ${q(seedFile)} > ${q(seedLog)} 2>&1`,
 			))
 		) {
 			const lines = await tail(seedLog)
@@ -323,7 +364,7 @@ async function start(inputs) {
 			[
 				`. ${q(ENV)}`,
 				`cd ${q(repo)}`,
-				`{ harness --project ${PROJECT} tree > /dev/null && node ${q(`${top}/tools/stack-check.mjs`)} ${workflows} ${PROJECT}; } > ${q(check)} 2>&1`,
+				`{ harness --host ${HOST} tree > /dev/null && node ${q(`${top}/tools/stack-check.mjs`)} ${workflows} ${HOST}; } > ${q(check)} 2>&1`,
 			].join(" && "),
 		))
 	) {
@@ -331,18 +372,18 @@ async function start(inputs) {
 		throw new Stop(`the stack check failed: ${lines[0]}`, lines)
 	}
 
-	// The drive reads the IDs of the seeded message from the store, and finds the message by its text. The pinned harness
-	// has no command that prints the threads, so the drive reads `project.sqlite` read-only, also while the host runs.
+	// The drive reads the IDs of the seeded message from the store, and finds the message by its text. No command prints
+	// the threads, so the drive asks the projects entry of the running host with the client of the projects checkout.
 	const read = `${S}/store-read.log`
-	const storeRead = `node ${q(`${top}/tools/store-read.mjs`)} ${q(`${store}/project.sqlite`)}`
-	const askRead = `node ${q(`${top}/tools/ask-read.mjs`)} ${workflows} ${PROJECT}`
+	const storeRead = `node ${q(`${top}/tools/store-read.mjs`)} ${q(inputs.projects)} ${HOST}`
+	const askRead = `node ${q(`${top}/tools/ask-read.mjs`)} ${workflows} ${HOST}`
 	if (!(await ok(`${storeRead} > ${q(read)} 2>&1`))) {
 		const lines = await tail(read)
-		throw new Stop(`the read of the store of ${PROJECT} failed: ${lines[0]}`, lines)
+		throw new Stop(`the read of the store of ${HOST} failed: ${lines[0]}`, lines)
 	}
 	const stored = JSON.parse(await sh(`cat ${q(read)}`))
 	const seeded = stored.threads.flatMap((thread) => thread.messages).find((m) => m.text === message.text)
-	if (!seeded) throw new Stop(`the store of ${PROJECT} has no seeded message`)
+	if (!seeded) throw new Stop(`the store of ${HOST} has no seeded message`)
 
 	// The vault of `qa` has the notes that step 8 walks, which follow the structure of the vault. A second start in the
 	// same `S` keeps the vault as it is.
@@ -370,7 +411,7 @@ async function serve(repo, seconds) {
 			`rm -f ${q(SOCK)}`,
 			`. ${q(ENV)}`,
 			`cd ${q(repo)}`,
-			`nohup ${term} serve ${q(SOCK)} 120 34 --deadline ${seconds} -- orda ${PROJECT} > ${q(`${S}/serve.log`)} 2>&1 < /dev/null &`,
+			`nohup ${term} serve ${q(SOCK)} 120 34 --deadline ${seconds} -- orda ${HOST} > ${q(`${S}/serve.log`)} 2>&1 < /dev/null &`,
 			`echo $! > ${PID}`,
 		].join("\n"),
 	)
@@ -424,7 +465,7 @@ function hold(steps, held) {
 function pendingPrompt(asked, live, seconds) {
 	const orda = live
 		? `Orda still runs at \`${SOCK}\`.`
-		: `Orda had ended, so the drive started \`orda ${PROJECT}\` again at \`${SOCK}\`, at 120x34, on home. The parley of your first turn is still in the store of the project, so home and new show what your first turn left: its envoy, a parley with no agent, or its contract.`
+		: `Orda had ended, so the drive started \`orda ${HOST}\` again at \`${SOCK}\`, at 120x34, on home. The parley of your first turn is still in the store of the host, so home and new show what your first turn left: its envoy, a parley with no agent, or its contract.`
 	return [
 		"## pending steps",
 		"",
@@ -511,18 +552,18 @@ function parseOrStop(answer) {
 }
 
 /**
- * Runs the tester on the path in the project with the repository `repo`, the store tools `storeRead` and `askRead`,
+ * Runs the tester on the path in the host with the repository `repo`, the store tools `storeRead` and `askRead`,
  * and the seeded message `seeded`, then once
  * again on the pending steps, then on the contract when there is one, and returns its steps and findings.
  */
-async function test({ contract, commits }, project) {
-	const { repo, storeRead, askRead, seeded } = project
+async function test({ contract, commits }, started) {
+	const { repo, storeRead, askRead, seeded } = started
 	phase("path")
 
 	const facts = [
 		`- The environment file: \`${ENV}\`.`,
-		`- The project: \`${PROJECT}\`, with the repository \`${repo}\`.`,
-		`- The socket \`${SOCK}\`, where the drive already runs \`orda ${PROJECT}\` at 120x34. Its folder \`${T}\` takes the socket of another \`serve\`.`,
+		`- The host: \`${HOST}\`, with the repository \`${repo}\`.`,
+		`- The socket \`${SOCK}\`, where the drive already runs \`orda ${HOST}\` at 120x34. Its folder \`${T}\` takes the socket of another \`serve\`.`,
 		`- The state folder: \`${T}/state\` (\`$XDG_STATE_HOME\`).`,
 		`- The seeded message: thread \`${seeded.thread}\`, message \`${seeded.id}\`, from ${seeded.from} (person ${seeded.person}): \`${seeded.text}\`.`,
 		`- The store tools, in a shell that sources the environment file: \`<store read>\` is \`${storeRead}\`, and \`<ask read>\` is \`${askRead}\`.`,
@@ -534,7 +575,7 @@ async function test({ contract, commits }, project) {
 	const tester = session("tester")
 	const first = await ask(tester, "path", prompts.drive({ drive: facts, steps: String(titles.length) }))
 	const path = parseOrStop(first)
-	const second = await again(tester, path.steps, project)
+	const second = await again(tester, path.steps, started)
 	const findings = [...path.findings, ...second.findings]
 	const notTested = [...path.notTested, ...second.notTested]
 
@@ -565,8 +606,8 @@ async function drive() {
 		const inputs = await resolve()
 		commits = inputs.commits
 		await build(inputs)
-		const project = await start(inputs)
-		return { commits, answer: await test(inputs, project) }
+		const started = await start(inputs)
+		return { commits, answer: await test(inputs, started) }
 	} catch (error) {
 		if (!(error instanceof Stop)) throw error
 		return { commits, failure: { reason: error.message, lines: error.lines } }
@@ -620,7 +661,7 @@ try {
 const { commits, answer, failure, steps, findings, counts, status } = verdict
 const MARKS = { passed: "✓", failed: "✗", pending: "○" }
 const report = [
-	`drive ${counts.passed} passed · ${counts.failed} failed · ${counts.pending} pending · orda ${commits.orda ?? "not built"} · script ${SCRIPT} · project ${PROJECT}`,
+	`drive ${counts.passed} passed · ${counts.failed} failed · ${counts.pending} pending · orda ${commits.orda ?? "not built"} · script ${SCRIPT} · host ${HOST}`,
 	...steps.map((step) => `${MARKS[step.state]} ${step.step}  ${step.title}: ${step.evidence}`),
 	...findings,
 	...(failure ? [failure.reason, ...failure.lines] : []),

@@ -1,30 +1,46 @@
-// The read of the store of a drive: `node store-read.mjs <project.sqlite>` opens the store of a harness project
-// read-only, also while its host runs, and prints its persons and its threads as one JSON line:
+// The read of the store of a drive: `node store-read.mjs <projects> <host>` takes the harness client of the projects
+// package of <projects> (a checkout), asks the projects entry of the running host <host> for its persons, its threads
+// and the messages of each thread, checks each reply with the schemas of that package, and prints them as one JSON line:
 // `{ persons: [{ id, name }], threads: [{ id, topic, persons: [<person id>], messages: [{ id, thread, person, state, text }] }] }`.
 // The person of a message of the user is null.
-import { DatabaseSync } from "node:sqlite"
+import { join } from "node:path"
+import { pathToFileURL } from "node:url"
+import { connectHost } from "./host-client.mjs"
 
-const [file] = process.argv.slice(2)
+const [from, host] = process.argv.slice(2)
 
 try {
-	if (file === undefined) throw new Error("usage: node store-read.mjs <project.sqlite>")
-	const db = new DatabaseSync(file, { readOnly: true })
+	if (from === undefined || host === undefined) throw new Error("usage: node store-read.mjs <projects> <host>")
+	const { dir, client } = await connectHost(from, "@vzlentin/projects", host)
 	try {
-		const persons = db.prepare("SELECT id, name FROM person ORDER BY id").all()
-		const members = db.prepare("SELECT thread, person FROM thread_person ORDER BY rowid").all()
-		const messages = db.prepare("SELECT id, thread, person, state, text FROM message ORDER BY id").all()
-		const threads = db
-			.prepare("SELECT id, topic FROM thread ORDER BY id")
-			.all()
-			.map(({ id, topic }) => ({
-				id,
-				topic,
-				persons: members.filter((m) => m.thread === id).map((m) => m.person),
-				messages: messages.filter((m) => m.thread === id),
-			}))
-		process.stdout.write(`${JSON.stringify({ persons, threads })}\n`)
+		const protocol = (name) => import(pathToFileURL(join(dir, `dist/protocol/${name}.js`)).href)
+		const { replyOf } = await protocol("requests")
+		const { PersonList, ThreadList, ThreadMessages } = await protocol("project")
+		const read = async (schema, request) =>
+			replyOf(schema, await client.requestEntry(request), `${request.type} ${request.action}`)
+
+		const { persons } = await read(PersonList, { type: "person", action: "list" })
+		const { threads } = await read(ThreadList, { type: "thread", action: "list" })
+		const out = []
+		for (const thread of threads) {
+			const { messages } = await read(ThreadMessages, { type: "thread", action: "read", id: thread.id })
+			out.push({
+				id: thread.id,
+				topic: thread.topic,
+				persons: thread.persons,
+				messages: messages.map((m) => ({
+					id: m.id,
+					thread: m.thread,
+					person: m.from === "user" ? null : m.from,
+					state: m.state,
+					text: m.text,
+				})),
+			})
+		}
+		const list = persons.map(({ id, name }) => ({ id, name }))
+		process.stdout.write(`${JSON.stringify({ persons: list, threads: out })}\n`)
 	} finally {
-		db.close()
+		client.close()
 	}
 } catch (error) {
 	console.error(String(error?.message ?? error))
