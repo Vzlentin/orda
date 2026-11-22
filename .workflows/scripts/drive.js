@@ -46,6 +46,8 @@ const PROJECT = "qa"
 /** The port of the inspect server of the drive. */
 const INSPECT_PORT = 7599
 const MODEL = { "*": { model: "claude-pool/claude-sonnet-5-5", thinking: "medium" } }
+// The commit of the checkout of the start, which gives this script and the tester prompt.
+const SCRIPT = await sh(["git", "rev-parse", "--short", "HEAD"])
 // The checkout under test: the path, the seed, the tools and the fixtures of the drive come from it.
 const top = args.repo ? await checkout("repo", args.repo) : await sh(["git", "rev-parse", "--show-toplevel"])
 const FOLDER = `sh ${q(`${top}/tools/drive-folder.sh`)}`
@@ -608,7 +610,7 @@ try {
 const { commits, answer, failure, steps, findings, counts, status } = verdict
 const MARKS = { passed: "✓", failed: "✗", pending: "○" }
 const report = [
-	`drive ${counts.passed} passed · ${counts.failed} failed · ${counts.pending} pending · orda ${commits.orda ?? "not built"} · project ${PROJECT}`,
+	`drive ${counts.passed} passed · ${counts.failed} failed · ${counts.pending} pending · orda ${commits.orda ?? "not built"} · script ${SCRIPT} · project ${PROJECT}`,
 	...steps.map((step) => `${MARKS[step.state]} ${step.step}  ${step.title}: ${step.evidence}`),
 	...findings,
 	...(failure ? [failure.reason, ...failure.lines] : []),

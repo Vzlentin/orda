@@ -56,6 +56,7 @@ function sh(cmd) {
 	if (text.includes("drive-folder.sh") && text.includes(" open ")) return `${S}\n${T}`
 	if (text.startsWith("grep -E")) return execSync(text, { shell: "/bin/sh", encoding: "utf8" }).trimEnd()
 	if (text.startsWith("git -C")) return "abc1234"
+	if (text === "git rev-parse --short HEAD") return "def5678"
 	if (text === "date +%s") return String(next(clock, "clock values"))
 	if (text.includes("wait 60 'tab library'")) return "seen"
 	if (text.includes("' deadline ")) return scenario.deadline ?? "ok"

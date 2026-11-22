@@ -752,6 +752,92 @@ fn r_on_the_map_of_a_failed_run_resumes_it_in_the_background_then_reads_the_runs
 }
 
 #[test]
+fn r_while_the_map_reads_resumes_the_run_when_the_read_ends() {
+    let sandbox = Sandbox::new();
+    let mut app = home_with(&sandbox, r#""state":"failed""#);
+
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('R'));
+    assert!(!read(app.model()), "the map read before `R`");
+    assert_eq!(sandbox.resumes(), Vec::<String>::new());
+
+    wait_until(&mut app, "the resume", |_| {
+        sandbox.home.join("resume.args").exists()
+    });
+    assert!(read(app.model()));
+    let args = fs::read_to_string(sandbox.home.join("resume.args")).unwrap();
+    assert_eq!(
+        args.lines().collect::<Vec<_>>(),
+        ["resume", "20261109T074611-83f4987b", "--background"]
+    );
+    assert_eq!(app.model().note(), None);
+}
+
+#[test]
+fn a_move_then_r_while_the_map_reads_moves_the_cursor_and_resumes_the_run_when_the_read_ends() {
+    let sandbox = Sandbox::new();
+    let mut app = home_with(&sandbox, r#""state":"failed""#);
+
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Right);
+    press(&mut app, KeyCode::Char('R'));
+    assert!(!read(app.model()), "the map read before `R`");
+
+    wait_until(&mut app, "the resume", |_| {
+        sandbox.home.join("resume.args").exists()
+    });
+    assert_eq!(cursor(&app), (0, 1, 0));
+    assert_eq!(app.model().note(), None);
+}
+
+#[test]
+fn r_while_the_map_of_a_waiting_run_reads_says_why_when_the_read_ends() {
+    let sandbox = Sandbox::new();
+    let mut app = home_with(
+        &sandbox,
+        r#""state":"waiting","question":"question 1 of 1\nWhich shade?""#,
+    );
+
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('R'));
+    wait_until(&mut app, "the note of `R`", |model| model.note().is_some());
+
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Hint(
+            "R does not resume a waiting run: answer it with t".to_owned()
+        ))
+    );
+    let screen = screen_of(&app, 100, 20);
+    assert_eq!(
+        screen[19].trim(),
+        "R does not resume a waiting run: answer it with t"
+    );
+    app.receive(Duration::from_millis(200));
+    assert_eq!(sandbox.resumes(), Vec::<String>::new());
+}
+
+#[test]
+fn r_while_the_map_reads_is_forgotten_when_the_read_fails() {
+    let sandbox = Sandbox::new();
+    let mut app = home_with(&sandbox, r#""state":"failed""#);
+    let fail = sandbox.home.join("workflows.fail");
+    fs::write(&fail, "workflows: no run\n").unwrap();
+
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Char('R'));
+    wait_until(&mut app, "read of the map", read);
+    fs::remove_file(&fail).unwrap();
+
+    let View::Map(map) = app.model().view() else {
+        panic!("no map");
+    };
+    assert_eq!(map.walk.state.error(), Some("workflows: no run"));
+    app.receive(Duration::from_millis(200));
+    assert!(!sandbox.home.join("resume.args").exists());
+}
+
+#[test]
 fn a_resume_from_the_map_that_fails_leaves_its_error_on_the_key_line() {
     let sandbox = Sandbox::new();
     let mut app = home_with(&sandbox, r#""state":"failed""#);

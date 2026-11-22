@@ -168,17 +168,38 @@ pub struct Tree {
     pub error: Option<String>,
 }
 
+/// Why `R` does not resume a run of another version.
+const ANOTHER_VERSION: &str = "R does not resume a run of another version";
+/// Why `R` does not resume a waiting run.
+const WAITING: &str = "R does not resume a waiting run: answer it with t";
+/// Why `R` does not resume a done run.
+const DONE: &str = "R does not resume a done run";
+/// Why `R` does not resume a running run while the watch of the tree runs.
+const HOSTED: &str = "R does not resume a run that its host runs";
+
 /// When `R` resumes a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resume {
-    /// Never: `workflows resume` refuses a run of another version, a waiting run takes its answer with `t`, and
-    /// `workflows resume` only prints the result of a done run.
-    Never,
+    /// Never, for the reason that the key line shows after an `R` that waited for the read: `workflows resume`
+    /// refuses a run of another version, a waiting run takes its answer with `t`, and `workflows resume` only prints
+    /// the result of a done run.
+    Never(&'static str),
     /// Only while the watch of the tree does not run: a running run goes on by itself while its host runs, and
     /// `workflows resume` starts the host of a run whose host ended.
     NoHost,
     /// Always: `workflows resume` starts a failed, aborted or orphaned run again.
     Always,
+}
+
+impl Resume {
+    /// Why `R` does not resume a run that resumes as this says, `hosted` when the watch of the tree runs, else none.
+    pub fn refusal(self, hosted: bool) -> Option<&'static str> {
+        match self {
+            Resume::Never(why) => Some(why),
+            Resume::NoHost if hosted => Some(HOSTED),
+            Resume::NoHost | Resume::Always => None,
+        }
+    }
 }
 
 /// One level of a run: the boxes of its main row, the rows of its higher rounds, and the workflow that ran it.
@@ -717,9 +738,9 @@ pub fn tree(source: &Source) -> Tree {
         },
         ended,
         resume: match source.status.state {
-            State::EarlierVersion | State::LaterVersion | State::Waiting | State::Done => {
-                Resume::Never
-            }
+            State::EarlierVersion | State::LaterVersion => Resume::Never(ANOTHER_VERSION),
+            State::Waiting => Resume::Never(WAITING),
+            State::Done => Resume::Never(DONE),
             State::Running => Resume::NoHost,
             State::Failed | State::Aborted | State::Orphaned => Resume::Always,
         },

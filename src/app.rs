@@ -199,7 +199,7 @@ impl App {
         let action = keys::action(key, self.model.mode());
 
         if matches!(self.model.view(), View::Map(map) if map.walk.state == State::Reading) {
-            if matches!(action, Some(Action::Move(_) | Action::Open)) {
+            if matches!(action, Some(Action::Move(_) | Action::Open | Action::Run)) {
                 self.held.push(*key);
                 return Flow::Continue;
             }
@@ -588,12 +588,17 @@ impl App {
     }
 
     /// Applies the keys held while the map read, in order, when the map is ready, and drops them when its read failed.
+    /// A held `R` that does not resume the run leaves a note on the key line that says why.
     fn release(&mut self) {
         let held = std::mem::take(&mut self.held);
 
         if matches!(self.model.view(), View::Map(map) if map.walk.state.ready().is_some()) {
             for key in held {
+                let run = keys::action(&key, self.model.mode()) == Some(Action::Run);
                 self.update(&Event::Key(key));
+                if run {
+                    self.model.refuse_resume();
+                }
             }
         }
     }

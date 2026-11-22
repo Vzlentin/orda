@@ -619,7 +619,10 @@ fn a_resumed_ship_has_one_try_for_each_step_with_the_times_of_workflows() {
 #[test]
 fn r_does_not_resume_a_ship_that_ended_done_after_a_resume() {
     // `workflows resume` of a done run only prints its result, so its map offers no `R resume`.
-    assert_eq!(read("map", RESUMED).resume, Resume::Never);
+    assert_eq!(
+        read("map", RESUMED).resume,
+        Resume::Never("R does not resume a done run")
+    );
 
     let sandbox = Sandbox::new();
     let fixtures = copy(&sandbox, "map");

@@ -472,7 +472,7 @@ fn a_drive_with_no_pending_step_asks_the_tester_once() {
     assert_eq!(run["result"]["status"], "passed");
     assert_eq!(
         header(&run),
-        "drive 11 passed · 0 failed · 0 pending · orda abc1234 · project qa"
+        "drive 11 passed · 0 failed · 0 pending · orda abc1234 · script def5678 · project qa"
     );
     let step = run["result"]["steps"][0].as_object().unwrap();
     let mut keys: Vec<&str> = step.keys().map(String::as_str).collect();
@@ -655,7 +655,7 @@ fn the_drive_asks_again_in_the_same_orda_only_for_the_pending_steps_whose_needs_
     assert_eq!(run["result"]["status"], "failed");
     assert_eq!(
         header(&run),
-        "drive 8 passed · 1 failed · 2 pending · orda abc1234 · project qa"
+        "drive 8 passed · 1 failed · 2 pending · orda abc1234 · script def5678 · project qa"
     );
     assert_eq!(
         run["result"]["report"][7],
@@ -901,7 +901,7 @@ fn a_step_with_no_line_in_the_pending_answer_stays_pending() {
     assert!(run["result"]["findings"].as_array().unwrap().is_empty());
     assert_eq!(
         header(&run),
-        "drive 10 passed · 0 failed · 1 pending · orda abc1234 · project qa"
+        "drive 10 passed · 0 failed · 1 pending · orda abc1234 · script def5678 · project qa"
     );
 }
 
@@ -943,7 +943,7 @@ fn a_path_answer_in_another_form_fails_each_step_as_not_reached() {
         assert_eq!(evidence(&run, 3), "not reached");
         assert_eq!(
             header(&run),
-            "drive 0 passed · 11 failed · 0 pending · orda abc1234 · project qa"
+            "drive 0 passed · 11 failed · 0 pending · orda abc1234 · script def5678 · project qa"
         );
         assert_eq!(
             run["result"]["failure"],
