@@ -8,7 +8,7 @@
 
 use super::ask::Ask;
 use super::parley::{ParleyView, Subject};
-use super::{Agent, AgentPlace, ChildNode, Model, Open, Role, View};
+use super::{Agent, AgentPlace, ChildNode, Label, Model, Open, Role, View};
 use crate::project::{ParleyStatus, Store, StoreAsk, StoreItem};
 
 /// An open parley or a contract of the store: its slug, its title, its goal, whether it is a contract, and its asks
@@ -346,7 +346,7 @@ impl Model {
             todos: node.todos.clone(),
             since: None,
             conversation: None,
-            item: None,
+            labels: node.slug.iter().cloned().map(Label::Parley).collect(),
         })
     }
 

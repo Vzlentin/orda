@@ -1,10 +1,10 @@
 //! The runs of the projects in the model: the runs of the last read of each project that a read ended, the runs that
-//! `R` started, until a read has them, and the title of a run from its labels: the title of the work item that a label
-//! names, as the store of the selected project last gave it, else a label.
+//! `R` started, until a read has them, and the title of a run from its labels: the title of the work item or of the
+//! parley that a label names, as the store of the selected project last gave it, else a label of text.
 
 use std::collections::BTreeMap;
 
-use super::{Ended, Model, Place, Run, Runs, Serves, State};
+use super::{Ended, Label, Model, Place, Run, Runs, State};
 use crate::project::Store;
 
 /// The runs of each project whose first read ended, by project name: the runs of its last read that succeeded, or none
@@ -40,31 +40,46 @@ impl Kept {
     }
 }
 
-/// The last titles of the work items, open or done, by ID, that the watched store of the selected project gave. They
-/// stay while the store is not watched, and go on a project change.
+/// The last titles that the watched store of the selected project gave: of its work items, open or done, by ID, and of
+/// its parleys, in any status, by slug. They stay while the store is not watched, and go on a project change.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Titles {
     items: BTreeMap<u64, String>,
+    parleys: BTreeMap<String, String>,
 }
 
 impl Titles {
-    /// Takes the titles of the work items of `store`, open or done, by ID.
+    /// Takes the titles of the work items of `store`, open or done, by ID, and of its parleys, in any status, by slug.
     pub(super) fn learn(&mut self, store: &Store) {
         for item in store.items.iter().chain(&store.done) {
             self.items.insert(item.id, item.title.clone());
         }
+        for parley in &store.parleys {
+            self.parleys
+                .insert(parley.slug.clone(), parley.title.clone());
+        }
     }
 
-    /// The title of a run with the title `title` and the labels `labels`: the title of the work item of the first
-    /// label that names a work item of these titles, else the first label when it names no work item, else `title`.
-    fn of(&self, labels: &[String], title: &str) -> String {
+    /// The title of the work item or of the parley that `label` names, when these titles have it.
+    fn named(&self, label: &Label) -> Option<&String> {
+        match label {
+            Label::Item(id) => self.items.get(id),
+            Label::Parley(slug) => self.parleys.get(slug),
+            Label::Text(_) => None,
+        }
+    }
+
+    /// The title of a run with the title `title` and the labels `labels`: the title of the first label that names a
+    /// work item or a parley of these titles, else the first label that names nothing, else `title`.
+    fn of(&self, labels: &[Label], title: &str) -> String {
         labels
             .iter()
-            .find_map(|label| self.items.get(&Serves::item_of(label)?))
+            .find_map(|label| self.named(label))
             .or_else(|| {
-                labels
-                    .first()
-                    .filter(|label| Serves::item_of(label).is_none())
+                labels.iter().find_map(|label| match label {
+                    Label::Text(text) => Some(text),
+                    _ => None,
+                })
             })
             .map_or(title, String::as_str)
             .to_owned()

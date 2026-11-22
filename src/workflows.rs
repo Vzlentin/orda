@@ -13,7 +13,7 @@ use crate::env::{self, Env};
 use crate::host::Todo;
 use crate::model::agent::Answer;
 use crate::model::preview::Script;
-use crate::model::{Mark, Project, State, Status};
+use crate::model::{Label, Mark, Project, State, Status};
 
 /// A run of `workflows list --json`: a run with a task, or a run directory whose run has no task.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -39,7 +39,7 @@ pub struct ListedRun {
     pub started_at: Option<Time>,
     /// The labels of the run, which its start gave with `--serves`. A run of an earlier workflows has none.
     #[serde(default)]
-    pub labels: Vec<String>,
+    pub labels: Vec<Label>,
     /// How `workflows sweep` ended the worktree of the run, once it did.
     #[serde(default)]
     pub swept: Option<Swept>,

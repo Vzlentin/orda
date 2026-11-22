@@ -7,8 +7,10 @@ use orda::day::Zone;
 use orda::env::{Env, Program};
 use orda::model::agent::Note;
 use orda::model::new::Section;
-use orda::model::{HomeKey, HomeLine, Host, Mode, Model, Place, Project, Run, Runs, State, View};
-use orda::project::{Event, ItemStage, ItemState, Removed, Store, StoreItem};
+use orda::model::{
+    HomeKey, HomeLine, Host, Label, Mode, Model, Place, Project, Run, Runs, State, View,
+};
+use orda::project::{Event, ItemStage, ItemState, ParleyStatus, Removed, Store, StoreItem};
 use orda::runs;
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -229,7 +231,7 @@ fn enter_on_a_ready_card_of_the_board_opens_the_contract_screen_from_the_store()
 }
 
 #[test]
-fn a_run_with_a_parley_label_shows_the_label_as_its_title() {
+fn a_run_with_a_parley_label_has_the_title_of_the_parley_also_when_it_is_done_and_with_no_store() {
     let sandbox = Sandbox::new();
     let repo = sandbox.dir("orda");
     let env = sandbox.fake(&repo, &fixture("contract"));
@@ -240,23 +242,48 @@ fn a_run_with_a_parley_label_shows_the_label_as_its_title() {
     let mut model = Model::new(vec![project.clone()], 0, None, Zone::Fixed(0), NOW);
 
     let runs = runs::read(&env, &project).unwrap();
-    assert_eq!(
-        runs.home[0].labels,
-        ["parley:orda-agents-a-todo-and-a-view"]
-    );
-    assert_eq!(runs.ended[0].labels, ["parley:the-map-of-a-run"]);
+    let parley = |slug: &str| [Label::Parley(slug.to_owned())];
+    assert_eq!(runs.home[0].labels, parley("orda-agents-a-todo-and-a-view"));
+    assert_eq!(runs.ended[0].labels, parley("the-map-of-a-run"));
     model.set_store(Link::Watched(contract_store()));
-    model.read("orda", Ok(runs));
+    model.read("orda", Ok(runs.clone()));
 
+    assert_eq!(model.runs()[0].title, "orda: agents, a todo and a view");
+    assert_eq!(model.ended()[0].title, "orda: the map of a run");
+
+    // With no parley of its slug in the store, a run keeps the title of workflows.
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    model.read("orda", Ok(runs));
+    assert_eq!(model.runs()[0].title, "Build the agents of orda");
+
+    // A store that comes after the read gives the titles, also of a parley that is done or dropped.
+    let mut store = contract_store();
+    for (parley, status) in store
+        .parleys
+        .iter_mut()
+        .zip([ParleyStatus::Done, ParleyStatus::Dropped].iter().cycle())
+    {
+        parley.status = *status;
+        parley.title.push_str(" (ended)");
+    }
+    model.set_store(Link::Watched(store));
     assert_eq!(
         model.runs()[0].title,
-        "parley:orda-agents-a-todo-and-a-view"
+        "orda: agents, a todo and a view (ended)"
     );
-    assert_eq!(model.ended()[0].title, "parley:the-map-of-a-run");
+    assert_eq!(model.ended()[0].title, "orda: the map of a run (ended)");
+    assert!(model.parleys().is_empty());
+
+    // The titles stay after the store goes.
+    model.set_store(Link::Absent);
+    assert_eq!(
+        model.runs()[0].title,
+        "orda: agents, a todo and a view (ended)"
+    );
 }
 
 #[test]
-fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_label_else_its_title() {
+fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_text_label_else_its_title() {
     let project = Project {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
@@ -269,7 +296,7 @@ fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_label_else_it
         status: status(State::Running),
         place: Place::Status,
         started: None,
-        labels: labels.iter().map(|label| (*label).to_owned()).collect(),
+        labels: labels.iter().copied().map(Label::from).collect(),
         branch: None,
     };
 
@@ -283,6 +310,7 @@ fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_label_else_it
                 run("3", &["review", "item:8", "item:7"]),
                 run("2", &["review"]),
                 run("1", &[]),
+                run("0", &["parley:not-in-the-store", "item:8"]),
             ],
             ended: Vec::new(),
         }),
@@ -313,6 +341,7 @@ fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_label_else_it
             "Rename the todo states",
             "review",
             "the title of workflows",
+            "the title of workflows",
         ]
     );
 }
@@ -332,7 +361,7 @@ fn a_run_with_an_item_label_keeps_its_title_when_it_is_done_and_with_no_store() 
             status: status(State::Done),
             place: Place::Status,
             started: None,
-            labels: vec!["item:7".to_owned()],
+            labels: vec![Label::Item(7)],
             branch: None,
         }],
         ended: Vec::new(),
@@ -454,7 +483,7 @@ fn a_run_that_serves_a_contract_has_its_title_and_its_work_item_leaves_new() {
         .iter()
         .flat_map(|run| run.labels.clone())
         .collect();
-    assert_eq!(served, ["item:8", "item:9"]);
+    assert_eq!(served, [Label::Item(8), Label::Item(9)]);
     let titles: Vec<&str> = app
         .model()
         .runs()

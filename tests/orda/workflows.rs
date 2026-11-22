@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use orda::env::{Env, Program};
 use orda::model::agent::Answer;
-use orda::model::{self, Mark, Project, RunResult, Score, State, Status};
+use orda::model::{self, Label, Mark, Project, RunResult, Score, State, Status};
 use orda::runs;
 use orda::workflows::{self, Call, CallEnd, Entry, Kind, Listed, ListedRun, Swept, Time};
 
@@ -102,12 +102,20 @@ fn parses_an_unstarted_run_and_the_labels_of_a_run() {
     let sandbox = Sandbox::new();
     let env = script(
         &sandbox,
-        r#"printf '%s' '[{"runId":"r-2","state":"unstarted","repository":null},{"runId":"r-1","workflow":"ship","title":"t","state":"done","labels":["item:7"],"repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","repository":null,"steps":[]}]'"#,
+        r#"printf '%s' '[{"runId":"r-2","state":"unstarted","repository":null},{"runId":"r-1","workflow":"ship","title":"t","state":"done","labels":["item:7","7","parley:p","review"],"repository":null,"steps":[]},{"runId":"r-0","workflow":"ship","title":"t","state":"done","repository":null,"steps":[]}]'"#,
     );
     let listed = workflows::list(&env, &project("main", &sandbox.home)).unwrap();
 
     assert!(matches!(&listed[0], Listed::Unstarted(unstarted) if unstarted.run_id == "r-2"));
-    assert_eq!(run(&listed[1]).labels, ["item:7"]);
+    assert_eq!(
+        run(&listed[1]).labels,
+        [
+            Label::Item(7),
+            Label::Item(7),
+            Label::Parley("p".to_owned()),
+            Label::Text("review".to_owned()),
+        ]
+    );
     // A run of an earlier workflows has no labels.
     assert!(run(&listed[2]).labels.is_empty());
     // A done run with no result ended well, with the text `done`.

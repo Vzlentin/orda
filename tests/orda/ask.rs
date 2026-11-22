@@ -143,7 +143,7 @@ fn khan(conversation: Option<&str>) -> Agent {
         todos: Vec::new(),
         since: None,
         conversation: conversation.map(str::to_owned),
-        item: None,
+        labels: Vec::new(),
     }
 }
 

@@ -10,7 +10,7 @@ use super::contract::Parley;
 use super::map::Move;
 use super::store::StoreKey;
 use super::walk::Origin;
-use super::{Agent, Model, Open, Place, Role, Run, Serves, View};
+use super::{Agent, Label, Model, Open, Place, Role, Run, View};
 use crate::project::{ItemEnd, ItemStage, StoreItem};
 
 /// The stages of the columns of the board, in order.
@@ -67,14 +67,12 @@ pub struct Column<'a> {
 }
 
 /// Whether a label of `labels` names `item`, by its ID or by a parley that shapes it.
-fn serves_item(labels: &[String], item: &StoreItem) -> bool {
-    labels
-        .iter()
-        .filter_map(|label| Serves::of_label(label))
-        .any(|serves| match serves {
-            Serves::Item(id) => id == item.id,
-            Serves::Parley(slug) => item.shaped_by().any(|of| of == slug),
-        })
+fn serves_item(labels: &[Label], item: &StoreItem) -> bool {
+    labels.iter().any(|label| match label {
+        Label::Item(id) => *id == item.id,
+        Label::Parley(slug) => item.shaped_by().any(|of| of == slug),
+        Label::Text(_) => false,
+    })
 }
 
 /// What a building item opens: the khan that serves it, or a run of home that serves it.
@@ -217,10 +215,13 @@ impl Model {
 
     /// What builds `item`: the khan of home whose work item is `item`, else the first run of home that serves it.
     fn builder<'a>(&'a self, item: &StoreItem) -> Option<Builder<'a>> {
-        let khan = self
-            .agents
-            .iter()
-            .find(|agent| agent.role == Role::Khan && agent.item == Some(item.id));
+        let khan = self.agents.iter().find(|agent| {
+            agent.role == Role::Khan
+                && agent
+                    .labels
+                    .iter()
+                    .any(|label| matches!(label, Label::Item(id) if *id == item.id))
+        });
 
         khan.map(Builder::Khan).or_else(|| {
             self.runs()

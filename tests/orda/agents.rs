@@ -8,8 +8,8 @@ use orda::host::{Node, Tree, TreeEvent, VERSION, View};
 use orda::model::agent::Task;
 use orda::model::new::{Begun, Start};
 use orda::model::{
-    Agent, AgentPlace, AgentState, ChildNode, Edit, Host as HostState, Mark, Model, Open, Place,
-    Project, Role, Watch,
+    Agent, AgentPlace, AgentState, ChildNode, Edit, Host as HostState, Label, Mark, Model, Open,
+    Place, Project, Role, Watch,
 };
 use orda::project::Store;
 use orda::watch::Link;
@@ -75,7 +75,7 @@ fn khan_has_its_task_else_its_first_todo_else_khan_and_is_at_its_doing_todo() {
             ],
             since: Some(5),
             conversation: Some("31".to_owned()),
-            item: Some(9),
+            labels: vec![Label::Item(9)],
         })
     );
 

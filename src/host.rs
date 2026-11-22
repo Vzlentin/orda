@@ -14,7 +14,7 @@ use serde_json::{Map, Value, json};
 use crate::env::{self, Env};
 use crate::model::agent::{Answer, Seen, Target, Task};
 use crate::model::parley::Said;
-use crate::model::{AgentState, Mark, Serves};
+use crate::model::{AgentState, Label, Mark, Serves};
 use crate::project::{AskWrite, ParleyAsks, Store, ThreadMessages};
 use crate::workflows::Id;
 
@@ -650,7 +650,7 @@ pub struct Node {
     /// The labels of an agent node, such as `parley:<slug>` or `item:<id>`, which the host fixes at the spawn. A run
     /// node and a conversation of a task have none.
     #[serde(default)]
-    pub labels: Vec<String>,
+    pub labels: Vec<Label>,
 }
 
 /// The reply of `watch-tree`.

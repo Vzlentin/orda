@@ -34,6 +34,7 @@ pub mod walk;
 pub mod wiki;
 
 use std::collections::HashMap;
+use std::fmt;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -78,7 +79,8 @@ pub struct Status {
     pub result: Option<RunResult>,
 }
 
-/// What a run builds, or what a spawned child serves: a parley by slug, or a work item of the store by ID.
+/// What a spawned child serves, in its spawn request: a parley by slug, or a work item of the store by ID. The host
+/// turns it into a label of the child.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Serves {
@@ -86,27 +88,41 @@ pub enum Serves {
     Item(u64),
 }
 
-impl Serves {
-    /// What the label `label` names: `item:<id>` or a bare `<id>` names a work item, and `parley:<slug>` a parley.
-    /// Another label names nothing.
-    pub fn of_label(label: &str) -> Option<Serves> {
+/// A label of an agent node or of a run, which its start gave with `--serves`: `item:<id>` or a bare `<id>` names a
+/// work item, `parley:<slug>` names a parley, and another label is text that names nothing.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(from = "String")]
+pub enum Label {
+    Item(u64),
+    Parley(String),
+    Text(String),
+}
+
+impl From<String> for Label {
+    fn from(label: String) -> Label {
         if let Some(slug) = label.strip_prefix("parley:") {
-            return Some(Serves::Parley(slug.to_owned()));
+            return Label::Parley(slug.to_owned());
         }
 
-        label
-            .strip_prefix("item:")
-            .unwrap_or(label)
-            .parse()
-            .ok()
-            .map(Serves::Item)
+        match label.strip_prefix("item:").unwrap_or(&label).parse() {
+            Ok(id) => Label::Item(id),
+            Err(_) => Label::Text(label),
+        }
     }
+}
 
-    /// The ID of the work item that the label `label` names, as `of_label` reads it.
-    pub fn item_of(label: &str) -> Option<u64> {
-        match Serves::of_label(label) {
-            Some(Serves::Item(id)) => Some(id),
-            _ => None,
+impl From<&str> for Label {
+    fn from(label: &str) -> Label {
+        Label::from(label.to_owned())
+    }
+}
+
+impl fmt::Display for Label {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Label::Item(id) => write!(f, "item:{id}"),
+            Label::Parley(slug) => write!(f, "parley:{slug}"),
+            Label::Text(text) => f.write_str(text),
         }
     }
 }
@@ -267,14 +283,15 @@ pub struct Run {
     pub id: String,
     /// What runs it: the name of its workflow.
     pub workflow: String,
-    /// Its work item: the title of the work item that a label names, else a label, else the title that workflows gives.
+    /// Its work item: the title of the work item or of the parley that a label names, else a label of text, else the
+    /// title that workflows gives.
     pub title: String,
     pub status: Status,
     pub place: Place,
     /// When it started, in epoch milliseconds, if workflows gives it.
     pub started: Option<u64>,
     /// Its labels, such as `item:<id>`, which its start gave with `--serves`.
-    pub labels: Vec<String>,
+    pub labels: Vec<Label>,
     /// Its branch, when workflows gives one.
     pub branch: Option<String>,
 }
@@ -294,7 +311,7 @@ pub struct Ended {
     /// The name of the folder of its repository, if it has one.
     pub folder: Option<String>,
     /// Its labels, such as `item:<id>`, which its start gave with `--serves`.
-    pub labels: Vec<String>,
+    pub labels: Vec<Label>,
 }
 
 impl Ended {
@@ -582,8 +599,8 @@ pub struct Agent {
     /// The ID of the conversation of khan, which asks its asks of the store: nothing for an envoy, and for a khan
     /// whose watch failed.
     pub conversation: Option<String>,
-    /// The ID of the work item of the first label of its node that names one, such as `item:<id>` for khan.
-    pub item: Option<u64>,
+    /// The labels of its node, such as `item:<id>` for khan.
+    pub labels: Vec<Label>,
 }
 
 /// What a watch of the tree gives home.

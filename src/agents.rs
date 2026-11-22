@@ -1,4 +1,4 @@
-//! The agents of home: the lines of khan, each with the work item of its conversation and the item ID of its label, and the other agent nodes under
+//! The agents of home: the lines of khan, each with the work item of its conversation and the labels of its node, and the other agent nodes under
 //! the project agent, with the parley of the label of each, from the watch of the tree of the host; the count of its live agents; the read of the runs that a
 //! change of a run node asks for; and the thread that watches the tree, so that the watch blocks no key and no draw.
 
@@ -11,7 +11,7 @@ use crate::host::{
     self, Connection, Entry, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View,
 };
 use crate::model::agent::Target;
-use crate::model::{Agent, AgentPlace, AgentState, ChildNode, Host, Role, Serves, Watch};
+use crate::model::{Agent, AgentPlace, AgentState, ChildNode, Host, Label, Role, Watch};
 use crate::watch::{self, Outbox, Report, Watcher};
 
 /// The name of the khan child.
@@ -78,7 +78,7 @@ pub fn khan(node: &Node, work: Option<&Work>) -> Option<Agent> {
         todos: node.todos.iter().map(host::Todo::task).collect(),
         since: work.and_then(|work| work.since),
         conversation: work.and_then(|work| work.conversation.clone()),
-        item: node.labels.iter().find_map(|label| Serves::item_of(label)),
+        labels: node.labels.clone(),
     })
 }
 
@@ -152,12 +152,10 @@ fn is_khan(node: &Node) -> bool {
 
 /// The slug of the parley of the first label `parley:<slug>` of `node`.
 fn served_slug(node: &Node) -> Option<String> {
-    node.labels
-        .iter()
-        .find_map(|label| match Serves::of_label(label)? {
-            Serves::Parley(slug) => Some(slug),
-            Serves::Item(_) => None,
-        })
+    node.labels.iter().find_map(|label| match label {
+        Label::Parley(slug) => Some(slug.clone()),
+        _ => None,
+    })
 }
 
 /// The lines of khan of `tree`, in tree order, with the work items and their starts of `tasks` by node ID. The model
