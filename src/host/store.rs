@@ -9,19 +9,19 @@ use super::{CALLER, Connection, Error};
 use crate::env::Env;
 use crate::project::{self, Author, Change, Decision, Held, ItemEnd, ItemList, StoreItem};
 
-/// Sends `request` with the caller `CALLER` to the host of `project` on a connection that closes after its reply, and
+/// Sends `request` with the caller `CALLER` to the host `host` on a connection that closes after its reply, and
 /// gives the reply.
-fn send<T: DeserializeOwned>(env: &Env, project: &str, mut request: Value) -> Result<T, Error> {
+fn send<T: DeserializeOwned>(env: &Env, host: &str, mut request: Value) -> Result<T, Error> {
     request["caller"] = json!(CALLER);
 
-    Connection::open(env, project)?.request(&request)
+    Connection::open(env, host)?.request(&request)
 }
 
 /// Approves or drops the held action `id`, from a `held` that closes after its reply, and gives the held action.
-pub fn held(env: &Env, project: &str, id: u64, decision: Decision) -> Result<Held, Error> {
+pub fn held(env: &Env, host: &str, id: u64, decision: Decision) -> Result<Held, Error> {
     send(
         env,
-        project,
+        host,
         json!({ "type": "held", "action": decision, "id": id }),
     )
 }
@@ -30,14 +30,14 @@ pub fn held(env: &Env, project: &str, id: u64, decision: Decision) -> Result<Hel
 /// message.
 pub fn mark(
     env: &Env,
-    project: &str,
+    host: &str,
     message: u64,
     state: project::MessageMark,
 ) -> Result<project::Message, Error> {
     let request =
         json!({ "type": "message", "action": "mark", "message": message, "state": state });
 
-    send(env, project, request)
+    send(env, host, request)
 }
 
 /// Makes `change` to a message of the thread `thread`, from a `message log`, `message edit` or `message delete` that
@@ -45,7 +45,7 @@ pub fn mark(
 /// direction: a message of the user goes out as sent, and a message of a person comes in.
 pub fn message(
     env: &Env,
-    project: &str,
+    host: &str,
     thread: u64,
     change: &Change,
 ) -> Result<project::Message, Error> {
@@ -88,45 +88,41 @@ pub fn message(
         }
     };
 
-    send(env, project, request)
+    send(env, host, request)
 }
 
 /// Makes `change` to a rule, from a `rule` request that closes after its reply, and gives the rule, for a delete the
 /// rule as it was.
-pub fn rule(
-    env: &Env,
-    project: &str,
-    change: &project::RuleChange,
-) -> Result<project::Rule, Error> {
+pub fn rule(env: &Env, host: &str, change: &project::RuleChange) -> Result<project::Rule, Error> {
     let mut request = json!(change);
     request["type"] = json!("rule");
 
-    send(env, project, request)
+    send(env, host, request)
 }
 
 /// Adds the open work item `title`, from an `item add` that closes after its reply, and gives the work item.
-pub fn add_item(env: &Env, project: &str, title: &str) -> Result<StoreItem, Error> {
+pub fn add_item(env: &Env, host: &str, title: &str) -> Result<StoreItem, Error> {
     send(
         env,
-        project,
+        host,
         json!({ "type": "item", "action": "add", "title": title }),
     )
 }
 
 /// Sets the work item `id` to `state`, from an `item set` that closes after its reply, and gives the work item.
-pub fn set_item(env: &Env, project: &str, id: u64, state: ItemEnd) -> Result<StoreItem, Error> {
+pub fn set_item(env: &Env, host: &str, id: u64, state: ItemEnd) -> Result<StoreItem, Error> {
     send(
         env,
-        project,
+        host,
         json!({ "type": "item", "action": "set", "id": id, "state": state }),
     )
 }
 
 /// The done work items, in ID order, from an `item list` that closes after its reply.
-pub fn done_items(env: &Env, project: &str) -> Result<Vec<StoreItem>, Error> {
+pub fn done_items(env: &Env, host: &str) -> Result<Vec<StoreItem>, Error> {
     let list: ItemList = send(
         env,
-        project,
+        host,
         json!({ "type": "item", "action": "list", "state": "done" }),
     )?;
 
@@ -134,10 +130,10 @@ pub fn done_items(env: &Env, project: &str) -> Result<Vec<StoreItem>, Error> {
 }
 
 /// Adds the person `name`, from a `person add` that closes after its reply, and gives the person.
-pub fn person_add(env: &Env, project: &str, name: &str) -> Result<project::Person, Error> {
+pub fn person_add(env: &Env, host: &str, name: &str) -> Result<project::Person, Error> {
     send(
         env,
-        project,
+        host,
         json!({ "type": "person", "action": "add", "name": name }),
     )
 }
@@ -145,23 +141,18 @@ pub fn person_add(env: &Env, project: &str, name: &str) -> Result<project::Perso
 /// Starts a thread on `topic` with `persons`, from a `thread add` that closes after its reply, and gives the thread.
 pub fn thread_add(
     env: &Env,
-    project: &str,
+    host: &str,
     topic: &str,
     persons: &[u64],
 ) -> Result<project::Thread, Error> {
     let request = json!({ "type": "thread", "action": "add", "topic": topic, "persons": persons });
 
-    send(env, project, request)
+    send(env, host, request)
 }
 
 /// Adds the person `person` to the thread `id`, from a `thread join` that closes after its reply, and gives the thread.
-pub fn thread_join(
-    env: &Env,
-    project: &str,
-    id: u64,
-    person: u64,
-) -> Result<project::Thread, Error> {
+pub fn thread_join(env: &Env, host: &str, id: u64, person: u64) -> Result<project::Thread, Error> {
     let request = json!({ "type": "thread", "action": "join", "id": id, "person": person });
 
-    send(env, project, request)
+    send(env, host, request)
 }

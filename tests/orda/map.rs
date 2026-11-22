@@ -9,7 +9,7 @@ use orda::model::agent::Note;
 use orda::model::map::{self, Move, Phase, Session, Source, Took};
 use orda::model::read::Read;
 use orda::model::walk::{Cursor, Walk};
-use orda::model::{HomeKey, Model, Place, Project, Run, Runs, State, View, Watch};
+use orda::model::{HarnessHost, HomeKey, Model, Place, Run, Runs, State, View, Watch};
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::Size;
 use ratatui::style::Color;
@@ -28,10 +28,10 @@ fn read(model: &Model) -> bool {
     matches!(model.view(), View::Map(map) if map.walk.state != Read::Reading)
 }
 
-/// The app on home, on the project `orda` of `Sandbox::home_project`, with the campaign of the fixtures of `map` and
+/// The app on home, on the project `orda` of `Sandbox::home_host`, with the campaign of the fixtures of `map` and
 /// its first read taken, and the cursor on the run, which it starts on, below the line of no host.
 fn home(sandbox: &Sandbox) -> App {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, &fixture("map")), None).unwrap();
 
     assert!(app.receive(READ));
@@ -354,7 +354,7 @@ fn a_digit_that_changes_the_project_goes_back_to_the_view_that_opened_the_map() 
     let mut app = campaign(&sandbox);
 
     press(&mut app, KeyCode::Char('2'));
-    assert_eq!(app.model().project().name, "main");
+    assert_eq!(app.model().selected_host().name, "main");
     assert_eq!(*app.model().view(), View::Home);
 }
 
@@ -395,7 +395,7 @@ fn esc_from_the_map_goes_back_to_the_library_with_its_filter_and_cursor() {
 #[test]
 fn a_read_that_fails_shows_its_error_on_the_key_line() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "map");
     fs::remove_file(fixtures.join("show-20261109T074611-83f4987b.json")).unwrap();
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
@@ -503,7 +503,7 @@ fn followed(model: &Model) -> Option<(usize, usize, bool)> {
 #[test]
 fn the_map_of_a_running_run_is_read_again_at_each_read_of_the_runs_until_the_run_ended() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "map");
     let show = fixtures.join("show-20261109T074611-83f4987b.json");
     replace(
@@ -574,7 +574,7 @@ pub fn at_work() -> Model {
 
 /// The model of `at_work`, with `sessions` under `implement`.
 pub fn at_work_with(sessions: Vec<Session>) -> Model {
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: "/orda".into(),
     };
@@ -676,7 +676,7 @@ const DONE_HEAD: &str = r#""state":"done","result":{"status":"done","code":0,"sc
 
 /// The app on home as `home` gives it, with the head of the campaign `head` in its list and its show.
 fn home_with(sandbox: &Sandbox, head: &str) -> App {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(sandbox, "map");
     replace(&fixtures.join("list.json"), DONE_HEAD, head);
     replace(
@@ -905,7 +905,7 @@ fn r_on_home_resumes_no_run() {
 
 /// The model on the map of a ship that failed at `implement`, which `R` resumes.
 fn failed() -> Model {
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: "/orda".into(),
     };
@@ -962,7 +962,7 @@ fn the_map_of_a_run_that_failed_at_its_start_shows_its_error_under_the_title() {
         r#"[{"runId":"20261116T070900-5e6f7a8b","workflow":"ship","title":"--version flag for the CLI","state":"failed","startedAt":"2026-11-16T07:09:00.000Z","repository":"@HOME@/orda","steps":[]}]"#,
     )
     .unwrap();
-    let mut app = App::start(sandbox.fake(&sandbox.home_project(), &fixtures), None).unwrap();
+    let mut app = App::start(sandbox.fake(&sandbox.home_host(), &fixtures), None).unwrap();
     assert!(app.receive(READ));
     press(&mut app, KeyCode::Down);
     open(&mut app);
@@ -1006,7 +1006,7 @@ pub fn blocked(sandbox: &Sandbox, id: &str) -> App {
             .replace("20261116T133947-9f34716b", id),
     )
     .unwrap();
-    let mut app = App::start(sandbox.fake(&sandbox.home_project(), &fixtures), None).unwrap();
+    let mut app = App::start(sandbox.fake(&sandbox.home_host(), &fixtures), None).unwrap();
     assert!(app.receive(READ));
     press(&mut app, KeyCode::Down);
     open(&mut app);

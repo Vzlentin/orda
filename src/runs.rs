@@ -16,7 +16,7 @@ use crate::host::Todo;
 use crate::model::agent::{Leaf, Note, Noted};
 use crate::model::log::LogRead;
 use crate::model::map::{self, Child, Phase, Session, Source, Took, Tree};
-use crate::model::{self, Ended, Mark, Project, Run, Runs};
+use crate::model::{self, Ended, HarnessHost, Mark, Run, Runs};
 use crate::workflows::{
     self, Call, Conversations, Entry, Kind, Listed, ListedRun, SUMMARIZER, Time,
 };
@@ -24,10 +24,10 @@ use crate::workflows::{
 /// The time from the end of a read to the start of the next one.
 const PERIOD: Duration = Duration::from_secs(5);
 
-/// The runs of `project`: home, with what needs you first, then the newest run first, and the runs that ended, the
+/// The runs of `host`: home, with what needs you first, then the newest run first, and the runs that ended, the
 /// newest first.
-pub fn read(env: &Env, project: &Project) -> Result<Runs, workflows::Error> {
-    let listed: Vec<ListedRun> = workflows::list(env, project)?
+pub fn read(env: &Env, host: &HarnessHost) -> Result<Runs, workflows::Error> {
+    let listed: Vec<ListedRun> = workflows::list(env, host)?
         .into_iter()
         .filter_map(|run| match run {
             Listed::Run(run) => Some(*run),
@@ -100,9 +100,9 @@ pub struct Read {
 /// What the app asks of the thread that reads the runs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ask {
-    /// Read this project, and read it again on the timer.
-    Project(Project),
-    /// Read the project again.
+    /// Read the runs of this host, and read them again on the timer.
+    Host(HarnessHost),
+    /// Read the host again.
     Again,
     /// Turn the timer on or off. It reads nothing at once.
     Timed(bool),
@@ -116,14 +116,14 @@ pub struct Reader {
 }
 
 impl Reader {
-    /// Starts the thread with a read of `project`, with the timer on. It sends its reads to `reads`.
+    /// Starts the thread with a read of `host`, with the timer on. It sends its reads to `reads`.
     pub fn start<M: From<Read> + Send + 'static>(
         env: Env,
-        project: Project,
+        host: HarnessHost,
         reads: Sender<M>,
     ) -> Reader {
         let (asks, asked) = mpsc::channel();
-        thread::spawn(move || serve(&env, project, &asked, &reads));
+        thread::spawn(move || serve(&env, host, &asked, &reads));
 
         Reader { asks }
     }
@@ -135,13 +135,13 @@ impl Reader {
     }
 }
 
-fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, reads: &Sender<M>) {
+fn serve<M: From<Read>>(env: &Env, mut host: HarnessHost, asks: &Receiver<Ask>, reads: &Sender<M>) {
     let mut timed = true;
 
     loop {
-        let runs = read(env, &project).map_err(|error| error.to_string());
+        let runs = read(env, &host).map_err(|error| error.to_string());
         let read = Read {
-            project: project.name.clone(),
+            project: host.name.clone(),
             runs,
         };
 
@@ -178,8 +178,8 @@ fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, r
 
         for ask in first.into_iter().chain(asks.try_iter()) {
             match ask {
-                Ask::Project(asked) => {
-                    project = asked;
+                Ask::Host(asked) => {
+                    host = asked;
                     timed = true;
                 }
                 Ask::Again => {}
@@ -189,9 +189,9 @@ fn serve<M: From<Read>>(env: &Env, mut project: Project, asks: &Receiver<Ask>, r
     }
 }
 
-/// The levels of the run `id` of `project` at the time `now`, from `workflows show <run> --json`.
-pub fn tree(env: &Env, project: &Project, id: &str, now: Time) -> Result<Tree, workflows::Error> {
-    let detail = workflows::detail(env, project, id)?;
+/// The levels of the run `id` of `host` at the time `now`, from `workflows show <run> --json`.
+pub fn tree(env: &Env, host: &HarnessHost, id: &str, now: Time) -> Result<Tree, workflows::Error> {
+    let detail = workflows::detail(env, host, id)?;
 
     let mut items = HashMap::from([(detail.run_id.clone(), doing(&detail.todos, &detail.calls))]);
     child_items(&detail.calls, &mut items);
@@ -383,18 +383,18 @@ pub struct Opened {
     pub tree: Result<Tree, String>,
 }
 
-/// Reads the map of the run `id` of `project` on a thread of its own, and sends the read to `sender`.
+/// Reads the map of the run `id` of `host` on a thread of its own, and sends the read to `sender`.
 pub fn open<M: From<Opened> + Send + 'static>(
     env: Env,
-    project: Project,
+    host: HarnessHost,
     id: String,
     sender: Sender<M>,
 ) {
     thread::spawn(move || {
-        let tree = tree(&env, &project, &id, Time::now()).map_err(|error| error.to_string());
+        let tree = tree(&env, &host, &id, Time::now()).map_err(|error| error.to_string());
         // The send fails only when the app ended, and then no one waits for the read.
         let _ = sender.send(M::from(Opened {
-            project: project.name,
+            project: host.name,
             id,
             tree,
         }));
@@ -409,56 +409,56 @@ pub struct Logged {
     pub lines: Result<Vec<String>, String>,
 }
 
-/// Reads the log of `read` of `project` on a thread of its own, and sends the read to `sender`.
+/// Reads the log of `read` of `host` on a thread of its own, and sends the read to `sender`.
 pub fn log<M: From<Logged> + Send + 'static>(
     env: Env,
-    project: Project,
+    host: HarnessHost,
     read: LogRead,
     sender: Sender<M>,
 ) {
     thread::spawn(move || {
-        let lines = workflows::log(&env, &project, &read.run, &read.name)
-            .map_err(|error| error.to_string());
+        let lines =
+            workflows::log(&env, &host, &read.run, &read.name).map_err(|error| error.to_string());
         // The send fails only when the app ended, and then no one waits for the read.
         let _ = sender.send(M::from(Logged {
-            project: project.name,
+            project: host.name,
             read,
             lines,
         }));
     });
 }
 
-/// Resumes the run `id` of `project` in the background, and waits for the end of `workflows resume`. When the resume
+/// Resumes the run `id` of `host` in the background, and waits for the end of `workflows resume`. When the resume
 /// succeeds, it asks `reader` to read the runs again. When it fails, it sends the error to `sender`.
 pub fn resume<M: From<Noted>>(
     env: &Env,
-    project: Project,
+    host: HarnessHost,
     id: &str,
     reader: &Reader,
     sender: &Sender<M>,
 ) {
-    let started = workflows::resume(env, &project, id, None);
-    background(started, project, reader, sender);
+    let started = workflows::resume(env, &host, id, None);
+    background(started, host, reader, sender);
 }
 
-/// Lands the run `id` of `project` in the background, and waits for the end of `workflows land`. When the land
+/// Lands the run `id` of `host` in the background, and waits for the end of `workflows land`. When the land
 /// starts, it asks `reader` to read the runs again. When it fails, it sends the error to `sender`.
 pub fn land<M: From<Noted>>(
     env: &Env,
-    project: Project,
+    host: HarnessHost,
     id: &str,
     reader: &Reader,
     sender: &Sender<M>,
 ) {
-    let started = workflows::land(env, &project, id);
-    background(started, project, reader, sender);
+    let started = workflows::land(env, &host, id);
+    background(started, host, reader, sender);
 }
 
-/// Asks `reader` to read the runs again when the run of `project` `started` in the background, else sends the error
+/// Asks `reader` to read the runs again when the run of `host` `started` in the background, else sends the error
 /// to `sender`.
 fn background<M: From<Noted>>(
     started: Result<(), workflows::Error>,
-    project: Project,
+    host: HarnessHost,
     reader: &Reader,
     sender: &Sender<M>,
 ) {
@@ -467,7 +467,7 @@ fn background<M: From<Noted>>(
         Err(error) => {
             // The send fails only when the app ended, and then no one waits for the failure.
             let _ = sender.send(M::from(Noted {
-                project: project.name,
+                project: host.name,
                 note: Note::Failed(error.to_string()),
             }));
         }

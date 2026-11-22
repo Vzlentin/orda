@@ -60,7 +60,7 @@ fn looked(model: &Model) -> bool {
 /// The host of the fixtures of `host`, with the reply of the watch of the conversation 5094, and the app on the map
 /// of the running campaign of `running`, with the cursor on its last box.
 fn live_map(sandbox: &Sandbox) -> (Host, App) {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = running(sandbox);
     let replies = copy(sandbox, "host");
     fs::copy(

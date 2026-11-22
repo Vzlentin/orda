@@ -17,7 +17,7 @@ use crate::support::{
 /// came, as with a real host, whose replies come before the `workflows` child ends: a store that comes after the runs
 /// and the tree finds the cursor on the first run, and keeps it there.
 fn start(sandbox: &Sandbox) -> (Host, App) {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let wait = sandbox.home.join("workflows.wait");
     fs::write(&wait, "").unwrap();
     let host = Host::serve(sandbox, "orda", &fixtures_from(sandbox, "store"));

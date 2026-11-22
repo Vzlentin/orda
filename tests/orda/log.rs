@@ -32,7 +32,7 @@ fn log_view(app: &App) -> Option<&LogView> {
 
 /// The app on the map of the drive of the fixtures `fixtures`, opened from the library, on its first box.
 fn drive_map(sandbox: &Sandbox, fixtures: &std::path::Path) -> App {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, fixtures), None).unwrap();
 
     assert!(app.receive(READ));
@@ -298,7 +298,7 @@ fn has_new_line(model: &Model) -> bool {
 fn the_log_of_a_running_run_is_read_again_at_each_read_of_the_runs_and_keeps_its_cursor() {
     let sandbox = Sandbox::new();
     let fixtures = running(&sandbox);
-    let mut app = App::start(sandbox.fake(&sandbox.home_project(), &fixtures), None).unwrap();
+    let mut app = App::start(sandbox.fake(&sandbox.home_host(), &fixtures), None).unwrap();
     assert!(app.receive(READ));
     // The cursor starts on the run, below the line of no host.
     press(&mut app, KeyCode::Enter);
@@ -331,7 +331,7 @@ fn the_log_of_a_running_run_is_read_again_at_each_update_of_the_tree() {
     let sandbox = Sandbox::new();
     let fixtures = running(&sandbox);
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
-    let mut app = App::start(sandbox.fake(&sandbox.home_project(), &fixtures), None).unwrap();
+    let mut app = App::start(sandbox.fake(&sandbox.home_host(), &fixtures), None).unwrap();
     // While the tree is watched, the runs are not read on the timer.
     wait_until(
         &mut app,
@@ -393,7 +393,7 @@ fn the_log_of_a_call_scrolls_until_its_last_line_shows() {
 fn the_log_of_a_call_that_shows_its_last_line_follows_its_end_while_the_run_runs() {
     let sandbox = Sandbox::new();
     let fixtures = running(&sandbox);
-    let mut app = App::start(sandbox.fake(&sandbox.home_project(), &fixtures), None).unwrap();
+    let mut app = App::start(sandbox.fake(&sandbox.home_host(), &fixtures), None).unwrap();
     assert!(app.receive(READ));
     // The cursor starts on the run, below the line of no host.
     press(&mut app, KeyCode::Enter);

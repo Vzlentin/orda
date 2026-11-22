@@ -9,7 +9,7 @@ use crate::support::{
 fn start(sandbox: &Sandbox) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
-    sandbox.write_projects(&serde_json::json!({ "orda": repo }).to_string());
+    sandbox.write_hosts(&serde_json::json!({ "orda": repo }).to_string());
 
     let mut app = App::start(sandbox.env(&repo), None).unwrap();
     wait_until(&mut app, "first read", |model| !model.reading());

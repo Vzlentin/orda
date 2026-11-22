@@ -7,7 +7,7 @@ use orda::app::{App, Message};
 use orda::day::Zone;
 use orda::host::{self, Error};
 use orda::model::agent::Note;
-use orda::model::{Model, Project};
+use orda::model::{HarnessHost, Model};
 use orda::project::{
     self, AnswerAuthor, AskKind, AskState, Author, Decision, DegradedKind, Direction, Event,
     HeldState, ItemStage, ItemState, MessageMark, MessageState, ParleyStatus, Request, RuleChange,
@@ -244,14 +244,14 @@ fn a_project_change_starts_a_new_watch_and_drops_the_old_store() {
     sandbox.repo(&repo, "main");
     let other_repo = sandbox.dir("other");
     sandbox.repo(&other_repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo, "other": other_repo }).to_string());
+    sandbox.write_hosts(&json!({ "orda": repo, "other": other_repo }).to_string());
     let mut app = App::start(sandbox.env(&repo), None).unwrap();
     wait_until(&mut app, "store", |model| {
         matches!(model.store(), Link::Watched(_))
     });
 
     press(&mut app, KeyCode::Char('2'));
-    assert_eq!(app.model().project().name, "other");
+    assert_eq!(app.model().selected_host().name, "other");
     assert_eq!(*app.model().store(), Link::Absent);
 
     wait_until(&mut app, "store of other", |model| match model.store() {
@@ -509,7 +509,7 @@ fn a_read_gives_the_thread_and_a_sent_mark_gives_nothing() {
 
 #[test]
 fn a_project_change_drops_the_store() {
-    let projects = ["orda", "other"].map(|name| Project {
+    let projects = ["orda", "other"].map(|name| HarnessHost {
         name: name.to_owned(),
         dir: PathBuf::from("/tmp").join(name),
     });

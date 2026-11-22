@@ -7,7 +7,7 @@
 ## Architecture
 
 - Orda holds no store and calls no model.
-- Orda finds the commands `harness` and `workflows` on `PATH`, or at the command lines of the environment variables `ORDA_HARNESS` and `ORDA_WORKFLOWS` (split on spaces), so that a checkout or a test gives its own.
+- Orda finds the commands `harness`, `workflows` and `projects` on `PATH`, or at the command lines of the environment variables `ORDA_HARNESS`, `ORDA_WORKFLOWS` and `ORDA_PROJECTS` (split on spaces), so that a checkout or a test gives its own.
 - Each file in `src/` starts with a `//!` line that says what the module owns. To find the module of a change, read these lines: `rg -m1 '^//!' src`. Keep the line true when you change what a module owns.
 - Each view in `src/views/` is a pure function of the model to ratatui widgets. Views do no I/O. Outside data is parsed with serde at the boundary.
 

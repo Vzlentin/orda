@@ -24,6 +24,7 @@ use crate::answer::{self, Heard, Listener};
 use crate::clipboard;
 use crate::edit;
 use crate::env::{Env, Program};
+use crate::hosts::{self, Error};
 use crate::keys::{self, Action};
 use crate::link;
 use crate::model::agent::Note;
@@ -34,7 +35,6 @@ use crate::model::{Host, Model, Open, View};
 use crate::pi;
 use crate::preview::{self, Folder, Previewed};
 use crate::project::{self, Request, Store};
-use crate::projects::{self, Error};
 use crate::queue::Queue;
 use crate::runs::{self, Ask, Read, Reader};
 use crate::start::{self, Started};
@@ -102,18 +102,18 @@ pub struct App {
 }
 
 impl App {
-    /// The app on the project of `orda [<project>]`, with its branch, a first read of its runs that runs, the watches
+    /// The app on the host of `orda [<host>]`, with its branch, a first read of its runs that runs, the watches
     /// of its tree and its store, and the make of its folder on the thread of the writer.
     pub fn start(env: Env, arg: Option<&str>) -> Result<App, Error> {
-        let projects = projects::read(&env)?;
-        let current = projects::resolve(&projects, arg, &env)?;
-        let branch = projects::branch(&projects[current], &env);
-        let model = Model::new(projects, current, branch, env.zone, env.clock.now());
+        let hosts = hosts::read(&env)?;
+        let current = hosts::resolve(&hosts, arg, &env)?;
+        let branch = hosts::branch(&hosts[current], &env);
+        let model = Model::new(hosts, current, branch, env.zone, env.clock.now());
         let (sender, messages) = mpsc::channel();
-        let reader = Reader::start(env.clone(), model.project().clone(), sender.clone());
-        let watches = Watches::start(&env, &model.project().name, &sender);
+        let reader = Reader::start(env.clone(), model.selected_host().clone(), sender.clone());
+        let watches = Watches::start(&env, &model.selected_host().name, &sender);
         let writer = Writer::start(env.clone(), sender.clone());
-        writer.make(&model.project().name);
+        writer.make(&model.selected_host().name);
         let queue = Queue::start(env.clone(), sender.clone());
 
         Ok(App {
@@ -147,8 +147,8 @@ impl App {
 
     /// Applies the action of `event`. A resize keeps the size of the terminal. A paste types in the open field, as
     /// `Model::paste` says, and is never held. A key clears the note. A digit selects
-    /// the project at its place and reads its branch, and does nothing when no project is there. A digit that changes
-    /// the project asks for a read of its runs, watches its tree and its store, and makes its folder, and on the board
+    /// the host at its place and reads its branch, and does nothing when no host is there. A digit that changes
+    /// the host asks for a read of its runs, watches its tree and its store, and makes its folder, and on the board
     /// reads its done work items on a thread. `b` on home opens the board and reads its done work items on a thread.
     /// `enter` on a run reads its map on a thread,
     /// `l` on a map and `enter` on a call line of a log read a log on a thread,
@@ -208,17 +208,17 @@ impl App {
 
         match action {
             Some(Action::Quit) => return Flow::Quit,
-            Some(Action::Project(index)) => {
-                let Some(project) = self.model.projects().get(index) else {
+            Some(Action::Host(index)) => {
+                let Some(host) = self.model.hosts().get(index) else {
                     return Flow::Continue;
                 };
-                let branch = projects::branch(project, &self.env);
+                let branch = hosts::branch(host, &self.env);
 
                 if self.model.select(index, branch) {
-                    let project = self.model.project().clone();
-                    self.watches = Watches::start(&self.env, &project.name, &self.sender);
-                    self.writer.make(&project.name);
-                    self.reader.ask(Ask::Project(project));
+                    let host = self.model.selected_host().clone();
+                    self.watches = Watches::start(&self.env, &host.name, &self.sender);
+                    self.writer.make(&host.name);
+                    self.reader.ask(Ask::Host(host));
                     if matches!(self.model.view(), View::Board(_)) {
                         self.read_done();
                     }
@@ -241,8 +241,8 @@ impl App {
             Some(Action::New) => {
                 if matches!(self.model.view(), View::Home | View::Board(_)) {
                     self.model.open_new();
-                    let project = self.model.project().clone();
-                    preview::list(self.env.clone(), project, self.sender.clone());
+                    let host = self.model.selected_host().clone();
+                    preview::list(self.env.clone(), host, self.sender.clone());
                 } else {
                     self.model.open_thread_line();
                 }
@@ -261,8 +261,8 @@ impl App {
             }
             Some(Action::Pi) => {
                 if let Some(pick) = self.model.pi() {
-                    let project = self.model.project().clone();
-                    pi::launch(self.env.clone(), project, pick, self.sender.clone());
+                    let host = self.model.selected_host().clone();
+                    pi::launch(self.env.clone(), host, pick, self.sender.clone());
                 }
             }
             Some(Action::Heard) => self.model.reply(),
@@ -282,8 +282,8 @@ impl App {
             }
             Some(Action::Image) => {
                 if let Some(thread) = self.model.image_thread() {
-                    let project = self.model.project().name.clone();
-                    clipboard::paste(self.env.clone(), project, thread, self.sender.clone());
+                    let host = self.model.selected_host().name.clone();
+                    clipboard::paste(self.env.clone(), host, thread, self.sender.clone());
                 }
             }
             Some(Action::Person) => self.model.open_person_line(),
@@ -356,8 +356,8 @@ impl App {
 
     /// Reads the done work items of the selected project on a thread, for the board.
     fn read_done(&self) {
-        let project = self.model.project().name.clone();
-        project::read_done(self.env.clone(), project, self.sender.clone());
+        let host = self.model.selected_host().name.clone();
+        project::read_done(self.env.clone(), host, self.sender.clone());
     }
 
     /// Drops the folder of a map before a run that no longer shows, and forgets the files that it had open.
@@ -388,57 +388,55 @@ impl App {
     /// with an empty text for the note of a person page that the vault does not have. The add of a person to a thread
     /// goes to the queue.
     fn read(&mut self, open: Option<Open>) {
-        let project = self.model.project().clone();
+        let host = self.model.selected_host().clone();
 
         match open {
             Some(Open::Map(id)) => {
-                runs::open(self.env.clone(), project, id, self.sender.clone());
+                runs::open(self.env.clone(), host, id, self.sender.clone());
             }
             Some(Open::Log(read)) => {
-                runs::log(self.env.clone(), project, read, self.sender.clone());
+                runs::log(self.env.clone(), host, read, self.sender.clone());
             }
             Some(Open::Thread(id)) => {
-                project::read(self.env.clone(), project.name, id, self.sender.clone());
+                project::read(self.env.clone(), host.name, id, self.sender.clone());
             }
-            Some(Open::Notes) => match vault::listing(&self.env, &project.name) {
+            Some(Open::Notes) => match vault::listing(&self.env, &host.name) {
                 Ok((notes, index)) => self.model.set_notes(notes, index.as_deref()),
                 Err(error) => {
-                    self.model.noted(&project.name, Note::Failed(error));
+                    self.model.noted(&host.name, Note::Failed(error));
                 }
             },
             Some(Open::Note(name)) => {
-                let text = vault::read(&self.env, &project.name, &name);
+                let text = vault::read(&self.env, &host.name, &name);
                 self.model.set_note(&name, text);
             }
             Some(Open::Person) => {
                 self.reread_person();
             }
-            Some(Open::EditNote { name, text }) => {
-                self.open_note_editor(&project.name, &name, &text)
-            }
+            Some(Open::EditNote { name, text }) => self.open_note_editor(&host.name, &name, &text),
             Some(Open::Agent(target)) => {
-                pi::look(self.env.clone(), project.name, target, self.sender.clone());
+                pi::look(self.env.clone(), host.name, target, self.sender.clone());
             }
             Some(Open::Parley(handle)) => {
                 self.listener = Some(answer::listen(
                     self.env.clone(),
-                    project.name,
+                    host.name,
                     handle,
                     self.sender.clone(),
                 ));
             }
             Some(Open::Contract(slug)) => {
                 self.model.open_contract(&slug);
-                preview::list(self.env.clone(), project, self.sender.clone());
+                preview::list(self.env.clone(), host, self.sender.clone());
             }
             Some(Open::Item(id)) => {
                 self.model.open_item(id);
-                preview::list(self.env.clone(), project, self.sender.clone());
+                preview::list(self.env.clone(), host, self.sender.clone());
             }
             Some(Open::Start(begin)) => {
                 start::spawn(
                     self.env.clone(),
-                    project,
+                    host,
                     begin,
                     views::parley_size(self.size),
                     self.sender.clone(),
@@ -446,31 +444,31 @@ impl App {
             }
             Some(Open::Preview { id, workflow }) => {
                 let thread =
-                    preview::read(self.env.clone(), project, id, workflow, self.sender.clone());
+                    preview::read(self.env.clone(), host, id, workflow, self.sender.clone());
                 self.keep(thread);
             }
             Some(Open::Chain { id, script }) => {
                 if let Some(folder) = self.folder(id)
                     && let Err(error) = preview::write_chain(folder, script.as_deref())
                 {
-                    self.model.noted(&project.name, Note::Failed(error));
+                    self.model.noted(&host.name, Note::Failed(error));
                 }
             }
             Some(Open::Role { id, role, fields }) => {
                 if let Some(folder) = self.folder(id)
                     && let Err(error) = edit::write_role(folder, &role, &fields)
                 {
-                    self.model.noted(&project.name, Note::Failed(error));
+                    self.model.noted(&host.name, Note::Failed(error));
                 }
             }
-            Some(Open::Edit { id, part }) => self.open_editor(project, id, part),
-            Some(Open::ThreadFile(file)) => self.open_thread_editor(&project.name, file),
+            Some(Open::Edit { id, part }) => self.open_editor(host, id, part),
+            Some(Open::ThreadFile(file)) => self.open_thread_editor(&host.name, file),
             Some(Open::Save { id, changes }) => {
                 if let Some(folder) = self.folder(id) {
                     match edit::save(&self.env, folder, &changes) {
                         Ok(()) => self.model.saved(id),
                         Err(error) => {
-                            self.model.noted(&project.name, Note::Failed(error));
+                            self.model.noted(&host.name, Note::Failed(error));
                         }
                     }
                 }
@@ -478,21 +476,21 @@ impl App {
             Some(Open::Resume(id)) => {
                 let reader = self.reader.clone();
                 self.queue.run(move |env, sender| {
-                    runs::resume(env, project, &id, &reader, sender);
+                    runs::resume(env, host, &id, &reader, sender);
                 });
             }
             Some(Open::Join { id, person }) => self.change(Some(Request::Join { id, person })),
             Some(Open::Land(id)) => {
                 let reader = self.reader.clone();
                 self.queue.run(move |env, sender| {
-                    runs::land(env, project, &id, &reader, sender);
+                    runs::land(env, host, &id, &reader, sender);
                 });
             }
             Some(Open::Run(launch)) => {
                 if let Some(folder) = self.folder(launch.id) {
                     let thread = preview::run(
                         self.env.clone(),
-                        project,
+                        host,
                         Arc::clone(folder),
                         launch,
                         self.sender.clone(),
@@ -517,21 +515,21 @@ impl App {
         match submit {
             Some(Submit::Reply(reply)) => self.send(Some(reply)),
             Some(Submit::Answer { to, answer }) => {
-                let project = self.model.project().name.clone();
+                let host = self.model.selected_host().name.clone();
                 self.queue
-                    .run(move |env, sender| answer::answer(env, project, to, answer, sender));
+                    .run(move |env, sender| answer::answer(env, host, to, answer, sender));
             }
             Some(Submit::Open(open)) => self.read(Some(open)),
             Some(Submit::Request(request)) => self.change(Some(request)),
             Some(Submit::Vault(name)) => {
-                let project = self.model.project().name.clone();
-                match vault::listing(&self.env, &project) {
+                let host = self.model.selected_host().name.clone();
+                match vault::listing(&self.env, &host) {
                     Ok((notes, index)) => {
                         let open = self.model.open_vault_note(&name, notes, index.as_deref());
                         self.read(open);
                     }
                     Err(error) => {
-                        self.model.noted(&project, Note::Failed(error));
+                        self.model.noted(&host, Note::Failed(error));
                     }
                 }
             }
@@ -542,18 +540,18 @@ impl App {
     /// Sends `request`, when there is one, to the store of the selected project on the thread of the queue.
     fn change(&self, request: Option<Request>) {
         if let Some(request) = request {
-            let project = self.model.project().name.clone();
+            let host = self.model.selected_host().name.clone();
             self.queue
-                .run(move |env, sender| project::send(env, project, request, sender));
+                .run(move |env, sender| project::send(env, host, request, sender));
         }
     }
 
     /// Sends `reply`, when there is one, on the thread of the queue.
     fn send(&self, reply: Option<Reply>) {
         if let Some(reply) = reply {
-            let project = self.model.project().clone();
+            let host = self.model.selected_host().clone();
             self.queue
-                .run(move |env, sender| answer::send(env, project, reply, sender));
+                .run(move |env, sender| answer::send(env, host, reply, sender));
         }
     }
 
@@ -565,8 +563,8 @@ impl App {
         let took = self.model.read(&read.project, read.runs);
 
         if took && let Some(id) = self.model.follow() {
-            let project = self.model.project().clone();
-            runs::open(self.env.clone(), project, id, self.sender.clone());
+            let host = self.model.selected_host().clone();
+            runs::open(self.env.clone(), host, id, self.sender.clone());
         }
         if took {
             self.reread();
@@ -578,12 +576,12 @@ impl App {
     /// not ended, each on a thread when no read of it runs.
     fn reread(&mut self) {
         if let Some(target) = self.model.reread_agent() {
-            let project = self.model.project().name.clone();
-            pi::look(self.env.clone(), project, target, self.sender.clone());
+            let host = self.model.selected_host().name.clone();
+            pi::look(self.env.clone(), host, target, self.sender.clone());
         }
         if let Some(read) = self.model.reread_log() {
-            let project = self.model.project().clone();
-            runs::log(self.env.clone(), project, read, self.sender.clone());
+            let host = self.model.selected_host().clone();
+            runs::log(self.env.clone(), host, read, self.sender.clone());
         }
     }
 
@@ -675,7 +673,7 @@ impl App {
                         descriptions,
                     } = checked;
                     let took = self.model.checked(&project, breaks, descriptions);
-                    took | (project == self.model.project().name && self.reread_person())
+                    took | (project == self.model.selected_host().name && self.reread_person())
                 }
                 Message::Heard(heard) => self.heard(heard),
                 Message::Unsent(unsent) => {
@@ -727,9 +725,9 @@ impl App {
     /// Stops each envoy of `handles` on the thread of the queue.
     fn stop(&self, handles: Vec<String>) {
         for handle in handles {
-            let project = self.model.project().name.clone();
+            let host = self.model.selected_host().name.clone();
             self.queue
-                .run(move |env, sender| answer::stop(env, project, &handle, sender));
+                .run(move |env, sender| answer::stop(env, host, &handle, sender));
         }
     }
 
@@ -758,7 +756,7 @@ impl App {
         let ok = started.begun.is_ok();
         let open = self.model.started(&started.project, started.begun);
 
-        if started.project != self.model.project().name {
+        if started.project != self.model.selected_host().name {
             return false;
         }
         if ok && self.model.host().watched().is_none() {
@@ -815,7 +813,7 @@ impl App {
         };
 
         if let Link::Watched(new) = &store {
-            self.writer.write(&self.model.project().name, new);
+            self.writer.write(&self.model.selected_host().name, new);
         }
         let stops = self.model.set_store(store);
         self.stop(stops);

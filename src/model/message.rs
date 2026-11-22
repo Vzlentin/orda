@@ -109,7 +109,8 @@ impl Model {
     /// does not end with a space or a line break; no image gives the hint `no clipboard image`, and an error shows as
     /// a failure.
     pub fn pasted(&mut self, pasted: &Pasted) -> bool {
-        if pasted.project != self.project().name || self.image_thread() != Some(pasted.thread) {
+        if pasted.project != self.selected_host().name || self.image_thread() != Some(pasted.thread)
+        {
             return false;
         }
 

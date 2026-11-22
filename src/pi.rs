@@ -6,7 +6,7 @@ use std::thread;
 
 use crate::env::{self, Env};
 use crate::host;
-use crate::model::Project;
+use crate::model::HarnessHost;
 use crate::model::agent::{Note, Noted, Pick, Seen, Target};
 use crate::workflows;
 
@@ -45,19 +45,19 @@ pub fn look<M: From<Looked> + Send + 'static>(
 /// Opens `pick` in Pi on a thread of its own, and sends the note of the open to `sender`, when it has one.
 pub fn launch<M: From<Noted> + Send + 'static>(
     env: Env,
-    project: Project,
+    host: HarnessHost,
     pick: Pick,
     sender: Sender<M>,
 ) {
     thread::spawn(move || {
-        let note = match open(&env, &project, &pick) {
+        let note = match open(&env, &host, &pick) {
             Ok(None) => return,
             Ok(Some(hint)) => Note::Hint(hint),
             Err(error) => Note::Failed(error),
         };
         // The send fails only when the app ended, and then no one waits for the note.
         let _ = sender.send(M::from(Noted {
-            project: project.name,
+            project: host.name,
             note,
         }));
     });
@@ -65,16 +65,16 @@ pub fn launch<M: From<Noted> + Send + 'static>(
 
 /// Opens `pick` in Pi. In an hc terminal, it runs `harness attach --side`, which opens it in an hc terminal beside
 /// Orda, and gives no note. Outside hc, it gives the command that opens it.
-fn open(env: &Env, project: &Project, pick: &Pick) -> Result<Option<String>, String> {
+fn open(env: &Env, host: &HarnessHost, pick: &Pick) -> Result<Option<String>, String> {
     let target = match pick {
         Pick::Agent(target) => target.clone(),
-        Pick::Run(id) => workflows::detail(env, project, id)
+        Pick::Run(id) => workflows::detail(env, host, id)
             .map_err(|error| error.to_string())?
             .agent
             .map(|agent| Target::Conversation(agent.conversation.to_string()))
             .ok_or_else(|| format!("The run {id} has no agent"))?,
     };
-    let mut words = attach(env, &project.name, &target);
+    let mut words = attach(env, &host.name, &target);
 
     if env.hc_terminal.is_none() {
         return Ok(Some(format!("not in hc: run {}", words.join(" "))));
@@ -88,11 +88,11 @@ fn open(env: &Env, project: &Project, pick: &Pick) -> Result<Option<String>, Str
     env::run(cmd, &command).map(|_| None)
 }
 
-/// The words of the `harness` command that opens `target` of `project` in Pi.
-fn attach(env: &Env, project: &str, target: &Target) -> Vec<String> {
+/// The words of the `harness` command that opens `target` of the host `host` in Pi.
+fn attach(env: &Env, host: &str, target: &Target) -> Vec<String> {
     let mut words = vec![env.harness.name.clone()];
     words.extend(env.harness.args.iter().cloned());
-    words.extend(["--project", project, "attach"].map(String::from));
+    words.extend(["--host", host, "attach"].map(String::from));
 
     match target {
         Target::Handle(handle) => words.push(handle.clone()),

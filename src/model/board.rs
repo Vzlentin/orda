@@ -110,7 +110,7 @@ impl Model {
     /// Takes the read of the done work items of `project`, while the board of that project shows, and gives whether it
     /// took it. A read that fails leaves its error on the key line.
     pub fn read_done(&mut self, project: &str, read: Result<Vec<StoreItem>, String>) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
         let View::Board(board) = &mut self.view else {

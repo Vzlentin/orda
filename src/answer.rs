@@ -9,7 +9,7 @@ use std::thread;
 use crate::env::Env;
 use crate::follow::{self, Handle, Post};
 use crate::host::{self, AskAnswer, Changed, ChildState, Watched};
-use crate::model::Project;
+use crate::model::HarnessHost;
 use crate::model::agent::{Note, Noted, Target};
 use crate::model::parley::{ParleyState, Said};
 use crate::model::reply::{Recipient, Reply};
@@ -121,21 +121,26 @@ fn watch<M: From<Heard>>(
     }
 }
 
-/// Sends `reply`, and waits for its end: to an agent of the host of `project` with `input`, or to a waiting run with
+/// Sends `reply`, and waits for its end: to an agent of `harness_host` with `input`, or to a waiting run with
 /// `workflows resume`. It sends the error and the recipient to `sender` when the send fails.
-pub fn send<M: From<Unsent>>(env: &Env, project: Project, reply: Reply, sender: &Sender<M>) {
+pub fn send<M: From<Unsent>>(
+    env: &Env,
+    harness_host: HarnessHost,
+    reply: Reply,
+    sender: &Sender<M>,
+) {
     let sent = match &reply.to {
-        Recipient::Agent(target) => host::input(env, &project.name, target, &reply.text)
+        Recipient::Agent(target) => host::input(env, &harness_host.name, target, &reply.text)
             .map(|_| ())
             .map_err(|error| error.to_string()),
-        Recipient::Run(id) => workflows::resume(env, &project, id, Some(&reply.text))
+        Recipient::Run(id) => workflows::resume(env, &harness_host, id, Some(&reply.text))
             .map_err(|error| error.to_string()),
     };
 
     if let Err(error) = sent {
         // The send fails only when the app ended, and then no one waits for the failure.
         let _ = sender.send(M::from(Unsent {
-            project: project.name,
+            project: harness_host.name,
             to: reply.to,
             error,
         }));
@@ -161,10 +166,10 @@ pub fn answer<M: From<Unsent>>(
     }
 }
 
-/// Stops the envoy `handle` on the host of `project` as the project agent, which spawned it, and waits for its reply.
+/// Stops the envoy `handle` on the host of `project` as the host agent, which spawned it, and waits for its reply.
 /// It sends the error to `sender` when the stop fails.
 pub fn stop<M: From<Noted>>(env: &Env, project: String, handle: &str, sender: &Sender<M>) {
-    let stopped = host::project_agent(env, &project).and_then(|caller| {
+    let stopped = host::host_agent(env, &project).and_then(|caller| {
         host::stop(
             env,
             &project,

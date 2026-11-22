@@ -13,14 +13,14 @@
 # `outline` and a start write the files of `.workflows` of their directory to `$HOME/<outline or start>.files`, each
 # path on a line, then its text.
 #
-# Each call appends one line to `$HOME/workflows.log`: the directory, `HARNESS_PROJECT`, `XDG_STATE_HOME`,
+# Each call appends one line to `$HOME/workflows.log`: the directory, `HARNESS_HOST`, `XDG_STATE_HOME`,
 # `XDG_CONFIG_HOME` and the arguments. A call waits while `$HOME/workflows.wait` exists, and prints
 # `$HOME/workflows.fail` on stderr and exits 1 when that file exists.
 
 dir=$1
 shift
 
-echo "$(pwd -P) ${HARNESS_PROJECT-} ${XDG_STATE_HOME-} ${XDG_CONFIG_HOME-} $*" >>"$HOME/workflows.log"
+echo "$(pwd -P) ${HARNESS_HOST-} ${XDG_STATE_HOME-} ${XDG_CONFIG_HOME-} $*" >>"$HOME/workflows.log"
 
 while [ -e "$HOME/workflows.wait" ]; do
 	sleep 0.05

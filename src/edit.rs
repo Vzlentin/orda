@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 
 use crate::env::{self, Env, Program};
-use crate::model::Project;
+use crate::model::HarnessHost;
 use crate::model::agent::{Note, Noted};
 use crate::model::edit::{Changes, Part};
 use crate::model::preview::{Fields, Script};
@@ -169,7 +169,7 @@ pub fn beside<M: From<Noted> + Send + 'static>(
 /// `outline` of a script. A missing file is no change. The thread holds the folder only while it reads a change.
 pub fn poll<M: From<Edited> + Send + 'static>(
     env: Env,
-    project: Project,
+    host: HarnessHost,
     folder: Weak<Folder>,
     file: File,
     sender: Sender<M>,
@@ -190,10 +190,10 @@ pub fn poll<M: From<Edited> + Send + 'static>(
                 continue;
             }
             before = Some(now);
-            let read = reread(&env, &project, &folder.path, &part);
+            let read = reread(&env, &host, &folder.path, &part);
             drop(folder);
             let edited = Edited {
-                project: project.name.clone(),
+                project: host.name.clone(),
                 id,
                 part: part.clone(),
                 read,
@@ -226,13 +226,13 @@ fn open_beside(env: &Env, beside: &Beside, folder: &Path, path: &Path) -> Result
 /// What a change of `part` in `folder` gives: for a script, its entry of `workflows outline <workflow> --json`.
 fn reread(
     env: &Env,
-    project: &Project,
+    host: &HarnessHost,
     folder: &Path,
     part: &Part,
 ) -> Result<Option<Script>, String> {
     match part {
         Part::Prompt(_) => Ok(None),
-        Part::Script(workflow) => workflows::outline_of(env, project, folder, workflow)
+        Part::Script(workflow) => workflows::outline_of(env, host, folder, workflow)
             .map(Some)
             .map_err(|error| error.to_string()),
     }
@@ -242,18 +242,18 @@ fn reread(
 /// until the read ends.
 pub fn changed<M: From<Edited> + Send + 'static>(
     env: Env,
-    project: Project,
+    host: HarnessHost,
     id: u64,
     folder: Arc<Folder>,
     part: Part,
     sender: Sender<M>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
-        let read = reread(&env, &project, &folder.path, &part);
+        let read = reread(&env, &host, &folder.path, &part);
         drop(folder);
         // The send fails only when the app ended, and then no one waits for the read.
         let _ = sender.send(M::from(Edited {
-            project: project.name,
+            project: host.name,
             id,
             part,
             read,

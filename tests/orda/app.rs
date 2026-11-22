@@ -15,13 +15,16 @@ fn start(sandbox: &Sandbox) -> App {
     let other = sandbox.dir("other");
     sandbox.repo(&orda, "main");
     sandbox.repo(&other, "topic");
-    sandbox.write_projects(&serde_json::json!({ "orda": orda, "other": other }).to_string());
+    sandbox.write_hosts(&serde_json::json!({ "orda": orda, "other": other }).to_string());
 
     App::start(sandbox.env(&sandbox.home), Some("orda")).unwrap()
 }
 
 fn shown(app: &App) -> (&str, Option<&str>) {
-    (app.model().project().name.as_str(), app.model().branch())
+    (
+        app.model().selected_host().name.as_str(),
+        app.model().branch(),
+    )
 }
 
 #[test]

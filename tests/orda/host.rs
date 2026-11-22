@@ -5,14 +5,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use orda::agents::{self, Work};
-use orda::env::Program;
 use orda::host::{self, AnswerPick, AskAnswer, AskRef, Connection, Error, Spawn, Tree, TreeEvent};
 use orda::model::Serves;
 use orda::model::agent::Target;
 use orda::project::{ItemEnd, ItemStage, ItemState, ParleyStatus};
 use serde_json::{Value, json};
 
-use crate::support::{Host, READ, Sandbox, fixture, fixtures_from, fixtures_with};
+use crate::support::{Host, READ, Sandbox, fake_projects, fixture, fixtures_from, fixtures_with};
 
 /// Opens a connection to the host of `orda` in `sandbox`, and sends a `watch` of `handle`.
 fn watch(sandbox: &Sandbox, handle: &str) -> Result<host::View, Error> {
@@ -498,13 +497,9 @@ fn a_spawn_sends_what_its_child_serves_only_when_it_serves_something() {
 }
 
 #[test]
-fn parley_show_gives_the_markdown_of_harness_or_its_error_line() {
+fn parley_show_gives_the_markdown_of_projects_or_its_error_line() {
     let sandbox = Sandbox::new();
-    let mut env = sandbox.env(&sandbox.home);
-    env.harness = Program {
-        name: "sh".to_owned(),
-        args: vec![fixture("bin/harness").to_string_lossy().into_owned()],
-    };
+    let env = fake_projects(sandbox.env(&sandbox.home));
     fs::write(sandbox.home.join("harness.out"), "# Store and vault\n").unwrap();
 
     assert_eq!(
@@ -513,12 +508,18 @@ fn parley_show_gives_the_markdown_of_harness_or_its_error_line() {
     );
     assert_eq!(
         fs::read_to_string(sandbox.home.join("harness.log")).unwrap(),
-        "--project\norda\nparley\nshow\nstore-and-vault\n\n"
+        "--host\norda\nparley\nshow\nstore-and-vault\n\n"
     );
 
     fs::write(sandbox.home.join("harness.fail"), "Unknown parley: gone\n").unwrap();
     assert_eq!(
         host::parley_show(&env, "orda", "gone"),
         Err("Unknown parley: gone".to_owned())
+    );
+
+    fs::write(sandbox.home.join("harness.fail"), "").unwrap();
+    assert_eq!(
+        host::parley_show(&env, "orda", "gone"),
+        Err("projects --host orda parley show gone exited with 1".to_owned())
     );
 }

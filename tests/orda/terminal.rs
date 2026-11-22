@@ -267,7 +267,7 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
 #[test]
 fn the_binary_leaves_the_screen_to_the_editor_and_draws_the_change() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let scripts = sandbox.state.join("orda/.workflows/scripts");
     fs::create_dir_all(&scripts).unwrap();
     fs::copy(fixture("scripts/ship.js"), scripts.join("ship.js")).unwrap();
@@ -312,7 +312,7 @@ fn the_binary_leaves_the_screen_to_the_editor_and_draws_the_change() {
 
 /// The binary in the directory of the project `orda`, with no host and the fake `workflows` of the fixtures `fixtures`.
 fn orda_on(sandbox: &Sandbox, fixtures: &str) -> Command {
-    let mut command = sandbox.orda(&sandbox.home_project());
+    let mut command = sandbox.orda(&sandbox.home_host());
     command
         .env(
             "ORDA_WORKFLOWS",

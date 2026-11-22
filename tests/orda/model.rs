@@ -12,8 +12,8 @@ use orda::model::read::Read;
 use orda::model::store::StoreKey;
 use orda::model::walk::Origin;
 use orda::model::{
-    self, Ended, HomeKey, HomeLine, Host, Label, Mark, Model, Open, Place, Project, Run, RunResult,
-    Runs, Score, State, Status, Turn, View, Watch,
+    self, Ended, HarnessHost, HomeKey, HomeLine, Host, Label, Mark, Model, Open, Place, Run,
+    RunResult, Runs, Score, State, Status, Turn, View, Watch,
 };
 
 use orda::project::{ItemStage, ItemState, Store, StoreItem};
@@ -227,7 +227,7 @@ fn library(ids: &[&str]) -> Runs {
 
 /// The model of the projects `orda` and `other`, on `orda`.
 fn model() -> Model {
-    let projects = ["orda", "other"].map(|name| Project {
+    let projects = ["orda", "other"].map(|name| HarnessHost {
         name: name.to_owned(),
         dir: Path::new("/").join(name),
     });

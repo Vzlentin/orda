@@ -1,4 +1,4 @@
-//! The harness projects, with the rules of `src/protocol/projects.ts` of harness.
+//! The harness hosts, with the rules of `src/protocol/hosts.ts` of harness.
 
 use std::cmp::Reverse;
 use std::fmt;
@@ -9,12 +9,12 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use crate::env::{self, Env};
-use crate::model::Project;
+use crate::model::HarnessHost;
 
-/// The project that has the home directory.
+/// The host that has the home directory.
 pub const MAIN: &str = "main";
 
-/// An error of `projects.json` or of a project name.
+/// An error of `hosts.json` or of a host name.
 #[derive(Debug)]
 pub enum Error {
     Read {
@@ -44,27 +44,27 @@ impl fmt::Display for Error {
             Error::Json { path, error } => write!(f, "{}: {error}", path.display()),
             Error::NotObject { path } => write!(
                 f,
-                "{} is not an object of project names to directories",
+                "{} is not an object of host names to directories",
                 path.display()
             ),
             Error::Invalid { path, name } => {
-                write!(f, "{} has an invalid project: {name}", path.display())
+                write!(f, "{} has an invalid host: {name}", path.display())
             }
-            Error::Unknown { name } => write!(f, "Unknown harness project: {name}"),
+            Error::Unknown { name } => write!(f, "Unknown harness host: {name}"),
         }
     }
 }
 
 impl std::error::Error for Error {}
 
-/// `$XDG_CONFIG_HOME/harness/projects.json`, default `~/.config/harness/projects.json`.
+/// `$XDG_CONFIG_HOME/harness/hosts.json`, default `~/.config/harness/hosts.json`.
 pub fn path(env: &Env) -> PathBuf {
-    env.config().join("harness").join("projects.json")
+    env.config().join("harness").join("hosts.json")
 }
 
-/// The projects of `projects.json` in creation order, then `main` with the home directory. A missing file gives only
+/// The hosts of `hosts.json` in creation order, then `main` with the home directory. A missing file gives only
 /// `main`.
-pub fn read(env: &Env) -> Result<Vec<Project>, Error> {
+pub fn read(env: &Env) -> Result<Vec<HarnessHost>, Error> {
     let path = path(env);
 
     let entries = match std::fs::read_to_string(&path) {
@@ -77,23 +77,23 @@ pub fn read(env: &Env) -> Result<Vec<Project>, Error> {
         Err(error) => return Err(Error::Read { path, error }),
     };
 
-    let mut projects = Vec::with_capacity(entries.len() + 1);
+    let mut hosts = Vec::with_capacity(entries.len() + 1);
 
     for (name, dir) in entries {
         match dir.as_str().map(PathBuf::from) {
             Some(dir) if valid_name(&name) && name != MAIN && dir.is_absolute() => {
-                projects.push(Project { name, dir })
+                hosts.push(HarnessHost { name, dir })
             }
             _ => return Err(Error::Invalid { path, name }),
         }
     }
 
-    projects.push(Project {
+    hosts.push(HarnessHost {
         name: MAIN.to_owned(),
         dir: env.home.clone(),
     });
 
-    Ok(projects)
+    Ok(hosts)
 }
 
 /// 1 to 32 characters: `a-z` first, then `a-z`, `0-9` or `-`.
@@ -105,30 +105,30 @@ fn valid_name(name: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-/// The index in `projects` of the project of `orda [<project>]`: `arg`, else `HARNESS_PROJECT`, else the project with
+/// The index in `hosts` of the host of `orda [<host>]`: `arg`, else `HARNESS_HOST`, else the host with
 /// the longest directory that is the current directory or contains it, else `main`. It compares the directories with
 /// their symbolic links resolved, and a path that does not resolve as written.
-pub fn resolve(projects: &[Project], arg: Option<&str>, env: &Env) -> Result<usize, Error> {
-    let name = match arg.or(env.harness_project.as_deref()) {
+pub fn resolve(hosts: &[HarnessHost], arg: Option<&str>, env: &Env) -> Result<usize, Error> {
+    let name = match arg.or(env.harness_host.as_deref()) {
         Some(name) => name,
         None => {
             let cwd = real(&env.cwd);
 
-            // `min_by_key` keeps the first of equal keys: the first project wins over a later one with the same
+            // `min_by_key` keeps the first of equal keys: the first host wins over a later one with the same
             // directory.
-            projects
+            hosts
                 .iter()
-                .filter(|project| project.name != MAIN)
-                .map(|project| (project, real(&project.dir)))
+                .filter(|host| host.name != MAIN)
+                .map(|host| (host, real(&host.dir)))
                 .filter(|(_, dir)| cwd.starts_with(dir))
                 .min_by_key(|(_, dir)| Reverse(dir.as_os_str().len()))
-                .map_or(MAIN, |(project, _)| project.name.as_str())
+                .map_or(MAIN, |(host, _)| host.name.as_str())
         }
     };
 
-    projects
+    hosts
         .iter()
-        .position(|project| project.name == name)
+        .position(|host| host.name == name)
         .ok_or_else(|| Error::Unknown {
             name: name.to_owned(),
         })
@@ -139,17 +139,17 @@ fn real(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_owned())
 }
 
-/// The current branch of the directory of `project`, `HEAD` when it is detached. Nothing for `main`, and nothing
+/// The current branch of the directory of `host`, `HEAD` when it is detached. Nothing for `main`, and nothing
 /// when Git fails, such as outside a repository.
-pub fn branch(project: &Project, env: &Env) -> Option<String> {
-    if project.name == MAIN {
+pub fn branch(host: &HarnessHost, env: &Env) -> Option<String> {
+    if host.name == MAIN {
         return None;
     }
 
     let mut command = env.command("git");
     command
         .args(["rev-parse", "--abbrev-ref", "HEAD"])
-        .current_dir(&project.dir);
+        .current_dir(&host.dir);
     let stdout = env::run(command, "git").ok()?;
     let branch = String::from_utf8(stdout).ok()?.trim().to_owned();
 

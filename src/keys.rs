@@ -11,8 +11,8 @@ use crate::model::{Edit, Mode, Turn};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Quit,
-    /// Select the project at this index of the list of projects.
-    Project(usize),
+    /// Select the host at this index of the list of hosts.
+    Host(usize),
     /// `tab` with `Turn::Next` and `shift tab` with `Turn::Back`: open the library from home, go back to home from the
     /// library, move the focus of the new screen to the other section, show the next section of the knowledge screen
     /// or the section before, or select the next link of a parley or of a note or the link before.
@@ -105,7 +105,7 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 /// delete a rule, and the other keys are commands. In the other modes, `tab`, `shift tab`, `enter`, `esc` and the arrows
 /// always give their action.
 /// On the filter line and the work item line, a character types and `backspace` erases. In the parley view, `enter`
-/// submits, `1` to `9` select a project, and another character answers. Else `q` quits, `1` to `9` select a project,
+/// submits, `1` to `9` select a host, and another character answers. Else `q` quits, `1` to `9` select a host,
 /// `/` opens the filter line, `o` opens an agent in Pi, `t` answers or logs what you said in a thread, `r` logs what
 /// a person said in a thread, `n` opens the new screen or starts a thread with a
 /// person, `R` runs the workflow of the map before a run, `+` and `-` add a workflow to its chain and remove its last
@@ -175,7 +175,7 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
     let digit = |digit: char| {
         digit
             .to_digit(10)
-            .map(|place| Action::Project(place as usize - 1))
+            .map(|place| Action::Host(place as usize - 1))
     };
 
     match (key.code, mode) {

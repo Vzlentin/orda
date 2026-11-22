@@ -9,7 +9,7 @@ use std::sync::Arc;
 use super::App;
 use crate::edit::{self, Beside, File};
 use crate::env::{self, Program};
-use crate::model::Project;
+use crate::model::HarnessHost;
 use crate::model::agent::Note;
 use crate::model::edit::Part;
 use crate::model::message::file::ThreadFile;
@@ -47,7 +47,7 @@ impl App {
         let Some((editing, editor)) = self.editing.take() else {
             return;
         };
-        let project = self.model.project().clone();
+        let host = self.model.selected_host().clone();
 
         match editing {
             Editing::Map(File { id, part, path }) => {
@@ -58,7 +58,7 @@ impl App {
                     Ok(true) => {
                         let thread = edit::changed(
                             self.env.clone(),
-                            project,
+                            host,
                             id,
                             folder,
                             part,
@@ -68,7 +68,7 @@ impl App {
                     }
                     Ok(false) => {}
                     Err(error) => {
-                        self.model.noted(&project.name, Note::Failed(error));
+                        self.model.noted(&host.name, Note::Failed(error));
                     }
                 }
             }
@@ -78,7 +78,7 @@ impl App {
                         self.reread_person();
                     }
                     Err(error) => {
-                        self.model.noted(&project.name, Note::Failed(error));
+                        self.model.noted(&host.name, Note::Failed(error));
                     }
                 }
             }
@@ -124,29 +124,29 @@ impl App {
 
     /// Opens `part` of the folder of the map `id` in the editor, as `launch` says. Beside Orda, a thread reads each
     /// change of the file. A part that no folder has gives a hint.
-    pub(super) fn open_editor(&mut self, project: Project, id: u64, part: Part) {
+    pub(super) fn open_editor(&mut self, host: HarnessHost, id: u64, part: Part) {
         let Some(folder) = self.folder(id).cloned() else {
             return;
         };
         let Some(editor) = self.env.editor.clone() else {
             self.model
-                .noted(&project.name, Note::Hint(edit::UNSET.to_owned()));
+                .noted(&host.name, Note::Hint(edit::UNSET.to_owned()));
             return;
         };
         let path = match edit::prepare(&self.env, &folder, &part) {
             Ok(Some(path)) => path,
             Ok(None) => {
-                self.model.noted(&project.name, Note::Hint(part.missing()));
+                self.model.noted(&host.name, Note::Hint(part.missing()));
                 return;
             }
             Err(error) => {
-                self.model.noted(&project.name, Note::Failed(error));
+                self.model.noted(&host.name, Note::Failed(error));
                 return;
             }
         };
         let file = File { id, part, path };
         let beside = self.launch(
-            &project.name,
+            &host.name,
             editor,
             folder.path.clone(),
             Editing::Map(file.clone()),
@@ -155,7 +155,7 @@ impl App {
         if beside && self.watched.insert(file.path.clone()) {
             let thread = edit::poll(
                 self.env.clone(),
-                project,
+                host,
                 Arc::downgrade(&folder),
                 file,
                 self.sender.clone(),
@@ -215,8 +215,8 @@ impl App {
         let Some(name) = self.model.person_note() else {
             return false;
         };
-        let project = self.model.project().name.clone();
-        let text = vault::read_optional(&self.env, &project, &name).map(Option::unwrap_or_default);
+        let host = self.model.selected_host().name.clone();
+        let text = vault::read_optional(&self.env, &host, &name).map(Option::unwrap_or_default);
         self.model.reread_person(text);
 
         true

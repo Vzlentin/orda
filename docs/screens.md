@@ -398,7 +398,7 @@ with
                                         
                                         
                                         
-…ed version: harness --project orda stop
+…alled version: harness --host orda stop
 ```
 
 ## New, a start that fails (100 columns)
@@ -421,7 +421,7 @@ with
                                                                                                     
                                                                                                     
                                                                                                     
- …stalled. Stop the host so it starts again with the installed version: harness --project orda stop 
+ … installed. Stop the host so it starts again with the installed version: harness --host orda stop 
 ```
 
 ## New, a script with a bad meta (100 columns)

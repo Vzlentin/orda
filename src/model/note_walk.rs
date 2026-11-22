@@ -171,7 +171,7 @@ impl Model {
 
     /// Gives the hint of the note `name` that the vault does not have.
     pub(super) fn no_note(&mut self, name: &str) {
-        let project = self.project().name.clone();
+        let project = self.selected_host().name.clone();
         self.noted(&project, Note::Hint(wiki::missing(name)));
     }
 
@@ -205,7 +205,7 @@ impl Model {
             Ok(text) => view.page.text = Some(NoteText::read(&text)),
             Err(error) => {
                 self.back_store();
-                let project = self.project().name.clone();
+                let project = self.selected_host().name.clone();
                 self.noted(&project, Note::Failed(error));
             }
         }

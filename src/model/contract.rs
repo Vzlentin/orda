@@ -179,7 +179,7 @@ impl Model {
     /// The envoy nodes of the watch of the tree, each with the slug of its parley: the parley that it serves, else the
     /// new parley that Orda started it on in the selected project. None with no watch of the tree.
     fn envoys(&self) -> impl Iterator<Item = (&ChildNode, &str)> {
-        let started = self.started_parleys.get(&self.project().name);
+        let started = self.started_parleys.get(&self.selected_host().name);
         self.host
             .watched()
             .into_iter()
@@ -200,7 +200,7 @@ impl Model {
             .entry(project.to_owned())
             .or_default()
             .insert(handle.to_owned(), slug.to_owned());
-        if project == self.project().name {
+        if project == self.selected_host().name {
             self.agents = self.home_agents();
         }
     }

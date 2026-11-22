@@ -195,7 +195,7 @@ impl Model {
         part: Part,
         read: Result<Option<Script>, String>,
     ) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
         let View::Preview(preview) = &mut self.view else {

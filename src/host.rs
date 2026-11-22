@@ -1,5 +1,5 @@
 //! The client of the socket of the harness host: `hello`, the requests, and the watch of the tree, as `client.ts` of
-//! harness speaks them, the text of a parley from `harness parley show`, and the start of the host when none listens.
+//! harness speaks them, the text of a parley from `projects parley show`, and the start of the host when none listens.
 //! The lines from the host are parsed with serde into typed values here.
 
 use std::fmt;
@@ -24,9 +24,9 @@ pub mod store;
 /// version.
 pub const VERSION: u64 = 44;
 
-/// The socket of the host of `project`: `<state>/harness/<project>/host.sock`.
-pub fn socket(env: &Env, project: &str) -> PathBuf {
-    env.state().join("harness").join(project).join("host.sock")
+/// The socket of the host `host`: `<state>/harness/<host>/host.sock`.
+pub fn socket(env: &Env, host: &str) -> PathBuf {
+    env.state().join("harness").join(host).join("host.sock")
 }
 
 /// An error of a connection or of a request.
@@ -102,11 +102,11 @@ pub struct Connection {
 }
 
 impl Connection {
-    /// A connection to the host of `project`, after a `hello` that it accepted. The `hello` is `external`, so a host of
+    /// A connection to the host `host`, after a `hello` that it accepted. The `hello` is `external`, so a host of
     /// another version accepts it too. A socket that does not exist or that nothing listens at gives `Absent`.
-    pub fn open(env: &Env, project: &str) -> Result<Connection, Error> {
+    pub fn open(env: &Env, host: &str) -> Result<Connection, Error> {
         let stream =
-            UnixStream::connect(socket(env, project)).map_err(|error| match error.kind() {
+            UnixStream::connect(socket(env, host)).map_err(|error| match error.kind() {
                 io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused => Error::Absent,
                 _ => failed(error),
             })?;
@@ -417,18 +417,18 @@ fn to(kind: &str, target: &Target) -> Value {
 }
 
 /// The view and the child of `target`, from a `watch` that closes after its reply.
-pub fn watch(env: &Env, project: &str, target: &Target) -> Result<Watched, Error> {
-    watch_target(env, project, target).map(|(_, watched)| watched)
+pub fn watch(env: &Env, host: &str, target: &Target) -> Result<Watched, Error> {
+    watch_target(env, host, target).map(|(_, watched)| watched)
 }
 
-/// Opens a connection to the host of `project`, and sends a `watch` of `target`. It gives the connection, whose events
+/// Opens a connection to the host `host`, and sends a `watch` of `target`. It gives the connection, whose events
 /// are `Changed` lines, and the reply.
 pub fn watch_target(
     env: &Env,
-    project: &str,
+    host: &str,
     target: &Target,
 ) -> Result<(Connection, Watched), Error> {
-    let mut connection = Connection::open(env, project)?;
+    let mut connection = Connection::open(env, host)?;
     let watched = connection.request(&to("watch", target))?;
 
     Ok((connection, watched))
@@ -442,18 +442,18 @@ struct Sent {
 
 /// Sends `message` to `target` as a follow-up, from an `input` that closes after its reply, and gives the verb of the
 /// reply, such as `Prompted`.
-pub fn input(env: &Env, project: &str, target: &Target, message: &str) -> Result<String, Error> {
+pub fn input(env: &Env, host: &str, target: &Target, message: &str) -> Result<String, Error> {
     let mut line = to("input", target);
     line["requestId"] = Value::from(env::unique());
     line["message"] = Value::from(message);
     line["followUp"] = Value::from(true);
 
-    Connection::open(env, project)?
+    Connection::open(env, host)?
         .request::<Sent>(&line)
         .map(|sent| sent.verb)
 }
 
-/// The project agent as the caller of a spawn: the ID of its conversation, and its model.
+/// The host agent as the caller of a spawn: the ID of its conversation, and its model.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Caller {
     pub id: String,
@@ -462,10 +462,10 @@ pub struct Caller {
     pub thinking: String,
 }
 
-/// The project agent of `project` as a caller, from a `watch` of the handle `agent` that closes after its reply: no
+/// The host agent of `host` as a caller, from a `watch` of the handle `agent` that closes after its reply: no
 /// other request gives the ID of its conversation and its model.
-pub fn project_agent(env: &Env, project: &str) -> Result<Caller, Error> {
-    let Watched { view, child } = watch(env, project, &Target::Handle(PROJECT_AGENT.to_owned()))?;
+pub fn host_agent(env: &Env, host: &str) -> Result<Caller, Error> {
+    let Watched { view, child } = watch(env, host, &Target::Handle(HOST_AGENT.to_owned()))?;
 
     Ok(Caller {
         id: view.conversation.id.text(),
@@ -498,7 +498,7 @@ pub struct Spawn<'a> {
 /// answers to the caller.
 pub fn spawn(
     env: &Env,
-    project: &str,
+    host: &str,
     caller: &Caller,
     engine: &Engine,
     spawn: &Spawn,
@@ -523,16 +523,16 @@ pub fn spawn(
         line["serves"] = json!(serves);
     }
 
-    Connection::open(env, project)?.request(&line)
+    Connection::open(env, host)?.request(&line)
 }
 
 /// Stops `target` as `caller`, from a `stop` that closes after its reply. A child stops with the children that it
 /// spawned. The caller `cli` stops any child, and aborts the turn of a conversation that is no child.
-pub fn stop(env: &Env, project: &str, caller: &str, target: &Target) -> Result<(), Error> {
+pub fn stop(env: &Env, host: &str, caller: &str, target: &Target) -> Result<(), Error> {
     let mut line = to("stop", target);
     line["caller"] = json!(caller);
 
-    Connection::open(env, project)?
+    Connection::open(env, host)?
         .request::<IgnoredAny>(&line)
         .map(|_| ())
 }
@@ -632,10 +632,10 @@ pub enum Kind {
     Run,
 }
 
-/// The ID of the node of the project agent.
-pub const PROJECT_AGENT: &str = "agent";
+/// The ID of the node of the host agent.
+pub const HOST_AGENT: &str = "agent";
 
-/// A node of the tree of a project.
+/// A node of the tree of a host.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Node {
     pub id: String,
@@ -746,10 +746,10 @@ impl Tree {
     }
 }
 
-/// Opens a connection to the host of `project`, and sends `watch-tree`. It gives the connection, whose events are
+/// Opens a connection to the host `host`, and sends `watch-tree`. It gives the connection, whose events are
 /// `TreeEvent`s, and the tree of the reply.
-pub fn watch_tree(env: &Env, project: &str) -> Result<(Connection, Tree), Error> {
-    let mut connection = Connection::open(env, project)?;
+pub fn watch_tree(env: &Env, host: &str) -> Result<(Connection, Tree), Error> {
+    let mut connection = Connection::open(env, host)?;
     let reply: TreeReply = connection.request(&json!({ "type": "watch-tree" }))?;
 
     Ok((connection, Tree(reply.nodes)))
@@ -761,19 +761,18 @@ pub const CALLER: &str = "orda";
 /// The caller of the stops of agents that the user asks for: the host lets it stop any agent.
 pub const CLI: &str = "cli";
 
-/// Opens a connection to the host of `project`, and sends `watch-project`. It gives the connection, whose events are
+/// Opens a connection to the host `host`, and sends `watch-project`. It gives the connection, whose events are
 /// `project::Event`s, and the store of the reply.
-pub fn watch_project(env: &Env, project: &str) -> Result<(Connection, Store), Error> {
-    let mut connection = Connection::open(env, project)?;
+pub fn watch_project(env: &Env, host: &str) -> Result<(Connection, Store), Error> {
+    let mut connection = Connection::open(env, host)?;
     let store = connection.request(&json!({ "type": "watch-project" }))?;
 
     Ok((connection, store))
 }
 
 /// The thread `id` and its messages, from a `thread read` that closes after its reply.
-pub fn read_thread(env: &Env, project: &str, id: u64) -> Result<ThreadMessages, Error> {
-    Connection::open(env, project)?
-        .request(&json!({ "type": "thread", "action": "read", "id": id }))
+pub fn read_thread(env: &Env, host: &str, id: u64) -> Result<ThreadMessages, Error> {
+    Connection::open(env, host)?.request(&json!({ "type": "thread", "action": "read", "id": id }))
 }
 
 /// An ask on the wire: by its ID, or by its number `n` in the parley `slug`.
@@ -826,10 +825,10 @@ impl AskAnswer {
 }
 
 /// Writes `answers` of the user in one write, from an `ask answer` that closes after its reply, and gives the write.
-pub fn answer_asks(env: &Env, project: &str, answers: &[AskAnswer]) -> Result<AskWrite, Error> {
+pub fn answer_asks(env: &Env, host: &str, answers: &[AskAnswer]) -> Result<AskWrite, Error> {
     let answers: Vec<Value> = answers.iter().map(AskAnswer::line).collect();
 
-    Connection::open(env, project)?.request(&json!({
+    Connection::open(env, host)?.request(&json!({
         "type": "ask",
         "action": "answer",
         "caller": CALLER,
@@ -840,13 +839,8 @@ pub fn answer_asks(env: &Env, project: &str, answers: &[AskAnswer]) -> Result<As
 
 /// Makes `caller` the asker of the open asks of the parley `slug`, from a `parley take` that closes after its reply, and
 /// gives the parley and its asks.
-pub fn take_parley(
-    env: &Env,
-    project: &str,
-    caller: &str,
-    slug: &str,
-) -> Result<ParleyAsks, Error> {
-    Connection::open(env, project)?.request(&json!({
+pub fn take_parley(env: &Env, host: &str, caller: &str, slug: &str) -> Result<ParleyAsks, Error> {
+    Connection::open(env, host)?.request(&json!({
         "type": "parley",
         "action": "take",
         "caller": caller,
@@ -854,22 +848,23 @@ pub fn take_parley(
     }))
 }
 
-/// The text of the parley `slug` in Markdown, from `<harness> --project <project> parley show <slug>`.
-pub fn parley_show(env: &Env, project: &str, slug: &str) -> Result<String, String> {
-    env::run_harness(env, &["--project", project, "parley", "show", slug])
-        .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
+/// The text of the parley `slug` in Markdown, from `<projects> --host <host> parley show <slug>`.
+pub fn parley_show(env: &Env, host: &str, slug: &str) -> Result<String, String> {
+    env::run_program(
+        env,
+        &env.projects,
+        "projects",
+        &["--host", host, "parley", "show", slug],
+    )
+    .map(|stdout| String::from_utf8_lossy(&stdout).into_owned())
 }
 
-/// Sends a request to the host of `project` with `send`, and sends it again after a start of the host when no host
+/// Sends a request to the host `host` with `send`, and sends it again after a start of the host when no host
 /// listens.
-pub fn hosted<T>(
-    env: &Env,
-    project: &str,
-    send: impl Fn() -> Result<T, Error>,
-) -> Result<T, String> {
+pub fn hosted<T>(env: &Env, host: &str, send: impl Fn() -> Result<T, Error>) -> Result<T, String> {
     match send() {
         Err(Error::Absent) => {
-            launch_host(env, project)?;
+            launch_host(env, host)?;
             send()
         }
         sent => sent,
@@ -877,7 +872,13 @@ pub fn hosted<T>(
     .map_err(|error| error.to_string())
 }
 
-/// Starts the host of `project` with `<harness> --project <project> tree --json`, which starts it when none runs.
-fn launch_host(env: &Env, project: &str) -> Result<(), String> {
-    env::run_harness(env, &["--project", project, "tree", "--json"]).map(|_| ())
+/// Starts the host `host` with `<harness> --host <host> tree --json`, which starts it when none runs.
+fn launch_host(env: &Env, host: &str) -> Result<(), String> {
+    env::run_program(
+        env,
+        &env.harness,
+        "harness",
+        &["--host", host, "tree", "--json"],
+    )
+    .map(|_| ())
 }

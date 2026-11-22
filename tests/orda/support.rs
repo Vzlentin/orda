@@ -18,7 +18,7 @@ use orda::day::{Clock, Zone};
 use orda::env::{Env, Program, System};
 use orda::model::knowledge::{Knowledge, Section};
 use orda::model::preview::Script;
-use orda::model::{HomeKey, Model, Open, Project, State, Status, Turn, View};
+use orda::model::{HarnessHost, HomeKey, Model, Open, State, Status, Turn, View};
 use orda::project::Store;
 use orda::vault;
 use orda::views;
@@ -164,13 +164,13 @@ impl Sandbox {
         }
     }
 
-    /// The environment of a process in `cwd`, with no `HARNESS_PROJECT`, and a `workflows` command that prints `[]`.
+    /// The environment of a process in `cwd`, with no `HARNESS_HOST`, and a `workflows` command that prints `[]`.
     pub fn env(&self, cwd: &Path) -> Env {
         Env {
             home: self.home.clone(),
             config_home: Some(self.config.clone()),
             state_home: Some(self.state.clone()),
-            harness_project: None,
+            harness_host: None,
             cwd: cwd.to_owned(),
             workflows: Program {
                 name: "sh".to_owned(),
@@ -178,6 +178,10 @@ impl Sandbox {
             },
             harness: Program {
                 name: "harness".to_owned(),
+                args: Vec::new(),
+            },
+            projects: Program {
+                name: "projects".to_owned(),
                 args: Vec::new(),
             },
             hc_terminal: None,
@@ -209,7 +213,7 @@ impl Sandbox {
         }
     }
 
-    /// The lines that the fake `workflows` command logged, one for each call: the directory, `HARNESS_PROJECT`,
+    /// The lines that the fake `workflows` command logged, one for each call: the directory, `HARNESS_HOST`,
     /// `XDG_STATE_HOME`, `XDG_CONFIG_HOME` and the arguments.
     pub fn log(&self) -> Vec<String> {
         fs::read_to_string(self.home.join("workflows.log"))
@@ -227,22 +231,22 @@ impl Sandbox {
             .collect()
     }
 
-    /// The project `orda` of the fixtures of `home`, a Git repository on `main`: `ship/add-the-todo-verbs` has a
+    /// The host `orda` of the fixtures of `home`, a Git repository on `main`: `ship/add-the-todo-verbs` has a
     /// commit that `main` does not have, and `ship/rename-the-todo-states`, the branch of the run `...05`, is merged
     /// into `main`.
-    pub fn home_project(&self) -> PathBuf {
+    pub fn home_host(&self) -> PathBuf {
         let repo = self.dir("orda");
         self.repo(&repo, "main");
         self.git(&repo, &["branch", "ship/rename-the-todo-states"]);
         self.git(&repo, &["switch", "-q", "-c", "ship/add-the-todo-verbs"]);
         self.commit(&repo, "add the todo verbs");
         self.git(&repo, &["switch", "-q", "main"]);
-        self.write_projects(&serde_json::json!({ "orda": repo }).to_string());
+        self.write_hosts(&serde_json::json!({ "orda": repo }).to_string());
         repo
     }
 
-    /// Writes `projects.json` under `XDG_CONFIG_HOME`, and gives its path.
-    pub fn write_projects(&self, text: &str) -> PathBuf {
+    /// Writes `hosts.json` under `XDG_CONFIG_HOME`, and gives its path.
+    pub fn write_hosts(&self, text: &str) -> PathBuf {
         write(&self.config, text)
     }
 
@@ -296,12 +300,12 @@ impl Sandbox {
         );
     }
 
-    /// The `orda` binary in `cwd`, with the directories of the sandbox, and no `HARNESS_PROJECT` and no hc terminal.
+    /// The `orda` binary in `cwd`, with the directories of the sandbox, and no `HARNESS_HOST` and no hc terminal.
     pub fn orda(&self, cwd: &Path) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_orda"));
         command
             .current_dir(cwd)
-            .env_remove("HARNESS_PROJECT")
+            .env_remove("HARNESS_HOST")
             .env_remove("HC_TERMINAL_ID")
             .env("HOME", &self.home)
             .env("XDG_CONFIG_HOME", &self.config)
@@ -323,6 +327,22 @@ pub fn safe_path() -> OsString {
         .chain(std::env::split_paths(&path));
 
     std::env::join_paths(dirs).unwrap()
+}
+
+/// `env` with the fake `projects` of the fixtures, which logs to `$HOME/harness.log`, and a `harness` that fails with
+/// no log and no stderr, so that a call that goes to `harness` in place of `projects` fails the test.
+pub fn fake_projects(env: Env) -> Env {
+    Env {
+        projects: Program {
+            name: "sh".to_owned(),
+            args: vec![fixture("bin/harness").display().to_string()],
+        },
+        harness: Program {
+            name: "sh".to_owned(),
+            args: vec!["-c".to_owned(), "exit 3".to_owned()],
+        },
+        ..env
+    }
 }
 
 /// `env` in the hc terminal `t1`, with the fake `hc` first on its `PATH`, then `safe_path`.
@@ -366,9 +386,9 @@ pub fn fake_calls(sandbox: &Sandbox, app: &mut App, name: &str, count: usize) ->
     )
 }
 
-/// Writes `harness/projects.json` in the configuration directory `config`, and gives its path.
+/// Writes `harness/hosts.json` in the configuration directory `config`, and gives its path.
 pub fn write(config: &Path, text: &str) -> PathBuf {
-    let path = config.join("harness").join("projects.json");
+    let path = config.join("harness").join("hosts.json");
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(&path, text).unwrap();
     path
@@ -608,7 +628,7 @@ pub fn start(sandbox: &Sandbox) -> App {
 pub fn start_on(sandbox: &Sandbox, path: Option<OsString>) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    sandbox.write_hosts(&json!({ "orda": repo }).to_string());
     let env = sandbox.env(&repo);
     let env = Env {
         path: path.or_else(|| env.path.clone()),
@@ -623,7 +643,7 @@ pub fn start_on(sandbox: &Sandbox, path: Option<OsString>) -> App {
 pub fn knowledge_app_with(sandbox: &Sandbox, fixtures: PathBuf) -> (Host, App) {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    sandbox.write_hosts(&json!({ "orda": repo }).to_string());
     let host = Host::serve(sandbox, "orda", &fixtures);
     let mut app = App::start(sandbox.env(&repo), None).unwrap();
 
@@ -729,13 +749,13 @@ pub fn shift_tab(app: &mut App) -> Flow {
     )))
 }
 
-/// A model of the projects `orda` and `other` on `orda`, with the store of the fixtures of `knowledge`.
+/// A model of the hosts `orda` and `other` on `orda`, with the store of the fixtures of `knowledge`.
 pub fn knowledge_model() -> Model {
-    let projects = ["orda", "other"].map(|name| Project {
+    let hosts = ["orda", "other"].map(|name| HarnessHost {
         name: name.to_owned(),
         dir: PathBuf::from("/tmp").join(name),
     });
-    let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0), NOW);
+    let mut model = Model::new(hosts.to_vec(), 0, None, Zone::Fixed(0), NOW);
     model.set_store(Link::Watched(knowledge_store()));
     model
 }

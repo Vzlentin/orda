@@ -5,7 +5,7 @@ use orda::day::Zone;
 use orda::model::agent::Note;
 use orda::model::land::Landing;
 use orda::model::map::Move;
-use orda::model::{HomeKey, HomeLine, Mode, Model, Place, Project, Run, Runs, State};
+use orda::model::{HarnessHost, HomeKey, HomeLine, Mode, Model, Place, Run, Runs, State};
 use ratatui::crossterm::event::KeyCode;
 
 use crate::contract::{BUILT_RUN, start_built};
@@ -119,7 +119,7 @@ fn a_run_at_not_on_main_with_no_branch_has_no_land() {
         branch: branch.map(String::from),
     };
     let landable = |run: Run| {
-        let project = Project {
+        let project = HarnessHost {
             name: "orda".to_owned(),
             dir: "/orda".into(),
         };

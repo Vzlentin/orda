@@ -5,7 +5,7 @@ use orda::model::agent::{Answer, Leaf};
 use orda::model::map::{
     self, Below, Child, Level, Phase, Resume, Session, Source, Stage, Took, Tree,
 };
-use orda::model::{Mark, Project, RunResult, Score, State, Status};
+use orda::model::{HarnessHost, Mark, RunResult, Score, State, Status};
 use orda::runs;
 use orda::workflows::Time;
 
@@ -15,7 +15,7 @@ use crate::support::{Sandbox, copy, fixture, replace, status};
 fn read(dir: &str, id: &str) -> Tree {
     let sandbox = Sandbox::new();
     let env = sandbox.fake(&sandbox.home, &fixture(dir));
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: sandbox.dir("orda"),
     };
@@ -408,7 +408,7 @@ fn an_agent_with_no_session_call_has_the_role_of_its_conversation() {
         r#"{"kind":"sh","phase":"split","#,
     );
     let env = sandbox.fake(&sandbox.home, &fixtures);
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: sandbox.dir("orda"),
     };
@@ -433,7 +433,7 @@ fn a_step_at_work_has_the_time_since_the_first_start_of_its_agents_and_an_agent_
         r###"{"kind":"agent","depth":1,"mark":"◉","text":"## Vocabulary","phase":"judge","asks":1,"conversation":5094,"startedAt":"2026-11-09T09:58:05.574Z","facts":"1 ask"},{"kind":"agent","depth":1,"mark":"✓","text":"Check","phase":"judge","asks":1,"conversation":5095,"startedAt":"2026-11-09T09:58:40.000Z","facts":"1 ask  20s","endedAt":"2026-11-09T09:59:00.000Z"}"###,
     );
     let env = sandbox.fake(&sandbox.home, &fixtures);
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: sandbox.dir("orda"),
     };
@@ -556,7 +556,7 @@ fn an_agent_has_the_model_of_its_agent_row_else_none() {
         r#""phase":"split","model":{"provider":"anthropic","model":"claude-opus-4-5","thinking":"high"},"asks":1,"conversation":253,"#,
     );
     let env = sandbox.fake(&sandbox.home, &fixtures);
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: sandbox.dir("orda"),
     };
@@ -632,7 +632,7 @@ fn r_does_not_resume_a_ship_that_ended_done_after_a_resume() {
         r#""state":"running""#,
     );
     let env = sandbox.fake(&sandbox.home, &fixtures);
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: sandbox.dir("orda"),
     };
@@ -668,7 +668,7 @@ fn the_time_of_a_box_at_work_keeps_the_first_start_of_its_agents_after_a_resume(
     );
     replace(&show, r#","endedAt":"2026-11-16T17:53:24.812Z""#, "");
     let env = sandbox.fake(&sandbox.home, &fixtures);
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: sandbox.dir("orda"),
     };

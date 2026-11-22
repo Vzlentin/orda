@@ -16,7 +16,7 @@ const MORE: &str = "\nWrite the note of the land in the vault, under decisions."
 
 /// The app on the project `orda` of the fixtures `fixtures`, with no host and its first read taken.
 fn start_on(sandbox: &Sandbox, fixtures: &str) -> App {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, &fixture(fixtures)), None).unwrap();
 
     assert!(app.receive(READ));

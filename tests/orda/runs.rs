@@ -2,13 +2,15 @@ use std::fs;
 use std::path::PathBuf;
 
 use orda::model::ask::Ask;
-use orda::model::{Ended, HomeLine, Mark, Place, Project, Run, RunResult, Score, State, Status};
+use orda::model::{
+    Ended, HarnessHost, HomeLine, Mark, Place, Run, RunResult, Score, State, Status,
+};
 use orda::runs;
 
 use crate::support::{Sandbox, copy, finished_calls, fixture, replace, status};
 
-fn orda(dir: PathBuf) -> Project {
-    Project {
+fn orda(dir: PathBuf) -> HarnessHost {
+    HarnessHost {
         name: "orda".to_owned(),
         dir,
     }
@@ -60,7 +62,7 @@ fn ended_ids(runs: &[Ended]) -> Vec<&str> {
 #[test]
 fn reads_the_runs_of_home() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let env = sandbox.fake(&repo, &fixture("home"));
 
     let runs = runs::read(&env, &orda(repo)).unwrap();
@@ -111,7 +113,7 @@ fn reads_the_runs_of_home() {
 #[test]
 fn reads_the_runs_that_ended_the_newest_first() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let env = sandbox.fake(&repo, &fixture("home"));
 
     let runs = runs::read(&env, &orda(repo)).unwrap();
@@ -173,7 +175,7 @@ fn reads_the_runs_that_ended_the_newest_first() {
 #[test]
 fn sorts_the_runs_that_ended_by_run_id() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "home");
     let env = sandbox.fake(&repo, &fixtures);
     replace(
@@ -198,7 +200,7 @@ fn sorts_the_runs_that_ended_by_run_id() {
 #[test]
 fn a_read_of_the_runs_runs_only_workflows_list() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let env = sandbox.fake(&repo, &fixture("home"));
     let project = orda(repo);
 
@@ -217,7 +219,7 @@ fn a_read_of_the_runs_runs_only_workflows_list() {
 #[test]
 fn the_place_of_a_run_comes_from_its_question_its_sweep_and_its_score() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "home");
     let env = sandbox.fake(&repo, &fixtures);
     let list = fixtures.join("list.json");
@@ -281,7 +283,7 @@ fn a_run_that_ended_is_on_home_only_when_it_has_a_repository_and_no_sweep() {
 #[test]
 fn a_read_of_the_runs_runs_no_git_command() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "home");
     let env = sandbox.fake(&repo, &fixtures);
     let log = sandbox.home.join("git.log");

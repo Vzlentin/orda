@@ -266,7 +266,7 @@ impl Model {
         target: &Target,
         seen: Result<Option<Seen>, String>,
     ) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
         let View::Agent(agent) = &mut self.view else {
@@ -297,7 +297,7 @@ impl Model {
 
     /// Takes a note of `project`, and gives whether it took it.
     pub fn noted(&mut self, project: &str, note: Note) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
         self.note = Some(note);

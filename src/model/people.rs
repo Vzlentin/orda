@@ -125,7 +125,7 @@ impl Model {
             Err(error) => {
                 if view.page.text.is_none() {
                     self.back_store();
-                    let project = self.project().name.clone();
+                    let project = self.selected_host().name.clone();
                     self.noted(&project, Note::Failed(error));
                 }
             }

@@ -69,7 +69,7 @@ fn trimmed(app: &App) -> Vec<String> {
 pub(crate) fn people_app(sandbox: &Sandbox, env: impl FnOnce(Env) -> Env) -> (Host, App) {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    sandbox.write_hosts(&json!({ "orda": repo }).to_string());
     let host = Host::serve(sandbox, "orda", &fixtures_from(sandbox, "knowledge"));
     copy_tree(&fixture("vault"), &vault_dir(sandbox));
     let mut app = App::start(env(sandbox.env(&repo)), None).unwrap();

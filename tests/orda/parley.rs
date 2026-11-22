@@ -14,7 +14,8 @@ use orda::model::new::{Section, With};
 use orda::model::parley::{ParleyState, Said, Sent, Took, ViewSize, ViewStage};
 use orda::model::reply::{Recipient, Submit};
 use orda::model::{
-    AgentState, ChildNode, HomeKey, HomeLine, Host as Tree, Mark, Model, Project, Runs, View, Watch,
+    AgentState, ChildNode, HarnessHost, HomeKey, HomeLine, Host as Tree, Mark, Model, Runs, View,
+    Watch,
 };
 use orda::project::Store;
 use orda::watch::Link;
@@ -1107,7 +1108,7 @@ fn parley_tree() -> Tree {
 /// The model of the project `orda` in the parley view of the envoy `c0ffee02`, with the store of the fixtures of
 /// `host`, on its question 3.
 fn asked() -> Model {
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: "/orda".into(),
     };
@@ -1634,7 +1635,7 @@ fn the_keys_of_the_read_back_and_enter_writes_ok() {
     assert_eq!(app.model().draft(), None);
 
     // `t` opens an empty draft, where `A`, `?` and a digit type, send nothing and keep the project.
-    let project = app.model().project().clone();
+    let project = app.model().selected_host().clone();
     press(&mut app, KeyCode::Char('t'));
     let draft = app.model().draft().unwrap();
     assert_eq!(
@@ -1646,7 +1647,7 @@ fn the_keys_of_the_read_back_and_enter_writes_ok() {
         &[KeyCode::Char('A'), KeyCode::Char('?'), KeyCode::Char('1')],
     );
     assert_eq!(app.model().draft().unwrap().text, "A?1");
-    assert_eq!(*app.model().project(), project);
+    assert_eq!(*app.model().selected_host(), project);
     assert!(matches!(app.model().view(), View::Parley(_)));
     press(&mut app, KeyCode::Esc);
     assert!(host.requests_of("input", &mut app, 0).is_empty());
@@ -2134,7 +2135,7 @@ fn a_wrapped_line_of_a_view_starts_at_the_column_of_its_first_line() {
 
 #[test]
 fn home_shows_a_parley_that_reads_its_terms_back() {
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: "/orda".into(),
     };

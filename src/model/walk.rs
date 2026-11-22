@@ -448,7 +448,7 @@ impl Model {
     /// shows, or is under the agent view or the log view, and reads, and gives whether it took it. A new read of a map keeps its cursors,
     /// and a new read that fails keeps the map. A read of a run that ended is the last.
     pub fn opened(&mut self, project: &str, id: &str, tree: Result<Tree, String>) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
         let Some(map) = self.followed() else {

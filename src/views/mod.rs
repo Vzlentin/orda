@@ -425,7 +425,7 @@ fn orda(model: &Model, wide: bool) -> Line<'static> {
     let mut top = vec![
         Span::styled("Orda", Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
         Span::raw(if wide { "  " } else { " " }),
-        Span::styled(format!(" {} ", model.project().name), SELECTED),
+        Span::styled(format!(" {} ", model.selected_host().name), SELECTED),
     ];
 
     if let Some(branch) = model.branch() {

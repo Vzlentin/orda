@@ -3,14 +3,14 @@ use std::path::{Path, PathBuf};
 
 use orda::env::{Env, Program};
 use orda::model::agent::Answer;
-use orda::model::{self, Label, Mark, Project, RunResult, Score, State, Status};
+use orda::model::{self, HarnessHost, Label, Mark, RunResult, Score, State, Status};
 use orda::runs;
 use orda::workflows::{self, Call, CallEnd, Entry, Kind, Listed, ListedRun, Swept, Time};
 
 use crate::support::{Sandbox, fixture, status};
 
-fn project(name: &str, dir: &Path) -> Project {
-    Project {
+fn project(name: &str, dir: &Path) -> HarnessHost {
+    HarnessHost {
         name: name.to_owned(),
         dir: dir.to_owned(),
     }

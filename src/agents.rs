@@ -1,5 +1,5 @@
 //! The agents of home: the lines of khan, each with the work item of its conversation and the labels of its node, and the other agent nodes under
-//! the project agent, with the parley of the label of each, from the watch of the tree of the host; the count of its live agents; the read of the runs that a
+//! the host agent, with the parley of the label of each, from the watch of the tree of the host; the count of its live agents; the read of the runs that a
 //! change of a run node asks for; and the thread that watches the tree, so that the watch blocks no key and no draw.
 
 use std::collections::HashMap;
@@ -8,7 +8,7 @@ use std::sync::mpsc::Sender;
 
 use crate::env::Env;
 use crate::host::{
-    self, Connection, Entry, Error, Kind, Node, PROJECT_AGENT, TodoState, Tree, TreeEvent, View,
+    self, Connection, Entry, Error, HOST_AGENT, Kind, Node, TodoState, Tree, TreeEvent, View,
 };
 use crate::model::agent::Target;
 use crate::model::{Agent, AgentPlace, AgentState, ChildNode, Host, Label, Role, Watch};
@@ -117,15 +117,15 @@ fn first_user(view: &View) -> Option<&Entry> {
 }
 
 /// The number of live agents of `nodes`: the agent nodes that are busy in any place of the tree, or idle as a child of
-/// the project agent, but the project agent, which the host keeps for as long as it runs. A node in an unknown state
+/// the host agent, but the host agent, which the host keeps for as long as it runs. A node in an unknown state
 /// reads idle.
 pub fn live(nodes: &[Node]) -> usize {
     nodes
         .iter()
-        .filter(|node| node.id != PROJECT_AGENT)
+        .filter(|node| node.id != HOST_AGENT)
         .filter(|node| match state(node) {
             Some(AgentState::Busy) => true,
-            Some(AgentState::Idle) => under_project_agent(node),
+            Some(AgentState::Idle) => under_host_agent(node),
             _ => false,
         })
         .count()
@@ -140,14 +140,14 @@ fn task(text: &str) -> Option<String> {
         .map(|line| line.trim().to_owned())
 }
 
-/// Whether `node` is a direct child of the project agent.
-fn under_project_agent(node: &Node) -> bool {
-    node.parent.as_deref() == Some(PROJECT_AGENT)
+/// Whether `node` is a direct child of the host agent.
+fn under_host_agent(node: &Node) -> bool {
+    node.parent.as_deref() == Some(HOST_AGENT)
 }
 
-/// Whether `node` is khan under the project agent.
+/// Whether `node` is khan under the host agent.
 fn is_khan(node: &Node) -> bool {
-    under_project_agent(node) && node.name == KHAN
+    under_host_agent(node) && node.name == KHAN
 }
 
 /// The slug of the parley of the first label `parley:<slug>` of `node`.
@@ -168,13 +168,13 @@ pub fn lines(tree: &Tree, tasks: &HashMap<String, Work>) -> Vec<Agent> {
         .collect()
 }
 
-/// Every agent node under the project agent of `tree` but khan, in any state, each with the slug of the parley that it
+/// Every agent node under the host agent of `tree` but khan, in any state, each with the slug of the parley that it
 /// serves, none when it serves another thing, its state and its todos. The model finds the envoys among them, and the
 /// parley of a node that serves its spawner.
 pub fn children(tree: &Tree) -> Vec<ChildNode> {
     tree.nodes()
         .iter()
-        .filter(|node| under_project_agent(node) && !is_khan(node))
+        .filter(|node| under_host_agent(node) && !is_khan(node))
         .filter(|node| matches!(node.kind, Kind::Agent { .. }))
         .map(|node| ChildNode {
             id: node.id.clone(),

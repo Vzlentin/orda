@@ -9,7 +9,7 @@ use orda::model::agent::Note;
 use orda::model::map::Move;
 use orda::model::new::{self, Begun, Item, Khan, Row, Section, Start, With};
 use orda::model::parley::ParleyState;
-use orda::model::{AgentState, HomeLine, Model, Open, Project, Runs, Turn, View};
+use orda::model::{AgentState, HarnessHost, HomeLine, Model, Open, Runs, Turn, View};
 use orda::project::Store;
 use orda::views;
 use orda::watch::Link;
@@ -32,7 +32,7 @@ const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
 /// The typed work item of the new screen of `docs/screens.md`.
 const TYPED: &str = "Decide the levels and shades of the map";
 
-/// The fixtures of the host with a tree of the project agent and an ended envoy of the parley `fix-the-map`, and a
+/// The fixtures of the host with a tree of the host agent and an ended envoy of the parley `fix-the-map`, and a
 /// store with the open parley `levels-and-shades` of the fixtures of `host` and the contract
 /// `orda-agents-a-todo-and-a-view` of the fixtures of `preview`. The store has four open work items: two in the inbox,
 /// one that an agent builds, and the item of the contract, which is ready.
@@ -85,7 +85,7 @@ fn fixtures(sandbox: &Sandbox) -> PathBuf {
 fn start_on(sandbox: &Sandbox, outline: Option<&Path>) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    sandbox.write_hosts(&json!({ "orda": repo }).to_string());
     let env = match outline {
         Some(fixtures) => sandbox.fake(&repo, fixtures),
         None => sandbox.env(&repo),
@@ -158,7 +158,7 @@ fn spawned(host: &Host, app: &mut App) -> Value {
     )
 }
 
-/// Checks the fields of `spawn` that come from the project agent and the project, and that its prompt is each prompt
+/// Checks the fields of `spawn` that come from the host agent and the project, and that its prompt is each prompt
 /// file of `prompts`, in order, in a `<file>` block, then `Task:` and `item`.
 fn check_spawn(spawn: &Value, sandbox: &Sandbox, name: &str, prompts: &[&str], item: &str) {
     let mut files = String::new();
@@ -747,7 +747,7 @@ fn the_saved_table_wins_over_the_user_table_field_by_field() {
 }
 
 #[test]
-fn a_table_thinking_level_with_no_table_model_keeps_the_model_of_the_project_agent() {
+fn a_table_thinking_level_with_no_table_model_keeps_the_model_of_the_host_agent() {
     let sandbox = Sandbox::new();
     write_user_table(&sandbox, &json!({ "khan": { "thinking": "low" } }));
     let (host, mut app) = open(&sandbox);
@@ -810,7 +810,7 @@ fn with_no_host_enter_starts_the_host_with_harness_tree() {
 
     assert_eq!(
         fake_calls(&sandbox, &mut app, "harness", 1),
-        [["--project", "orda", "tree", "--json"]]
+        [["--host", "orda", "tree", "--json"]]
     );
     let host = Host::serve(&sandbox, "orda", &fixtures(&sandbox));
 
@@ -852,7 +852,7 @@ fn a_long_start_error_shows_its_end_on_the_key_line() {
     fs::write(
         sandbox.home.join("harness.fail"),
         "The harness host of orda runs version 0.5.0, but version 0.6.1 is installed.\n\
-         Stop the host so it starts again with the installed version: harness --project orda stop\n",
+         Stop the host so it starts again with the installed version: harness --host orda stop\n",
     )
     .unwrap();
     press(&mut app, KeyCode::Char('n'));
@@ -873,15 +873,15 @@ fn a_long_start_error_shows_its_end_on_the_key_line() {
     draw(&mut wide, &app);
     assert_eq!(
         rows(&wide)[12],
-        " …ess host of orda runs version 0.5.0, but version 0.6.1 is installed. \
-         Stop the host so it starts again with the installed version: harness --project orda stop "
+        " …arness host of orda runs version 0.5.0, but version 0.6.1 is installed. \
+         Stop the host so it starts again with the installed version: harness --host orda stop "
     );
     assert_eq!(wide.backend().buffer()[(1, 12)].fg, ERROR);
 }
 
 /// A model on the project `orda` with an empty read and no store.
 fn bare() -> Model {
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
     };

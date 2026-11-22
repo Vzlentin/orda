@@ -13,7 +13,7 @@ use crate::env::{self, Env};
 use crate::host::Todo;
 use crate::model::agent::Answer;
 use crate::model::preview::Script;
-use crate::model::{Label, Mark, Project, State, Status};
+use crate::model::{HarnessHost, Label, Mark, State, Status};
 
 /// A run of `workflows list --json`: a run with a task, or a run directory whose run has no task.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -401,14 +401,14 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// The root runs of `project`, the newest first.
-pub fn list(env: &Env, project: &Project) -> Result<Vec<Listed>, Error> {
-    run(env, project, &["list", "--json"])
+/// The root runs of `host`, the newest first.
+pub fn list(env: &Env, host: &HarnessHost) -> Result<Vec<Listed>, Error> {
+    run(env, host, &["list", "--json"])
 }
 
 /// The run `id`, with its todos, its calls and its agents.
-pub fn detail(env: &Env, project: &Project, id: &str) -> Result<Detail, Error> {
-    let mut detail: Detail = run(env, project, &["show", id, "--json"])?;
+pub fn detail(env: &Env, host: &HarnessHost, id: &str) -> Result<Detail, Error> {
+    let mut detail: Detail = run(env, host, &["show", id, "--json"])?;
 
     if detail.step_names.len() != detail.steps.len() {
         detail.step_names.clear();
@@ -419,8 +419,8 @@ pub fn detail(env: &Env, project: &Project, id: &str) -> Result<Detail, Error> {
 
 /// The lines of `workflows log <id> <name>`: the log of a step (`s<n>` or `<child>/s<n>`) or of a call of the run `id`,
 /// as plain text.
-pub fn log(env: &Env, project: &Project, id: &str, name: &str) -> Result<Vec<String>, Error> {
-    let stdout = output(env, project, &project.dir, &["log", id, name])?;
+pub fn log(env: &Env, host: &HarnessHost, id: &str, name: &str) -> Result<Vec<String>, Error> {
+    let stdout = output(env, host, &host.dir, &["log", id, name])?;
 
     Ok(String::from_utf8_lossy(&stdout)
         .lines()
@@ -429,38 +429,38 @@ pub fn log(env: &Env, project: &Project, id: &str, name: &str) -> Result<Vec<Str
 }
 
 /// Resumes the run `id` in the background, with the answer `answer` when it waits. Its output, plain text, is not read.
-pub fn resume(env: &Env, project: &Project, id: &str, answer: Option<&str>) -> Result<(), Error> {
+pub fn resume(env: &Env, host: &HarnessHost, id: &str, answer: Option<&str>) -> Result<(), Error> {
     let answer = answer.map(|answer| format!("--answer={answer}"));
     let mut args = vec!["resume", id];
     args.extend(answer.as_deref());
     args.push("--background");
 
-    output(env, project, &project.dir, &args).map(|_| ())
+    output(env, host, &host.dir, &args).map(|_| ())
 }
 
 /// Lands the branch of the run `id` on `main` in the background, with `workflows land <id> --background`. Its output,
 /// plain text, is not read.
-pub fn land(env: &Env, project: &Project, id: &str) -> Result<(), Error> {
-    output(env, project, &project.dir, &["land", id, "--background"]).map(|_| ())
+pub fn land(env: &Env, host: &HarnessHost, id: &str) -> Result<(), Error> {
+    output(env, host, &host.dir, &["land", id, "--background"]).map(|_| ())
 }
 
 /// The entries of `workflows outline --json` in `dir`, one for each script, in its order.
-pub fn outline(env: &Env, project: &Project, dir: &Path) -> Result<Vec<Script>, Error> {
+pub fn outline(env: &Env, host: &HarnessHost, dir: &Path) -> Result<Vec<Script>, Error> {
     let args = ["outline", "--json"];
 
-    parse(&args, &output(env, project, dir, &args)?)
+    parse(&args, &output(env, host, dir, &args)?)
 }
 
 /// The entry of `workflow` in `dir`, from `workflows outline <workflow> --json`.
 pub fn outline_of(
     env: &Env,
-    project: &Project,
+    host: &HarnessHost,
     dir: &Path,
     workflow: &str,
 ) -> Result<Script, Error> {
     let args = ["outline", workflow, "--json"];
 
-    parse(&args, &output(env, project, dir, &args)?)
+    parse(&args, &output(env, host, dir, &args)?)
 }
 
 /// The outcome line of a start: the run ID and the state of the run.
@@ -528,9 +528,9 @@ impl Outcome {
 
 /// Starts `workflows <args>` in `dir`, such as `ship --background --json <item>`, and gives its outcome: the JSON of the
 /// last line of its output.
-pub fn start(env: &Env, project: &Project, dir: &Path, args: &[String]) -> Result<Outcome, Error> {
+pub fn start(env: &Env, host: &HarnessHost, dir: &Path, args: &[String]) -> Result<Outcome, Error> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let stdout = output(env, project, dir, &args)?;
+    let stdout = output(env, host, dir, &args)?;
     let text = String::from_utf8_lossy(&stdout);
     let last = text
         .lines()
@@ -541,8 +541,8 @@ pub fn start(env: &Env, project: &Project, dir: &Path, args: &[String]) -> Resul
 }
 
 /// The JSON output of `workflows <args>`, as `output` gives it.
-fn run<T: DeserializeOwned>(env: &Env, project: &Project, args: &[&str]) -> Result<T, Error> {
-    parse(args, &output(env, project, &project.dir, args)?)
+fn run<T: DeserializeOwned>(env: &Env, host: &HarnessHost, args: &[&str]) -> Result<T, Error> {
+    parse(args, &output(env, host, &host.dir, args)?)
 }
 
 /// The JSON `stdout` of `workflows <args>`.
@@ -551,15 +551,15 @@ fn parse<T: DeserializeOwned>(args: &[&str], stdout: &[u8]) -> Result<T, Error> 
         .map_err(|error| Error(format!("workflows {}: {error}", args.join(" "))))
 }
 
-/// The output of `workflows <args>` in `dir`, with `HARNESS_PROJECT=<project>`. A command that
+/// The output of `workflows <args>` in `dir`, with `HARNESS_HOST=<host>`. A command that
 /// fails gives its stderr lines joined with a space, else `workflows <args> exited with <code>`.
-fn output(env: &Env, project: &Project, dir: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
+fn output(env: &Env, host: &HarnessHost, dir: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
     let command = format!("workflows {}", args.join(" "));
     let mut cmd = env.command(&env.workflows.name);
     cmd.args(&env.workflows.args)
         .args(args)
         .current_dir(dir)
-        .env("HARNESS_PROJECT", &project.name);
+        .env("HARNESS_HOST", &host.name);
 
     env::run(cmd, &command).map_err(Error)
 }

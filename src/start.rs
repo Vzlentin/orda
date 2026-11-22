@@ -1,6 +1,6 @@
 //! The start of an agent from the new screen, on a thread of its own so that no request blocks a key or a draw: the
 //! start of the host when none runs, the add of a typed work item to the store, the take of a parley of the store, and
-//! the spawn of the child of the project agent.
+//! the spawn of the child of the host agent.
 
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -10,7 +10,7 @@ use crate::env::Env;
 use crate::host::{self, Caller, Engine, Spawn};
 use crate::model::new::{Begun, Khan, Start};
 use crate::model::parley::ViewSize;
-use crate::model::{Project, Role, Serves};
+use crate::model::{HarnessHost, Role, Serves};
 use crate::preview;
 
 /// A prompt file of a role in the checkout of Orda: its path, and its text, which the binary holds.
@@ -57,37 +57,42 @@ fn message(prompts: &[&Prompt], item: &str) -> String {
     format!("{files}Task:\n{item}")
 }
 
-/// Starts `start` on the host of `project` on a thread of its own, and sends its end to `sender`. An envoy gets
+/// Starts `start` on `harness_host` on a thread of its own, and sends its end to `sender`. An envoy gets
 /// `view`, the room of the parley view.
 pub fn spawn<M: From<Started> + Send + 'static>(
     env: Env,
-    project: Project,
+    harness_host: HarnessHost,
     start: Start,
     view: ViewSize,
     sender: Sender<M>,
 ) {
     thread::spawn(move || {
-        let begun = run(&env, &project, &start, view);
+        let begun = run(&env, &harness_host, &start, view);
         // The send fails only when the app ended, and then no one waits for the start.
         let _ = sender.send(M::from(Started {
-            project: project.name,
+            project: harness_host.name,
             begun,
         }));
     });
 }
 
-/// One start: the project agent as the caller, after a start of the host when no host listens, the add of a typed work
+/// One start: the host agent as the caller, after a start of the host when no host listens, the add of a typed work
 /// item to the store, or the take of the parley of an envoy that takes one, then the spawn. An envoy gets its
 /// prompt files, the slug of its parley, for a new parley the ID of its work item and its question, and the room
 /// `view` of the parley view. An envoy that takes a parley serves it, and khan serves its work item. An envoy of a
 /// new parley serves its spawner: its work item is at `shaping` while the parley is open. A child that the spawn gives
 /// ended is an error.
-fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Begun, String> {
-    let caller = host::hosted(env, &project.name, || {
-        host::project_agent(env, &project.name)
+fn run(
+    env: &Env,
+    harness_host: &HarnessHost,
+    start: &Start,
+    view: ViewSize,
+) -> Result<Begun, String> {
+    let caller = host::hosted(env, &harness_host.name, || {
+        host::host_agent(env, &harness_host.name)
     })?;
     let add = |title: &str| {
-        host::store::add_item(env, &project.name, title).map_err(|error| error.to_string())
+        host::store::add_item(env, &harness_host.name, title).map_err(|error| error.to_string())
     };
     let envoy = |item: String| {
         message(
@@ -114,7 +119,7 @@ fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Be
             )
         }
         Start::Take { slug, .. } => {
-            host::take_parley(env, &project.name, host::CALLER, slug)
+            host::take_parley(env, &harness_host.name, host::CALLER, slug)
                 .map_err(|error| error.to_string())?;
             (
                 Role::Parley,
@@ -143,11 +148,11 @@ fn run(env: &Env, project: &Project, start: &Start, view: ViewSize) -> Result<Be
     let engine = engine(env, &caller, role)?;
     let spawn = Spawn {
         name: &name,
-        cwd: &project.dir,
+        cwd: &harness_host.dir,
         prompt: &prompt,
         serves: serves.as_ref(),
     };
-    let child = host::spawn(env, &project.name, &caller, &engine, &spawn)
+    let child = host::spawn(env, &harness_host.name, &caller, &engine, &spawn)
         .map_err(|error| error.to_string())?;
     let state = child
         .state

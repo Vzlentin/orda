@@ -37,7 +37,7 @@ fn outside_hc_o_shows_the_command_until_the_next_key() {
     assert_eq!(
         note(&mut app),
         Note::Hint(
-            "not in hc: run node /harness/src/cli.ts --project orda attach --conversation 769"
+            "not in hc: run node /harness/src/cli.ts --host orda attach --conversation 769"
                 .to_owned()
         )
     );
@@ -48,7 +48,7 @@ fn outside_hc_o_shows_the_command_until_the_next_key() {
         screen_of(&app, 100, 15)[14],
         format!(
             "{:100}",
-            " not in hc: run node /harness/src/cli.ts --project orda attach --conversation 769"
+            " not in hc: run node /harness/src/cli.ts --host orda attach --conversation 769"
         )
     );
     assert_eq!(terminal.backend().buffer()[(1, 14)].fg, MUTED);
@@ -74,7 +74,7 @@ fn in_hc_o_runs_harness_attach_on_the_side() {
     assert_eq!(
         calls[0],
         [
-            "--project",
+            "--host",
             "orda",
             "attach",
             "--conversation",
@@ -127,12 +127,12 @@ fn o_on_a_run_of_home_opens_the_agent_in_its_show() {
     presses(&mut app, &[KeyCode::Down, KeyCode::Char('o')]);
     assert_eq!(
         note(&mut app),
-        Note::Hint("not in hc: run harness --project orda attach --conversation 5094".to_owned())
+        Note::Hint("not in hc: run harness --host orda attach --conversation 5094".to_owned())
     );
 
     // The agent of the show wins over the agents of the run: 4993 is not the last one, and it does not work.
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = with_agent(
         &sandbox,
         Some(r#""agent":{"conversation":4993,"host":"orda"},"#),
@@ -142,14 +142,14 @@ fn o_on_a_run_of_home_opens_the_agent_in_its_show() {
     presses(&mut app, &[KeyCode::Down, KeyCode::Char('o')]);
     assert_eq!(
         note(&mut app),
-        Note::Hint("not in hc: run harness --project orda attach --conversation 4993".to_owned())
+        Note::Hint("not in hc: run harness --host orda attach --conversation 4993".to_owned())
     );
 }
 
 #[test]
 fn o_on_a_run_of_home_whose_show_has_no_agent_is_an_error() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = with_agent(&sandbox, None);
     let mut app = start(sandbox.fake(&repo, &fixtures));
 

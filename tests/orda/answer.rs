@@ -17,7 +17,7 @@ const WAITING: &str = "20261110T100001-a1b2c301";
 /// The app on the project `orda` of the fixtures of `home`, with no host, its first read taken, and the cursor on the
 /// waiting run.
 fn start(sandbox: &Sandbox) -> App {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
     assert!(app.receive(READ));

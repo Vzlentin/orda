@@ -1,4 +1,4 @@
-//! `orda [<project>]`: the arguments and the terminal.
+//! `orda [<host>]`: the arguments and the terminal.
 
 use std::error::Error;
 use std::io::{self, stdout};
@@ -15,7 +15,7 @@ use ratatui::crossterm::{event, execute};
 use ratatui::{DefaultTerminal, Terminal};
 
 /// The usage line, the same as in `README.md` and `docs/spec.md`.
-const USAGE: &str = "usage: orda [<project>]";
+const USAGE: &str = "usage: orda [<host>]";
 
 /// The longest wait for a key before the loop takes the messages of the reads and of the watch, and draws again.
 const TICK: Duration = Duration::from_millis(100);
@@ -51,7 +51,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Checks the projects before the terminal changes, and gives the terminal back before an error of the loop returns,
+/// Checks the hosts before the terminal changes, and gives the terminal back before an error of the loop returns,
 /// also on a panic.
 fn start(arg: Option<&str>) -> Result<(), Box<dyn Error>> {
     let mut app = App::start(Env::read()?, arg)?;

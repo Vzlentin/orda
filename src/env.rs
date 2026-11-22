@@ -15,20 +15,22 @@ use crate::day::{Clock, Zone};
 /// The environment that Orda uses. An empty variable counts as unset.
 #[derive(Clone, Debug)]
 pub struct Env {
-    /// The home directory, also the directory of the project `main`.
+    /// The home directory, also the directory of the host `main`.
     pub home: PathBuf,
     /// `XDG_CONFIG_HOME`.
     pub config_home: Option<PathBuf>,
     /// `XDG_STATE_HOME`.
     pub state_home: Option<PathBuf>,
-    /// `HARNESS_PROJECT`.
-    pub harness_project: Option<String>,
+    /// `HARNESS_HOST`.
+    pub harness_host: Option<String>,
     /// The current directory.
     pub cwd: PathBuf,
     /// The `workflows` command: `ORDA_WORKFLOWS`, else `workflows` on `PATH`.
     pub workflows: Program,
-    /// The `harness` command that opens an agent in Pi: `ORDA_HARNESS`, else `harness` on `PATH`.
+    /// The `harness` command that opens an agent in Pi and starts the host: `ORDA_HARNESS`, else `harness` on `PATH`.
     pub harness: Program,
+    /// The `projects` command that reads the store: `ORDA_PROJECTS`, else `projects` on `PATH`.
+    pub projects: Program,
     /// `HC_TERMINAL_ID`: the hc terminal that Orda runs in, if any.
     pub hc_terminal: Option<String>,
     /// `PATH`, which the child processes get and use to find their program. None keeps the `PATH` of this process.
@@ -106,10 +108,18 @@ impl Env {
         let home = std::env::home_dir()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home directory"))?;
 
-        let [harness_project, workflows, harness, hc_terminal, editor] = [
-            "HARNESS_PROJECT",
+        let [
+            harness_host,
+            workflows,
+            harness,
+            projects,
+            hc_terminal,
+            editor,
+        ] = [
+            "HARNESS_HOST",
             "ORDA_WORKFLOWS",
             "ORDA_HARNESS",
+            "ORDA_PROJECTS",
             "HC_TERMINAL_ID",
             "EDITOR",
         ]
@@ -119,10 +129,11 @@ impl Env {
             home,
             config_home: var("XDG_CONFIG_HOME").map(PathBuf::from),
             state_home: var("XDG_STATE_HOME").map(PathBuf::from),
-            harness_project,
+            harness_host,
             cwd: std::env::current_dir()?,
             workflows: Program::parse(workflows.as_deref(), "workflows"),
             harness: Program::parse(harness.as_deref(), "harness"),
+            projects: Program::parse(projects.as_deref(), "projects"),
             hc_terminal,
             path: var("PATH"),
             temp: std::env::temp_dir(),
@@ -206,12 +217,18 @@ pub fn spawn(command: &mut Command) -> io::Result<Child> {
     command.spawn()
 }
 
-/// Runs the `harness` command of `env` with `args`, as `run` does with the label `harness <args>`, and gives its stdout.
-pub fn run_harness(env: &Env, args: &[&str]) -> Result<Vec<u8>, String> {
-    let mut command = env.command(&env.harness.name);
-    command.args(&env.harness.args).args(args);
+/// Runs `program`, the command `name` of `env`, with `args`, as `run` does with the label `<name> <args>`, and gives its
+/// stdout.
+pub fn run_program(
+    env: &Env,
+    program: &Program,
+    name: &str,
+    args: &[&str],
+) -> Result<Vec<u8>, String> {
+    let mut command = env.command(&program.name);
+    command.args(&program.args).args(args);
 
-    run(command, &format!("harness {}", args.join(" ")))
+    run(command, &format!("{name} {}", args.join(" ")))
 }
 
 /// The error line of `output` of a command that failed: its stderr lines joined with a space, else `<command> exited

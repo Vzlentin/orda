@@ -465,7 +465,7 @@ impl Model {
     /// Takes the failure of the send of an answer of `project` to `to`, and gives whether it took it. It notes the
     /// error. When the parley view answers `to`, it clears the sent answer of the view, and a busy agent waits again.
     pub fn unsent(&mut self, project: &str, to: &Recipient, error: String) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
         if let View::Parley(view) = &mut self.view

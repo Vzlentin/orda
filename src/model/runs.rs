@@ -109,7 +109,7 @@ impl Runs {
 impl Model {
     /// The runs of the selected project, none while its first read runs.
     pub(super) fn listed(&self) -> &Runs {
-        self.kept.runs(&self.project().name)
+        self.kept.runs(&self.selected_host().name)
     }
 
     /// The runs of home, in their order, with the titles of their labels.
@@ -147,14 +147,14 @@ impl Model {
 
     /// Removes each start whose run the last read has.
     pub(super) fn end_starts(&mut self) {
-        let runs = self.kept.runs(&self.projects[self.current].name);
+        let runs = self.kept.runs(&self.hosts[self.current].name);
         self.starts
             .retain(|start| !start.run.as_ref().is_some_and(|id| runs.has(id)));
     }
 
     /// Whether the first read of the runs of the selected project has not ended.
     pub fn reading(&self) -> bool {
-        !self.kept.has(&self.project().name)
+        !self.kept.has(&self.selected_host().name)
     }
 
     /// The runs that `R` started, until a read has them, the newest first.
@@ -168,7 +168,7 @@ impl Model {
     /// fails, and a read that has the run of a start ends its line. A running run with no step that runs keeps the
     /// steps of the last read while it runs. The runs take the titles of what they serve (see `retitle`).
     pub fn read(&mut self, project: &str, runs: Result<Runs, String>) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
         self.keep_cursor();

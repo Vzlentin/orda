@@ -25,10 +25,10 @@ const TITLES: [&str; 9] = [
     "Orda: move to Vite+ and build the page on Vite",
 ];
 
-/// The app on home, on the project `orda` of `Sandbox::home_project`, with the runs of the fixtures `fixtures` and its
+/// The app on home, on the project `orda` of `Sandbox::home_host`, with the runs of the fixtures `fixtures` and its
 /// first read taken.
 fn start(sandbox: &Sandbox, fixtures: &Path) -> App {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, fixtures), None).unwrap();
 
     assert!(app.receive(READ));
@@ -206,9 +206,9 @@ fn the_filter_keeps_the_lines_with_each_word_in_any_case() {
     filtered.push(full[14].clone());
     assert_eq!(screen_of(&app, 100, 15), filtered);
 
-    // `q` and the digits type in the filter line, and do not quit or select a project.
+    // `q` and the digits type in the filter line, and do not quit or select a host.
     type_text(&mut app, "q2");
-    assert_eq!(app.model().project().name, "orda");
+    assert_eq!(app.model().selected_host().name, "orda");
     let rows = screen_of(&app, 100, 15);
     assert_eq!(rows[3], full[12]);
     assert_eq!(rows[13], format!("{:100}", " / vITE SHIPq2"));
@@ -262,7 +262,7 @@ fn the_filter_looks_at_when_the_result_and_the_folder() {
 #[test]
 fn the_library_shows_when_a_run_started_in_the_time_zone_and_filters_on_it() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let mut env = sandbox.fake(&repo, &fixture("library"));
     env.zone = Zone::Fixed(19_800);
     let mut app = App::start(env, None).unwrap();

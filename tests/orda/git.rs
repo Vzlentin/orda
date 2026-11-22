@@ -3,8 +3,8 @@
 use std::fs;
 use std::process::Command;
 
-use orda::model::Project;
-use orda::projects;
+use orda::hosts;
+use orda::model::HarnessHost;
 
 use crate::support::{Sandbox, output};
 
@@ -21,11 +21,11 @@ fn git_in_the_caller_variables() {
 
     assert!(repo.join(".git/refs/heads/main").is_file());
 
-    let project = Project {
+    let project = HarnessHost {
         name: "other".to_owned(),
         dir: other.clone(),
     };
-    assert_eq!(projects::branch(&project, &sandbox.env(&other)), None);
+    assert_eq!(hosts::branch(&project, &sandbox.env(&other)), None);
 }
 
 #[test]

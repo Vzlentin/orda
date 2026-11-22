@@ -8,8 +8,8 @@ use orda::host::{Node, Tree, TreeEvent, VERSION, View};
 use orda::model::agent::Task;
 use orda::model::new::{Begun, Start};
 use orda::model::{
-    Agent, AgentPlace, AgentState, ChildNode, Edit, Host as HostState, Label, Mark, Model, Open,
-    Place, Project, Role, Watch,
+    Agent, AgentPlace, AgentState, ChildNode, Edit, HarnessHost, Host as HostState, Label, Mark,
+    Model, Open, Place, Role, Watch,
 };
 use orda::project::Store;
 use orda::watch::Link;
@@ -130,7 +130,7 @@ fn envoy_node(state: &str) -> Node {
     .unwrap()
 }
 
-/// The child nodes of a tree with `node`: every agent node under the project agent but khan.
+/// The child nodes of a tree with `node`: every agent node under the host agent but khan.
 fn child_nodes(node: Node) -> Vec<ChildNode> {
     let mut tree = Tree::default();
     tree.apply(TreeEvent::Nodes { nodes: vec![node] });
@@ -187,7 +187,7 @@ fn an_envoy_node_has_the_slug_of_its_parley_its_state_and_its_todos() {
 /// A model on the project `orda` with the envoy `c0ffee02` of the parley `levels-and-shades` idle on its tree, and
 /// `todos` on its list.
 fn envoy_model(todos: serde_json::Value) -> Model {
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: "/tmp/orda".into(),
     };
@@ -295,10 +295,10 @@ fn an_envoy_has_its_slug_and_its_state_until_the_store_has_its_parley() {
     assert!(model.agents().is_empty());
 }
 
-/// The model of the project `orda` with the idle agent node `c0ffee02` named `name` under the project agent, with the
+/// The model of the project `orda` with the idle agent node `c0ffee02` named `name` under the host agent, with the
 /// labels `labels`.
 fn served_model(name: &str, labels: serde_json::Value) -> Model {
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: "/tmp/orda".into(),
     };
@@ -385,7 +385,7 @@ fn the_envoy_of_a_new_parley_that_orda_started_is_found_by_its_handle_and_stops_
 #[test]
 fn the_envoy_of_a_new_parley_is_kept_for_its_project_when_the_user_changes_project_during_the_start()
  {
-    let projects = ["orda", "other"].map(|name| Project {
+    let projects = ["orda", "other"].map(|name| HarnessHost {
         name: name.to_owned(),
         dir: format!("/tmp/{name}").into(),
     });
@@ -591,7 +591,7 @@ fn since_is_the_time_of_the_first_user_message_when_the_view_starts_the_transcri
 }
 
 #[test]
-fn the_live_agents_are_busy_anywhere_or_idle_under_the_project_agent() {
+fn the_live_agents_are_busy_anywhere_or_idle_under_the_host_agent() {
     let nodes: Vec<Node> = ["busy", "idle", "paused", "error", "ended"]
         .iter()
         .enumerate()
@@ -783,7 +783,7 @@ fn lists(sandbox: &Sandbox) -> usize {
 #[test]
 fn while_the_watch_runs_the_runs_are_read_after_an_event_of_a_run_node_and_not_on_the_timer() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
     wait_until(&mut app, "runs and agents", |model| {
@@ -830,7 +830,7 @@ fn while_the_watch_runs_the_runs_are_read_after_an_event_of_a_run_node_and_not_o
 #[test]
 fn a_change_of_a_node_under_a_run_node_reads_the_runs_and_home_takes_the_new_step() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "home");
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
@@ -887,7 +887,7 @@ fn a_change_of_a_node_under_a_run_node_reads_the_runs_and_home_takes_the_new_ste
 #[test]
 fn the_removal_of_the_children_of_a_run_node_that_just_changed_reads_the_runs_once() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "home");
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
@@ -1011,7 +1011,7 @@ fn an_error_of_the_host_shows_as_a_line_of_home() {
 #[test]
 fn an_event_of_the_store_that_makes_a_contract_takes_it_and_does_not_read_the_runs() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
     wait_agents(&mut app, 2);

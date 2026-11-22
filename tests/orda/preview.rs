@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use orda::app::App;
-use orda::env::{Env, Program};
+use orda::env::Env;
 use orda::model::View;
 use orda::model::agent::Note;
 use orda::model::new::{Row, With};
@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 
 use crate::chain::node_check;
 use crate::support::{
-    BAD, Host, Sandbox, bad_fixtures, copy, fixture, fixtures_from, press, presses, replace,
-    screen, screen_of, store_event, wait_until,
+    BAD, Host, Sandbox, bad_fixtures, copy, fake_projects, fixture, fixtures_from, press, presses,
+    replace, screen, screen_of, store_event, wait_until,
 };
 
 /// The typed work item.
@@ -124,7 +124,7 @@ pub fn start(sandbox: &Sandbox, fixtures: &Path) -> Started {
 pub fn start_with(sandbox: &Sandbox, fixtures: &Path, change: impl FnOnce(Env) -> Env) -> Started {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    sandbox.write_hosts(&json!({ "orda": repo }).to_string());
     let host = Host::serve(sandbox, "orda", &with_contract_item(sandbox));
     let mut app = App::start(change(sandbox.fake(&repo, fixtures)), None).unwrap();
     wait_until(&mut app, "the contract and its work item", |model| {
@@ -528,13 +528,7 @@ fn r_runs_the_chain_of_custom_on_the_item_of_a_contract_with_its_id_and_the_text
         "# orda: agents, a todo and a view\n",
     )
     .unwrap();
-    let mut app = start_with(&sandbox, &fixture("new"), |env| Env {
-        harness: Program {
-            name: "sh".to_owned(),
-            args: vec![fixture("bin/harness").display().to_string()],
-        },
-        ..env
-    });
+    let mut app = start_with(&sandbox, &fixture("new"), fake_projects);
     press(&mut app, KeyCode::Down);
     pick(&mut app, 5);
     add(&mut app, "ship");
@@ -651,10 +645,10 @@ fn r_does_not_run_a_workflow_with_no_work_item_argument_nor_in_main() {
     press(&mut app, KeyCode::Char('R'));
     assert_eq!(
         app.model().note(),
-        Some(&Note::Hint("select a project".to_owned()))
+        Some(&Note::Hint("select a host".to_owned()))
     );
     assert_eq!(screen_of(&app, 100, 8)[0].trim_end(), " new › ship");
-    assert_eq!(screen_of(&app, 100, 8)[7].trim_end(), " select a project");
+    assert_eq!(screen_of(&app, 100, 8)[7].trim_end(), " select a host");
     assert!(!fs::exists(sandbox.home.join("start.args")).unwrap());
 }
 

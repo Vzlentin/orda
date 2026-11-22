@@ -32,27 +32,27 @@ fn assert_exit(output: &Output, code: i32, stderr: &str) {
 }
 
 #[test]
-fn exits_1_for_an_unknown_project_argument() {
+fn exits_1_for_an_unknown_host_argument() {
     let sandbox = Sandbox::new();
     let output = output(sandbox.orda(&sandbox.home).arg("nope"), "orda");
 
-    assert_exit(&output, 1, "orda: Unknown harness project: nope\n");
+    assert_exit(&output, 1, "orda: Unknown harness host: nope\n");
 }
 
 #[test]
-fn exits_1_for_an_unknown_harness_project() {
+fn exits_1_for_an_unknown_harness_host() {
     let sandbox = Sandbox::new();
 
     let output = output(
-        sandbox.orda(&sandbox.home).env("HARNESS_PROJECT", "nope"),
+        sandbox.orda(&sandbox.home).env("HARNESS_HOST", "nope"),
         "orda",
     );
 
-    assert_exit(&output, 1, "orda: Unknown harness project: nope\n");
+    assert_exit(&output, 1, "orda: Unknown harness host: nope\n");
 }
 
 #[test]
-fn exits_1_for_a_bad_projects_file_at_the_default_path() {
+fn exits_1_for_a_bad_hosts_file_at_the_default_path() {
     let sandbox = Sandbox::new();
     let path = write(&sandbox.home.join(".config"), "[]");
 
@@ -65,7 +65,7 @@ fn exits_1_for_a_bad_projects_file_at_the_default_path() {
         &output,
         1,
         &format!(
-            "orda: {} is not an object of project names to directories\n",
+            "orda: {} is not an object of host names to directories\n",
             path.display()
         ),
     );
@@ -92,7 +92,7 @@ fn help_prints_the_usage_on_stdout_and_exits_0() {
 fn exits_2_with_the_usage_for_an_unknown_option() {
     let sandbox = Sandbox::new();
 
-    for arg in ["-x", "--project", "-"] {
+    for arg in ["-x", "--host", "-"] {
         let output = output(sandbox.orda(&sandbox.home).arg(arg), "orda");
 
         assert_exit(

@@ -4,11 +4,10 @@ use std::time::Duration;
 
 use orda::app::App;
 use orda::day::Zone;
-use orda::env::{Env, Program};
 use orda::model::agent::Note;
 use orda::model::new::Section;
 use orda::model::{
-    HomeKey, HomeLine, Host, Label, Mode, Model, Place, Project, Run, Runs, State, View,
+    HarnessHost, HomeKey, HomeLine, Host, Label, Mode, Model, Place, Run, Runs, State, View,
 };
 use orda::project::{Event, ItemStage, ItemState, ParleyStatus, Removed, Store, StoreItem};
 use orda::runs;
@@ -18,8 +17,8 @@ use serde_json::{Value, json};
 
 use crate::preview::{CONTRACT_ITEM, pick, start_args, start_with as start_preview};
 use crate::support::{
-    Host as Served, NOW, Sandbox, fixture, fixtures_from, press, presses, screen, screen_of,
-    select, status, store_event, wait_until,
+    Host as Served, NOW, Sandbox, fake_projects, fixture, fixtures_from, press, presses, screen,
+    screen_of, select, status, store_event, wait_until,
 };
 
 /// The app on the project `orda`, with a host whose store has the parleys of the fixtures of `contract`: the contracts
@@ -29,7 +28,7 @@ use crate::support::{
 fn start_with(sandbox: &Sandbox, workflows: &str) -> (Served, App) {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    sandbox.write_hosts(&json!({ "orda": repo }).to_string());
     let host = Served::serve(sandbox, "orda", &fixtures_from(sandbox, "contract"));
     let mut app = App::start(sandbox.fake(&repo, &fixture(workflows)), None).unwrap();
     wait_until(&mut app, "the store, the tree and the runs", |model| {
@@ -127,7 +126,7 @@ fn with_no_store_home_shows_no_parley_and_no_contract() {
     let sandbox = Sandbox::new();
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
-    sandbox.write_projects(&json!({ "orda": repo }).to_string());
+    sandbox.write_hosts(&json!({ "orda": repo }).to_string());
     let mut app = App::start(sandbox.fake(&repo, &fixture("contract")), None).unwrap();
     wait_until(&mut app, "the runs", |model| !model.reading());
 
@@ -142,7 +141,7 @@ fn with_no_store_home_shows_no_parley_and_no_contract() {
 
 #[test]
 fn the_new_screen_lists_each_open_work_item_that_is_not_building_once() {
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
     };
@@ -235,7 +234,7 @@ fn a_run_with_a_parley_label_has_the_title_of_the_parley_also_when_it_is_done_an
     let sandbox = Sandbox::new();
     let repo = sandbox.dir("orda");
     let env = sandbox.fake(&repo, &fixture("contract"));
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: repo,
     };
@@ -284,7 +283,7 @@ fn a_run_with_a_parley_label_has_the_title_of_the_parley_also_when_it_is_done_an
 
 #[test]
 fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_text_label_else_its_title() {
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: PathBuf::from("/orda"),
     };
@@ -348,7 +347,7 @@ fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_text_label_el
 
 #[test]
 fn a_run_with_an_item_label_keeps_its_title_when_it_is_done_and_with_no_store() {
-    let projects = ["orda", "other"].map(|name| Project {
+    let projects = ["orda", "other"].map(|name| HarnessHost {
         name: name.to_owned(),
         dir: PathBuf::from("/").join(name),
     });
@@ -558,17 +557,6 @@ fn the_map_of_a_run_from_a_contract_has_the_title_of_the_contract() {
     }
 }
 
-/// The environment of `env` with the fake `harness` of the fixtures.
-fn fake_harness(env: Env) -> Env {
-    Env {
-        harness: Program {
-            name: "sh".to_owned(),
-            args: vec![fixture("bin/harness").display().to_string()],
-        },
-        ..env
-    }
-}
-
 #[test]
 fn r_on_the_item_of_a_contract_serves_the_item_with_the_text_of_parley_show_and_a_show_that_fails_starts_no_run()
  {
@@ -578,7 +566,7 @@ fn r_on_the_item_of_a_contract_serves_the_item_with_the_text_of_parley_show_and_
         "# orda: agents, a todo and a view\n\nThe goal.\n",
     )
     .unwrap();
-    let mut app = start_preview(&sandbox, &fixture("new"), fake_harness);
+    let mut app = start_preview(&sandbox, &fixture("new"), fake_projects);
     press(&mut app, KeyCode::Down);
     pick(&mut app, 4);
     press(&mut app, KeyCode::Char('R'));
@@ -603,7 +591,7 @@ fn r_on_the_item_of_a_contract_serves_the_item_with_the_text_of_parley_show_and_
     assert!(
         fs::read_to_string(sandbox.home.join("harness.log"))
             .unwrap()
-            .contains("--project\norda\nparley\nshow\norda-agents-a-todo-and-a-view\n"),
+            .contains("--host\norda\nparley\nshow\norda-agents-a-todo-and-a-view\n"),
     );
 
     // A show that fails ends the start with its error, with no call of workflows.

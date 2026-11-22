@@ -37,7 +37,7 @@ fn ready(model: &Model) -> bool {
 /// The app on the project `orda` with the runs of the fixtures of `board` and a host with the store of the fixtures of
 /// `fixtures`, once it has them, on the board once its done items came.
 fn start_with(sandbox: &Sandbox, fixtures: &std::path::Path) -> (Host, App) {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let host = Host::serve(sandbox, "orda", fixtures);
     let mut app = App::start(sandbox.fake(&repo, &fixture("board")), None).unwrap();
     wait_until(&mut app, "store, khan and runs", ready);
@@ -78,7 +78,7 @@ fn draws_the_board_at_40_100_and_160_columns() {
 #[test]
 fn b_opens_the_board_and_esc_or_b_go_back_to_home_with_its_cursor() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let _host = Host::serve(&sandbox, "orda", &fixtures_from(&sandbox, "board"));
     let mut app = App::start(sandbox.fake(&repo, &fixture("board")), None).unwrap();
     wait_until(&mut app, "store, khan and runs", ready);
@@ -101,10 +101,10 @@ fn b_opens_the_board_and_esc_or_b_go_back_to_home_with_its_cursor() {
 #[test]
 fn a_digit_keeps_the_board_open_on_the_other_project_and_reads_its_done_items() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let other = sandbox.dir("other");
     sandbox.repo(&other, "main");
-    sandbox.write_projects(&json!({ "orda": repo, "other": other }).to_string());
+    sandbox.write_hosts(&json!({ "orda": repo, "other": other }).to_string());
     let _host = Host::serve(&sandbox, "orda", &fixtures_from(&sandbox, "board"));
     let other_host = Host::serve(&sandbox, "other", &fixtures_from(&sandbox, "board"));
     let mut app = App::start(sandbox.fake(&repo, &fixture("board")), None).unwrap();
@@ -113,7 +113,7 @@ fn a_digit_keeps_the_board_open_on_the_other_project_and_reads_its_done_items() 
     presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
 
     press(&mut app, KeyCode::Char('2'));
-    assert_eq!(app.model().project().name, "other");
+    assert_eq!(app.model().selected_host().name, "other");
     assert!(matches!(app.model().view(), View::Board(_)));
     let lists = other_host.requests_of("item", &mut app, 1);
     assert_eq!(lists[0]["action"], "list");

@@ -316,7 +316,7 @@ impl Model {
 
     /// Takes the scripts of `outline` in the directory of `project`, or the error of its read, for the new screen.
     pub fn outlined(&mut self, project: &str, scripts: Result<Vec<Script>, String>) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
         let View::New(view) = &mut self.view else {
@@ -488,7 +488,7 @@ impl Model {
         if let (Start::Parley { slug, .. }, Ok(begun)) = (&start, &begun) {
             self.keep_envoy(project, &begun.handle, slug);
         }
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return None;
         }
         let begun = match begun {

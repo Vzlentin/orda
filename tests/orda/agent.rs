@@ -21,9 +21,9 @@ use crate::support::{
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
 const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
 
-/// The env of the project `orda` of `Sandbox::home_project`, with the campaign of the fixtures of `map`.
+/// The env of the project `orda` of `Sandbox::home_host`, with the campaign of the fixtures of `map`.
 pub fn campaign_env(sandbox: &Sandbox) -> Env {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     sandbox.fake(&repo, &fixture("map"))
 }
 
@@ -351,7 +351,7 @@ fn up_and_down_scroll_the_agent_by_a_row_and_stop_at_its_ends() {
 #[test]
 fn a_string_answer_shows_as_its_lines_with_no_blank_row_after_it() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "map");
     replace(
         &fixtures.join("show-20261109T074611-83f4987b.json"),
@@ -383,7 +383,7 @@ fn a_string_answer_shows_as_its_lines_with_no_blank_row_after_it() {
 #[test]
 fn a_tab_in_a_string_answer_shows_as_four_spaces_and_its_line_wraps_at_its_column() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "map");
     replace(
         &fixtures.join("show-20261109T074611-83f4987b.json"),
@@ -434,7 +434,7 @@ fn a_tab_in_a_string_answer_shows_as_four_spaces_and_its_line_wraps_at_its_colum
 #[test]
 fn a_tab_in_a_field_key_counts_in_the_column_of_the_next_lines() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "map");
     replace(
         &fixtures.join("show-20261109T074611-83f4987b.json"),
@@ -461,7 +461,7 @@ fn a_tab_in_a_field_key_counts_in_the_column_of_the_next_lines() {
 #[test]
 fn a_string_answer_shows_its_bold_marks_and_the_prompt_shows_as_typed() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "map");
     let show = fixtures.join("show-20261109T074611-83f4987b.json");
     replace(
@@ -506,7 +506,7 @@ fn a_string_answer_shows_its_bold_marks_and_the_prompt_shows_as_typed() {
 #[test]
 fn a_json_answer_shows_its_fields_and_the_items_of_its_lists_under_their_keys() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "map");
     replace(
         &fixtures.join("show-20261109T074611-83f4987b.json"),
@@ -537,7 +537,7 @@ fn a_json_answer_shows_its_fields_and_the_items_of_its_lists_under_their_keys() 
 #[test]
 fn a_json_answer_that_ends_with_blank_lines_has_no_blank_row_before_the_prompt() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(&sandbox, "map");
     replace(
         &fixtures.join("show-20261109T074611-83f4987b.json"),
@@ -883,7 +883,7 @@ fn resumed_judge(sandbox: &Sandbox) -> App {
         r#"[{"runId":"20261116T175218-927f0fc2","workflow":"ship","title":"{","state":"done","result":{"status":"shipped","code":0,"score":1},"branch":"feat/add-version-flag-and-a-small-readme","startedAt":"2026-11-16T17:52:18.511Z","item":"@STATE@/orda/items/add-a-version-flag-to-the-small-readme.md","repository":"@HOME@/orda","steps":["✓ research  8s","✓ plan  28s","✓ implement  39s","  +29 -1 in 3 files","✓ round 1/3: review  6s","  SHIP","commit 9b3b07c feat: add --version flag and a small README","✓ judge  7s","  judge 1.00"]}]"#,
     )
     .unwrap();
-    let mut app = start(sandbox.fake(&sandbox.home_project(), &fixtures));
+    let mut app = start(sandbox.fake(&sandbox.home_host(), &fixtures));
     select(
         &mut app,
         HomeKey::Run("20261116T175218-927f0fc2".to_owned()),

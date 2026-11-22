@@ -234,7 +234,7 @@ impl Model {
 
     /// The view of the store that shows, while `project` is the selected project.
     pub(super) fn shown_store(&mut self, project: &str) -> Option<&mut StoreView> {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return None;
         }
 

@@ -259,7 +259,7 @@ impl Model {
         read: &LogRead,
         lines: Result<Vec<String>, String>,
     ) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
         let View::Log(view) = &mut self.view else {

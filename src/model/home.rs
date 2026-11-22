@@ -312,7 +312,7 @@ impl Model {
     /// Takes the end of a Git step of the folder of `project`: its error gives the line of home, and none clears it.
     /// Gives whether the line of the selected project changed, so that a Git step that succeeds again ends no wait.
     pub fn vault_git(&mut self, project: &str, error: Option<String>) -> bool {
-        if project != self.project().name || self.vault.git == error {
+        if project != self.selected_host().name || self.vault.git == error {
             return false;
         }
         self.vault.git = error;
@@ -328,7 +328,7 @@ impl Model {
         breaks: Vec<Break>,
         descriptions: BTreeMap<String, String>,
     ) -> bool {
-        if project != self.project().name
+        if project != self.selected_host().name
             || (self.vault.breaks == breaks && self.vault.descriptions == descriptions)
         {
             return false;

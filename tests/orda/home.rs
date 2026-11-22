@@ -16,7 +16,7 @@ use crate::support::{
 /// The app on the project `orda` of the fixtures of `home`, with its first read taken, and the cursor on the first line
 /// that can be selected, below the line of no host.
 fn start(sandbox: &Sandbox) -> App {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
     assert!(app.receive(READ));
@@ -148,7 +148,7 @@ fn the_ages_start_at_60_columns() {
 
 /// The app on the fixtures of `home` with the title `from` replaced by `to`, with its first read taken.
 fn start_with_title(sandbox: &Sandbox, from: &str, to: &str) -> App {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = copy(sandbox, "home");
     replace(&fixtures.join("list.json"), from, to);
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
@@ -227,7 +227,7 @@ fn draws_the_colors_of_the_design() {
 #[test]
 fn a_read_blocks_no_key() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let wait = sandbox.home.join("workflows.wait");
     fs::write(&wait, "").unwrap();
 
@@ -248,19 +248,19 @@ fn a_read_blocks_no_key() {
 #[test]
 fn a_return_to_a_project_shows_its_last_runs_while_it_reads_them_again() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
     wait_until(&mut app, "the first read", |model| !model.reading());
     let wait = sandbox.home.join("workflows.wait");
     fs::write(&wait, "").unwrap();
 
     press(&mut app, KeyCode::Char('2'));
-    assert_eq!(app.model().project().name, "main");
+    assert_eq!(app.model().selected_host().name, "main");
     assert!(app.model().reading());
     assert!(app.model().runs().is_empty());
 
     press(&mut app, KeyCode::Char('1'));
-    assert_eq!(app.model().project().name, "orda");
+    assert_eq!(app.model().selected_host().name, "orda");
     assert!(!app.model().reading());
     assert_eq!(app.model().runs().len(), 4);
     assert_ne!(screen_of(&app, 40, 6)[2], format!("{:40}", "reading…"));
@@ -271,7 +271,7 @@ fn a_return_to_a_project_shows_its_last_runs_while_it_reads_them_again() {
 /// The app on the project `orda` of the fixtures of `home` with the host of the fixtures, whose first read of the runs
 /// waits, once the agents came.
 pub fn reading(sandbox: &Sandbox) -> (Host, App) {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     fs::write(sandbox.home.join("workflows.wait"), "").unwrap();
     let host = Host::serve(sandbox, "orda", &fixture("host"));
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
@@ -315,7 +315,7 @@ fn home_and_the_library_say_reading_in_the_muted_color_until_the_first_read_ends
 #[test]
 fn a_first_read_that_fails_ends_the_reading() {
     let sandbox = Sandbox::new();
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     fs::write(sandbox.home.join("workflows.fail"), "workflows: locked\n").unwrap();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
@@ -360,7 +360,7 @@ fn a_project_change_empties_home_and_reads_the_new_project() {
     let two = Event::Key(KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE));
 
     app.update(&two);
-    assert_eq!(app.model().project().name, "main");
+    assert_eq!(app.model().selected_host().name, "main");
     assert!(app.model().runs().is_empty());
     assert!(app.model().reading());
 
@@ -459,7 +459,7 @@ fn speaks(sandbox: &Sandbox, version: u64) -> PathBuf {
 /// The app on the project `orda` of the fixtures of `home`, with the host of the fixtures that says `version` in its
 /// `hello`, once the agents, the runs and the watch of the store came.
 fn speaking(sandbox: &Sandbox, version: u64) -> (Host, App) {
-    let repo = sandbox.home_project();
+    let repo = sandbox.home_host();
     let fixtures = speaks(sandbox, version);
     let host = Host::serve(sandbox, "orda", &fixtures);
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();

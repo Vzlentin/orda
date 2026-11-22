@@ -757,7 +757,7 @@ impl Model {
 
     /// Takes the read of the map before a run `id` of `project`, while it shows and reads, and gives whether it took it.
     pub fn previewed(&mut self, project: &str, id: u64, plan: Result<Plan, String>) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
         let View::Preview(preview) = &mut self.view else {
@@ -893,7 +893,7 @@ impl Model {
             return None;
         }
         let Some(dir) = &chain.plan.dir else {
-            self.note = Some(Note::Hint("select a project".to_owned()));
+            self.note = Some(Note::Hint("select a host".to_owned()));
             return None;
         };
         let checked = match &chain.workflows[..] {
@@ -952,7 +952,7 @@ impl Model {
     /// A run that started, with its run ID, goes to home from the new screen and from a map before a run, where its line
     /// shows, until a read has the run, also the last read. Else the line goes, and the key line shows the error.
     pub fn ran(&mut self, project: &str, id: u64, started: Result<String, String>) -> bool {
-        if project != self.project().name {
+        if project != self.selected_host().name {
             return false;
         }
 

@@ -5,7 +5,7 @@ use std::process::Command;
 
 use orda::day::Zone;
 use orda::env::Env;
-use orda::model::{HomeKey, Mark, Model, Project, Runs};
+use orda::model::{HarnessHost, HomeKey, Mark, Model, Runs};
 use orda::vault::{self, Lists};
 use serde_json::json;
 
@@ -255,7 +255,7 @@ fn a_bad_git_file_gives_a_line_that_goes_once_git_works() {
 
 #[test]
 fn home_with_a_git_failure_shows_the_line_after_the_host_line() {
-    let project = Project {
+    let project = HarnessHost {
         name: "orda".to_owned(),
         dir: "/tmp/orda".into(),
     };

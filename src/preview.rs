@@ -11,13 +11,13 @@ use std::thread::{self, JoinHandle};
 
 use crate::env::{self, Env};
 use crate::host;
-use crate::model::Project;
+use crate::hosts::MAIN;
+use crate::model::HarnessHost;
 use crate::model::chain::CHAIN;
 use crate::model::preview::{self, Launch, Plan, Roles, Script, Table, Work};
-use crate::projects::MAIN;
 use crate::workflows;
 
-/// The scripts of `outline` in the directory of a project, or the error of the read.
+/// The scripts of `outline` in the directory of a host, or the error of the read.
 #[derive(Debug)]
 pub struct Outlined {
     pub project: String,
@@ -96,14 +96,18 @@ fn copy(from: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Reads the scripts of `outline` in the directory of `project` on a thread, and sends them to `sender`.
-pub fn list<M: From<Outlined> + Send + 'static>(env: Env, project: Project, sender: Sender<M>) {
+/// Reads the scripts of `outline` in the directory of `harness_host` on a thread, and sends them to `sender`.
+pub fn list<M: From<Outlined> + Send + 'static>(
+    env: Env,
+    harness_host: HarnessHost,
+    sender: Sender<M>,
+) {
     thread::spawn(move || {
-        let scripts =
-            workflows::outline(&env, &project, &project.dir).map_err(|error| error.to_string());
+        let scripts = workflows::outline(&env, &harness_host, &harness_host.dir)
+            .map_err(|error| error.to_string());
         // The send fails only when the app ended, and then no one waits for the read.
         let _ = sender.send(M::from(Outlined {
-            project: project.name,
+            project: harness_host.name,
             scripts,
         }));
     });
@@ -113,16 +117,16 @@ pub fn list<M: From<Outlined> + Send + 'static>(env: Env, project: Project, send
 /// reads `outline` and the tables of the models of the roles in it. It sends the read to `sender`.
 pub fn read<M: From<Previewed> + Send + 'static>(
     env: Env,
-    project: Project,
+    harness_host: HarnessHost,
     id: u64,
     workflow: Option<String>,
     sender: Sender<M>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
-        let read = plan(&env, &project, workflow);
+        let read = plan(&env, &harness_host, workflow);
         // The send fails only when the app ended, and then the folder goes with the message.
         let _ = sender.send(M::from(Previewed {
-            project: project.name,
+            project: harness_host.name,
             id,
             read,
         }));
@@ -134,18 +138,18 @@ pub fn read<M: From<Previewed> + Send + 'static>(
 /// workflow shows only when the chain needs that meta.
 fn plan(
     env: &Env,
-    project: &Project,
+    harness_host: &HarnessHost,
     workflow: Option<String>,
 ) -> Result<(Arc<Folder>, Plan), String> {
     let folder = Folder::make(env)?;
     let scripts =
-        workflows::outline(env, project, &folder.path).map_err(|error| error.to_string())?;
+        workflows::outline(env, harness_host, &folder.path).map_err(|error| error.to_string())?;
 
     if let Some(workflow) = &workflow {
         preview::outline_of(&scripts, workflow)?;
     }
     let roles = roles(env, &folder.path.join(WORKFLOWS))?;
-    let dir = (project.name != MAIN).then(|| project.dir.clone());
+    let dir = (harness_host.name != MAIN).then(|| harness_host.dir.clone());
     let shown = dir.as_deref().map(|dir| shown(env, dir));
 
     Ok((
@@ -222,41 +226,41 @@ pub fn write_chain(folder: &Folder, script: Option<&str>) -> Result<(), String> 
 }
 
 /// Starts the command of `launch` on a thread: adds a typed work item to the store, after a start of the host when no
-/// host listens, or reads the text of its contract with `harness parley show`, with no blank at its end. Then it runs
+/// host listens, or reads the text of its contract with `projects parley show`, with no blank at its end. Then it runs
 /// `workflows <args>` in `folder` with `--serves` and the ID of the work item, and the work item last, and sends its
 /// end to `sender`. An add or a read that fails ends the start with its error line. The thread holds the folder until
 /// the command returns.
 pub fn run<M: From<Ran> + Send + 'static>(
     env: Env,
-    project: Project,
+    harness_host: HarnessHost,
     folder: Arc<Folder>,
     launch: Launch,
     sender: Sender<M>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let item = match &launch.work {
-            Work::Typed(text) => host::hosted(&env, &project.name, || {
-                host::store::add_item(&env, &project.name, text.trim())
+            Work::Typed(text) => host::hosted(&env, &harness_host.name, || {
+                host::store::add_item(&env, &harness_host.name, text.trim())
             })
             .map(|item| (item.id, text.trim().to_owned())),
             Work::Item {
                 id,
                 contract: Some(slug),
                 ..
-            } => host::parley_show(&env, &project.name, slug)
+            } => host::parley_show(&env, &harness_host.name, slug)
                 .map(|text| (*id, text.trim_end().to_owned())),
             Work::Item { id, title, .. } => Ok((*id, title.trim().to_owned())),
         };
         let started = item
             .and_then(|(id, item)| {
-                workflows::start(&env, &project, &folder.path, &launch.with(id, &item))
+                workflows::start(&env, &harness_host, &folder.path, &launch.with(id, &item))
                     .map_err(|error| error.to_string())
             })
             .and_then(|outcome| outcome.started());
         drop(folder);
         // The send fails only when the app ended, and then no one waits for the start.
         let _ = sender.send(M::from(Ran {
-            project: project.name,
+            project: harness_host.name,
             id: launch.id,
             started,
         }));

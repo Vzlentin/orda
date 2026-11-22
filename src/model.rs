@@ -62,9 +62,9 @@ use crate::day::Zone;
 use crate::project::Store;
 use crate::watch::Link;
 
-/// A harness project.
+/// A harness host: a name of `hosts.json`, or `main`, with its directory.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Project {
+pub struct HarnessHost {
     pub name: String,
     pub dir: PathBuf,
 }
@@ -570,7 +570,7 @@ pub enum AgentPlace {
     State,
 }
 
-/// A line of home for an agent under the project agent: khan or an envoy.
+/// A line of home for an agent under the host agent: khan or an envoy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Agent {
     /// The ID of its node in the tree.
@@ -597,15 +597,15 @@ pub struct Agent {
 pub struct Watch {
     /// The agents, in tree order.
     pub agents: Vec<Agent>,
-    /// Every agent node under the project agent but khan, in any state. The model finds the envoys among them.
+    /// Every agent node under the host agent but khan, in any state. The model finds the envoys among them.
     pub children: Vec<ChildNode>,
     /// The protocol number of the host, from the `hello` of the watch.
     pub version: u64,
-    /// The number of live agents of the tree: its agent nodes that are busy, or idle as a child of the project agent.
+    /// The number of live agents of the tree: its agent nodes that are busy, or idle as a child of the host agent.
     pub live: usize,
 }
 
-/// An agent node under the project agent but khan, which the model can find to be an envoy: its ID in the tree, the slug of the parley that it
+/// An agent node under the host agent but khan, which the model can find to be an envoy: its ID in the tree, the slug of the parley that it
 /// serves, none when it serves another thing, its state as an agent of home, none once it ended, whether each of its
 /// todos is done or dropped, and its todos.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -623,7 +623,7 @@ pub type Host = Link<Watch>;
 /// The state that the views draw.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Model {
-    projects: Vec<Project>,
+    hosts: Vec<HarnessHost>,
     current: usize,
     branch: Option<String>,
     /// The runs of each project whose first read ended.
@@ -672,23 +672,23 @@ pub struct Model {
 }
 
 impl Model {
-    /// The model with the project at `current` selected, with `branch`, on home, that shows the times in `zone` and the
+    /// The model with the host at `current` selected, with `branch`, on home, that shows the times in `zone` and the
     /// ages at `now`. It has no run until its first read, and no host until a watch of the tree.
     ///
     /// # Panics
     ///
-    /// When `current` is not an index of `projects`.
+    /// When `current` is not an index of `hosts`.
     pub fn new(
-        projects: Vec<Project>,
+        hosts: Vec<HarnessHost>,
         current: usize,
         branch: Option<String>,
         zone: Zone,
         now: u64,
     ) -> Model {
-        assert!(current < projects.len(), "no project at {current}");
+        assert!(current < hosts.len(), "no host at {current}");
 
         Model {
-            projects,
+            hosts,
             current,
             branch,
             kept: Kept::default(),
@@ -737,17 +737,17 @@ impl Model {
         self.host.watched().map_or(0, |watch| watch.live)
     }
 
-    /// The projects, in the order of their digits.
-    pub fn projects(&self) -> &[Project] {
-        &self.projects
+    /// The hosts, in the order of their digits.
+    pub fn hosts(&self) -> &[HarnessHost] {
+        &self.hosts
     }
 
-    /// The selected project.
-    pub fn project(&self) -> &Project {
-        &self.projects[self.current]
+    /// The selected host.
+    pub fn selected_host(&self) -> &HarnessHost {
+        &self.hosts[self.current]
     }
 
-    /// The branch of the selected project, if it has one.
+    /// The branch of the selected host, if it has one.
     pub fn branch(&self) -> Option<&str> {
         self.branch.as_deref()
     }
@@ -988,14 +988,14 @@ impl Model {
         map.or(self.error()).or(knowledge)
     }
 
-    /// Selects the project at `index`, with `branch`, and gives whether the project changed. A change shows the runs of
-    /// the last read of that project, or `reading…` until its first read, empties the starts of `R`, the error, the Git
-    /// error and the breaks of the vault, which are of the other project, has no host and no store until the watches
+    /// Selects the host at `index`, with `branch`, and gives whether the host changed. A change shows the runs of
+    /// the last read of that host, or `reading…` until its first read, empties the starts of `R`, the error, the Git
+    /// error and the breaks of the vault, which are of the other host, has no host and no store until the watches
     /// start again, closes the draft line, and goes back from an agent and from a map to the view that opened the map,
     /// or to home from khan, from a parley, from a map before a run and from the views of the store. The board stays,
-    /// on its first card and with no done items read. It does nothing when no project is there.
+    /// on its first card and with no done items read. It does nothing when no host is there.
     pub fn select(&mut self, index: usize, branch: Option<String>) -> bool {
-        if index >= self.projects.len() {
+        if index >= self.hosts.len() {
             return false;
         }
         self.branch = branch;
