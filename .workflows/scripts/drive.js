@@ -43,6 +43,8 @@ class Stop extends Error {
 }
 
 const PROJECT = "qa"
+/** The port of the inspect server of the drive. */
+const INSPECT_PORT = 7599
 const MODEL = { "*": { model: "claude-pool/claude-sonnet-5-5", thinking: "medium" } }
 // The checkout under test: the path, the seed, the tools and the fixtures of the drive come from it.
 const top = args.repo ? await checkout("repo", args.repo) : await sh(["git", "rev-parse", "--show-toplevel"])
@@ -247,6 +249,8 @@ async function start(inputs) {
 
 	const repo = `${await sh(`mkdir -p ${q(S)} && cd ${q(S)} && pwd -P`)}/repo`
 	const config = `${S}/config`
+	// The vault of `qa`, which `VAULT` gives to the agents, so that no agent of the drive writes into the vault of the user.
+	const vault = `${S}/state/orda/projects/${PROJECT}/vault`
 	const entries = JSON.parse(
 		await sh(`cat "\${XDG_CONFIG_HOME:-$HOME/.config}/harness/entries.json" 2>/dev/null || echo '{}'`),
 	)
@@ -264,6 +268,9 @@ async function start(inputs) {
 					`export XDG_STATE_HOME=${q(`${T}/state`)} XDG_CONFIG_HOME=${q(config)} PATH=${q(`${S}/bin`)}:"$PATH"`,
 					`export MEMORY_DIR=${q(`${repo}/.optmem`)}`,
 					`export EDITOR=${q(`${S}/bin/drive-editor`)}`,
+					`export VAULT=${q(vault)}`,
+					// The inspect server of the drive, apart from the one of the user on the default port 7501.
+					`export HARNESS_INSPECT_PORT=${INSPECT_PORT}`,
 					"unset HC_TERMINAL_ID HARNESS_PROJECT ORDA_HARNESS ORDA_WORKFLOWS",
 					"",
 				].join("\n"),
@@ -331,7 +338,6 @@ async function start(inputs) {
 
 	// The vault of `qa` has the notes that step 8 walks, which follow the structure of the vault. A second start in the
 	// same `S` keeps the vault as it is.
-	const vault = `${S}/state/orda/projects/${PROJECT}/vault`
 	await sh(
 		`mkdir -p ${q(vault)} && { [ -e ${q(`${vault}/decisions/_index.md`)} ] || cp -R ${q(`${top}/tests/fixtures/vault`)}/. ${q(vault)}/; }`,
 	)
