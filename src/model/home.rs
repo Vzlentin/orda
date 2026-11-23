@@ -367,8 +367,9 @@ impl Model {
 
     /// The lines of home: the degraded states of the host, the held actions, the open rules, the line of the notes that
     /// break the structure of the vault when one does, then the drafts, the agents but an idle khan that asks an open
-    /// ask, the open parleys that no envoy asks, the open asks with no parley, the runs, and the sent messages but those
-    /// that Orda logged; then the lines of this rest that need you go first, each in their order.
+    /// ask, the open parleys that no envoy asks, the open asks with no parley, the runs but those of another version of
+    /// workflows, and the sent messages but those that Orda logged; then the lines of this rest that need you go first,
+    /// each in their order.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let agents = self
             .agents()
@@ -382,7 +383,12 @@ impl Model {
             .chain(self.unasked().into_iter().map(HomeLine::Parley))
             .chain(self.asks().iter().map(HomeLine::Ask))
             .chain(self.starts.iter().map(HomeLine::Starting))
-            .chain(self.runs().iter().map(HomeLine::Run))
+            .chain(
+                self.runs()
+                    .iter()
+                    .filter(|run| !run.status.other_version())
+                    .map(HomeLine::Run),
+            )
             .chain(
                 self.waits(MessageState::Sent)
                     .filter(|wait| wait.message.by != CALLER)

@@ -1,8 +1,9 @@
 //! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number, no
 //! projects entry or one of another protocol number) and of the Git repository of the project folder, each held action,
 //! each open rule, the notes that break the structure of the vault, each wait, each agent, each open parley with no
-//! agent, each open ask with no parley and each run, with its mark, what runs it, its work item, where it is and from
-//! `SHORT` columns its age, and the counts of the top line.
+//! agent, each open ask with no parley and each run but those of another version of workflows, with its mark, what runs
+//! it, its work item, where it is and from `SHORT` columns its age, the count of the runs of another version, and the
+//! counts of the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -10,7 +11,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::{MUTED, NOTHING, SHORT, TEXT, color, cut, draw_empty, draw_rows, reading};
+use super::{MUTED, NOTHING, SHORT, TEXT, color, cut, draw_rows, reading, runs};
 use crate::day::{self, Zone, day_time};
 use crate::model::lone::LoneAsk;
 use crate::model::store::StoreLine;
@@ -116,35 +117,60 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
 /// the cursor has the selected background, and keeps its colors. Until the first read of the runs ends, a muted
 /// `reading…` comes first. After it, home with no line shows `NOTHING`, muted. From `SHORT` columns, when a line has a
 /// time, the lines end with the column of the ages, muted and right-aligned, as wide as the widest age and with 2
-/// spaces before it. A line with no time has blanks there.
+/// spaces before it. A line with no time has blanks there. When home leaves out runs of another version of workflows,
+/// a muted line with their count follows the last line that shows. It keeps its row, so the lines scroll in the rows
+/// above it.
 pub fn draw(frame: &mut Frame, area: Rect, model: &Model, wide: bool) {
     let lines = model.home();
-
-    if !model.reading() && lines.is_empty() {
-        draw_empty(frame, area, NOTHING.to_owned());
-        return;
-    }
+    let other = model.other_versions();
+    let dim = (other > 0).then(|| {
+        Line::styled(
+            format!("{} of another version", runs(other)),
+            Style::new().fg(MUTED),
+        )
+    });
+    let room = area.height.saturating_sub(u16::from(dim.is_some()));
     let age = |line: &HomeLine| {
         (area.width >= SHORT)
             .then(|| line.since())
             .flatten()
             .map(|at| day::age(at, model.now()))
     };
-    let age_width = lines.iter().filter_map(age).map(|age| age.width()).max();
-    let marked = lines.iter().map(|line| (Some(line.mark()), line.what()));
-    let columns = Columns::aged(area.width, wide, marked, age_width);
-    let first = model.reading().then(reading);
-    let rows = first
-        .into_iter()
-        .chain(
-            lines
-                .iter()
-                .map(|line| columns.line(*line, age(line), model.zone())),
+    let (rows, cursor): (Vec<Line>, _) = if !model.reading() && lines.is_empty() {
+        (vec![Line::styled(NOTHING, Style::new().fg(MUTED))], None)
+    } else {
+        let age_width = lines.iter().filter_map(age).map(|age| age.width()).max();
+        let marked = lines.iter().map(|line| (Some(line.mark()), line.what()));
+        let columns = Columns::aged(area.width, wide, marked, age_width);
+        let first = model.reading().then(reading);
+        let rows = first
+            .into_iter()
+            .chain(
+                lines
+                    .iter()
+                    .map(|line| columns.line(*line, age(line), model.zone())),
+            )
+            .collect();
+        (
+            rows,
+            Some(model.home_cursor() + usize::from(model.reading())),
         )
-        .collect();
+    };
 
-    let cursor = model.home_cursor() + usize::from(model.reading());
-    draw_rows(frame, area, rows, cursor, Some(cursor));
+    let shown = rows.len().min(usize::from(room));
+    draw_rows(
+        frame,
+        Rect::new(area.x, area.y, area.width, room),
+        rows,
+        cursor.unwrap_or(0),
+        cursor,
+    );
+    if let Some(dim) = dim
+        && area.height > 0
+    {
+        let y = area.y + u16::try_from(shown).unwrap_or(room);
+        frame.render_widget(dim, Rect::new(area.x, y, area.width, 1));
+    }
 }
 
 /// The spaces before the column of the ages of home.

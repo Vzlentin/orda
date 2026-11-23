@@ -71,7 +71,7 @@ try {
 
 	const ROWS = [
 		{
-			files: ["board", "built", "contract", "home", "library", "log", "map", "new", "recorded"].map((dir) => `${dir}/list.json`),
+			files: ["board", "built", "contract", "home", "home-versions", "library", "log", "map", "new", "recorded"].map((dir) => `${dir}/list.json`),
 			schema: LISTED,
 			unwrap: "array",
 		},

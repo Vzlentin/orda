@@ -2787,6 +2787,72 @@ n new · tab library
  n new · b board · K knowledge · tab library · q quit                                                                                                           
 ```
 
+## Home with only runs of another version (40 columns)
+
+```text
+Orda  orda  main                        
+                                        
+Nothing needs you here.                 
+1 run of another version                
+                                        
+n new · tab library                     
+```
+
+## Home with only runs of another version (100 columns)
+
+```text
+ Orda   orda  main                                                                                  
+                                                                                                    
+ Nothing needs you here.                                                                            
+ 1 run of another version                                                                           
+                                                                                                    
+ n new · b board · K knowledge · tab library · q quit                                               
+```
+
+## Home with only runs of another version (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                              
+                                                                                                                                                                
+ Nothing needs you here.                                                                                                                                        
+ 1 run of another version                                                                                                                                       
+                                                                                                                                                                
+ n new · b board · K knowledge · tab library · q quit                                                                                                           
+```
+
+## Home with runs of another version (40 columns)
+
+```text
+Orda  orda  main             1 needs you
+                                        
+? parley  Decide the l…  question 3 of 4
+2 runs of another version               
+                                        
+enter open · n new · tab library        
+```
+
+## Home with runs of another version (100 columns)
+
+```text
+ Orda   orda  main                                                                      1 needs you 
+                                                                                                    
+ ?  parley    Decide the levels and shades                                      question 3 of 4  3d 
+ 2 runs of another version                                                                          
+                                                                                                    
+ enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit             
+```
+
+## Home with runs of another version (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                  1 needs you 
+                                                                                                                                                                
+ ?  parley    Decide the levels and shades                                                                                                  question 3 of 4  3d 
+ 2 runs of another version                                                                                                                                      
+                                                                                                                                                                
+ enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit                                                                         
+```
+
 ## Home with another protocol (40 columns)
 
 ```text

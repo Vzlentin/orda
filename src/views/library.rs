@@ -7,7 +7,7 @@ use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::{MUTED, SELECTED, TEXT, color, cut, reading};
+use super::{MUTED, SELECTED, TEXT, color, cut, reading, runs};
 use crate::model::library::Library;
 use crate::model::{Ended, Model};
 
@@ -34,15 +34,6 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
         library,
         Span::styled(runs(model.ended().len()), Style::new().fg(MUTED)),
     ]
-}
-
-/// `<count> runs`, or `1 run`.
-fn runs(count: usize) -> String {
-    if count == 1 {
-        "1 run".to_owned()
-    } else {
-        format!("{count} runs")
-    }
 }
 
 /// Draws `library` with the runs of `model` in `area`, or a muted `reading…` until the first read ends: the header, the lines from the one that keeps the cursor in

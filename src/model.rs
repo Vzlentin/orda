@@ -206,6 +206,11 @@ impl Status {
         )
     }
 
+    /// Whether another version of workflows saved the run, earlier or later.
+    pub fn other_version(&self) -> bool {
+        matches!(self.state, State::EarlierVersion | State::LaterVersion)
+    }
+
     /// Whether the run ended, and its result has an exit code that is not 0.
     pub fn exited_non_zero(&self) -> bool {
         self.ended() && self.result.as_ref().is_some_and(|result| result.code != 0)

@@ -1,0 +1,5 @@
+[
+{"runId":"20261110T100003-a1b2c303","workflow":"ship","title":"ship","state":"later-version","startedAt":"2026-11-10T10:00:03Z","repository":null,"steps":[]},
+{"runId":"20261110T100002-a1b2c302","workflow":"parley","title":"Decide the levels and shades","state":"waiting","question":"question 3 of 4\nHow many levels get a shade in the map?","startedAt":"2026-11-10T10:00:02Z","repository":"@HOME@/orda","steps":["✓ ask  12s"],"result":{"code":0}},
+{"runId":"20261110T100001-a1b2c301","workflow":"campaign","title":"campaign","state":"earlier-version","startedAt":"2026-11-10T10:00:01Z","repository":null,"steps":[]}
+]

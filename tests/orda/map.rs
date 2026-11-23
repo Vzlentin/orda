@@ -676,13 +676,18 @@ const DONE_HEAD: &str = r#""state":"done","result":{"status":"done","code":0,"sc
 
 /// The app on home as `home` gives it, with the head of the campaign `head` in its list and its show.
 fn home_with(sandbox: &Sandbox, head: &str) -> App {
+    home_listed(sandbox, head, head)
+}
+
+/// The app on home as `home` gives it, with the head of the campaign `listed` in its list and `shown` in its show.
+fn home_listed(sandbox: &Sandbox, listed: &str, shown: &str) -> App {
     let repo = sandbox.home_host();
     let fixtures = copy(sandbox, "map");
-    replace(&fixtures.join("list.json"), DONE_HEAD, head);
+    replace(&fixtures.join("list.json"), DONE_HEAD, listed);
     replace(
         &fixtures.join("show-20261109T074611-83f4987b.json"),
         DONE_HEAD,
-        head,
+        shown,
     );
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
 
@@ -881,7 +886,7 @@ fn r_does_not_resume_a_waiting_run_and_its_map_keeps_its_key_line() {
 fn r_does_not_resume_a_run_of_another_version() {
     for state in ["earlier-version", "later-version"] {
         let sandbox = Sandbox::new();
-        let mut app = home_with(&sandbox, &format!(r#""state":"{state}""#));
+        let mut app = home_listed(&sandbox, DONE_HEAD, &format!(r#""state":"{state}""#));
         open(&mut app);
 
         let screen = screen_of(&app, 100, 20);

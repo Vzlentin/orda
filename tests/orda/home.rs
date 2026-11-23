@@ -3,14 +3,14 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use orda::app::{App, Flow};
-use orda::model::HomeKey;
+use orda::model::{HomeKey, HomeLine};
 use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 use serde_json::json;
 
 use crate::support::{
-    Host, READ, Sandbox, aged, copy, draw, fixture, fixtures_with, knowledge_app_with, press,
-    replace, rows, screen, screen_of, terminal, through, wait_until,
+    Host, READ, Sandbox, aged, check_screens, copy, draw, fixture, fixtures_with,
+    knowledge_app_with, press, replace, rows, screen, screen_of, terminal, through, wait_until,
 };
 
 /// The app on the project `orda` of the fixtures of `home`, with its first read taken, and the cursor on the first line
@@ -500,6 +500,9 @@ fn home_shows_no_line_of_the_protocol_when_the_host_speaks_its_version() {
     );
 }
 
+/// The line of `watch-project` of a store with nothing in it.
+const EMPTY_STORE: &str = "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n";
+
 #[test]
 fn home_with_another_protocol_matches_the_screens() {
     let sandbox = Sandbox::new();
@@ -509,8 +512,7 @@ fn home_with_another_protocol_matches_the_screens() {
         fixtures.join("watch-tree.jsonl"),
     )
     .unwrap();
-    // A store with no parley.
-    fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n").unwrap();
+    fs::write(fixtures.join("watch-project.jsonl"), EMPTY_STORE).unwrap();
     let (_host, mut app) = knowledge_app_with(&sandbox, fixtures);
     wait_until(&mut app, "first read", |model| !model.reading());
 
@@ -550,4 +552,75 @@ fn a_run_that_ended_blocked_has_the_muted_stopped_mark_and_no_count() {
         assert_eq!(mark.fg, muted, "{width} columns");
         assert_eq!(rows[0], screen_of(&shipped, width, 8)[0], "{width} columns");
     }
+}
+
+/// The app on the project `orda` with an empty store and tree, whose `workflows list --json` prints `list`, after its
+/// first read.
+fn start_listed(sandbox: &Sandbox, list: &str) -> (Host, App) {
+    let repo = sandbox.dir("orda");
+    sandbox.repo(&repo, "main");
+    sandbox.write_hosts(&json!({ "orda": repo }).to_string());
+    let fixtures = fixtures_with(
+        sandbox,
+        "watch-tree",
+        "{\"ok\":true,\"value\":{\"nodes\":[]}}\n",
+    );
+    fs::write(fixtures.join("watch-project.jsonl"), EMPTY_STORE).unwrap();
+    fs::write(fixtures.join("list.json"), list).unwrap();
+    let host = Host::serve(sandbox, "orda", &fixtures);
+    let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
+    wait_until(&mut app, "the watches and the first read", |model| {
+        !model.reading() && model.host().watched().is_some() && model.store().watched().is_some()
+    });
+    (host, app)
+}
+
+/// Checks the screens `<name> (40|100|160 columns)` against `app`, and that the row `dim` of each has the muted color.
+fn check_dim(app: &App, name: &str, dim: usize) {
+    check_screens(app, name);
+    for width in [40, 100, 160] {
+        let heading = format!("{name} ({width} columns)");
+        let mut terminal = terminal(width, screen(&heading).len() as u16);
+        draw(&mut terminal, app);
+
+        assert_eq!(
+            terminal.backend().buffer()[(u16::from(width >= 100), dim as u16)].fg,
+            Color::Rgb(0xb2, 0xa4, 0x92),
+            "{heading}"
+        );
+    }
+}
+
+#[test]
+fn home_with_only_a_run_of_another_version_says_that_nothing_needs_you_and_counts_it() {
+    let sandbox = Sandbox::new();
+    let list = r#"[{"runId":"20261110T100001-a1b2c301","workflow":"campaign","title":"campaign","state":"earlier-version","startedAt":"2026-11-10T10:00:01Z","repository":null,"steps":[]}]"#;
+    let (_host, app) = start_listed(&sandbox, list);
+
+    assert_eq!(app.model().runs().len(), 1);
+    assert!(app.model().home().is_empty());
+    assert_eq!(app.model().other_versions(), 1);
+    check_dim(&app, "Home with only runs of another version", 3);
+}
+
+#[test]
+fn home_folds_the_runs_of_another_version_into_one_dim_line_after_its_lines() {
+    let sandbox = Sandbox::new();
+    let list = fs::read_to_string(fixture("home-versions/list.json")).unwrap();
+    let (_host, mut app) = start_listed(&sandbox, &list);
+    let model = app.model();
+
+    assert_eq!(model.runs().len(), 3);
+    assert_eq!(model.other_versions(), 2);
+    let lines = model.home();
+    assert_eq!(lines.len(), 1);
+    assert!(matches!(
+        lines[0],
+        HomeLine::Run(run) if run.id == "20261110T100002-a1b2c302"
+    ));
+    check_dim(&app, "Home with runs of another version", 3);
+
+    // The dim line takes no cursor: down stays on the one line of home.
+    press(&mut app, KeyCode::Down);
+    assert_eq!(app.model().home_cursor(), 0);
 }

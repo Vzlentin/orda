@@ -228,6 +228,15 @@ pub fn draw(frame: &mut Frame, model: &Model) {
 /// The line of home when it has nothing for the user.
 const NOTHING: &str = "Nothing needs you here.";
 
+/// `<count> runs`, or `1 run`.
+fn runs(count: usize) -> String {
+    if count == 1 {
+        "1 run".to_owned()
+    } else {
+        format!("{count} runs")
+    }
+}
+
 /// Draws `text` muted on the first row of `area`.
 fn draw_empty(frame: &mut Frame, area: Rect, text: String) {
     frame.render_widget(

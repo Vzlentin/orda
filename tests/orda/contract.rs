@@ -7,7 +7,7 @@ use orda::day::Zone;
 use orda::model::agent::Note;
 use orda::model::new::Section;
 use orda::model::{
-    HarnessHost, HomeKey, HomeLine, Host, Label, Mode, Model, Place, Run, Runs, State, View,
+    Ended, HarnessHost, HomeKey, HomeLine, Host, Label, Mode, Model, Place, Run, Runs, State, View,
 };
 use orda::project::{Event, ItemStage, ItemState, ParleyStatus, Removed, Served, Store, StoreItem};
 use orda::runs;
@@ -343,6 +343,64 @@ fn a_run_has_the_title_of_its_first_known_work_item_else_its_first_text_label_el
             "the title of workflows",
         ]
     );
+}
+
+#[test]
+fn a_run_of_home_whose_title_is_its_workflow_has_no_title_unless_a_label_gives_one() {
+    let project = HarnessHost {
+        name: "orda".to_owned(),
+        dir: PathBuf::from("/orda"),
+    };
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    let run = |id: &str, title: &str, labels: &[&str]| Run {
+        id: id.to_owned(),
+        workflow: "ship".to_owned(),
+        title: title.to_owned(),
+        status: status(State::EarlierVersion),
+        place: Place::Status,
+        started: None,
+        labels: labels.iter().copied().map(Label::from).collect(),
+        branch: None,
+    };
+    let ended = Ended {
+        id: "0".to_owned(),
+        when: None,
+        workflow: "ship".to_owned(),
+        title: "ship".to_owned(),
+        status: status(State::Done),
+        folder: None,
+        labels: Vec::new(),
+    };
+
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: vec![
+                run("3", "ship", &[]),
+                run("2", "ship", &["item:7"]),
+                run("1", "Add the todo verbs", &[]),
+            ],
+            ended: vec![ended],
+        }),
+    );
+    model.set_store(Link::Watched(Served::Store(Store {
+        items: vec![StoreItem {
+            id: 7,
+            title: "Rename the todo states".to_owned(),
+            text: None,
+            state: ItemState::Open,
+            edges: vec![],
+            at: 1,
+            stage: ItemStage::Ready,
+            needs_you: false,
+        }],
+        ..Store::default()
+    })));
+
+    let titles: Vec<&str> = model.runs().iter().map(|run| run.title.as_str()).collect();
+    assert_eq!(titles, ["", "Rename the todo states", "Add the todo verbs"]);
+    // The library keeps the title that workflows gives.
+    assert_eq!(model.ended()[0].title, "ship");
 }
 
 #[test]

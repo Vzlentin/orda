@@ -1,6 +1,7 @@
 //! The runs of the projects in the model: the runs of the last read of each project that a read ended, the runs that
 //! `R` started, until a read has them, and the title of a run from its labels: the title of the work item or of the
-//! parley that a label names, as the store of the selected project last gave it, else a label of text.
+//! parley that a label names, as the store of the selected project last gave it, else a label of text, else on home the
+//! title that workflows gives when it is not the name of the workflow.
 
 use std::collections::BTreeMap;
 
@@ -117,17 +118,31 @@ impl Model {
         &self.titled.home
     }
 
+    /// The count of the runs of home that another version of workflows saved, which home leaves out.
+    pub fn other_versions(&self) -> usize {
+        self.runs()
+            .iter()
+            .filter(|run| run.status.other_version())
+            .count()
+    }
+
     /// The runs that ended, the newest first, also those of a script from stdin, with the titles of their labels.
     pub fn ended(&self) -> &[Ended] {
         &self.titled.ended
     }
 
     /// Gives the kept runs of the selected project the titles of their labels, from the last titles that the watched
-    /// store gave (see `Titles`).
+    /// store gave (see `Titles`). A run of home that no label gives a title has no title when workflows gives it the name
+    /// of its workflow, as it does for a run with no text argument.
     pub(super) fn retitle(&mut self) {
         let mut runs = self.listed().clone();
         for run in &mut runs.home {
-            run.title = self.titles.of(&run.labels, &run.title);
+            let title = if run.title == run.workflow {
+                ""
+            } else {
+                &run.title
+            };
+            run.title = self.titles.of(&run.labels, title);
         }
         for run in &mut runs.ended {
             run.title = self.titles.of(&run.labels, &run.title);
