@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
@@ -526,11 +527,18 @@ impl Outcome {
     }
 }
 
-/// Starts `workflows <args>` in `dir`, such as `ship --background --json <item>`, and gives its outcome: the JSON of the
-/// last line of its output.
-pub fn start(env: &Env, host: &HarnessHost, dir: &Path, args: &[String]) -> Result<Outcome, Error> {
+/// Starts `workflows <args>` in `dir`, such as `ship --background --json`, with the work item `item` on its stdin, and
+/// gives its outcome: the JSON of the last line of its output.
+pub fn start(
+    env: &Env,
+    host: &HarnessHost,
+    dir: &Path,
+    args: &[String],
+    item: &str,
+) -> Result<Outcome, Error> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let stdout = output(env, host, dir, &args)?;
+    let (command, label) = command(env, host, dir, &args);
+    let stdout = env::run_with(command, &label, item).map_err(Error)?;
     let text = String::from_utf8_lossy(&stdout);
     let last = text
         .lines()
@@ -551,15 +559,22 @@ fn parse<T: DeserializeOwned>(args: &[&str], stdout: &[u8]) -> Result<T, Error> 
         .map_err(|error| Error(format!("workflows {}: {error}", args.join(" "))))
 }
 
-/// The output of `workflows <args>` in `dir`, with `HARNESS_HOST=<host>`. A command that
-/// fails gives its stderr lines joined with a space, else `workflows <args> exited with <code>`.
+/// The output of `workflows <args>` in `dir`, with `HARNESS_HOST=<host>` and no input. A command that fails gives its
+/// stderr lines joined with a space, else `workflows <args> exited with <code>`.
 fn output(env: &Env, host: &HarnessHost, dir: &Path, args: &[&str]) -> Result<Vec<u8>, Error> {
-    let command = format!("workflows {}", args.join(" "));
-    let mut cmd = env.command(&env.workflows.name);
-    cmd.args(&env.workflows.args)
+    let (command, label) = command(env, host, dir, args);
+
+    env::run(command, &label).map_err(Error)
+}
+
+/// The command `workflows <args>` in `dir`, with `HARNESS_HOST=<host>`, and its label `workflows <args>`.
+fn command(env: &Env, host: &HarnessHost, dir: &Path, args: &[&str]) -> (Command, String) {
+    let mut command = env.command(&env.workflows.name);
+    command
+        .args(&env.workflows.args)
         .args(args)
         .current_dir(dir)
         .env("HARNESS_HOST", &host.name);
 
-    env::run(cmd, &command).map_err(Error)
+    (command, format!("workflows {}", args.join(" ")))
 }

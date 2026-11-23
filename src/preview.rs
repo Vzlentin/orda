@@ -1,6 +1,7 @@
 //! The I/O of the map before a run, on threads of their own so that no command blocks a key or a draw: the workflows
 //! of the new screen, the temporary folder of a map and its read, and the start of `R` in that folder, after the add of
-//! a typed work item to the store or the read of the text of a contract.
+//! a typed work item to the store or the read of the text of a contract, and the drop of that typed work item when the
+//! start fails.
 
 use std::fs;
 use std::io;
@@ -15,6 +16,7 @@ use crate::hosts::MAIN;
 use crate::model::HarnessHost;
 use crate::model::chain::CHAIN;
 use crate::model::preview::{self, Launch, Plan, Roles, Script, Table, Work};
+use crate::project::ItemEnd;
 use crate::workflows;
 
 /// The scripts of `outline` in the directory of a host, or the error of the read.
@@ -227,9 +229,10 @@ pub fn write_chain(folder: &Folder, script: Option<&str>) -> Result<(), String> 
 
 /// Starts the command of `launch` on a thread: adds a typed work item to the store, after a start of the host when no
 /// host listens, or reads the text of its contract with `projects parley show`, with no blank at its end. Then it runs
-/// `workflows <args>` in `folder` with `--serves` and the ID of the work item, and the work item last, and sends its
-/// end to `sender`. An add or a read that fails ends the start with its error line. The thread holds the folder until
-/// the command returns.
+/// `workflows <args>` in `folder` with `--serves` and the ID of the work item, and the work item on its stdin, and sends
+/// its end to `sender`. An add or a read that fails ends the start with its error line. A start that fails after the
+/// add of a typed work item drops that work item, and a drop that fails adds its error after the error of the start.
+/// The thread holds the folder until the command returns.
 pub fn run<M: From<Ran> + Send + 'static>(
     env: Env,
     harness_host: HarnessHost,
@@ -238,6 +241,7 @@ pub fn run<M: From<Ran> + Send + 'static>(
     sender: Sender<M>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
+        let typed = matches!(launch.work, Work::Typed(_));
         let item = match &launch.work {
             Work::Typed(text) => host::hosted(&env, &harness_host.name, || {
                 host::store::add_item(&env, &harness_host.name, text.trim())
@@ -251,12 +255,21 @@ pub fn run<M: From<Ran> + Send + 'static>(
                 .map(|text| (*id, text.trim_end().to_owned())),
             Work::Item { id, title, .. } => Ok((*id, title.trim().to_owned())),
         };
-        let started = item
-            .and_then(|(id, item)| {
-                workflows::start(&env, &harness_host, &folder.path, &launch.with(id, &item))
+        let started = item.and_then(|(id, item)| {
+            let started =
+                workflows::start(&env, &harness_host, &folder.path, &launch.with(id), &item)
                     .map_err(|error| error.to_string())
-            })
-            .and_then(|outcome| outcome.started());
+                    .and_then(|outcome| outcome.started());
+            match started {
+                Err(error) if typed => {
+                    match host::store::set_item(&env, &harness_host.name, id, ItemEnd::Dropped) {
+                        Ok(_) => Err(error),
+                        Err(drop) => Err(format!("{error}; {drop}")),
+                    }
+                }
+                started => started,
+            }
+        });
         drop(folder);
         // The send fails only when the app ended, and then no one waits for the start.
         let _ = sender.send(M::from(Ran {

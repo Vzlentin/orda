@@ -8,7 +8,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
-use super::{ACCENT, MUTED, TEXT, WARNING, cut, draw_rows, draw_selected, wrap};
+use super::{ACCENT, MUTED, TEXT, WARNING, cut, draw_rows, draw_selected, wrapped};
 use crate::model::Model;
 use crate::model::board::{Card, Column, Slot};
 use crate::project::ItemStage;
@@ -164,22 +164,10 @@ fn card_rows(card: &Card, width: usize) -> Vec<Line<'static>> {
         ]);
     }
 
-    let title = &card.item.title;
-    let breaks = wrap::breaks(title, width, width);
-    let titles = breaks
-        .iter()
-        .take(TITLE_ROWS)
-        .enumerate()
-        .map(|(row, range)| {
-            if row + 1 == TITLE_ROWS && breaks.len() > TITLE_ROWS {
-                cut(&title[range.start..], width, true)
-            } else {
-                title[range.clone()].to_owned()
-            }
-        });
+    let titles = wrapped(&card.item.title, width, TITLE_ROWS);
 
     std::iter::once(Line::from(first))
-        .chain(titles.map(Line::raw))
+        .chain(titles.into_iter().map(Line::raw))
         .collect()
 }
 

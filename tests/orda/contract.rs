@@ -639,12 +639,13 @@ fn r_on_the_item_of_a_contract_serves_the_item_with_the_text_of_parley_show_and_
             "--serves",
             &format!("item:{CONTRACT_ITEM}"),
             "--repo",
-            &repo,
-            "--item",
-            "# orda: agents, a todo and a view",
-            "",
-            "The goal.",
+            &repo
         ]
+    );
+    // The text of the contract goes on stdin, with no `--item`: workflows gives it to the text argument.
+    assert_eq!(
+        crate::preview::start_stdin(&sandbox),
+        "# orda: agents, a todo and a view\n\nThe goal."
     );
     assert!(
         fs::read_to_string(sandbox.home.join("harness.log"))

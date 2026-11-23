@@ -4,7 +4,7 @@ use std::process::Command;
 
 use orda::model::agent::Note;
 use orda::model::chain::{self, Link, Meta, Placement};
-use orda::model::preview::{Script, Text, Usage};
+use orda::model::preview::{Script, Usage};
 
 use crate::support::{BAD, Sandbox, fixture, output, scripts};
 
@@ -50,18 +50,18 @@ fn the_meta_of_the_catalog_gives_their_usage() {
         campaign.usage(),
         Usage {
             repo: true,
-            text: Some(Text::Positional)
+            text: true
         }
     );
 
-    // thermoloop's positional argument is the change, a string, so the work item goes to --item.
+    // thermoloop's positional argument is the change, a string, and it takes the work item with --item.
     let thermoloop = recorded("thermoloop");
     assert_eq!(thermoloop.placement, Placement::Repo);
     assert_eq!(
         thermoloop.usage(),
         Usage {
             repo: true,
-            text: Some(Text::Option("item".to_owned()))
+            text: true
         }
     );
     assert_eq!(recorded("implement").placement, Placement::Here);
@@ -69,7 +69,7 @@ fn the_meta_of_the_catalog_gives_their_usage() {
         recorded("implement").usage(),
         Usage {
             repo: false,
-            text: Some(Text::Positional)
+            text: true
         }
     );
     assert_eq!(recorded("optimize").usage(), Usage::default());

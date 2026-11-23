@@ -17,7 +17,7 @@ use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 use serde_json::{Value, json};
 
-use crate::preview::{add, pick, start_args};
+use crate::preview::{add, pick, start_args, start_stdin};
 use crate::support::{
     BAD, Host, NOW, Sandbox, bad_fixtures, copy, draw, fake_calls, fixture, press, presses, rows,
     screen, screen_of, scripts, shift_tab, store_event, terminal, until, wait_until,
@@ -847,7 +847,7 @@ fn a_start_that_fails_shows_its_error_and_stays_on_the_new_screen() {
 }
 
 #[test]
-fn a_long_start_error_shows_its_end_on_the_key_line() {
+fn a_long_start_error_shows_its_start_on_the_key_line() {
     let sandbox = Sandbox::new();
     fs::write(
         sandbox.home.join("harness.fail"),
@@ -870,14 +870,30 @@ fn a_long_start_error_shows_its_end_on_the_key_line() {
         screen("New, a start that fails (100 columns)")
     );
 
+    // The error wraps on two rows at 160 columns, and both rows have the color of an error.
     let mut wide = terminal(160, 13);
     draw(&mut wide, &app);
-    assert_eq!(
-        rows(&wide)[12],
-        " …arness host of orda runs version 0.5.0, but version 0.6.1 is installed. \
-         Stop the host so it starts again with the installed version: harness --host orda stop "
+    let rows = rows(&wide);
+    assert!(
+        rows[11].starts_with(" The harness host of orda runs version 0.5.0"),
+        "{rows:#?}"
     );
+    assert!(
+        rows[11].trim_end().ends_with("harness --host orda") && rows[12].trim_end() == " stop",
+        "{rows:#?}"
+    );
+    assert_eq!(wide.backend().buffer()[(1, 11)].fg, ERROR);
     assert_eq!(wide.backend().buffer()[(1, 12)].fg, ERROR);
+
+    // With fewer rows than the error needs, its last row ends in `…`, and its start shows.
+    let mut low = terminal(40, 8);
+    draw(&mut low, &app);
+    let rows = crate::support::rows(&low);
+    assert!(
+        rows[5].starts_with("The harness host of orda runs version"),
+        "{rows:#?}"
+    );
+    assert!(rows[7].trim_end().ends_with('…'), "{rows:#?}");
 }
 
 /// A model on the project `orda` with an empty read and no store.
@@ -1363,9 +1379,34 @@ fn r_runs_ship_on_a_work_item_with_its_item_label_as_what_it_serves() {
             "--serves",
             &format!("item:{id}"),
             "--repo",
-            &repo,
-            &text
+            &repo
         ]
+    );
+    // The work item goes on stdin, and no argument holds it.
+    assert_eq!(start_stdin(&sandbox), text);
+}
+
+#[test]
+fn a_start_on_a_work_item_that_fails_keeps_the_work_item() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open_on(&sandbox, Some(&fixture("new")));
+    select_todo(&mut app);
+    pick(&mut app, 3);
+    fs::write(sandbox.home.join("workflows.fail"), "No such workflow\n").unwrap();
+    press(&mut app, KeyCode::Char('R'));
+
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed("No such workflow".to_owned()))
+    );
+    assert!(
+        !host
+            .requests()
+            .iter()
+            .any(|request| request["type"] == "item" && request["action"] == "set"),
+        "{:?}",
+        host.requests()
     );
 }
 
@@ -1389,8 +1430,9 @@ fn r_runs_the_chain_of_custom_on_a_work_item_with_its_item_label_as_what_it_serv
             "--serves",
             &format!("item:{id}"),
             "--repo",
-            &repo,
-            &text
+            &repo
         ]
     );
+    // The work item goes on stdin, and no argument holds it.
+    assert_eq!(start_stdin(&sandbox), text);
 }

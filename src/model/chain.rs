@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::agent::Note;
-use super::preview::{Text, Usage};
+use super::preview::Usage;
 
 /// The checked `meta` of a workflow script, from its entry of `workflows outline --json`: its arguments, where it runs,
 /// and the exit code of each status.
@@ -32,8 +32,6 @@ pub enum Placement {
 pub struct Arg {
     #[serde(rename = "type")]
     pub kind: String,
-    #[serde(default)]
-    pub positional: bool,
 }
 
 /// The type of the argument that takes a work item.
@@ -49,24 +47,12 @@ impl Meta {
             .collect()
     }
 
-    /// The usage of the command line of the script: `--repo` with a worktree or a repository, and its text argument, the
-    /// positional one first.
+    /// The usage of the command line of the script: `--repo` with a worktree or a repository, and whether it has a text
+    /// argument, which takes the work item.
     pub fn usage(&self) -> Usage {
-        let positional = self
-            .args
-            .values()
-            .any(|arg| arg.kind == TEXT && arg.positional);
-        let text = if positional {
-            Some(Text::Positional)
-        } else {
-            self.texts()
-                .first()
-                .map(|name| Text::Option((*name).to_owned()))
-        };
-
         Usage {
             repo: self.placement != Placement::Here,
-            text,
+            text: self.args.values().any(|arg| arg.kind == TEXT),
         }
     }
 }
@@ -79,7 +65,7 @@ pub const CHAIN: &str = "chain";
 pub fn usage() -> Usage {
     Usage {
         repo: true,
-        text: Some(Text::Positional),
+        text: true,
     }
 }
 

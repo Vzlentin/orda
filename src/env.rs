@@ -3,7 +3,7 @@
 //! Tests build an `Env` with temporary directories.
 
 use std::ffi::{OsStr, OsString};
-use std::io;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -188,15 +188,45 @@ impl Env {
 
 /// Runs `command`, which `label` names in its errors, with no input, and gives its stdout. A command that does not start
 /// gives `<label>: <error>`, and a command that fails gives its error line.
-pub fn run(mut command: Command, label: &str) -> Result<Vec<u8>, String> {
-    let output = spawn(
+pub fn run(command: Command, label: &str) -> Result<Vec<u8>, String> {
+    exec(command, label, None)
+}
+
+/// Runs `command` as `run` does, but writes `input` to its stdin and then closes it. A command that exits before it
+/// reads all of `input` gives the result of its exit.
+pub fn run_with(command: Command, label: &str, input: &str) -> Result<Vec<u8>, String> {
+    exec(command, label, Some(input))
+}
+
+/// Runs `command`, which `label` names in its errors, with `input` on its stdin, else no stdin, waits for it, and gives
+/// its stdout, or the error line of a command that does not start, that refuses its input or that fails.
+fn exec(mut command: Command, label: &str, input: Option<&str>) -> Result<Vec<u8>, String> {
+    let stdin = match input {
+        Some(_) => Stdio::piped(),
+        None => Stdio::null(),
+    };
+    let mut child = spawn(
         command
-            .stdin(Stdio::null())
+            .stdin(stdin)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped()),
     )
-    .and_then(Child::wait_with_output)
     .map_err(|error| format!("{label}: {error}"))?;
+
+    if let Some(input) = input {
+        let mut stdin = child.stdin.take().expect("the stdin of the child is piped");
+        if let Err(error) = stdin.write_all(input.as_bytes())
+            && error.kind() != io::ErrorKind::BrokenPipe
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("{label}: {error}"));
+        }
+    }
+
+    let output = child
+        .wait_with_output()
+        .map_err(|error| format!("{label}: {error}"))?;
 
     if output.status.success() {
         Ok(output.stdout)

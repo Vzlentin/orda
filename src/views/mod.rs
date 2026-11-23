@@ -180,7 +180,10 @@ pub fn draw(frame: &mut Frame, model: &Model) {
                 }
                 rows
             }
-            (None, Some(alert), _) => vec![line(alert)],
+            (None, Some((text, color)), _) => wrapped(text, usize::from(width), field_room(area))
+                .into_iter()
+                .map(|row| Line::styled(row, Style::new().fg(color)))
+                .collect(),
             (None, None, Some(notice)) => vec![Line::styled(
                 format!("{keys} · {notice}"),
                 Style::new().fg(MUTED),
@@ -370,11 +373,16 @@ fn draft_rows(draft: &Draft, area: Rect) -> Vec<Line<'static>> {
     let width = usize::from(inner(area).width);
 
     if draft.to.keeps_breaks() {
-        let room = body(area).map_or(1, |body| usize::from(body.height).div_ceil(2));
-        field::lines(&draft.prompt, &draft.text, width, room)
+        field::lines(&draft.prompt, &draft.text, width, field_room(area))
     } else {
         vec![draft_line(draft, width)]
     }
+}
+
+/// The rows of a field of several lines, and of a wrapped note, in the frame of `area`: half of the rows of the body,
+/// and at least one.
+fn field_room(area: Rect) -> usize {
+    body(area).map_or(1, |body| usize::from(body.height).div_ceil(2))
 }
 
 /// The draft line in `width` columns: its prompt in the muted color, two spaces, and its text. A text that does not fit
@@ -388,6 +396,26 @@ fn draft_line(draft: &Draft, width: usize) -> Line<'static> {
         Span::raw("  "),
         Span::styled(text, Style::new().fg(TEXT)),
     ])
+}
+
+/// The rows of `text` in at most `width` columns and at most `room` rows, at least one: it breaks at spaces, and a text
+/// that needs more rows ends its last row in `…`, so that its start shows.
+fn wrapped(text: &str, width: usize, room: usize) -> Vec<String> {
+    let breaks = wrap::breaks(text, width, width);
+    let room = room.max(1);
+
+    breaks
+        .iter()
+        .take(room)
+        .enumerate()
+        .map(|(row, range)| {
+            if row + 1 == room && breaks.len() > room {
+                cut(&text[range.start..], width, true)
+            } else {
+                text[range.clone()].to_owned()
+            }
+        })
+        .collect()
 }
 
 /// `text` in at most `width` columns, as `tail_spans` cuts it.

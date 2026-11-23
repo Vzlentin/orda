@@ -202,6 +202,11 @@ pub fn start_args(sandbox: &Sandbox, app: &mut App) -> Vec<String> {
         .collect()
 }
 
+/// The stdin of the start of the fake `workflows`, the work item, once it came.
+pub fn start_stdin(sandbox: &Sandbox) -> String {
+    fs::read_to_string(sandbox.home.join("start.stdin")).unwrap()
+}
+
 /// The folders in the temporary directory.
 fn folders(sandbox: &Sandbox) -> usize {
     fs::read_dir(&sandbox.temp).unwrap().count()
@@ -481,10 +486,10 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
             "--serves",
             "item:7",
             "--repo",
-            &repo,
-            TYPED
+            &repo
         ]
     );
+    assert_eq!(start_stdin(&sandbox), TYPED);
     // The typed text went into the store first, and the run serves its work item.
     let added: Vec<Value> = app
         .host
@@ -521,6 +526,26 @@ fn r_runs_ship_with_the_repository_and_the_positional_work_item_in_the_folder() 
 }
 
 #[test]
+fn r_gives_a_title_with_spaces_that_ends_in_md_on_stdin_and_in_no_argument() {
+    let title = "Add a line second to SECOND.md";
+    let sandbox = Sandbox::new();
+    write_tables(&sandbox);
+    let mut app = start(&sandbox, &fixture("new"));
+    type_text(&mut app, title);
+    pick(&mut app, 3);
+    press(&mut app, KeyCode::Char('R'));
+
+    let args = start_args(&sandbox, &mut app);
+    assert_eq!(app.model().starts()[0].run.as_deref(), Some(RUN));
+    assert_eq!(start_stdin(&sandbox), title);
+    assert!(
+        !args.iter().any(|arg| arg.contains("SECOND.md")),
+        "{args:?}"
+    );
+    assert!(args.contains(&"item:7".to_owned()), "{args:?}");
+}
+
+#[test]
 fn r_runs_the_chain_of_custom_on_the_item_of_a_contract_with_its_id_and_the_text_of_parley_show() {
     let sandbox = Sandbox::new();
     fs::write(
@@ -545,10 +570,10 @@ fn r_runs_the_chain_of_custom_on_the_item_of_a_contract_with_its_id_and_the_text
             "--serves",
             &format!("item:{CONTRACT_ITEM}"),
             "--repo",
-            &repo,
-            "# orda: agents, a todo and a view"
+            &repo
         ]
     );
+    assert_eq!(start_stdin(&sandbox), "# orda: agents, a todo and a view");
     assert!(
         !sandbox.log().iter().any(|line| line.contains("--help")),
         "{:?}",
@@ -614,6 +639,76 @@ fn a_typed_work_item_that_the_store_does_not_take_runs_nothing() {
     );
     assert!(matches!(app.model().view(), View::Preview(_)));
     assert!(!fs::exists(sandbox.home.join("start.args")).unwrap());
+}
+
+/// The `item set` requests that the host got.
+fn item_sets(app: &Started) -> Vec<Value> {
+    app.host
+        .requests()
+        .into_iter()
+        .filter(|request| request["type"] == "item" && request["action"] == "set")
+        .collect()
+}
+
+#[test]
+fn a_start_that_fails_drops_the_typed_work_item() {
+    let sandbox = Sandbox::new();
+    let mut app = start(&sandbox, &fixture("new"));
+    type_text(&mut app, TYPED);
+    pick(&mut app, 3);
+    fs::write(sandbox.home.join("workflows.fail"), "No such workflow\n").unwrap();
+    press(&mut app, KeyCode::Char('R'));
+
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed("No such workflow".to_owned()))
+    );
+    assert_eq!(
+        item_sets(&app),
+        [json!({ "type": "item", "action": "set", "caller": "orda", "id": 7, "state": "dropped" })]
+    );
+}
+
+#[test]
+fn a_run_that_did_not_start_drops_the_typed_work_item_and_a_drop_that_fails_shows_after_the_error()
+{
+    let sandbox = Sandbox::new();
+    fs::write(
+        sandbox.home.join("start.json"),
+        json!({ "runId": RUN, "state": "failed", "error": "No such branch" }).to_string(),
+    )
+    .unwrap();
+    let mut app = start(&sandbox, &fixture("new"));
+    type_text(&mut app, TYPED);
+    pick(&mut app, 3);
+    press(&mut app, KeyCode::Char('R'));
+
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert_eq!(
+        item_sets(&app),
+        [json!({ "type": "item", "action": "set", "caller": "orda", "id": 7, "state": "dropped" })]
+    );
+
+    // A drop that fails adds its error after the error of the start.
+    fs::write(
+        sandbox.dir("fixtures-host").join("item-set.jsonl"),
+        format!(
+            "{}\n",
+            json!({ "ok": false, "error": "The store is locked" })
+        ),
+    )
+    .unwrap();
+    press(&mut app, KeyCode::Char('R'));
+    wait_until(&mut app, "the joined error", |model| {
+        model.note() != Some(&Note::Failed("No such branch".to_owned())) && model.note().is_some()
+    });
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed(
+            "No such branch; The store is locked".to_owned()
+        ))
+    );
 }
 
 #[test]
@@ -802,10 +897,10 @@ return { ...step2, subject: subjectOf(item) }
             "--serves",
             "item:7",
             "--repo",
-            &repo,
-            TYPED
+            &repo
         ]
     );
+    assert_eq!(start_stdin(&sandbox), TYPED);
     let files = fs::read_to_string(sandbox.home.join("start.files")).unwrap();
     assert!(
         files.contains(&format!(".workflows/scripts/chain.js\n{script}")),
@@ -875,10 +970,10 @@ fn a_chain_needs_every_workflow_to_take_one_work_item() {
             "--serves",
             "item:7",
             "--repo",
-            &repo,
-            TYPED
+            &repo
         ]
     );
+    assert_eq!(start_stdin(&sandbox), TYPED);
 }
 
 /// The workflows of the chain, and the box of the cursor.

@@ -394,11 +394,11 @@ with
 ▸ parley    the questions first         
   khan      it picks the workflows, and…
                                         
-                                        
-                                        
-                                        
-                                        
-…alled version: harness --host orda stop
+The harness host of orda runs version   
+0.5.0, but version 0.6.1 is installed.  
+Stop the host so it starts again with   
+the installed version: harness --host   
+orda stop                               
 ```
 
 ## New, a start that fails (100 columns)
@@ -420,8 +420,8 @@ with
                                                                                                     
                                                                                                     
                                                                                                     
-                                                                                                    
- … installed. Stop the host so it starts again with the installed version: harness --host orda stop 
+ The harness host of orda runs version 0.5.0, but version 0.6.1 is installed. Stop the host so it   
+ starts again with the installed version: harness --host orda stop                                  
 ```
 
 ## New, a script with a bad meta (100 columns)

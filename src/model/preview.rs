@@ -113,21 +113,13 @@ impl Step {
     }
 }
 
-/// The text argument of a workflow, which takes the work item.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Text {
-    /// The positional argument.
-    Positional,
-    /// The option `--<name>`.
-    Option(String),
-}
-
 /// What the command line of a workflow takes, from its meta.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Usage {
     /// The workflow takes `--repo`.
     pub repo: bool,
-    pub text: Option<Text>,
+    /// The workflow takes a work item: it has a text argument.
+    pub text: bool,
 }
 
 /// The fields of a role, or of `"*"`, in a table of the models of the roles.
@@ -659,7 +651,7 @@ pub enum Work {
     /// A typed text, which the start of `R` adds to the store as a work item.
     Typed(String),
     /// An open work item of the store, which the run serves by its ID, with the slug of the contract that shapes it,
-    /// whose text of `harness parley show` the run then gets.
+    /// whose text of `projects parley show` the run then gets.
     Item {
         id: u64,
         title: String,
@@ -680,7 +672,7 @@ impl Work {
 const EMPTY: &str = "add a workflow with +";
 
 /// The command of `R`, for the map `id`: the workflow, the directory of `--repo` when the workflow takes it, and the
-/// work item that comes last.
+/// work item, which goes on the stdin of the command.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
     pub id: u64,
@@ -689,16 +681,14 @@ pub struct Launch {
     /// The directory of `--repo`, for a workflow that takes it.
     pub repo: Option<String>,
     /// The work item, which the run serves by its ID. The start adds a typed work item to the store first, and reads
-    /// the text of a contract with `harness parley show`.
+    /// the text of a contract with `projects parley show`.
     pub work: Work,
-    /// How the workflow takes the work item.
-    pub text: Text,
 }
 
 impl Launch {
     /// The arguments of `workflows`: the workflow in the background with `--json` and `--serves item:<serves>`, then
-    /// `--repo` when set, and the work item `item` last as the workflow takes it.
-    pub fn with(&self, serves: u64, item: &str) -> Vec<String> {
+    /// `--repo` when set.
+    pub fn with(&self, serves: u64) -> Vec<String> {
         let mut args = vec![
             self.workflow.clone(),
             "--background".to_owned(),
@@ -708,10 +698,6 @@ impl Launch {
         ];
         if let Some(repo) = &self.repo {
             args.extend(["--repo".to_owned(), repo.clone()]);
-        }
-        match &self.text {
-            Text::Positional => args.push(item.to_owned()),
-            Text::Option(name) => args.extend([format!("--{name}"), item.to_owned()]),
         }
         args
     }
@@ -876,7 +862,7 @@ impl Model {
 
     /// `R` on a map before a run: the command that runs its workflow, or the script of its chain of two or more
     /// workflows, on the work item, in the background. The start gives it `--serves` with the ID of the work item, and a
-    /// contract goes as the text of `harness parley show`. For an empty chain, in `main`, and for a workflow with no
+    /// contract goes as the text of `projects parley show`. For an empty chain, in `main`, and for a workflow with no
     /// text argument, the key line says why it does not run. It gives nothing while a start of `R` runs, while the list
     /// of `+` is open, before the read, and for a work item with no letter or digit.
     pub fn run(&mut self) -> Option<Open> {
@@ -909,10 +895,10 @@ impl Model {
                 return None;
             }
         };
-        let Some(text) = &usage.text else {
+        if !usage.text {
             self.note = Some(Note::Hint(format!("{workflow} takes no work item")));
             return None;
-        };
+        }
         let contract = matches!(
             preview.work,
             Work::Item {
@@ -925,7 +911,6 @@ impl Model {
             return None;
         }
         let repo = usage.repo.then(|| dir.display().to_string());
-        let text = text.clone();
         preview.running = true;
         let id = preview.id;
         // The newest start comes first.
@@ -944,7 +929,6 @@ impl Model {
             workflow: workflow.to_owned(),
             repo,
             work: preview.work.clone(),
-            text,
         }))
     }
 
