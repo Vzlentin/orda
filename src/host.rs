@@ -1,13 +1,14 @@
 //! The client of the socket of the harness host: `hello`, the requests, and the watch of the tree, as `client.ts` of
 //! harness speaks them, the guard of the requests to the store of the projects entry, the text of a parley from
-//! `projects parley show`, and the start of the host when none listens. The lines from the host are parsed with serde
-//! into typed values here.
+//! `projects parley show`, and the start of the host when none listens, one start of a host at a time. The lines from
+//! the host are parsed with serde into typed values here.
 
 use std::collections::HashMap;
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, IgnoredAny};
@@ -924,12 +925,34 @@ pub fn parley_show(env: &Env, host: &str, slug: &str) -> Result<String, String> 
 pub fn hosted<T>(env: &Env, host: &str, send: impl Fn() -> Result<T, Error>) -> Result<T, String> {
     match send() {
         Err(Error::Absent) => {
-            launch_host(env, host)?;
+            start(env, host)?;
             send()
         }
         sent => sent,
     }
     .map_err(|error| error.to_string())
+}
+
+/// The lock of each host that a start holds, by the socket of the host.
+static STARTS: LazyLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = LazyLock::new(Mutex::default);
+
+/// Starts the host `host` when none listens, and gives the error of the start that failed. One start of a host runs
+/// at a time: a start that comes while another runs waits for it, then finds its host and starts none.
+pub fn start(env: &Env, host: &str) -> Result<(), String> {
+    let lock = Arc::clone(
+        STARTS
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(socket(env, host))
+            .or_default(),
+    );
+    let _started = lock.lock().unwrap_or_else(PoisonError::into_inner);
+
+    if Connection::open(env, host).is_ok() {
+        return Ok(());
+    }
+
+    launch_host(env, host)
 }
 
 /// Starts the host `host` with `<harness> --host <host> tree --json`, which starts it when none runs.

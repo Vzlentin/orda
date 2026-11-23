@@ -2453,7 +2453,7 @@ ship  Follow a running run o…  ◉ running
 ✓ plan                           10m 43s
 ◉ implement                      12m 34s
                                         
-enter down · esc up · R resume          
+enter down · esc up                     
 ```
 
 ## Map at work (100 columns)
@@ -2467,7 +2467,7 @@ enter down · esc up · R resume
    ╰────────────╯   ╰────────────╯   ┃   +120 −14  ┃                                                
                                      ┗━━━━━━━━━━━━━┛                                                
                                                                                                     
- ←→ ↑↓ move · enter down · esc up · R resume                                                        
+ ←→ ↑↓ move · enter down · esc up                                                                   
 ```
 
 ## Map at work (160 columns)
@@ -2481,7 +2481,7 @@ enter down · esc up · R resume
    ╰────────────────────╯   ╰────────────────────╯   ┃   +120 −14           ┃                                                                                   
                                                      ┗━━━━━━━━━━━━━━━━━━━━━━┛                                                                                   
                                                                                                                                                                 
- ←→ ↑↓ move · enter down · esc up · R resume                                                                                                                    
+ ←→ ↑↓ move · enter down · esc up                                                                                                                               
 ```
 
 ## Map with a stop to confirm (40 columns)
@@ -2985,6 +2985,72 @@ esc home
  n new · esc home · q quit                                                                                                                                      
 ```
 
+## Board with a host that starts (40 columns)
+
+```text
+Orda  orda  main         board · 0 items
+                                        
+starting host…                          
+                                        
+                                        
+esc home                                
+```
+
+## Board with a host that starts (100 columns)
+
+```text
+ Orda   orda  main                                                                  board · 0 items 
+                                                                                                    
+ starting host…                                                                                     
+                                                                                                    
+                                                                                                    
+ n new · esc home · q quit                                                                          
+```
+
+## Board with a host that starts (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                              board · 0 items 
+                                                                                                                                                                
+ starting host…                                                                                                                                                 
+                                                                                                                                                                
+                                                                                                                                                                
+ n new · esc home · q quit                                                                                                                                      
+```
+
+## Board with a host that did not start (40 columns)
+
+```text
+Orda  orda  main         board · 0 items
+                                        
+host did not start: no harness          
+                                        
+                                        
+esc home                                
+```
+
+## Board with a host that did not start (100 columns)
+
+```text
+ Orda   orda  main                                                                  board · 0 items 
+                                                                                                    
+ host did not start: no harness                                                                     
+                                                                                                    
+                                                                                                    
+ n new · esc home · q quit                                                                          
+```
+
+## Board with a host that did not start (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                              board · 0 items 
+                                                                                                                                                                
+ host did not start: no harness                                                                                                                                 
+                                                                                                                                                                
+                                                                                                                                                                
+ n new · esc home · q quit                                                                                                                                      
+```
+
 ## Knowledge rules with no projects entry (40 columns)
 
 ```text
@@ -3108,34 +3174,67 @@ esc back
  esc back                                                                                                                                                       
 ```
 
-## Home with no host (40 columns)
+## Home with a host that did not start (40 columns)
 
 ```text
 Orda  orda  main             1 needs you
                                         
-? host    no host: start an agent with n
+? host    host did not start: no harness
                                         
                                         
 n new · tab library                     
 ```
 
-## Home with no host (100 columns)
+## Home with a host that did not start (100 columns)
 
 ```text
  Orda   orda  main                                                                      1 needs you 
                                                                                                     
- ?  host      no host: start an agent with n                                                        
+ ?  host      host did not start: no harness                                                        
                                                                                                     
                                                                                                     
  n new · b board · K knowledge · tab library · q quit                                               
 ```
 
-## Home with no host (160 columns)
+## Home with a host that did not start (160 columns)
 
 ```text
  Orda   orda  main                                                                                                                                  1 needs you 
                                                                                                                                                                 
- ?  host      no host: start an agent with n                                                                                                                    
+ ?  host      host did not start: no harness                                                                                                                    
+                                                                                                                                                                
+                                                                                                                                                                
+ n new · b board · K knowledge · tab library · q quit                                                                                                           
+```
+
+## Home with a host that starts (40 columns)
+
+```text
+Orda  orda  main               1 at work
+                                        
+◉ host    starting host…                
+                                        
+                                        
+n new · tab library                     
+```
+
+## Home with a host that starts (100 columns)
+
+```text
+ Orda   orda  main                                                                        1 at work 
+                                                                                                    
+ ◉  host      starting host…                                                                        
+                                                                                                    
+                                                                                                    
+ n new · b board · K knowledge · tab library · q quit                                               
+```
+
+## Home with a host that starts (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                    1 at work 
+                                                                                                                                                                
+ ◉  host      starting host…                                                                                                                                    
                                                                                                                                                                 
                                                                                                                                                                 
  n new · b board · K knowledge · tab library · q quit                                                                                                           
@@ -3146,7 +3245,7 @@ n new · tab library
 ```text
 Orda  orda  main             2 needs you
                                         
-? host    no host: start an agent with n
+? host    host did not start: no harness
 ? host    vault git: git init: No such… 
                                         
                                         
@@ -3158,7 +3257,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                      2 needs you 
                                                                                                     
- ?  host      no host: start an agent with n                                                        
+ ?  host      host did not start: no harness                                                        
  ?  host      vault git: git init: No such file or directory (os error 2)                           
                                                                                                     
                                                                                                     
@@ -3170,7 +3269,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                                                                                  2 needs you 
                                                                                                                                                                 
- ?  host      no host: start an agent with n                                                                                                                    
+ ?  host      host did not start: no harness                                                                                                                    
  ?  host      vault git: git init: No such file or directory (os error 2)                                                                                       
                                                                                                                                                                 
                                                                                                                                                                 
@@ -3182,7 +3281,7 @@ n new · tab library
 ```text
 Orda  orda  main             2 needs you
                                         
-? host    no host: start an agent with n
+? host    host did not start: no harness
 ? vault   4 notes break the structure:… 
                                         
                                         
@@ -3195,7 +3294,7 @@ enter open · n new · tab library
 ```text
  Orda   orda  main                                                                      2 needs you 
                                                                                                     
- ?  host      no host: start an agent with n                                                        
+ ?  host      host did not start: no harness                                                        
  ?  vault     4 notes break the structure: loose/_index, markdown-link, no-description, no-type     
                                                                                                     
                                                                                                     
@@ -3208,7 +3307,7 @@ enter open · n new · tab library
 ```text
  Orda   orda  main                                                                                                                                  2 needs you 
                                                                                                                                                                 
- ?  host      no host: start an agent with n                                                                                                                    
+ ?  host      host did not start: no harness                                                                                                                    
  ?  vault     4 notes break the structure: loose/_index, markdown-link, no-description, no-type                                                                 
                                                                                                                                                                 
                                                                                                                                                                 

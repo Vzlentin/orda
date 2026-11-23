@@ -15,8 +15,8 @@ use ratatui::layout::Size;
 use serde_json::json;
 
 use crate::support::{
-    Host, READ, Sandbox, copy, fixture, press, presses, replace, screen, screen_of, select, status,
-    until, wait_until,
+    Host, Sandbox, copy, first_read, fixture, press, presses, replace, screen, screen_of, select,
+    status, until, wait_until,
 };
 
 /// The run of the fixtures of `log`: a drive that ended, with the steps build, start, path and report.
@@ -35,7 +35,7 @@ fn drive_map(sandbox: &Sandbox, fixtures: &std::path::Path) -> App {
     let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, fixtures), None).unwrap();
 
-    assert!(app.receive(READ));
+    first_read(&mut app);
     presses(&mut app, &[KeyCode::Tab, KeyCode::Enter]);
     wait_until(
         &mut app,
@@ -299,8 +299,8 @@ fn the_log_of_a_running_run_is_read_again_at_each_read_of_the_runs_and_keeps_its
     let sandbox = Sandbox::new();
     let fixtures = running(&sandbox);
     let mut app = App::start(sandbox.fake(&sandbox.home_host(), &fixtures), None).unwrap();
-    assert!(app.receive(READ));
-    // The cursor starts on the run, below the line of no host.
+    first_read(&mut app);
+    // The cursor starts on the run, below the host line.
     press(&mut app, KeyCode::Enter);
     wait_until(
         &mut app,
@@ -394,8 +394,8 @@ fn the_log_of_a_call_that_shows_its_last_line_follows_its_end_while_the_run_runs
     let sandbox = Sandbox::new();
     let fixtures = running(&sandbox);
     let mut app = App::start(sandbox.fake(&sandbox.home_host(), &fixtures), None).unwrap();
-    assert!(app.receive(READ));
-    // The cursor starts on the run, below the line of no host.
+    first_read(&mut app);
+    // The cursor starts on the run, below the host line.
     press(&mut app, KeyCode::Enter);
     wait_until(
         &mut app,

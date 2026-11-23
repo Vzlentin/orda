@@ -153,11 +153,11 @@ fn the_map_of_an_agent_at_work_has_x_stop_and_its_confirm_screens() {
     model.move_cursor(Move::Right);
     assert_eq!(
         model_screen(&model, 100, 10)[9].trim(),
-        "←→ ↑↓ move · enter down · x stop · esc up · R resume"
+        "←→ ↑↓ move · enter down · x stop · esc up"
     );
     assert_eq!(
         model_screen(&model, 40, 10)[9].trim(),
-        "enter down · x stop · esc up · R resume"
+        "enter down · x stop · esc up"
     );
 
     assert_eq!(model.store_key(StoreKey::Drop), None);

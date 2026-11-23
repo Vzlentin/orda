@@ -5,7 +5,7 @@ use orda::views::field::lines;
 use ratatui::crossterm::event::{Event, KeyCode};
 use ratatui::text::Text;
 
-use crate::support::{READ, Sandbox, fixture, press, rows, screen, start, terminal};
+use crate::support::{Sandbox, first_read, fixture, press, rows, screen, start, terminal};
 
 /// The text of the field screens of `docs/screens.md`: two lines, the second wider than a row.
 const SAID: &str =
@@ -19,7 +19,7 @@ fn start_on(sandbox: &Sandbox, fixtures: &str) -> App {
     let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, &fixture(fixtures)), None).unwrap();
 
-    assert!(app.receive(READ));
+    first_read(&mut app);
     assert_eq!(app.model().error(), None);
     app
 }

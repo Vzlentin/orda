@@ -800,7 +800,7 @@ fn a_table_that_does_not_parse_fails_the_start_with_its_path() {
 }
 
 #[test]
-fn with_no_host_enter_starts_the_host_with_harness_tree() {
+fn with_no_host_enter_and_the_watch_start_the_host_once_with_harness_tree() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox);
     press(&mut app, KeyCode::Char('n'));
@@ -820,13 +820,15 @@ fn with_no_host_enter_starts_the_host_with_harness_tree() {
     wait_until(&mut app, "the parley view", |model| {
         matches!(model.view(), View::Parley(_))
     });
+    // The start of the watch and the start of `enter` waited for one another: the second found the host.
+    assert_eq!(fake_calls(&sandbox, &mut app, "harness", 1).len(), 1);
 }
 
 #[test]
 fn a_start_that_fails_shows_its_error_and_stays_on_the_new_screen() {
     let sandbox = Sandbox::new();
-    let mut app = start(&sandbox);
     fs::write(sandbox.home.join("harness.fail"), "no harness here\n").unwrap();
+    let mut app = start(&sandbox);
     press(&mut app, KeyCode::Char('n'));
     type_text(&mut app, TYPED);
     press(&mut app, KeyCode::Enter);
@@ -847,13 +849,13 @@ fn a_start_that_fails_shows_its_error_and_stays_on_the_new_screen() {
 #[test]
 fn a_long_start_error_shows_its_end_on_the_key_line() {
     let sandbox = Sandbox::new();
-    let mut app = start(&sandbox);
     fs::write(
         sandbox.home.join("harness.fail"),
         "The harness host of orda runs version 0.5.0, but version 0.6.1 is installed.\n\
          Stop the host so it starts again with the installed version: harness --host orda stop\n",
     )
     .unwrap();
+    let mut app = start(&sandbox);
     press(&mut app, KeyCode::Char('n'));
     type_text(&mut app, TYPED);
     press(&mut app, KeyCode::Enter);

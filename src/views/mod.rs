@@ -1,6 +1,6 @@
-//! The frame of every view: the top line, the view, or in place of the board and the parley why the host does not
-//! serve the store, and the key line on the last line, or in its place the field of a message, which grows up from
-//! it, with a note under it. Views do no I/O.
+//! The frame of every view: the top line, the view, or in place of the board the start of the host or why it did not
+//! start, in place of the board and the parley why the host does not serve the store, and the key line on the last
+//! line, or in its place the field of a message, which grows up from it, with a note under it. Views do no I/O.
 
 pub mod agent;
 mod board;
@@ -157,7 +157,8 @@ pub fn draw(frame: &mut Frame, model: &Model) {
     if area.height > 1 {
         let notice = match model.view() {
             View::Store(stack)
-                if stack.top().knowledge().is_some() && *model.store() == Link::Absent =>
+                if stack.top().knowledge().is_some()
+                    && matches!(model.store(), Link::Absent | Link::Unstarted(_)) =>
             {
                 Some(NO_HOST)
             }
@@ -203,6 +204,9 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             View::Home => home::draw(frame, body, model, wide),
             View::Board(_) | View::Parley(_) if let Some(unserved) = model.unserved() => {
                 draw_empty(frame, body, unserved.to_string());
+            }
+            View::Board(_) if let Some(line) = model.host_start() => {
+                draw_empty(frame, body, line.title())
             }
             View::Board(_) => board::draw(frame, body, model, wide),
             View::Library(library) => library::draw(frame, body, model, library, wide),

@@ -640,7 +640,7 @@ fn r_does_not_resume_a_ship_that_ended_done_after_a_resume() {
         runs::tree(&env, &project, RESUMED, Time::now())
             .unwrap()
             .resume,
-        Resume::NoHost
+        Resume::Never("R does not resume a running run")
     );
 }
 

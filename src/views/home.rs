@@ -1,9 +1,9 @@
-//! Home: one line for each degraded state of the host (no host, a watch that ended, another protocol number, no
-//! projects entry or one of another protocol number) and of the Git repository of the project folder, each held action,
-//! each open rule, the notes that break the structure of the vault, each wait, each agent, each open parley with no
-//! agent, each open ask with no parley and each run but those of another version of workflows, with its mark, what runs
-//! it, its work item, where it is and from `SHORT` columns its age, the count of the runs of another version, and the
-//! counts of the top line.
+//! Home: one line for each degraded state of the host (its start, a start that failed, a watch that ended, another
+//! protocol number, no projects entry or one of another protocol number) and of the Git repository of the project
+//! folder, each held action, each open rule, the notes that break the structure of the vault, each wait, each agent,
+//! each open parley with no agent, each open ask with no parley and each run but those of another version of
+//! workflows, with its mark, what runs it, its work item, where it is and from `SHORT` columns its age, the count of
+//! the runs of another version, and the counts of the top line.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;

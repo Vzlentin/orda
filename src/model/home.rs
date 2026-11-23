@@ -1,4 +1,4 @@
-//! The lines of home, their order, and since when each is.
+//! The lines of home, their order, and since when each is, with the line of the start of the host.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -13,9 +13,6 @@ use super::{Agent, AgentState, Mark, Model, Role, Run, State};
 use crate::host::{CALLER, Unserved, VERSION};
 use crate::project::{MessageState, Rule, StoreItem};
 use crate::watch::Link;
-
-/// The title of the line of home with no host, 30 columns: the room of a title at 40 columns.
-const NO_HOST: &str = "no host: start an agent with n";
 
 /// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, an open parley that no envoy
 /// asks, an open ask with no parley, a held action or a wait of the store, an open rule of the store, or the notes that
@@ -51,11 +48,14 @@ impl Vault {
     }
 }
 
-/// A line of home for a degraded state of the host, which needs you.
+/// A line of home for a degraded state of the host: the start of the host, which is at work, or a state that needs
+/// you.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HostLine<'a> {
-    /// No host listens, or the connection of the tree watch ended.
-    Absent,
+    /// No host listens, or the connection of the tree watch ended, and the watch starts the host.
+    Starting,
+    /// No host listens, and the last start of the host failed with this error.
+    Unstarted(&'a str),
     /// The error that ended the watch of the tree.
     Tree(&'a str),
     /// The host speaks a protocol number other than the number of Orda.
@@ -71,7 +71,8 @@ pub enum HostLine<'a> {
 impl HostLine<'_> {
     pub fn key(self) -> HomeKey {
         match self {
-            HostLine::Absent => HomeKey::NoHost,
+            HostLine::Starting => HomeKey::HostStart,
+            HostLine::Unstarted(_) => HomeKey::HostFailed,
             HostLine::Tree(_) => HomeKey::TreeWatch,
             HostLine::Protocol { .. } => HomeKey::Protocol,
             HostLine::Store(_) => HomeKey::StoreWatch,
@@ -82,18 +83,27 @@ impl HostLine<'_> {
     }
 
     pub fn mark(self) -> Mark {
-        Mark::NeedsYou
+        match self {
+            HostLine::Starting => Mark::AtWork,
+            HostLine::Unstarted(_)
+            | HostLine::Tree(_)
+            | HostLine::Protocol { .. }
+            | HostLine::Store(_)
+            | HostLine::Unserved(_)
+            | HostLine::Git(_) => Mark::NeedsYou,
+        }
     }
 
     pub fn what(self) -> &'static str {
         "host"
     }
 
-    /// What to do with no host, the error of a watch or of Git, the protocol numbers of Orda and of the host, or why
-    /// the host does not serve the store.
+    /// The start of the host, the error of a start, of a watch or of Git, the protocol numbers of Orda and of the
+    /// host, or why the host does not serve the store.
     pub fn title(self) -> String {
         match self {
-            HostLine::Absent => NO_HOST.to_owned(),
+            HostLine::Starting => "starting host…".to_owned(),
+            HostLine::Unstarted(error) => format!("host did not start: {error}"),
             HostLine::Tree(error) => format!("tree watch: {error}"),
             HostLine::Protocol { host } => format!("protocol: Orda {VERSION}, host {host}"),
             HostLine::Store(error) => format!("store watch: {error}"),
@@ -118,7 +128,8 @@ pub enum HomeKey {
     Held(u64),
     Message(u64),
     Rule(u64),
-    NoHost,
+    HostStart,
+    HostFailed,
     TreeWatch,
     Protocol,
     StoreWatch,
@@ -300,12 +311,23 @@ fn vault_title(breaks: &[Break]) -> String {
 }
 
 impl Model {
-    /// The degraded states of the host: no host, the error that ended the watch of the tree, or its protocol number
-    /// while the tree is watched with a number other than Orda's, then the error that ended the watch of the store or
-    /// why the host does not serve it, then the error of the last Git step of the folder of the project.
+    /// The line of the start of the host while the watch of the tree starts it or after a start that failed, or none
+    /// when the tree is watched or its watch ended.
+    pub fn host_start(&self) -> Option<HostLine<'_>> {
+        match &self.host {
+            Link::Absent => Some(HostLine::Starting),
+            Link::Unstarted(error) => Some(HostLine::Unstarted(error)),
+            Link::Watched(_) | Link::Error(_) => None,
+        }
+    }
+
+    /// The degraded states of the host: its start, the error of its last start, the error that ended the watch of the
+    /// tree, or its protocol number while the tree is watched with a number other than Orda's, then the error that ended
+    /// the watch of the store or why the host does not serve it, then the error of the last Git step of the folder of
+    /// the project.
     fn host_lines(&self) -> impl Iterator<Item = HostLine<'_>> {
         let tree = match &self.host {
-            Link::Absent => Some(HostLine::Absent),
+            Link::Absent | Link::Unstarted(_) => self.host_start(),
             Link::Error(error) => Some(HostLine::Tree(error)),
             Link::Watched(watch) => (watch.version != VERSION).then_some(HostLine::Protocol {
                 host: watch.version,

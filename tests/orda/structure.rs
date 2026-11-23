@@ -8,6 +8,7 @@ use orda::model::knowledge::StoreView;
 use orda::model::map::Move;
 use orda::model::wiki::structure::{Break, Lack, breaks};
 use orda::model::{HarnessHost, HomeKey, Model, Runs, View};
+use orda::watch::Link;
 
 use crate::support::{
     NOW, Sandbox, copy_tree, fixture, model_screen, replace, ruled_app, screen, vault_app,
@@ -205,7 +206,8 @@ fn notes_exempt_by_name_are_not_checked_and_need_no_index() {
     );
 }
 
-/// A model of the project `orda` on `main` with no host, after a check that found the notes of `fixture_notes`.
+/// A model of the project `orda` on `main` with a host that did not start, after a check that found the notes of
+/// `fixture_notes`.
 fn broken_model() -> Model {
     let project = HarnessHost {
         name: "orda".to_owned(),
@@ -219,6 +221,7 @@ fn broken_model() -> Model {
         NOW,
     );
     model.read("orda", Ok(Runs::default()));
+    model.set_host(Link::Unstarted("no harness".to_owned()));
     assert!(model.checked("orda", breaks(&fixture_notes()), BTreeMap::new()));
     assert!(!model.checked("other", Vec::new(), BTreeMap::new()));
     assert!(!model.checked("orda", breaks(&fixture_notes()), BTreeMap::new()));

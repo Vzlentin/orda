@@ -651,8 +651,9 @@ pub enum Served {
     Unserved(Unserved),
 }
 
-/// Starts the watch of the store of `project`, which sends its reports to `reports`. It reports the store after the
-/// reply and after each event, and no host or an error only when it differs from the last state that it reported.
+/// Starts the watch of the store of `project`, which sends its reports to `reports`, and starts the host when none
+/// listens. It reports the store after the reply and after each event, and no host, a start that failed or an error
+/// only when it differs from the last state that it reported.
 pub fn watch<M: From<Report<Link<Served>>> + Send + 'static>(
     env: Env,
     project: String,

@@ -1,6 +1,6 @@
 //! The app: its start, the update of its model by an event, the keys held while a map reads, the reads of the runs, the
-//! watches of the tree and of the store, the watch of the agent of the parley view, and the stop of the envoys that
-//! the model gives. Also the requests, answers and writes that it gives to the queue, the reads of the vault and of the
+//! watches of the tree and of the store, the watch of the agent of the parley view, and the stop of the envoys that the
+//! model gives. Also the requests, answers and writes that it gives to the queue, the reads of the vault and of the
 //! done work items of the board, and the temporary folder of the map before a run. The editor is in `editor`, and the
 //! messages of its threads are in `message`.
 
@@ -759,23 +759,25 @@ impl App {
         if started.project != self.model.selected_host().name {
             return false;
         }
-        if ok && self.model.host().watched().is_none() {
-            self.watches.tree = agents::watch(
-                self.env.clone(),
-                started.project.clone(),
-                self.sender.clone(),
-            );
-        }
-        if ok && self.model.store().watched().is_none() {
-            self.watches.store = project::watch(
-                self.env.clone(),
-                started.project.clone(),
-                self.sender.clone(),
-            );
+        if ok {
+            self.rewatch(&started.project);
         }
         self.read(open);
 
         true
+    }
+
+    /// Starts again at once each watch of `project`, the tree and the store, that does not run, so that its next try
+    /// comes with no wait.
+    fn rewatch(&mut self, project: &str) {
+        if self.model.host().watched().is_none() {
+            self.watches.tree =
+                agents::watch(self.env.clone(), project.to_owned(), self.sender.clone());
+        }
+        if self.model.store().watched().is_none() {
+            self.watches.store =
+                project::watch(self.env.clone(), project.to_owned(), self.sender.clone());
+        }
     }
 
     /// Takes `report` when it is of the watcher of the selected project, and gives whether it took it. The runs are read

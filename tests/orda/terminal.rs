@@ -335,6 +335,10 @@ fn orda_walking(sandbox: &Sandbox) -> Command {
             "PATH",
             format!("{}:{}", fixture("bin").display(), safe_path().display()),
         )
+        .env(
+            "ORDA_HARNESS",
+            format!("sh {}", fixture("bin/harness").display()),
+        )
         .env("HC_TERMINAL_ID", "t1");
     command
 }
@@ -395,7 +399,7 @@ fn ctrl_c_quits_the_binary_from_the_draft_line() {
     pty.wait("the waiting run on home", |rows| {
         rows.iter().any(|row| row.contains("question 3 of 4"))
     });
-    // The cursor starts on the waiting run, below the line of no host.
+    // The cursor starts on the waiting run, below the host line.
     pty.send("t");
     pty.send("5 levels");
     pty.wait("the draft line", |rows| {
@@ -430,7 +434,7 @@ fn a_paste_in_the_draft_line_types_its_text_and_no_key_of_it_acts() {
     pty.wait("the waiting run on home", |rows| {
         rows.iter().any(|row| row.contains("question 3 of 4"))
     });
-    // The cursor starts on the waiting run, below the line of no host.
+    // The cursor starts on the waiting run, below the host line.
     pty.send("t");
     pty.wait("the draft line", |rows| {
         rows[usize::from(HEIGHT) - 1].starts_with(" question 3 of 4")

@@ -373,11 +373,11 @@ fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
     );
     assert_eq!(model.home_cursor(), 2);
 
-    // The line of no host comes above the run, and the cursor stays on it.
+    // The line of the start of the host comes above the run, and the cursor stays on it.
     model.set_host(Host::Absent);
     assert_eq!(model.home_cursor(), 3);
 
-    // With its line gone, the cursor is on the first line that can be selected, below the line of no host.
+    // With its line gone, the cursor is on the first line that can be selected, below the line of the start of the host.
     model.read(
         "orda",
         Ok(Runs {
@@ -387,7 +387,7 @@ fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
     );
     assert_eq!(model.home_cursor(), 1);
 
-    // `↑` does not move it onto the line of no host.
+    // `↑` does not move it onto the line of the start of the host.
     model.move_cursor(Move::Up);
     assert_eq!(model.home_cursor(), 1);
     model.move_cursor(Move::Down);
@@ -395,7 +395,7 @@ fn the_cursor_of_home_stays_on_its_line_and_stops_at_the_ends() {
 }
 
 #[test]
-fn the_cursor_of_home_starts_below_the_line_of_no_host_and_stays_there() {
+fn the_cursor_of_home_starts_below_the_line_of_the_host_start_and_stays_there() {
     let mut model = model();
     model.set_host(Host::Absent);
     model.read(
@@ -405,7 +405,7 @@ fn the_cursor_of_home_starts_below_the_line_of_no_host_and_stays_there() {
             ended: Vec::new(),
         }),
     );
-    assert_eq!(model.home()[0].key(), HomeKey::NoHost);
+    assert_eq!(model.home()[0].key(), HomeKey::HostStart);
     assert_eq!(model.home_cursor(), 1);
 
     model.move_cursor(Move::Up);
@@ -414,7 +414,7 @@ fn the_cursor_of_home_starts_below_the_line_of_no_host_and_stays_there() {
 }
 
 #[test]
-fn no_host_gives_a_first_line_of_home_on_which_no_key_acts() {
+fn the_start_of_the_host_gives_a_first_line_of_home_on_which_no_key_acts() {
     let mut model = home();
     // A watched tree with no store gives no line of the host.
     assert!(
@@ -426,20 +426,32 @@ fn no_host_gives_a_first_line_of_home_on_which_no_key_acts() {
 
     model.set_host(Host::Absent);
     let line = model.home()[0];
-    assert_eq!(line.key(), HomeKey::NoHost);
-    assert_eq!(line.mark(), Mark::NeedsYou);
+    assert_eq!(line.key(), HomeKey::HostStart);
+    assert_eq!(line.mark(), Mark::AtWork);
     assert_eq!(line.what(), "host");
-    assert_eq!(line.title(), "no host: start an agent with n");
+    assert_eq!(line.title(), "starting host…");
     // The cursor stays on its run below the new line, and `↑` does not move it onto the new line.
     assert_eq!(model.home_cursor(), 1);
     model.move_cursor(Move::Up);
     assert_eq!(model.home_cursor(), 1);
 
-    // With only the line of no host, the cursor is on it, and no key acts.
+    // A start that failed gives a line that needs you, with its error, in the same place.
+    model.set_host(Host::Unstarted("no harness".to_owned()));
+    let line = model.home()[0];
+    assert_eq!(line.key(), HomeKey::HostFailed);
+    assert_eq!(line.mark(), Mark::NeedsYou);
+    assert_eq!(line.what(), "host");
+    assert_eq!(line.title(), "host did not start: no harness");
+    // The cursor stays on its run below the new line, and `↑` does not move it onto the new line.
+    assert_eq!(model.home_cursor(), 1);
+    model.move_cursor(Move::Up);
+    assert_eq!(model.home_cursor(), 1);
+
+    // With only the line of the start of the host, the cursor is on it, and no key acts.
     let mut model = self::model();
     model.set_host(Host::Absent);
     assert_eq!(model.home().len(), 1);
-    assert_eq!(model.home()[0].key(), HomeKey::NoHost);
+    assert_eq!(model.home()[0].key(), HomeKey::HostStart);
     assert_eq!(model.home_cursor(), 0);
     model.move_cursor(Move::Down);
     assert_eq!(model.home_cursor(), 0);

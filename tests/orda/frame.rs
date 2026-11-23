@@ -2,11 +2,11 @@ use orda::app::App;
 use ratatui::style::{Color, Modifier};
 
 use crate::support::{
-    Host, Sandbox, draw, fixtures_with, headings, rows, screen, terminal, wait_until,
+    Host, Sandbox, draw, fixtures_with, headings, rows, screen, terminal, unstarted, wait_until,
 };
 
 /// The app on the project `orda`, a Git repository on `main`, started in its directory, after its first read.
-fn start(sandbox: &Sandbox) -> App {
+fn open(sandbox: &Sandbox) -> App {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_hosts(&serde_json::json!({ "orda": repo }).to_string());
@@ -16,8 +16,15 @@ fn start(sandbox: &Sandbox) -> App {
     app
 }
 
+/// The app of `open`, after the start of the host that failed.
+fn start(sandbox: &Sandbox) -> App {
+    let mut app = open(sandbox);
+    unstarted(&mut app);
+    app
+}
+
 /// The frame of a terminal of the size of the screen `keys`: the top line of row 0 of the home screen `top` up to the
-/// branch with `1 needs you` at its end, a blank row, the line of no host of the screen `Home with no host` of the
+/// branch with `1 needs you` at its end, a blank row, the host line of the screen `Home with a host that did not start` of the
 /// width, empty rows, and the keys of home with the margin of the key line of `keys`, cut to the width. Below 60
 /// columns, the keys of home have their short form.
 fn expected(top: &str, keys: &str) -> Vec<String> {
@@ -27,7 +34,10 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
     let width = reference[0].chars().count();
     let last = reference.last().unwrap();
     let margin = " ".repeat(last.len() - last.trim_start().len());
-    let no_host = screen(&format!("Home with no host ({} columns)", width.min(100)))[2]
+    let no_host = screen(&format!(
+        "Home with a host that did not start ({} columns)",
+        width.min(100)
+    ))[2]
         .trim()
         .to_owned();
     let needs = "1 needs you";
@@ -39,7 +49,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
     frame.push(" ".repeat(width));
     frame.push(format!("{:width$}", format!("{margin}{no_host}")));
     frame.resize(reference.len() - 1, " ".repeat(width));
-    // On the line of no host, only the keys that need no line show.
+    // On the host line, only the keys that need no line show.
     let keys = if width < 60 {
         "n new · tab library"
     } else {
@@ -52,7 +62,7 @@ fn expected(top: &str, keys: &str) -> Vec<String> {
 #[test]
 fn every_screen_has_the_width_of_its_heading() {
     let headings = headings();
-    assert_eq!(headings.len(), 236);
+    assert_eq!(headings.len(), 245);
 
     for heading in headings {
         screen(&heading);
@@ -80,12 +90,12 @@ fn draws_the_top_line_and_the_key_line_at_40_100_and_160_columns() {
 }
 
 #[test]
-fn home_with_no_host_has_one_line_that_needs_you() {
+fn home_with_a_host_that_did_not_start_has_one_line_that_needs_you() {
     let sandbox = Sandbox::new();
     let app = start(&sandbox);
 
     for width in [40, 100, 160] {
-        let heading = format!("Home with no host ({width} columns)");
+        let heading = format!("Home with a host that did not start ({width} columns)");
         let mut terminal = terminal(width, 6);
         draw(&mut terminal, &app);
 
@@ -103,7 +113,7 @@ fn home_with_no_line_says_that_nothing_needs_you() {
     );
     std::fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n").unwrap();
     let _host = Host::serve(&sandbox, "orda", &fixtures);
-    let mut app = start(&sandbox);
+    let mut app = open(&sandbox);
     wait_until(&mut app, "the watches", |model| {
         model.host().watched().is_some() && model.store().watched().is_some()
     });

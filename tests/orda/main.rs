@@ -19,6 +19,7 @@ mod frame;
 mod git;
 mod home;
 mod host;
+mod host_start;
 mod hosts;
 mod knowledge;
 mod land;

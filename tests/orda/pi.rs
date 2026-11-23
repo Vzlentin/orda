@@ -107,6 +107,14 @@ fn a_harness_attach_that_fails_shows_its_error_in_red_before_the_keys() {
     assert_eq!(terminal.backend().buffer()[(1, 14)].fg, ERROR);
 }
 
+/// The hint of `o` outside hc on the agent of `conversation`, with the `harness` of `Sandbox::env`.
+fn attach_hint(conversation: u64) -> Note {
+    Note::Hint(format!(
+        "not in hc: run sh {} --host orda attach --conversation {conversation}",
+        fixture("harness-fails.sh").display()
+    ))
+}
+
 /// The fixtures of `map` in the sandbox, with `agent` of the show of the run `20261109T074611-83f4987b` set to
 /// `agent`, or removed when it is `None`.
 fn with_agent(sandbox: &Sandbox, agent: Option<&str>) -> PathBuf {
@@ -125,10 +133,7 @@ fn o_on_a_run_of_home_opens_the_agent_in_its_show() {
     let mut app = start(campaign_env(&sandbox));
 
     presses(&mut app, &[KeyCode::Down, KeyCode::Char('o')]);
-    assert_eq!(
-        note(&mut app),
-        Note::Hint("not in hc: run harness --host orda attach --conversation 5094".to_owned())
-    );
+    assert_eq!(note(&mut app), attach_hint(5094));
 
     // The agent of the show wins over the agents of the run: 4993 is not the last one, and it does not work.
     let sandbox = Sandbox::new();
@@ -140,10 +145,7 @@ fn o_on_a_run_of_home_opens_the_agent_in_its_show() {
     let mut app = start(sandbox.fake(&repo, &fixtures));
 
     presses(&mut app, &[KeyCode::Down, KeyCode::Char('o')]);
-    assert_eq!(
-        note(&mut app),
-        Note::Hint("not in hc: run harness --host orda attach --conversation 4993".to_owned())
-    );
+    assert_eq!(note(&mut app), attach_hint(4993));
 }
 
 #[test]

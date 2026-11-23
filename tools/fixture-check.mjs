@@ -159,6 +159,7 @@ try {
 				"browser/xdg-open",
 				"git/git",
 				"drive-run.mjs",
+				"harness-fails.sh",
 				"editor.sh",
 				"workflows.sh",
 			],

@@ -7,6 +7,7 @@ use orda::day::Zone;
 use orda::env::Env;
 use orda::model::{HarnessHost, HomeKey, Mark, Model, Runs};
 use orda::vault::{self, Lists};
+use orda::watch::Link;
 use serde_json::json;
 
 use crate::support::{
@@ -267,6 +268,7 @@ fn home_with_a_git_failure_shows_the_line_after_the_host_line() {
         NOW,
     );
     model.read("orda", Ok(Runs::default()));
+    model.set_host(Link::Unstarted("no harness".to_owned()));
     assert!(model.vault_git("orda", Some(NO_GIT.to_owned())));
     assert!(!model.vault_git("other", None));
 

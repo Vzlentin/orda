@@ -15,8 +15,8 @@ use ratatui::layout::Size;
 use ratatui::style::Color;
 
 use crate::support::{
-    Host, NOW, READ, Sandbox, copy, draw, fixture, model_screen, press, presses, replace, rows,
-    screen, screen_of, select, status, terminal, until, wait_until,
+    Host, NOW, Sandbox, copy, draw, first_read, fixture, model_screen, press, presses, replace,
+    rows, screen, screen_of, select, status, terminal, until, wait_until,
 };
 
 const SELECTED: Color = Color::Rgb(0x54, 0x37, 0x1d);
@@ -29,12 +29,12 @@ fn read(model: &Model) -> bool {
 }
 
 /// The app on home, on the project `orda` of `Sandbox::home_host`, with the campaign of the fixtures of `map` and
-/// its first read taken, and the cursor on the run, which it starts on, below the line of no host.
+/// its first read taken, and the cursor on the run, which it starts on, below the host line.
 fn home(sandbox: &Sandbox) -> App {
     let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, &fixture("map")), None).unwrap();
 
-    assert!(app.receive(READ));
+    first_read(&mut app);
     assert_eq!(app.model().runs().len(), 1);
     app
 }
@@ -399,7 +399,7 @@ fn a_read_that_fails_shows_its_error_on_the_key_line() {
     let fixtures = copy(&sandbox, "map");
     fs::remove_file(fixtures.join("show-20261109T074611-83f4987b.json")).unwrap();
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
-    assert!(app.receive(READ));
+    first_read(&mut app);
     press(&mut app, KeyCode::Down);
 
     open(&mut app);
@@ -648,26 +648,37 @@ fn a_box_at_work_shows_the_time_since_its_start_as_its_first_fact() {
 }
 
 #[test]
-fn the_map_of_a_running_run_offers_r_only_while_no_host_runs() {
-    // With no host, `workflows resume` starts the host, and the run goes on.
-    let mut model = at_work();
-    assert!(model.resume().is_some());
-
-    model.set_host(orda::model::Host::Watched(Watch {
-        agents: Vec::new(),
-        children: Vec::new(),
-        version: VERSION,
-        live: 0,
-    }));
-
-    assert_eq!(model.resume(), None);
-    for (width, keys) in [
+fn the_map_of_a_running_run_never_offers_r() {
+    // With no host, the watch of the tree starts the host, and the run goes on by itself.
+    let keys = [
         (40, "enter down · esc up"),
         (100, " ←→ ↑↓ move · enter down · esc up"),
         (160, " ←→ ↑↓ move · enter down · esc up"),
+    ];
+
+    for host in [
+        orda::model::Host::Absent,
+        orda::model::Host::Watched(Watch {
+            agents: Vec::new(),
+            children: Vec::new(),
+            version: VERSION,
+            live: 0,
+        }),
     ] {
-        let screen = model_screen(&model, width, 12);
-        assert_eq!(screen[11], format!("{keys:0$}", usize::from(width)));
+        let mut model = at_work();
+        model.set_host(host);
+        assert_eq!(model.note(), None);
+
+        assert_eq!(model.resume(), None);
+        for (width, keys) in keys {
+            let screen = model_screen(&model, width, 12);
+            assert_eq!(screen[11], format!("{keys:0$}", usize::from(width)));
+        }
+        model.refuse_resume();
+        assert_eq!(
+            model.note(),
+            Some(&Note::Hint("R does not resume a running run".to_owned()))
+        );
     }
 }
 
@@ -691,7 +702,7 @@ fn home_listed(sandbox: &Sandbox, listed: &str, shown: &str) -> App {
     );
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
 
-    assert!(app.receive(READ));
+    first_read(&mut app);
     assert_eq!(app.model().runs().len(), 1);
     press(&mut app, KeyCode::Down);
     app
@@ -968,7 +979,7 @@ fn the_map_of_a_run_that_failed_at_its_start_shows_its_error_under_the_title() {
     )
     .unwrap();
     let mut app = App::start(sandbox.fake(&sandbox.home_host(), &fixtures), None).unwrap();
-    assert!(app.receive(READ));
+    first_read(&mut app);
     press(&mut app, KeyCode::Down);
     open(&mut app);
 
@@ -1012,7 +1023,7 @@ pub fn blocked(sandbox: &Sandbox, id: &str) -> App {
     )
     .unwrap();
     let mut app = App::start(sandbox.fake(&sandbox.home_host(), &fixtures), None).unwrap();
-    assert!(app.receive(READ));
+    first_read(&mut app);
     press(&mut app, KeyCode::Down);
     open(&mut app);
     app

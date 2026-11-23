@@ -7,7 +7,7 @@ use ratatui::crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 
 use crate::support::{
-    READ, Sandbox, copy, draw, fixture, press, replace, rows, screen, screen_of, terminal,
+    Sandbox, copy, draw, first_read, fixture, press, replace, rows, screen, screen_of, terminal,
 };
 
 const SELECTED: Color = Color::Rgb(0x54, 0x37, 0x1d);
@@ -31,7 +31,7 @@ fn start(sandbox: &Sandbox, fixtures: &Path) -> App {
     let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, fixtures), None).unwrap();
 
-    assert!(app.receive(READ));
+    first_read(&mut app);
     assert_eq!(app.model().error(), None);
     app
 }
@@ -266,7 +266,7 @@ fn the_library_shows_when_a_run_started_in_the_time_zone_and_filters_on_it() {
     let mut env = sandbox.fake(&repo, &fixture("library"));
     env.zone = Zone::Fixed(19_800);
     let mut app = App::start(env, None).unwrap();
-    assert!(app.receive(READ));
+    first_read(&mut app);
     press(&mut app, KeyCode::Tab);
 
     let mut row = expected_100()

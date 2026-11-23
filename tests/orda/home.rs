@@ -10,23 +10,28 @@ use serde_json::json;
 
 use crate::support::{
     Host, READ, Sandbox, aged, check_screens, copy, draw, fixture, fixtures_with,
-    knowledge_app_with, press, replace, rows, screen, screen_of, terminal, through, wait_until,
+    knowledge_app_with, press, replace, rows, screen, screen_of, terminal, through, unstarted,
+    wait_until,
 };
 
-/// The app on the project `orda` of the fixtures of `home`, with its first read taken, and the cursor on the first line
-/// that can be selected, below the line of no host.
+/// The app on the project `orda` of the fixtures of `home`, with its first read taken and the start of the host that
+/// failed, and the cursor on the first line that can be selected, below the host line.
 fn start(sandbox: &Sandbox) -> App {
     let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
-    assert!(app.receive(READ));
+    wait_until(&mut app, "the first read", |model| !model.reading());
     assert_eq!(app.model().error(), None);
+    unstarted(&mut app);
     app
 }
 
-/// The line of no host of home at `width` columns, 40 or 100.
+/// The host line of home after a start of the host that failed, at `width` columns, 40 or 100.
 fn no_host(width: u16) -> String {
-    screen(&format!("Home with no host ({width} columns)"))[2].clone()
+    screen(&format!(
+        "Home with a host that did not start ({width} columns)"
+    ))[2]
+        .clone()
 }
 
 /// `row` with its right part replaced by `right` and the margin.
@@ -44,7 +49,7 @@ fn split(row: &str) -> (&str, &str) {
     row.split_at(at)
 }
 
-/// The home screen of `width` columns, 100 or 160, without the lines of the store, with the line of no host first and
+/// The home screen of `width` columns, 100 or 160, without the lines of the store, with the host line first and
 /// the data of the fixtures: the counts, the steps of the running runs, the age of each run, and the keys
 /// `enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit`.
 fn expected(width: usize) -> Vec<String> {
@@ -93,7 +98,7 @@ fn draws_home_at_40_columns_with_cut_titles_and_short_places() {
     let expected: Vec<String> = [
         "Orda  orda  main             2 needs you",
         "",
-        "? host    no host: start an agent with n",
+        "? host    host did not start: no harness",
         "? parley  Decide the l…  question 3 of 4",
         "◉ khan    orda: agents, a to…  implement",
         "◉ ship    Fix the flaky lock…   research",
@@ -152,7 +157,8 @@ fn start_with_title(sandbox: &Sandbox, from: &str, to: &str) -> App {
     let fixtures = copy(sandbox, "home");
     replace(&fixtures.join("list.json"), from, to);
     let mut app = App::start(sandbox.fake(&repo, &fixtures), None).unwrap();
-    assert!(app.receive(READ));
+    wait_until(&mut app, "the first read", |model| !model.reading());
+    unstarted(&mut app);
     app
 }
 
@@ -240,7 +246,7 @@ fn a_read_blocks_no_key() {
     assert_eq!(screen_of(&app, 40, 6)[2], format!("{:40}", "reading…"));
 
     fs::remove_file(&wait).unwrap();
-    assert!(app.receive(READ));
+    wait_until(&mut app, "the read", |model| !model.reading());
     assert_eq!(app.model().runs().len(), 4);
     assert!(!app.model().reading());
 }
@@ -319,8 +325,8 @@ fn a_first_read_that_fails_ends_the_reading() {
     fs::write(sandbox.home.join("workflows.fail"), "workflows: locked\n").unwrap();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
-    assert!(app.receive(READ));
-    assert!(!app.model().reading());
+    wait_until(&mut app, "the first read", |model| !model.reading());
+    unstarted(&mut app);
     assert_eq!(app.model().error(), Some("workflows: locked"));
     assert_eq!(screen_of(&app, 40, 6)[2], no_host(40));
 }
@@ -364,7 +370,7 @@ fn a_project_change_empties_home_and_reads_the_new_project() {
     assert!(app.model().runs().is_empty());
     assert!(app.model().reading());
 
-    assert!(app.receive(READ));
+    wait_until(&mut app, "the read of main", |model| !model.reading());
     assert_eq!(app.model().runs().len(), 4);
     assert!(!app.model().reading());
     assert!(

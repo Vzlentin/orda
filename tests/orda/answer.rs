@@ -8,19 +8,20 @@ use orda::model::{Place, View};
 use ratatui::crossterm::event::{Event, KeyCode};
 
 use crate::support::{
-    Host, READ, Sandbox, copy, fixture, press, presses, replace, screen_of, select, wait_until,
+    Host, Sandbox, copy, first_read, fixture, press, presses, replace, screen_of, select,
+    wait_until,
 };
 
 /// The waiting run of the fixtures of `home`.
 const WAITING: &str = "20261110T100001-a1b2c301";
 
-/// The app on the project `orda` of the fixtures of `home`, with no host, its first read taken, and the cursor on the
+/// The app on the project `orda` of the fixtures of `home`, with a host that did not start, its first read taken, and the cursor on the
 /// waiting run.
 fn start(sandbox: &Sandbox) -> App {
     let repo = sandbox.home_host();
     let mut app = App::start(sandbox.fake(&repo, &fixture("home")), None).unwrap();
 
-    assert!(app.receive(READ));
+    first_read(&mut app);
     assert_eq!(app.model().error(), None);
     select(&mut app, HomeKey::Run(WAITING.to_owned()));
     app

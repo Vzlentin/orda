@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc;
-use std::time::Duration;
 
 use orda::app::{App, Message};
 use orda::day::Zone;
@@ -18,7 +17,8 @@ use ratatui::crossterm::event::KeyCode;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, NOW, READ, Sandbox, fixture, fixtures_with, press, start, store_event, wait_until,
+    Host, NOW, READ, Sandbox, fixture, fixtures_with, press, start, store_event, unstarted,
+    wait_until,
 };
 
 /// The recorded reply of `watch-project`.
@@ -277,10 +277,10 @@ fn no_socket_gives_no_store_and_no_alert() {
     );
 
     let mut app = start(&sandbox);
-    assert!(app.receive(READ));
-    app.receive(Duration::from_millis(200));
+    unstarted(&mut app);
 
-    assert_eq!(*app.model().store(), Link::Absent);
+    assert_eq!(app.model().store().watched(), None);
+    assert_eq!(app.model().store().error(), None);
     assert_eq!(app.model().alert(), None);
 }
 

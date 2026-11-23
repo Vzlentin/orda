@@ -335,11 +335,11 @@ impl Map {
         }
     }
 
-    /// Whether `R` resumes its run, `hosted` when the watch of the tree runs: none until the map read its run, else
-    /// `Ok` when `R` resumes it, or the reason why not.
-    fn resume(&self, hosted: bool) -> Option<Result<(), &'static str>> {
+    /// Whether `R` resumes its run: none until the map read its run, else `Ok` when `R` resumes it, or the reason why
+    /// not.
+    fn resume(&self) -> Option<Result<(), &'static str>> {
         let walk = self.walk.state.ready()?;
-        Some(walk.tree.resume.refusal(hosted).map_or(Ok(()), Err))
+        Some(walk.tree.resume.refusal().map_or(Ok(()), Err))
     }
 
     /// The name of the log of the step of the box of the cursor, when the map read its run and the box has one.
@@ -382,9 +382,7 @@ impl Model {
     /// On a map of a run that `R` resumes, the resume of that run, at any level of the map.
     pub fn resume(&self) -> Option<Open> {
         match &self.view {
-            View::Map(map) if map.resume(self.host.watched().is_some()) == Some(Ok(())) => {
-                Some(Open::Resume(map.id.clone()))
-            }
+            View::Map(map) if map.resume() == Some(Ok(())) => Some(Open::Resume(map.id.clone())),
             _ => None,
         }
     }
@@ -392,9 +390,8 @@ impl Model {
     /// On a map that read its run, a note on the key line that says why `R` does not resume that run, when it does
     /// not.
     pub fn refuse_resume(&mut self) {
-        let hosted = self.host.watched().is_some();
         if let View::Map(map) = &self.view
-            && let Some(Err(why)) = map.resume(hosted)
+            && let Some(Err(why)) = map.resume()
         {
             self.note = Some(Note::Hint(why.to_owned()));
         }

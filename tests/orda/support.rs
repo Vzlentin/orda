@@ -164,7 +164,8 @@ impl Sandbox {
         }
     }
 
-    /// The environment of a process in `cwd`, with no `HARNESS_HOST`, and a `workflows` command that prints `[]`.
+    /// The environment of a process in `cwd`, with no `HARNESS_HOST`, a `workflows` command that prints `[]`, and a
+    /// `harness` command that prints `no harness` on stderr and fails, so that no watch starts the real host.
     pub fn env(&self, cwd: &Path) -> Env {
         Env {
             home: self.home.clone(),
@@ -177,8 +178,8 @@ impl Sandbox {
                 args: vec!["-c".to_owned(), "printf '[]'".to_owned()],
             },
             harness: Program {
-                name: "harness".to_owned(),
-                args: Vec::new(),
+                name: "sh".to_owned(),
+                args: vec![fixture("harness-fails.sh").display().to_string()],
             },
             projects: Program {
                 name: "projects".to_owned(),
@@ -300,7 +301,8 @@ impl Sandbox {
         );
     }
 
-    /// The `orda` binary in `cwd`, with the directories of the sandbox, and no `HARNESS_HOST` and no hc terminal.
+    /// The `orda` binary in `cwd`, with the directories of the sandbox, no `HARNESS_HOST`, no hc terminal, and the
+    /// `harness` of `env`.
     pub fn orda(&self, cwd: &Path) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_orda"));
         command
@@ -310,6 +312,10 @@ impl Sandbox {
             .env("HOME", &self.home)
             .env("XDG_CONFIG_HOME", &self.config)
             .env("XDG_STATE_HOME", &self.state)
+            .env(
+                "ORDA_HARNESS",
+                format!("sh {}", fixture("harness-fails.sh").display()),
+            )
             .env("PATH", safe_path())
             .env("TZ", "UTC")
             .stdin(Stdio::null());
@@ -345,7 +351,7 @@ pub fn fake_projects(env: Env) -> Env {
     }
 }
 
-/// `env` in the hc terminal `t1`, with the fake `hc` first on its `PATH`, then `safe_path`.
+/// `env` in the hc terminal `t1`, with the fake `hc` first on its `PATH`, then `safe_path`, and the fake `harness`.
 pub fn in_hc(env: Env) -> Env {
     let mut path = OsString::from(fixture("bin"));
     path.push(":");
@@ -354,6 +360,10 @@ pub fn in_hc(env: Env) -> Env {
     Env {
         hc_terminal: Some("t1".to_owned()),
         path: Some(path),
+        harness: Program {
+            name: "sh".to_owned(),
+            args: vec![fixture("bin/harness").display().to_string()],
+        },
         ..env
     }
 }
@@ -616,6 +626,21 @@ pub fn wait_until(app: &mut App, what: &str, done: impl Fn(&Model) -> bool) {
         },
         || format!("no {what}"),
     );
+}
+
+/// Waits until the watch of the tree and the watch of the store of `app` report that their start of the host failed, as
+/// the `harness` of `Sandbox::env` fails at once.
+pub fn unstarted(app: &mut App) {
+    wait_until(app, "a start of the host that failed", |model| {
+        matches!(model.host(), Link::Unstarted(_)) && matches!(model.store(), Link::Unstarted(_))
+    });
+}
+
+/// Waits until the first read of the runs of `app` ends and its watches report the start of the host that failed, so
+/// that home has its runs and the host line of `Home with a host that did not start`.
+pub fn first_read(app: &mut App) {
+    wait_until(app, "the first read", |model| !model.reading());
+    unstarted(app);
 }
 
 /// The app on the project `orda`, a repository on `main` whose runs are `[]`.

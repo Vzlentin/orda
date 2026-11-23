@@ -1,6 +1,6 @@
 //! The agents of home: the lines of khan, each with the work item of its conversation and the labels of its node, and the other agent nodes under
 //! the host agent, with the parley of the label of each, from the watch of the tree of the host; the count of its live agents; the read of the runs that a
-//! change of a run node asks for; and the thread that watches the tree, so that the watch blocks no key and no draw.
+//! change of a run node asks for; and the thread that watches the tree and starts the host when none listens, so that the watch blocks no key and no draw.
 
 use std::collections::HashMap;
 use std::ops::ControlFlow;
@@ -189,7 +189,8 @@ pub fn children(tree: &Tree) -> Vec<ChildNode> {
 /// What the watch of the tree of a project gives.
 #[derive(Debug)]
 pub enum Update {
-    /// The state of the watch: its agents while it runs, else no host or the error that ended it.
+    /// The state of the watch: its agents while it runs, else no host, the error of its start of the host, or the
+    /// error that ended it.
     Host(Host),
     /// A run node came, changed or went: the runs need a read.
     Runs,
@@ -205,8 +206,9 @@ impl watch::Update for Update {
     type Value = Watch;
 }
 
-/// Starts the watch of the tree of `project`, which sends its reports to `reports`. It reports the agents after each
-/// change of the tree, and no host or an error only when it differs from the last state that it reported.
+/// Starts the watch of the tree of `project`, which sends its reports to `reports`, and starts the host when none
+/// listens. It reports the agents after each change of the tree, and no host, a start that failed or an error only when
+/// it differs from the last state that it reported.
 pub fn watch<M: From<Report<Update>> + Send + 'static>(
     env: Env,
     project: String,

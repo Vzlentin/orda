@@ -17,8 +17,8 @@ use ratatui::style::Color;
 use serde_json::json;
 
 use crate::support::{
-    Host, NOW, READ, Sandbox, copy, draw, fixture, replace, rows, screen, screen_of, start,
-    store_event, terminal, until, wait_until,
+    Host, NOW, Sandbox, copy, draw, first_read, fixture, replace, rows, screen, screen_of, start,
+    store_event, terminal, unstarted, until, wait_until,
 };
 
 /// The khan of the fixture tree, with `state` and `todos`.
@@ -998,14 +998,18 @@ fn the_removal_of_the_children_of_a_run_node_that_just_changed_reads_the_runs_on
 }
 
 #[test]
-fn no_host_shows_as_the_first_line_of_home_and_orda_tries_again() {
+fn a_host_that_did_not_start_shows_as_the_first_line_of_home_and_orda_tries_again() {
     let sandbox = Sandbox::new();
     let mut app = start(&sandbox);
-    assert!(app.receive(READ));
+    first_read(&mut app);
 
-    assert_eq!(*app.model().host(), HostState::Absent);
+    assert_eq!(
+        *app.model().host(),
+        HostState::Unstarted("no harness".to_owned())
+    );
+    let failed = screen("Home with a host that did not start (100 columns)");
     let rows = screen_of(&app, 100, 8);
-    assert_eq!(rows[2], screen("Home with no host (100 columns)")[2]);
+    assert_eq!(rows[2], failed[2]);
     assert_eq!(
         rows[7],
         format!(
@@ -1018,15 +1022,11 @@ fn no_host_shows_as_the_first_line_of_home_and_orda_tries_again() {
     wait_agents(&mut app, 2);
     assert_eq!(screen_of(&app, 100, 8)[7], expected(100)[7]);
 
-    host.close("watch-tree");
-    wait_until(&mut app, "no host", |model| {
-        *model.host() == HostState::Absent
-    });
+    // The host goes, and the watch starts it again, with the `harness` that fails.
+    drop(host);
+    unstarted(&mut app);
     assert!(app.model().agents().is_empty());
-    assert_eq!(
-        screen_of(&app, 100, 8)[2],
-        screen("Home with no host (100 columns)")[2]
-    );
+    assert_eq!(screen_of(&app, 100, 8)[2], failed[2]);
 }
 
 #[test]
