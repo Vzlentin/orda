@@ -370,11 +370,11 @@ impl App {
 
     /// Takes the end of the create of the host of the current directory: the new host is selected, with its branch, as
     /// a digit selects it, and an error is the note of `main`.
-    fn created(&mut self, created: Created) -> bool {
-        match created.hosts {
-            Ok((hosts, index)) => {
-                let branch = hosts::branch(&hosts[index], &self.env);
-                self.model.created(hosts, index, branch);
+    fn created(&mut self, created: Result<Created, String>) -> bool {
+        match created {
+            Ok(created) => {
+                let branch = hosts::branch(&created.hosts[created.index], &self.env);
+                self.model.created(created, branch);
                 self.switched();
                 true
             }

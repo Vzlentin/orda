@@ -44,7 +44,7 @@ pub fn keys(model: &Model, short: bool) -> String {
     let start = match line {
         Some(HomeLine::Store(line)) => Some(store_keys(line, short)),
         Some(HomeLine::Rule(_)) => Some(RULES.to_string()),
-        Some(HomeLine::Host(HostLine::Unhosted)) => Some(CREATE.to_string()),
+        Some(HomeLine::Host(HostLine::Unhosted(_))) => Some(CREATE.to_string()),
         _ => None,
     };
     if let Some(start) = start {

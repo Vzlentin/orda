@@ -60,11 +60,11 @@ pub enum Message {
     /// The end of the read of the clipboard of `ctrl-v`.
     Pasted(Pasted),
     /// The end of the create of the host of the current directory.
-    Created(Created),
+    Created(Result<Created, String>),
 }
 
-impl From<Created> for Message {
-    fn from(created: Created) -> Message {
+impl From<Result<Created, String>> for Message {
+    fn from(created: Result<Created, String>) -> Message {
         Message::Created(created)
     }
 }

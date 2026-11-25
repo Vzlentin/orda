@@ -163,23 +163,23 @@ fn containing<'a>(hosts: &'a [HarnessHost], cwd: &Path) -> Option<&'a HarnessHos
         .map(|(host, _)| host)
 }
 
-/// The end of the create of the host of a folder: the hosts that `hosts.json` gives after it, with the index of the
-/// new host, or the error line of the create or of the read.
+/// The hosts that `hosts.json` gives after the create of the host of a folder, with the index of the new host.
 #[derive(Debug)]
 pub struct Created {
-    pub hosts: Result<(Vec<HarnessHost>, usize), String>,
+    pub hosts: Vec<HarnessHost>,
+    pub index: usize,
 }
 
 /// Creates the host of the folder `cwd` with `harness create <name> --cwd <cwd>`, where the name is the name of the
 /// folder in lowercase, and reads the hosts again. Harness checks the name. A create that adds no host of that name
-/// fails.
-pub fn create(env: &Env, cwd: &Path) -> Created {
+/// fails. The error is the line of the create or of the read.
+pub fn create(env: &Env, cwd: &Path) -> Result<Created, String> {
     let name = cwd
         .file_name()
         .map(|name| name.to_string_lossy().to_lowercase())
         .unwrap_or_default();
     let cwd = cwd.to_string_lossy();
-    let hosts = env::run_program(
+    env::run_program(
         env,
         &env.harness,
         "harness",
@@ -188,12 +188,10 @@ pub fn create(env: &Env, cwd: &Path) -> Created {
     .and_then(|_| read(env).map_err(|error| error.to_string()))
     .and_then(
         |hosts| match hosts.iter().position(|host| host.name == name) {
-            Some(index) => Ok((hosts, index)),
+            Some(index) => Ok(Created { hosts, index }),
             None => Err(format!("harness create added no host {name}")),
         },
-    );
-
-    Created { hosts }
+    )
 }
 
 /// `path` with its symbolic links resolved, else as written, such as when it does not exist.

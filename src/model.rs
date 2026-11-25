@@ -59,6 +59,7 @@ use stack::Stack;
 use walk::{Map, Origin};
 
 use crate::day::Zone;
+use crate::hosts::Created;
 use crate::project::Served;
 use crate::watch::Link;
 
@@ -1022,16 +1023,11 @@ impl Model {
         changed
     }
 
-    /// Takes `hosts` after the create of the host of the current directory, and selects the new host at `index`, with
-    /// `branch`, as a change of `select` does. Home no longer shows the line of the current directory.
-    ///
-    /// # Panics
-    ///
-    /// When `index` is not an index of `hosts`.
-    pub fn created(&mut self, hosts: Vec<HarnessHost>, index: usize, branch: Option<String>) {
-        assert!(index < hosts.len(), "no host at {index}");
-        self.hosts = hosts;
-        self.current = index;
+    /// Takes the hosts after the create of the host of the current directory, and selects the new host, with `branch`,
+    /// as a change of `select` does. Home no longer shows the line of the current directory.
+    pub fn created(&mut self, created: Created, branch: Option<String>) {
+        self.hosts = created.hosts;
+        self.current = created.index;
         self.branch = branch;
         self.unhosted = None;
         self.leave_host();

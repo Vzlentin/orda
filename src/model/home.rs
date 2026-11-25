@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use super::contract::Parley;
 use super::lone::{ASK, LoneAsk};
@@ -56,7 +56,7 @@ impl Vault {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HostLine<'a> {
     /// Orda fell back to `main` for the current directory, which no other host has, and `c` creates its host.
-    Unhosted,
+    Unhosted(&'a Path),
     /// No host listens, or the connection of the tree watch ended, and the watch starts the host.
     Starting,
     /// No host listens, and the last start of the host failed with this error.
@@ -76,7 +76,7 @@ pub enum HostLine<'a> {
 impl HostLine<'_> {
     pub fn key(self) -> HomeKey {
         match self {
-            HostLine::Unhosted => HomeKey::Unhosted,
+            HostLine::Unhosted(_) => HomeKey::Unhosted,
             HostLine::Starting => HomeKey::HostStart,
             HostLine::Unstarted(_) => HomeKey::HostFailed,
             HostLine::Tree(_) => HomeKey::TreeWatch,
@@ -91,7 +91,7 @@ impl HostLine<'_> {
     pub fn mark(self) -> Mark {
         match self {
             HostLine::Starting => Mark::AtWork,
-            HostLine::Unhosted
+            HostLine::Unhosted(_)
             | HostLine::Unstarted(_)
             | HostLine::Tree(_)
             | HostLine::Protocol { .. }
@@ -109,7 +109,7 @@ impl HostLine<'_> {
     /// host, or why the host does not serve the store.
     pub fn title(self) -> String {
         match self {
-            HostLine::Unhosted => "no host for this folder".to_owned(),
+            HostLine::Unhosted(_) => "no host for this folder".to_owned(),
             HostLine::Starting => "starting host…".to_owned(),
             HostLine::Unstarted(error) => format!("host did not start: {error}"),
             HostLine::Tree(error) => format!("tree watch: {error}"),
@@ -221,7 +221,7 @@ impl HomeLine<'_> {
     /// Whether the cursor can be on it: a line of the host cannot, as no key acts on it, but the folder with no host,
     /// where `c` creates its host.
     pub fn selectable(self) -> bool {
-        !matches!(self, HomeLine::Host(line) if line != HostLine::Unhosted)
+        !matches!(self, HomeLine::Host(line) if !matches!(line, HostLine::Unhosted(_)))
     }
 
     pub fn key(self) -> HomeKey {
@@ -344,10 +344,10 @@ impl Model {
             }),
         };
 
-        let unhosted = self.unhosted.is_some() && self.selected_host().name == MAIN;
-
-        unhosted
-            .then_some(HostLine::Unhosted)
+        self.unhosted
+            .as_deref()
+            .filter(|_| self.selected_host().name == MAIN)
+            .map(HostLine::Unhosted)
             .into_iter()
             .chain(tree)
             .chain(self.store.error().map(HostLine::Store))
@@ -358,10 +358,14 @@ impl Model {
     /// `c` on the line of home of the current directory with no host: the directory to create the host of. None
     /// elsewhere.
     pub fn create_host(&self) -> Option<PathBuf> {
-        let on_line = matches!(self.view, View::Home)
-            && self.home().get(self.home_cursor()) == Some(&HomeLine::Host(HostLine::Unhosted));
+        if !matches!(self.view, View::Home) {
+            return None;
+        }
 
-        on_line.then(|| self.unhosted.clone()).flatten()
+        match self.home().get(self.home_cursor()) {
+            Some(HomeLine::Host(HostLine::Unhosted(dir))) => Some(dir.to_path_buf()),
+            _ => None,
+        }
     }
 
     /// Takes the end of a Git step of the folder of `project`: its error gives the line of home, and none clears it.
