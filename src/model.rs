@@ -631,6 +631,8 @@ pub struct Model {
     hosts: Vec<HarnessHost>,
     current: usize,
     branch: Option<String>,
+    /// The current directory while no host but `main` has it, until the create of its host.
+    unhosted: Option<PathBuf>,
     /// The runs of each project whose first read ended.
     kept: Kept,
     /// The runs that `R` started, the newest first, until a read has them.
@@ -696,6 +698,7 @@ impl Model {
             hosts,
             current,
             branch,
+            unhosted: None,
             kept: Kept::default(),
             starts: Vec::new(),
             titled: Runs::default(),
@@ -745,6 +748,11 @@ impl Model {
     /// The hosts, in the order of their digits.
     pub fn hosts(&self) -> &[HarnessHost] {
         &self.hosts
+    }
+
+    /// Sets the current directory that no host but `main` has, which home shows while `main` is selected.
+    pub fn set_unhosted(&mut self, unhosted: Option<PathBuf>) {
+        self.unhosted = unhosted;
     }
 
     /// The selected host.
@@ -1008,26 +1016,46 @@ impl Model {
 
         if changed {
             self.current = index;
-            self.forget_starts();
-            self.error = None;
-            self.host = Link::default();
-            self.store = Link::default();
-            self.forget_titles();
-            self.derive();
-            self.vault = Vault::default();
-            self.draft = None;
-            self.close_parley();
-            self.close_agent();
-            self.leave_log();
-            self.close_map();
-            self.close_preview();
-            self.reset_board();
-            if let View::Store(_) = self.view {
-                self.view = View::Home;
-            }
+            self.leave_host();
         }
 
         changed
+    }
+
+    /// Takes `hosts` after the create of the host of the current directory, and selects the new host at `index`, with
+    /// `branch`, as a change of `select` does. Home no longer shows the line of the current directory.
+    ///
+    /// # Panics
+    ///
+    /// When `index` is not an index of `hosts`.
+    pub fn created(&mut self, hosts: Vec<HarnessHost>, index: usize, branch: Option<String>) {
+        assert!(index < hosts.len(), "no host at {index}");
+        self.hosts = hosts;
+        self.current = index;
+        self.branch = branch;
+        self.unhosted = None;
+        self.leave_host();
+    }
+
+    /// Forgets what is of the host that was selected before the host at `current`, as `select` says.
+    fn leave_host(&mut self) {
+        self.forget_starts();
+        self.error = None;
+        self.host = Link::default();
+        self.store = Link::default();
+        self.forget_titles();
+        self.derive();
+        self.vault = Vault::default();
+        self.draft = None;
+        self.close_parley();
+        self.close_agent();
+        self.leave_log();
+        self.close_map();
+        self.close_preview();
+        self.reset_board();
+        if let View::Store(_) = self.view {
+            self.view = View::Home;
+        }
     }
 
     /// Takes the state of the watch of the tree, with the cursor of home on its line, and gives the envoys to stop, as

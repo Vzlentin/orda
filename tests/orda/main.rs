@@ -48,6 +48,7 @@ mod term;
 mod terminal;
 mod thread;
 mod thread_file;
+mod unhosted;
 mod unserved;
 mod unstarted;
 mod vault;

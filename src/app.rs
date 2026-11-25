@@ -1,7 +1,8 @@
 //! The app: its start, the update of its model by an event, the keys held while a map reads, the reads of the runs, the
 //! watches of the tree and of the store, the watch of the agent of the parley view, and the stop of the envoys that the
 //! model gives. Also the requests, answers and writes that it gives to the queue, the reads of the vault and of the
-//! done work items of the board, and the temporary folder of the map before a run. The editor is in `editor`, and the
+//! done work items of the board, the create of the host of the current directory, and the temporary folder of the map
+//! before a run. The editor is in `editor`, and the
 //! messages of its threads are in `message`.
 
 mod editor;
@@ -24,7 +25,7 @@ use crate::answer::{self, Heard, Listener};
 use crate::clipboard;
 use crate::edit;
 use crate::env::{Env, Program};
-use crate::hosts::{self, Error};
+use crate::hosts::{self, Created, Error, MAIN};
 use crate::keys::{self, Action};
 use crate::link;
 use crate::model::agent::Note;
@@ -102,13 +103,14 @@ pub struct App {
 }
 
 impl App {
-    /// The app on the host of `orda [<host>]`, with its branch, a first read of its runs that runs, the watches
+    /// The app on the host of `orda [<host>]`, with its branch, the current directory when no host but `main` has it, a first read of its runs that runs, the watches
     /// of its tree and its store, and the make of its folder on the thread of the writer.
     pub fn start(env: Env, arg: Option<&str>) -> Result<App, Error> {
         let hosts = hosts::read(&env)?;
-        let current = hosts::resolve(&hosts, arg, &env)?;
+        let hosts::Resolved { current, unhosted } = hosts::resolve(&hosts, arg, &env)?;
         let branch = hosts::branch(&hosts[current], &env);
-        let model = Model::new(hosts, current, branch, env.zone, env.clock.now());
+        let mut model = Model::new(hosts, current, branch, env.zone, env.clock.now());
+        model.set_unhosted(unhosted);
         let (sender, messages) = mpsc::channel();
         let reader = Reader::start(env.clone(), model.selected_host().clone(), sender.clone());
         let watches = Watches::start(&env, &model.selected_host().name, &sender);
@@ -159,7 +161,8 @@ impl App {
     /// write the script of its chain, `enter` on the draft line of `m` writes the table of the models of its roles, and
     /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
     /// `Flow::Edit`. `y`, `x` and `u` on a held action or a wait of home send its request to the store on the thread of
-    /// the queue. `K`, and `enter` on an open rule of home, open the knowledge screen and read the names of the notes of
+    /// the queue. `c` on the line of the folder with no host creates its host on the thread of the queue, and selects
+    /// it as a digit does. `K`, and `enter` on an open rule of home, open the knowledge screen and read the names of the notes of
     /// the vault. `enter` on a wait or a thread reads the thread on a thread,
     /// and on a rule with a thread reads that thread for its source. On the rules of the knowledge screen, `y` and `x` decide and
     /// retire a rule, `d` then `y` deletes it, and `enter` on the edit field of `t` or `c` edits or creates it, each
@@ -215,13 +218,7 @@ impl App {
                 let branch = hosts::branch(host, &self.env);
 
                 if self.model.select(index, branch) {
-                    let host = self.model.selected_host().clone();
-                    self.watches = Watches::start(&self.env, &host.name, &self.sender);
-                    self.writer.make(&host.name);
-                    self.reader.ask(Ask::Host(host));
-                    if matches!(self.model.view(), View::Board(_)) {
-                        self.read_done();
-                    }
+                    self.switched();
                 }
             }
             Some(Action::Tab(turn)) => self.model.tab(turn),
@@ -286,7 +283,12 @@ impl App {
                     clipboard::paste(self.env.clone(), host, thread, self.sender.clone());
                 }
             }
-            Some(Action::Person) => self.model.open_person_line(),
+            Some(Action::Create) => match self.model.create_host() {
+                Some(cwd) => self.queue.run(move |env, sender| {
+                    let _ = sender.send(hosts::create(env, &cwd).into());
+                }),
+                None => self.model.open_person_line(),
+            },
             Some(Action::Save) => {
                 let open = self.model.save();
                 self.read(open);
@@ -352,6 +354,32 @@ impl App {
             return Flow::Edit;
         }
         Flow::Continue
+    }
+
+    /// Starts what a change of the selected host needs: a read of its runs, the watches of its tree and its store, the
+    /// make of its folder, and on the board a read of its done work items.
+    fn switched(&mut self) {
+        let host = self.model.selected_host().clone();
+        self.watches = Watches::start(&self.env, &host.name, &self.sender);
+        self.writer.make(&host.name);
+        self.reader.ask(Ask::Host(host));
+        if matches!(self.model.view(), View::Board(_)) {
+            self.read_done();
+        }
+    }
+
+    /// Takes the end of the create of the host of the current directory: the new host is selected, with its branch, as
+    /// a digit selects it, and an error is the note of `main`.
+    fn created(&mut self, created: Created) -> bool {
+        match created.hosts {
+            Ok((hosts, index)) => {
+                let branch = hosts::branch(&hosts[index], &self.env);
+                self.model.created(hosts, index, branch);
+                self.switched();
+                true
+            }
+            Err(error) => self.model.noted(MAIN, Note::Failed(error)),
+        }
     }
 
     /// Reads the done work items of the selected project on a thread, for the board.
@@ -676,6 +704,7 @@ impl App {
                     took | (project == self.model.selected_host().name && self.reread_person())
                 }
                 Message::Heard(heard) => self.heard(heard),
+                Message::Created(created) => self.created(created),
                 Message::Unsent(unsent) => {
                     self.model.unsent(&unsent.project, &unsent.to, unsent.error)
                 }

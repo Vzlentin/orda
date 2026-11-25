@@ -1,8 +1,9 @@
-//! What the threads of the app send to it: the message of each read, watch, answer and end of a step.
+//! What the threads of the app send to it: the message of each read, watch, answer, create and end of a step.
 
 use crate::agents::Update;
 use crate::answer::{Heard, Unsent};
 use crate::edit::Edited;
+use crate::hosts::Created;
 use crate::model::agent::Noted;
 use crate::model::message::Pasted;
 use crate::pi::Looked;
@@ -58,6 +59,14 @@ pub enum Message {
     Said(LoggedMessage),
     /// The end of the read of the clipboard of `ctrl-v`.
     Pasted(Pasted),
+    /// The end of the create of the host of the current directory.
+    Created(Created),
+}
+
+impl From<Created> for Message {
+    fn from(created: Created) -> Message {
+        Message::Created(created)
+    }
 }
 
 impl From<Pasted> for Message {

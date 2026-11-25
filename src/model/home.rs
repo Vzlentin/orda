@@ -1,7 +1,9 @@
-//! The lines of home, their order, and since when each is, with the line of the start of the host.
+//! The lines of home, their order, and since when each is, with the line of the start of the host, and the folder of
+//! the line with no host that `c` creates a host for.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 
 use super::contract::Parley;
 use super::lone::{ASK, LoneAsk};
@@ -9,8 +11,9 @@ use super::map::Move;
 use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::wiki::structure::Break;
-use super::{Agent, AgentState, Mark, Model, Role, Run, State};
+use super::{Agent, AgentState, Mark, Model, Role, Run, State, View};
 use crate::host::{CALLER, Unserved, VERSION};
+use crate::hosts::MAIN;
 use crate::project::{MessageState, Rule, StoreItem};
 use crate::watch::Link;
 
@@ -52,6 +55,8 @@ impl Vault {
 /// you.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HostLine<'a> {
+    /// Orda fell back to `main` for the current directory, which no other host has, and `c` creates its host.
+    Unhosted,
     /// No host listens, or the connection of the tree watch ended, and the watch starts the host.
     Starting,
     /// No host listens, and the last start of the host failed with this error.
@@ -71,6 +76,7 @@ pub enum HostLine<'a> {
 impl HostLine<'_> {
     pub fn key(self) -> HomeKey {
         match self {
+            HostLine::Unhosted => HomeKey::Unhosted,
             HostLine::Starting => HomeKey::HostStart,
             HostLine::Unstarted(_) => HomeKey::HostFailed,
             HostLine::Tree(_) => HomeKey::TreeWatch,
@@ -85,7 +91,8 @@ impl HostLine<'_> {
     pub fn mark(self) -> Mark {
         match self {
             HostLine::Starting => Mark::AtWork,
-            HostLine::Unstarted(_)
+            HostLine::Unhosted
+            | HostLine::Unstarted(_)
             | HostLine::Tree(_)
             | HostLine::Protocol { .. }
             | HostLine::Store(_)
@@ -98,10 +105,11 @@ impl HostLine<'_> {
         "host"
     }
 
-    /// The start of the host, the error of a start, of a watch or of Git, the protocol numbers of Orda and of the
+    /// The folder with no host, the start of the host, the error of a start, of a watch or of Git, the protocol numbers of Orda and of the
     /// host, or why the host does not serve the store.
     pub fn title(self) -> String {
         match self {
+            HostLine::Unhosted => "no host for this folder".to_owned(),
             HostLine::Starting => "starting host…".to_owned(),
             HostLine::Unstarted(error) => format!("host did not start: {error}"),
             HostLine::Tree(error) => format!("tree watch: {error}"),
@@ -115,7 +123,7 @@ impl HostLine<'_> {
 
 /// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
 /// run, the map before the run of a start, the slug of a parley, the ID of an ask, of a work item, of a held action, of
-/// the message of a wait, or of an open rule, the degraded state of the host or of the Git repository of the project
+/// the message of a wait, or of an open rule, the folder with no host, the degraded state of the host or of the Git repository of the project
 /// folder, or the notes that break the structure of the vault.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
@@ -128,6 +136,7 @@ pub enum HomeKey {
     Held(u64),
     Message(u64),
     Rule(u64),
+    Unhosted,
     HostStart,
     HostFailed,
     TreeWatch,
@@ -209,9 +218,10 @@ impl<'a> HomeLine<'a> {
 }
 
 impl HomeLine<'_> {
-    /// Whether the cursor can be on it: a line of the host cannot, as no key acts on it.
+    /// Whether the cursor can be on it: a line of the host cannot, as no key acts on it, but the folder with no host,
+    /// where `c` creates its host.
     pub fn selectable(self) -> bool {
-        !matches!(self, HomeLine::Host(_))
+        !matches!(self, HomeLine::Host(line) if line != HostLine::Unhosted)
     }
 
     pub fn key(self) -> HomeKey {
@@ -321,7 +331,7 @@ impl Model {
         }
     }
 
-    /// The degraded states of the host: its start, the error of its last start, the error that ended the watch of the
+    /// The degraded states of the host: the current directory with no host while `main` is selected, its start, the error of its last start, the error that ended the watch of the
     /// tree, or its protocol number while the tree is watched with a number other than Orda's, then the error that ended
     /// the watch of the store or why the host does not serve it, then the error of the last Git step of the folder of
     /// the project.
@@ -334,10 +344,24 @@ impl Model {
             }),
         };
 
-        tree.into_iter()
+        let unhosted = self.unhosted.is_some() && self.selected_host().name == MAIN;
+
+        unhosted
+            .then_some(HostLine::Unhosted)
+            .into_iter()
+            .chain(tree)
             .chain(self.store.error().map(HostLine::Store))
             .chain(self.unserved().map(HostLine::Unserved))
             .chain(self.vault.git.as_deref().map(HostLine::Git))
+    }
+
+    /// `c` on the line of home of the current directory with no host: the directory to create the host of. None
+    /// elsewhere.
+    pub fn create_host(&self) -> Option<PathBuf> {
+        let on_line = matches!(self.view, View::Home)
+            && self.home().get(self.home_cursor()) == Some(&HomeLine::Host(HostLine::Unhosted));
+
+        on_line.then(|| self.unhosted.clone()).flatten()
     }
 
     /// Takes the end of a Git step of the folder of `project`: its error gives the line of home, and none clears it.

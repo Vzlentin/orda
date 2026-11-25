@@ -1,4 +1,4 @@
-//! Home: one line for each degraded state of the host (its start, a start that failed, a watch that ended, another
+//! Home: one line for each degraded state of the host (a folder with no host, its start, a start that failed, a watch that ended, another
 //! protocol number, no projects entry or one of another protocol number) and of the Git repository of the project
 //! folder, each held action, each open rule, the notes that break the structure of the vault, each wait, each agent,
 //! each open parley with no agent, each open ask with no parley and each run but those of another version of
@@ -13,6 +13,7 @@ use unicode_width::UnicodeWidthStr;
 
 use super::{MUTED, NOTHING, SHORT, TEXT, color, cut, draw_rows, reading, runs};
 use crate::day::{self, Zone, day_time};
+use crate::model::home::HostLine;
 use crate::model::lone::LoneAsk;
 use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place, Role};
@@ -25,13 +26,15 @@ const SENT_KEYS: &str = "u mark draft";
 const OPEN: &str = " · enter open";
 /// The key of home on an open rule, before the end of the key line of the store lines.
 const RULES: &str = "enter rules";
+/// The key of home on the folder with no host, before the end of the key line of the store lines.
+const CREATE: &str = "c create host";
 const STORE_END: [&str; 2] = [
     " · n new · b board · K knowledge · tab library · q quit",
     " · tab library",
 ];
 
-/// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store lines
-/// and the open rules, it keeps the order
+/// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store lines,
+/// the open rules and the folder with no host, it keeps the order
 /// `enter open · L land · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit` with only the keys
 /// that act on the line, and its short form is `[enter open · ]n new · tab library`, or `enter open · L land · tab library` on a run
 /// to land.
@@ -41,6 +44,7 @@ pub fn keys(model: &Model, short: bool) -> String {
     let start = match line {
         Some(HomeLine::Store(line)) => Some(store_keys(line, short)),
         Some(HomeLine::Rule(_)) => Some(RULES.to_string()),
+        Some(HomeLine::Host(HostLine::Unhosted)) => Some(CREATE.to_string()),
         _ => None,
     };
     if let Some(start) = start {

@@ -3207,6 +3207,42 @@ n new · tab library
  n new · b board · K knowledge · tab library · q quit                                                                                                           
 ```
 
+## Home with no host for this folder (40 columns)
+
+```text
+Orda  main       1 needs you · 1 at work
+                                        
+? host    no host for this folder       
+◉ host    starting host…                
+                                        
+                                        
+c create host · tab library             
+```
+
+## Home with no host for this folder (100 columns)
+
+```text
+ Orda   main                                                                1 needs you · 1 at work 
+                                                                                                    
+ ?  host      no host for this folder                                                               
+ ◉  host      starting host…                                                                        
+                                                                                                    
+                                                                                                    
+ c create host · n new · b board · K knowledge · tab library · q quit                               
+```
+
+## Home with no host for this folder (160 columns)
+
+```text
+ Orda   main                                                                                                                            1 needs you · 1 at work 
+                                                                                                                                                                
+ ?  host      no host for this folder                                                                                                                           
+ ◉  host      starting host…                                                                                                                                    
+                                                                                                                                                                
+                                                                                                                                                                
+ c create host · n new · b board · K knowledge · tab library · q quit                                                                                           
+```
+
 ## Home with a host that starts (40 columns)
 
 ```text

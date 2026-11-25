@@ -65,8 +65,9 @@ pub enum Action {
     Index,
     /// Act on the rules of the knowledge screen.
     Rule(RuleKey),
-    /// Open the edit field of a new person on the people of the knowledge screen.
-    Person,
+    /// Create the host of the folder of the line of the cursor of home, or open the edit field of a new person on the
+    /// people of the knowledge screen.
+    Create,
     /// Open the log of the step of the box of the cursor of a map.
     Log,
     /// Land the run of the line of the cursor of home on `main`, once confirmed.
@@ -112,7 +113,7 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 /// one, `+` adds a person to a thread, `m` sets the model of a
 /// role, `p` and `e` open a prompt and a script or the note of a person in the editor, `s` saves the changes, `y`,
 /// `x` and `u` act on a held action or a wait, `d` and `x` end a work item of the board, `b` opens the board or goes
-/// back to home from it, `L` lands a run of home, `x` stops an agent, `K` opens the knowledge screen, `c` adds a person, `B` folds the index beside a note, and `l` opens the log
+/// back to home from it, `L` lands a run of home, `x` stops an agent, `K` opens the knowledge screen, `c` creates the host of a folder or adds a person, `B` folds the index beside a note, and `l` opens the log
 /// of a box of a map. `e` also opens a thread in the editor, and `Ctrl-E` in a field opens the thread of a message
 /// field. `Ctrl-V` in a field pastes the image of the clipboard into the field of a message. `Ctrl-C` quits in each
 /// mode. Another key with Ctrl or Alt has no action.
@@ -211,7 +212,7 @@ pub fn action(key: &KeyEvent, mode: Mode) -> Option<Action> {
         (KeyCode::Char('u'), Mode::Commands) => Some(Action::Store(StoreKey::Undo)),
         (KeyCode::Char('K'), Mode::Commands) => Some(Action::Knowledge),
         (KeyCode::Char('b'), Mode::Commands) => Some(Action::Board),
-        (KeyCode::Char('c'), Mode::Commands) => Some(Action::Person),
+        (KeyCode::Char('c'), Mode::Commands) => Some(Action::Create),
         (KeyCode::Char('B'), Mode::Commands) => Some(Action::Index),
         (KeyCode::Char('l'), Mode::Commands) => Some(Action::Log),
         (KeyCode::Char('L'), Mode::Commands) => Some(Action::Land),

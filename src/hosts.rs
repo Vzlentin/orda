@@ -1,4 +1,5 @@
-//! The harness hosts, with the rules of `src/protocol/hosts.ts` of harness.
+//! The harness hosts, with the rules of `src/protocol/hosts.ts` of harness, the folder that no host has, and the
+//! create of its host with `harness create`.
 
 use std::cmp::Reverse;
 use std::fmt;
@@ -105,33 +106,94 @@ fn valid_name(name: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-/// The index in `hosts` of the host of `orda [<host>]`: `arg`, else `HARNESS_HOST`, else the host with
-/// the longest directory that is the current directory or contains it, else `main`. It compares the directories with
-/// their symbolic links resolved, and a path that does not resolve as written.
-pub fn resolve(hosts: &[HarnessHost], arg: Option<&str>, env: &Env) -> Result<usize, Error> {
-    let name = match arg.or(env.harness_host.as_deref()) {
-        Some(name) => name,
-        None => {
-            let cwd = real(&env.cwd);
+/// The host of `orda [<host>]`: its index in `hosts`, and the current directory when `orda` falls back to `main`
+/// for it.
+#[derive(Debug)]
+pub struct Resolved {
+    pub current: usize,
+    pub unhosted: Option<PathBuf>,
+}
 
-            // `min_by_key` keeps the first of equal keys: the first host wins over a later one with the same
-            // directory.
-            hosts
-                .iter()
-                .filter(|host| host.name != MAIN)
-                .map(|host| (host, real(&host.dir)))
-                .filter(|(_, dir)| cwd.starts_with(dir))
-                .min_by_key(|(_, dir)| Reverse(dir.as_os_str().len()))
-                .map_or(MAIN, |(host, _)| host.name.as_str())
-        }
+/// The host of `orda [<host>]`: `arg`, else `HARNESS_HOST`, else the host with the longest directory that is the
+/// current directory or contains it, else `main`. It compares the directories with their symbolic links resolved, and
+/// a path that does not resolve as written. When it falls back to `main` and the current directory is not the
+/// directory of `main`, it gives the current directory as `unhosted`.
+pub fn resolve(hosts: &[HarnessHost], arg: Option<&str>, env: &Env) -> Result<Resolved, Error> {
+    let position = |name: &str| {
+        hosts
+            .iter()
+            .position(|host| host.name == name)
+            .ok_or_else(|| Error::Unknown {
+                name: name.to_owned(),
+            })
     };
 
+    if let Some(name) = arg.or(env.harness_host.as_deref()) {
+        return Ok(Resolved {
+            current: position(name)?,
+            unhosted: None,
+        });
+    }
+
+    if let Some(host) = containing(hosts, &env.cwd) {
+        return Ok(Resolved {
+            current: position(&host.name)?,
+            unhosted: None,
+        });
+    }
+
+    let current = position(MAIN)?;
+    let unhosted = (real(&env.cwd) != real(&hosts[current].dir)).then(|| env.cwd.clone());
+
+    Ok(Resolved { current, unhosted })
+}
+
+/// The host other than `main` with the longest directory that is `cwd` or contains it, with the symbolic links of
+/// both resolved.
+fn containing<'a>(hosts: &'a [HarnessHost], cwd: &Path) -> Option<&'a HarnessHost> {
+    let cwd = real(cwd);
+
+    // `min_by_key` keeps the first of equal keys: the first host wins over a later one with the same directory.
     hosts
         .iter()
-        .position(|host| host.name == name)
-        .ok_or_else(|| Error::Unknown {
-            name: name.to_owned(),
-        })
+        .filter(|host| host.name != MAIN)
+        .map(|host| (host, real(&host.dir)))
+        .filter(|(_, dir)| cwd.starts_with(dir))
+        .min_by_key(|(_, dir)| Reverse(dir.as_os_str().len()))
+        .map(|(host, _)| host)
+}
+
+/// The end of the create of the host of a folder: the hosts that `hosts.json` gives after it, with the index of the
+/// new host, or the error line of the create or of the read.
+#[derive(Debug)]
+pub struct Created {
+    pub hosts: Result<(Vec<HarnessHost>, usize), String>,
+}
+
+/// Creates the host of the folder `cwd` with `harness create <name> --cwd <cwd>`, where the name is the name of the
+/// folder in lowercase, and reads the hosts again. Harness checks the name. A create that adds no host of that name
+/// fails.
+pub fn create(env: &Env, cwd: &Path) -> Created {
+    let name = cwd
+        .file_name()
+        .map(|name| name.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    let cwd = cwd.to_string_lossy();
+    let hosts = env::run_program(
+        env,
+        &env.harness,
+        "harness",
+        &["create", &name, "--cwd", &cwd],
+    )
+    .and_then(|_| read(env).map_err(|error| error.to_string()))
+    .and_then(
+        |hosts| match hosts.iter().position(|host| host.name == name) {
+            Some(index) => Ok((hosts, index)),
+            None => Err(format!("harness create added no host {name}")),
+        },
+    );
+
+    Created { hosts }
 }
 
 /// `path` with its symbolic links resolved, else as written, such as when it does not exist.

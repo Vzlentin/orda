@@ -198,7 +198,7 @@ fn resolves_the_argument_then_harness_host_then_the_longest_directory_then_main(
             ..sandbox.env(cwd.as_ref())
         };
 
-        let index = hosts::resolve(&list, arg, &env).unwrap();
+        let index = hosts::resolve(&list, arg, &env).unwrap().current;
         assert_eq!(list[index].name, name, "{arg:?} {harness_host:?} {cwd}");
     }
 }
@@ -218,7 +218,9 @@ fn resolves_the_directory_through_a_symbolic_link_on_either_side() {
         );
         let list = hosts::read(&sandbox.env(&sandbox.home)).unwrap();
 
-        let index = hosts::resolve(&list, None, &sandbox.env(&cwd)).unwrap();
+        let index = hosts::resolve(&list, None, &sandbox.env(&cwd))
+            .unwrap()
+            .current;
         assert_eq!(
             list[index].name,
             "proj",
