@@ -318,11 +318,32 @@ fn the_khan_prompt_names_an_ask_by_its_title_and_never_by_its_id() {
 }
 
 #[test]
+fn the_khan_prompt_answers_a_question_mark_in_plain_text_and_keeps_the_ask_open() {
+    let questions = section("khan.md", "The questions of your runs");
+
+    assert!(questions.contains("Ask each new question"), "{questions}");
+    assert!(
+        questions.contains(
+            "This is no new question: explain the tension of that ask and what each option gains and costs, in plain text that fits the view."
+        ),
+        "{questions}"
+    );
+    assert!(
+        questions.contains("Write no round and drop no ask for a `?`"),
+        "{questions}"
+    );
+    assert!(
+        questions.contains("the ask stays open with the same ID until the user answers it."),
+        "{questions}"
+    );
+}
+
+#[test]
 fn the_khan_prompt_never_asks_the_user_in_the_plain_text_of_its_last_message() {
     let questions = section("khan.md", "The questions of your runs");
     assert!(
         questions.contains(
-            "Ask each question of the user as an ask with the `parley` tool, never as the plain text of your last message, because home makes no line from the text of a message."
+            "Ask each new question of the user as an ask with the `parley` tool, never as the plain text of your last message, because home makes no line from the text of a message."
         ),
         "{questions}"
     );
