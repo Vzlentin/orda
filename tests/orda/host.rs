@@ -505,7 +505,7 @@ fn a_spawn_sends_what_its_child_serves_only_when_it_serves_something() {
     let line = json!({
         "type": "spawn",
         "caller": "019a7f3a",
-        "notify": true,
+        "notify": false,
         "name": "parley: store",
         "provider": "openai",
         "model": "gpt-5",

@@ -1,6 +1,7 @@
 //! The one-shot writes of Orda to the messages, the rules, the persons, the threads, the work items
-//! and the parleys of the store of the host, and the read of its done work items: each opens a connection to a host
-//! that serves the store, sends one request with the caller `orda`, and gives the reply.
+//! and the parleys of the store of the host, the drop of a typed work item whose start failed, and the read of its
+//! done work items: each opens a connection to a host that serves the store, sends one request with the caller
+//! `orda`, and gives the reply.
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -107,6 +108,15 @@ pub fn set_item(env: &Env, host: &str, id: u64, state: ItemEnd) -> Result<StoreI
         host,
         json!({ "type": "item", "action": "set", "id": id, "state": state }),
     )
+}
+
+/// Drops the typed work item `id` after its start failed with `error`, from an `item set` to `dropped`, and gives the
+/// error of the start: `error`, or `<error>; <drop error>` when the drop fails too.
+pub fn drop_typed(env: &Env, host: &str, id: u64, error: String) -> String {
+    match set_item(env, host, id, ItemEnd::Dropped) {
+        Ok(_) => error,
+        Err(drop) => format!("{error}; {drop}"),
+    }
 }
 
 /// Drops the parley `slug`, from a `parley end` with the status `dropped` that closes after its reply, and gives the

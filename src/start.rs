@@ -78,9 +78,10 @@ pub fn spawn<M: From<Started> + Send + 'static>(
 
 /// One start: the host agent as the caller, after a start of the host when no host listens, the add of a typed work
 /// item to the store, the create of a new parley that shapes its work item, or the take of the parley of an envoy that
-/// takes one, then the spawn. An envoy gets its prompt files, the slug of its parley, for a new parley the ID of its
-/// work item and its question, and the room `view` of the parley view. An envoy serves its parley, and khan serves its
-/// work item. A child that the spawn gives ended is an error.
+/// takes one, then the spawn. A create that fails drops the work item that the start added. An envoy gets its prompt
+/// files, the slug of its parley, for a new parley the ID of its work item and its question, and the room `view` of
+/// the parley view. An envoy serves its parley, and khan serves its work item. A child that the spawn gives ended is
+/// an error.
 fn run(
     env: &Env,
     harness_host: &HarnessHost,
@@ -106,12 +107,23 @@ fn run(
             item,
             ..
         } => {
-            let item = match item {
-                Some(id) => *id,
-                None => add(question)?.id,
+            let create = |item: u64| {
+                host::create_parley(env, &harness_host.name, &caller.id, slug, question, item)
+                    .map_err(|error| error.to_string())
             };
-            host::create_parley(env, &harness_host.name, &caller.id, slug, question, item)
-                .map_err(|error| error.to_string())?;
+            let item = match item {
+                Some(id) => {
+                    create(*id)?;
+                    *id
+                }
+                None => {
+                    let id = add(question)?.id;
+                    create(id).map_err(|error| {
+                        host::store::drop_typed(env, &harness_host.name, id, error)
+                    })?;
+                    id
+                }
+            };
             (
                 Role::Parley,
                 format!("{ENVOY}{slug}"),

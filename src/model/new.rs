@@ -7,7 +7,7 @@ use super::contract::Parley;
 use super::map::Move;
 use super::preview::{Script, Work};
 use super::{AgentState, Edit, Model, Open, Role, View, step};
-use crate::project::{ItemStage, StoreItem};
+use crate::project::{ItemStage, StoreItem, StoreParley};
 
 /// The most characters of a slug.
 const SLUG: usize = 40;
@@ -234,6 +234,20 @@ pub fn slug(text: &str) -> String {
     slug
 }
 
+/// `slug`, free against the parleys `parleys` in all their statuses: `slug` when no parley has it, else the first of
+/// `<slug>-2`, `<slug>-3`, ... that no parley has. The suffix can take the slug past 40 characters.
+fn free_slug(slug: String, parleys: &[StoreParley]) -> String {
+    let taken = |candidate: &str| parleys.iter().any(|parley| parley.slug == candidate);
+    if !taken(&slug) {
+        return slug;
+    }
+
+    (2..)
+        .map(|suffix| format!("{slug}-{suffix}"))
+        .find(|candidate| !taken(candidate))
+        .expect("a finite list of parleys leaves a suffix free")
+}
+
 impl Model {
     /// Whether `enter` can start something on the selected work item of `view` with its `with`. `parley` on a work item
     /// that an open parley or a contract shapes starts nothing, because it has its parley. When the host does not serve
@@ -404,7 +418,7 @@ impl Model {
     /// `enter` on the new screen: the start of the selected work item with the selected agent, whatever the focus, or the
     /// map before the run of the selected workflow, or the empty map of `custom`. It gives nothing while a start runs,
     /// for a typed text with no letter or digit, for a parley with no slug, and for an envoy on a work item that a
-    /// parley shapes.
+    /// parley shapes. The slug of a new parley is free against the parleys of the watched store, in all their statuses.
     pub(super) fn start(&mut self) -> Option<Open> {
         if self.starting.is_some() {
             return None;
@@ -448,6 +462,10 @@ impl Model {
                 if slug.is_empty() {
                     return None;
                 }
+                let parleys = self
+                    .watched_store()
+                    .map_or(&[][..], |store| store.parleys.as_slice());
+                let slug = free_slug(slug, parleys);
                 Start::Parley {
                     title: question.to_owned(),
                     slug,

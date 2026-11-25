@@ -16,7 +16,6 @@ use crate::hosts::MAIN;
 use crate::model::HarnessHost;
 use crate::model::chain::CHAIN;
 use crate::model::preview::{self, Launch, Plan, Roles, Script, Table, Work};
-use crate::project::ItemEnd;
 use crate::workflows;
 
 /// The scripts of `outline` in the directory of a host, or the error of the read.
@@ -262,10 +261,7 @@ pub fn run<M: From<Ran> + Send + 'static>(
                     .and_then(|outcome| outcome.started());
             match started {
                 Err(error) if typed => {
-                    match host::store::set_item(&env, &harness_host.name, id, ItemEnd::Dropped) {
-                        Ok(_) => Err(error),
-                        Err(drop) => Err(format!("{error}; {drop}")),
-                    }
+                    Err(host::store::drop_typed(&env, &harness_host.name, id, error))
                 }
                 started => started,
             }

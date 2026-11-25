@@ -14,8 +14,8 @@ use serde_json::{Value, json};
 
 use crate::chain::node_check;
 use crate::support::{
-    BAD, Host, Sandbox, bad_fixtures, copy, fake_projects, fixture, fixtures_from, press, presses,
-    replace, screen, screen_of, store_event, wait_until,
+    BAD, Host, Sandbox, bad_fixtures, copy, fake_projects, fixture, fixtures_from, item_sets,
+    press, presses, replace, screen, screen_of, store_event, wait_until,
 };
 
 /// The typed work item.
@@ -641,15 +641,6 @@ fn a_typed_work_item_that_the_store_does_not_take_runs_nothing() {
     assert!(!fs::exists(sandbox.home.join("start.args")).unwrap());
 }
 
-/// The `item set` requests that the host got.
-fn item_sets(app: &Started) -> Vec<Value> {
-    app.host
-        .requests()
-        .into_iter()
-        .filter(|request| request["type"] == "item" && request["action"] == "set")
-        .collect()
-}
-
 #[test]
 fn a_start_that_fails_drops_the_typed_work_item() {
     let sandbox = Sandbox::new();
@@ -665,7 +656,7 @@ fn a_start_that_fails_drops_the_typed_work_item() {
         Some(&Note::Failed("No such workflow".to_owned()))
     );
     assert_eq!(
-        item_sets(&app),
+        item_sets(&app.host),
         [json!({ "type": "item", "action": "set", "caller": "orda", "id": 7, "state": "dropped" })]
     );
 }
@@ -686,7 +677,7 @@ fn a_run_that_did_not_start_drops_the_typed_work_item_and_a_drop_that_fails_show
 
     wait_until(&mut app, "the error", |model| model.note().is_some());
     assert_eq!(
-        item_sets(&app),
+        item_sets(&app.host),
         [json!({ "type": "item", "action": "set", "caller": "orda", "id": 7, "state": "dropped" })]
     );
 

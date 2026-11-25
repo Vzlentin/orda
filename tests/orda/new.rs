@@ -19,8 +19,8 @@ use serde_json::{Value, json};
 
 use crate::preview::{add, pick, start_args, start_stdin};
 use crate::support::{
-    BAD, Host, NOW, Sandbox, bad_fixtures, copy, draw, fake_calls, fixture, press, presses, rows,
-    screen, screen_of, scripts, shift_tab, store_event, terminal, until, wait_until,
+    BAD, Host, NOW, Sandbox, bad_fixtures, copy, draw, fake_calls, fixture, item_sets, press,
+    presses, rows, screen, screen_of, scripts, shift_tab, store_event, terminal, until, wait_until,
 };
 
 const TEXT: Color = Color::Rgb(0xff, 0xff, 0xff);
@@ -173,7 +173,7 @@ fn check_spawn(spawn: &Value, sandbox: &Sandbox, name: &str, prompts: &[&str], i
 
     assert_eq!(spawn["name"], name);
     assert_eq!(spawn["caller"], "512");
-    assert_eq!(spawn["notify"], true);
+    assert_eq!(spawn["notify"], false);
     assert_eq!(spawn["provider"], "anthropic");
     assert_eq!(spawn["model"], "claude-opus-4-5");
     assert_eq!(spawn["callerThinking"], "high");
@@ -667,22 +667,75 @@ fn a_parley_on_a_work_item_has_its_slug_its_id_and_its_title_and_adds_no_work_it
 }
 
 #[test]
-fn a_parley_whose_create_fails_shows_its_error_and_spawns_nothing() {
+fn a_new_parley_takes_the_first_slug_that_no_parley_of_the_store_has_in_any_status() {
+    let base = "decide-the-levels-and-shades-of-the-map";
     let sandbox = Sandbox::new();
     let fixtures = fixtures(&sandbox);
+    let path = fixtures.join("watch-project.jsonl");
+    let mut store: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let parleys = store["value"]["parleys"].as_array_mut().unwrap();
+    for (id, slug, status) in [
+        (20, base.to_owned(), "done"),
+        (21, format!("{base}-2"), "dropped"),
+    ] {
+        parleys.push(json!({
+            "id": id, "slug": slug, "title": TYPED, "goal": TYPED, "status": status, "at": 1, "by": "512"
+        }));
+    }
+    fs::write(&path, format!("{store}\n")).unwrap();
+    let host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = start(&sandbox);
+    wait_until(&mut app, "the work items and the parleys", |model| {
+        model
+            .watched_store()
+            .is_some_and(|store| store.items.len() == 4 && store.parleys.len() >= 3)
+    });
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+
+    let slug = format!("{base}-3");
+    let spawn = spawned(&host, &mut app);
+    assert_eq!(requests(&host, &["ask"])[0]["parley"]["slug"], slug);
+    assert_eq!(spawn["name"], format!("envoy: {slug}"));
+    assert_eq!(spawn["serves"], json!({ "parley": slug }));
+    assert!(
+        spawn["prompt"]
+            .as_str()
+            .unwrap()
+            .contains(&format!("Task:\nslug: {slug}\n")),
+        "the prompt has no line slug: {slug}"
+    );
+}
+
+/// The app on the fake host whose `ask round` fails, and whose `item set` replies `item_set` when it is given, with
+/// the new screen open.
+fn open_with_a_failing_create(sandbox: &Sandbox, item_set: Option<&str>) -> (Host, App) {
+    let fixtures = fixtures(sandbox);
     fs::write(
         fixtures.join("ask-round.jsonl"),
         "{\"ok\":false,\"error\":\"The parley decide-the-levels-and-shades-of-the-map exists\"}\n",
     )
     .unwrap();
-    let host = Host::serve(&sandbox, "orda", &fixtures);
-    let mut app = start(&sandbox);
+    if let Some(item_set) = item_set {
+        fs::write(fixtures.join("item-set.jsonl"), item_set).unwrap();
+    }
+    let host = Host::serve(sandbox, "orda", &fixtures);
+    let mut app = start(sandbox);
     wait_until(&mut app, "the work items", |model| {
         model
             .watched_store()
             .is_some_and(|store| store.items.len() == 4)
     });
     press(&mut app, KeyCode::Char('n'));
+
+    (host, app)
+}
+
+#[test]
+fn a_parley_whose_create_fails_shows_its_error_spawns_nothing_and_drops_its_typed_work_item() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open_with_a_failing_create(&sandbox, None);
     type_text(&mut app, TYPED);
     press(&mut app, KeyCode::Enter);
 
@@ -697,6 +750,43 @@ fn a_parley_whose_create_fails_shows_its_error_and_spawns_nothing() {
     assert!(!app.model().starting());
     assert_eq!(requests(&host, &["ask"]).len(), 1);
     assert_eq!(requests(&host, &["spawn"]), Vec::<Value>::new());
+    assert_eq!(
+        item_sets(&host),
+        [json!({ "type": "item", "action": "set", "caller": "orda", "id": 7, "state": "dropped" })]
+    );
+}
+
+#[test]
+fn a_drop_that_fails_after_a_failed_create_shows_after_the_error_of_the_create() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open_with_a_failing_create(
+        &sandbox,
+        Some("{\"ok\":false,\"error\":\"The store is locked\"}\n"),
+    );
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed(
+            "The parley decide-the-levels-and-shades-of-the-map exists; The store is locked"
+                .to_owned()
+        ))
+    );
+    assert_eq!(item_sets(&host).len(), 1);
+}
+
+#[test]
+fn a_parley_on_a_work_item_of_the_store_whose_create_fails_drops_no_work_item() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open_with_a_failing_create(&sandbox, None);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Enter]);
+
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert_eq!(requests(&host, &["ask"])[0]["item"], 1);
+    assert_eq!(requests(&host, &["spawn"]), Vec::<Value>::new());
+    assert_eq!(requests(&host, &["item"]), Vec::<Value>::new());
 }
 
 #[test]

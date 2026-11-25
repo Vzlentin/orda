@@ -550,8 +550,9 @@ pub struct Spawn<'a> {
 }
 
 /// Spawns the child of `spawn` of `caller` with the model `engine`, from a `spawn` that closes after its reply, and
-/// gives the child. With no thinking level in `engine`, the host uses the level of the caller. The host pushes its
-/// answers to the caller.
+/// gives the child. With no thinking level in `engine`, the host uses the level of the caller. The spawn has `notify`
+/// false: the host pushes no answer of the child to the caller, so the host agent does not act on the answers of the
+/// children of Orda, and Orda shows them.
 pub fn spawn(
     env: &Env,
     host: &str,
@@ -563,7 +564,7 @@ pub fn spawn(
         "type": "spawn",
         "requestId": env::unique(),
         "caller": caller.id,
-        "notify": true,
+        "notify": false,
         "name": spawn.name,
         "provider": engine.provider,
         "model": engine.model,

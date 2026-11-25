@@ -933,6 +933,14 @@ impl Host {
     }
 }
 
+/// The `item set` requests that the host got.
+pub fn item_sets(host: &Host) -> Vec<Value> {
+    host.requests()
+        .into_iter()
+        .filter(|request| request["type"] == "item" && request["action"] == "set")
+        .collect()
+}
+
 impl Drop for Host {
     fn drop(&mut self) {
         self.shared.stopped.store(true, Ordering::SeqCst);
