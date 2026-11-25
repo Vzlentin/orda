@@ -18,7 +18,7 @@ use crate::project::{MessageState, Rule, StoreItem};
 use crate::watch::Link;
 
 /// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, an open parley that no envoy
-/// asks, an open ask with no parley, a held action or a wait of the store, an open rule of the store, or the notes that
+/// asks, an open ask with no parley, a wait of the store, an open rule of the store, or the notes that
 /// break the structure of the vault. A work item is a line of the list of the new screen, not of home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
@@ -122,8 +122,8 @@ impl HostLine<'_> {
 }
 
 /// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
-/// run, the map before the run of a start, the slug of a parley, the ID of an ask, of a work item, of a held action, of
-/// the message of a wait, or of an open rule, the folder with no host, the degraded state of the host or of the Git repository of the project
+/// run, the map before the run of a start, the slug of a parley, the ID of an ask, of a work item, of the message of a
+/// wait, or of an open rule, the folder with no host, the degraded state of the host or of the Git repository of the project
 /// folder, or the notes that break the structure of the vault.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
@@ -133,7 +133,6 @@ pub enum HomeKey {
     Parley(String),
     Ask(u64),
     Item(u64),
-    Held(u64),
     Message(u64),
     Rule(u64),
     Unhosted,
@@ -190,10 +189,7 @@ impl<'a> HomeLine<'a> {
             }
             HomeLine::Rule(rule) => Some(Opens::Rule(rule)),
             HomeLine::Vault(_) => Some(Opens::Vault),
-            HomeLine::Starting(_)
-            | HomeLine::Item(_)
-            | HomeLine::Store(StoreLine::Held(..))
-            | HomeLine::Host(_) => None,
+            HomeLine::Starting(_) | HomeLine::Item(_) | HomeLine::Host(_) => None,
         }
     }
 
@@ -253,8 +249,8 @@ impl HomeLine<'_> {
         }
     }
 
-    /// What runs it: the workflow of a run, the role of an agent, `parley` for a parley, `ask`, `item`, `held`,
-    /// `draft`, `sent`, `rule`, `host` or `vault`.
+    /// What runs it: the workflow of a run, the role of an agent, `parley` for a parley, `ask`, `item`, `draft`,
+    /// `sent`, `rule`, `host` or `vault`.
     pub fn what(&self) -> &str {
         match self {
             HomeLine::Agent(agent) => agent.role.name(),
@@ -271,7 +267,7 @@ impl HomeLine<'_> {
     }
 
     /// Its work item: the title of a parley, the first line of the title of an ask, the ID and the title of a work
-    /// item, the command of a held action, the persons and the topic of a wait, the name and the value of a rule, the
+    /// item, the persons and the topic of a wait, the name and the value of a rule, the
     /// degraded state of the host, or the count and the names of the notes that break the structure of the vault.
     pub fn title(&self) -> Cow<'_, str> {
         match self {
@@ -288,7 +284,7 @@ impl HomeLine<'_> {
         }
     }
 
-    /// Since when it is, in epoch milliseconds: the start of a run, the time of a held action, of an ask, of the
+    /// Since when it is, in epoch milliseconds: the start of a run, the time of an ask, of the
     /// message of a draft or a sent message, of the last change of a rule, and the start of the work item of khan. A
     /// run that starts, a run with no start, a parley, a work item, a line of the host or of the vault, a parley and a
     /// khan with no start have no time.
@@ -415,7 +411,7 @@ impl Model {
                 .any(|ask| ask.khan.as_deref() == Some(agent.id.as_str()))
     }
 
-    /// The lines of home: the degraded states of the host, the held actions, the open rules, the line of the notes that
+    /// The lines of home: the degraded states of the host, the open rules, the line of the notes that
     /// break the structure of the vault when one does, then the drafts, the agents but an idle khan that asks an open
     /// ask, the open parleys that no envoy asks, the open asks with no parley, the runs but those of another version of
     /// workflows, and the sent messages but those that Orda logged; then the lines of this rest that need you go first,
@@ -450,7 +446,6 @@ impl Model {
 
         self.host_lines()
             .map(HomeLine::Host)
-            .chain(self.held_lines().map(HomeLine::Store))
             .chain(self.open_rules().map(HomeLine::Rule))
             .chain((!self.vault.breaks.is_empty()).then_some(HomeLine::Vault(&self.vault.breaks)))
             .chain(rest)

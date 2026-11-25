@@ -1,6 +1,6 @@
 //! Home: one line for each degraded state of the host (a folder with no host, its start, a start that failed, a watch that ended, another
 //! protocol number, no projects entry or one of another protocol number) and of the Git repository of the project
-//! folder, each held action, each open rule, the notes that break the structure of the vault, each wait, each agent,
+//! folder, each open rule, the notes that break the structure of the vault, each wait, each agent,
 //! each open parley with no agent, each open ask with no parley and each run but those of another version of
 //! workflows, with its mark, what runs it, its work item, where it is and from `SHORT` columns its age, the count of
 //! the runs of another version, and the counts of the top line.
@@ -18,9 +18,8 @@ use crate::model::lone::LoneAsk;
 use crate::model::store::StoreLine;
 use crate::model::{Agent, AgentPlace, HomeLine, Mark, Model, Place, Role};
 
-/// The keys of home on a held action, a draft and a sent message, then the end of their key line and its short form
-/// below `SHORT` columns. From `SHORT` columns, `enter open` follows the keys of a wait.
-const HELD_KEYS: &str = "y approve · x drop";
+/// The keys of home on a draft and a sent message, then the end of their key line and its short form below `SHORT`
+/// columns. From `SHORT` columns, `enter open` follows the keys of a wait.
 const DRAFT_KEYS: &str = "y mark sent · x drop";
 const SENT_KEYS: &str = "u mark draft";
 const OPEN: &str = " · enter open";
@@ -75,22 +74,16 @@ pub fn keys(model: &Model, short: bool) -> String {
         .join(" · ")
 }
 
-/// The keys of `line`, with `enter open` on a wait unless `short`.
+/// The keys of the wait `line`, followed by `enter open` unless `short`.
 fn store_keys(line: StoreLine, short: bool) -> String {
-    let (keys, open) = match line {
-        StoreLine::Held(..) => (HELD_KEYS, false),
-        StoreLine::Draft(_) => (DRAFT_KEYS, true),
-        StoreLine::Sent(_) => (SENT_KEYS, true),
+    let keys = match line {
+        StoreLine::Draft(_) => DRAFT_KEYS,
+        StoreLine::Sent(_) => SENT_KEYS,
     };
-    with_open(keys, open, short)
-}
-
-/// `keys`, followed by `enter open` when `open` and not `short`.
-fn with_open(keys: &str, open: bool, short: bool) -> String {
-    if open && !short {
-        format!("{keys}{OPEN}")
-    } else {
+    if short {
         keys.to_owned()
+    } else {
+        format!("{keys}{OPEN}")
     }
 }
 
@@ -344,8 +337,7 @@ pub(super) fn ask_place(ask: &LoneAsk) -> &'static str {
 /// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main and
 /// for a run that starts, else the color of the mark of the line. An open parley that no envoy asks is at `no agent`,
 /// and an ask with no parley at `khan` or `no agent`. A work item is at its stage, in both forms. An open
-/// rule and a line of the host are nowhere. A held action is at the name of the rule that it breaks, else at its
-/// reason, a draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its short
+/// rule and a line of the host are nowhere. A draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its short
 /// form.
 fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
     let mark = color(line.mark());
@@ -366,9 +358,6 @@ fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
             ),
             Place::Status => (run.status.as_str().to_owned(), mark),
         },
-        HomeLine::Store(StoreLine::Held(held, rule)) => {
-            (rule.map_or(&held.reason, |rule| &rule.name).clone(), mark)
-        }
         HomeLine::Store(StoreLine::Draft(_)) => ("not sent".to_owned(), mark),
         HomeLine::Store(StoreLine::Sent(wait)) if short => (day_time(wait.message.at, zone), mark),
         HomeLine::Store(StoreLine::Sent(wait)) => {

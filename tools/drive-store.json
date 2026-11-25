@@ -1,5 +1,5 @@
 {
-	"version": 1,
+	"version": 3,
 	"persons": [{ "id": 1, "name": "Sam" }],
 	"threads": [
 		{
@@ -21,9 +21,10 @@
 	],
 	"rules": [],
 	"lastRule": 0,
-	"held": [],
 	"parleys": [],
 	"asks": [],
 	"todos": [],
-	"callerTodos": []
+	"callerTodos": [],
+	"items": [],
+	"lastItem": 0
 }

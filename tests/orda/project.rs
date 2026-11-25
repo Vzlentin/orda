@@ -8,9 +8,9 @@ use orda::host::{self, Connection, Error};
 use orda::model::agent::Note;
 use orda::model::{HarnessHost, Model};
 use orda::project::{
-    self, AnswerAuthor, AskKind, AskState, Author, Decision, DegradedKind, Direction, Event,
-    HeldState, ItemStage, ItemState, MessageMark, MessageState, ParleyStatus, Request, RuleChange,
-    RuleKind, RuleStatus, Served, Store,
+    self, AnswerAuthor, AskKind, AskState, Author, DegradedKind, Direction, Event, ItemStage,
+    ItemState, MessageMark, MessageState, ParleyStatus, Request, RuleChange, RuleKind, RuleStatus,
+    Served, Store,
 };
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
@@ -72,8 +72,6 @@ fn the_reply_of_watch_project_fills_the_store() {
     assert_eq!(store.threads[0].thread.last, Some(1_794_575_549_013));
     assert_eq!(store.threads[0].waits[0].direction, Direction::Out);
     assert_eq!(store.threads[0].waits[0].state, MessageState::Sent);
-    assert_eq!(store.held[0].state, HeldState::Held);
-    assert_eq!(store.held[0].rule, Some(1));
     assert_eq!(store.parleys[0].status, ParleyStatus::Contract);
     assert_eq!(
         store.parleys[0].design_sense.as_deref(),
@@ -142,9 +140,7 @@ fn the_recorded_events_build_the_store_of_the_recorded_reply() {
         store.apply(serde_json::from_value(line["event"].clone()).unwrap());
     }
 
-    let mut expected = recorded();
-    expected.held.clear();
-    assert_eq!(store, expected);
+    assert_eq!(store, recorded());
 }
 
 #[test]
@@ -156,13 +152,8 @@ fn an_event_replaces_changed_objects_inserts_new_ones_in_id_order_and_removes_id
             { "id": 1, "name": "Samuel" },
             { "id": 2, "name": "Bo" }
         ],
-        "held": [{
-            "id": 1, "requestId": "req-1", "agent": "7f3a9c01", "tool": "bash", "command": "git push origin main",
-            "reason": "No classifier: log in to openrouter or set gateClassifier", "state": "approved",
-            "ran": { "requestId": "req-1", "at": 1_794_575_580_000_u64 }, "at": 1_794_575_570_000_u64, "by": "orda"
-        }],
         "removed": {
-            "persons": [], "rules": [], "threads": [8], "held": [], "parleys": [], "asks": [], "items": []
+            "persons": [], "rules": [], "threads": [8], "parleys": [], "asks": [], "items": []
         }
     })));
 
@@ -173,9 +164,6 @@ fn an_event_replaces_changed_objects_inserts_new_ones_in_id_order_and_removes_id
         .collect();
     assert_eq!(names, ["Samuel", "Bo", "Ana"]);
     assert!(store.threads.is_empty());
-    assert_eq!(store.held.len(), 1);
-    assert_eq!(store.held[0].state, HeldState::Approved);
-    assert_eq!(store.held[0].rule, None);
     assert_eq!(store.rules, recorded().rules);
 }
 
@@ -183,14 +171,13 @@ fn an_event_replaces_changed_objects_inserts_new_ones_in_id_order_and_removes_id
 fn a_removed_id_of_one_kind_keeps_the_objects_of_the_other_kinds_with_that_id() {
     let mut store = recorded();
     store.apply(event(json!({
-        "removed": { "persons": [], "rules": [1], "threads": [], "held": [], "parleys": [], "asks": [], "items": [] }
+        "removed": { "persons": [], "rules": [1], "threads": [], "parleys": [], "asks": [], "items": [] }
     })));
 
     let expected = recorded();
     let rules: Vec<u64> = store.rules.iter().map(|rule| rule.id).collect();
     assert_eq!(rules, [2]);
     assert_eq!(store.persons, expected.persons);
-    assert_eq!(store.held, expected.held);
     assert_eq!(store.parleys, expected.parleys);
     assert_eq!(store.asks, expected.asks);
 }
@@ -206,8 +193,8 @@ fn an_event_of_the_host_changes_the_store_of_the_app() {
 
     host.push(
         "watch-project", &json!({ "event": {
-            "persons": [{ "id": 2, "name": "Bo" }], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "items": [], "degraded": [],
-            "removed": { "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [5], "items": [] }
+            "persons": [{ "id": 2, "name": "Bo" }], "rules": [], "threads": [], "parleys": [], "asks": [], "items": [], "degraded": [],
+            "removed": { "persons": [], "rules": [], "threads": [], "parleys": [], "asks": [5], "items": [] }
         } })
         .to_string(),
     );
@@ -235,7 +222,7 @@ fn a_project_change_starts_a_new_watch_and_drops_the_old_store() {
     }
     fs::write(
         other.join("watch-project.jsonl"),
-        "{\"ok\":true,\"value\":{\"persons\":[{\"id\":5,\"name\":\"Lea\"}],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n",
+        "{\"ok\":true,\"value\":{\"persons\":[{\"id\":5,\"name\":\"Lea\"}],\"rules\":[],\"threads\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n",
     )
     .unwrap();
     let other_host = Host::serve(&sandbox, "other", &other);
@@ -379,10 +366,6 @@ fn each_request_sends_its_line_and_parses_its_reply() {
     let host = Host::serve(&sandbox, "orda", &fixture("host"));
     let env = sandbox.env(&sandbox.home);
 
-    let held = host::store::held(&env, "orda", 1, Decision::Approve).unwrap();
-    assert_eq!((held.id, held.state), (1, HeldState::Approved));
-    host::store::held(&env, "orda", 1, Decision::Drop).unwrap();
-
     let message = host::store::mark(&env, "orda", 17, MessageMark::Sent).unwrap();
     assert_eq!((message.id, message.state), (17, MessageState::Sent));
     host::store::mark(&env, "orda", 17, MessageMark::Draft).unwrap();
@@ -402,8 +385,6 @@ fn each_request_sends_its_line_and_parses_its_reply() {
     assert_eq!(
         requests,
         [
-            json!({ "type": "held", "action": "approve", "caller": "orda", "id": 1 }),
-            json!({ "type": "held", "action": "drop", "caller": "orda", "id": 1 }),
             json!({ "type": "message", "action": "mark", "caller": "orda", "message": 17, "state": "sent" }),
             json!({ "type": "message", "action": "mark", "caller": "orda", "message": 17, "state": "draft" }),
             json!({ "type": "message", "action": "mark", "caller": "orda", "message": 17, "state": "dropped" }),
@@ -417,14 +398,9 @@ fn each_request_gives_its_error_reply() {
     let sandbox = Sandbox::new();
     let fixtures = fixtures_with(
         &sandbox,
-        "held",
-        "{\"ok\":false,\"error\":\"Unknown held action: 1\"}\n",
-    );
-    fs::write(
-        fixtures.join("message.jsonl"),
+        "message",
         "{\"ok\":false,\"error\":\"Message 16 is a message in: only a message out has a mark\"}\n",
-    )
-    .unwrap();
+    );
     fs::write(
         fixtures.join("thread.jsonl"),
         "{\"ok\":false,\"error\":\"Unknown thread: 999\"}\n",
@@ -440,10 +416,6 @@ fn each_request_gives_its_error_reply() {
 
     let failed = |error: &str| Error::Failed(error.to_owned());
     assert_eq!(
-        host::store::held(&env, "orda", 1, Decision::Approve).unwrap_err(),
-        failed("Unknown held action: 1")
-    );
-    assert_eq!(
         host::store::mark(&env, "orda", 16, MessageMark::Sent).unwrap_err(),
         failed("Message 16 is a message in: only a message out has a mark")
     );
@@ -453,7 +425,6 @@ fn each_request_gives_its_error_reply() {
     );
 
     for (request, error) in [
-        (Request::Held(1, Decision::Drop), "Unknown held action: 1"),
         (
             Request::Mark(16, MessageMark::Sent),
             "Message 16 is a message in: only a message out has a mark",
@@ -545,13 +516,12 @@ fn a_state_a_status_a_kind_or_a_direction_that_orda_does_not_know_parses_in_the_
     store["degraded"][0]["kind"] = json!("disk-full");
     store["threads"][0]["waits"][0]["direction"] = json!("sideways");
     store["threads"][0]["waits"][0]["state"] = json!("queued");
-    store["held"][0]["state"] = json!("expired");
-    let mut changed = store["held"][0].clone();
-    changed["id"] = json!(2);
-    changed["state"] = json!("snoozed");
+    let mut changed = store["asks"][1].clone();
+    changed["id"] = json!(9);
+    changed["state"] = json!("paused");
     let lines = format!(
         "{reply}\n{}\n",
-        json!({ "event": store_event(json!({ "held": [changed], "degraded": store["degraded"] })) })
+        json!({ "event": store_event(json!({ "asks": [changed], "degraded": store["degraded"] })) })
     );
     let fixtures = fixtures_with(&sandbox, "watch-project", &lines);
     let _host = Host::serve(&sandbox, "orda", &fixtures);
@@ -574,12 +544,10 @@ fn a_state_a_status_a_kind_or_a_direction_that_orda_does_not_know_parses_in_the_
     assert_eq!(store.degraded[0].kind, DegradedKind::Unknown);
     assert_eq!(store.threads[0].waits[0].direction, Direction::In);
     assert_eq!(store.threads[0].waits[0].state, MessageState::Unknown);
-    let held: Vec<(u64, HeldState)> = store
-        .held
-        .iter()
-        .map(|held| (held.id, held.state))
-        .collect();
-    assert_eq!(held, [(1, HeldState::Unknown), (2, HeldState::Unknown)]);
+    assert_eq!(
+        store.asks.last().map(|ask| (ask.id, &ask.state)),
+        Some((9, &AskState::Unknown))
+    );
 }
 
 /// The fixtures of `host` in the sandbox, with the recorded reply of `watch-project` that has an open item.

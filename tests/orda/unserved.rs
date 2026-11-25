@@ -16,9 +16,8 @@ use crate::support::{
 };
 
 /// The types of the requests to the store of the projects entry.
-const STORE_REQUESTS: [&str; 9] = [
+const STORE_REQUESTS: [&str; 8] = [
     "watch-project",
-    "held",
     "message",
     "rule",
     "item",
@@ -41,7 +40,7 @@ fn fixtures_of(sandbox: &Sandbox, hello: &str) -> PathBuf {
         fixtures.join("watch-tree.jsonl"),
     )
     .unwrap();
-    fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n").unwrap();
+    fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n").unwrap();
     fixtures
 }
 

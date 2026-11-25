@@ -9,7 +9,7 @@ use orda::model::agent::Note;
 use orda::model::map::Move;
 use orda::model::new::{self, Begun, Item, Khan, Row, Section, Start, With};
 use orda::model::parley::ParleyState;
-use orda::model::{AgentState, HarnessHost, HomeLine, Model, Open, Runs, Turn, View};
+use orda::model::{AgentState, HarnessHost, HomeLine, Model, Open, Role, Runs, Turn, View};
 use orda::project::{Served, Store};
 use orda::views;
 use orda::watch::Link;
@@ -541,12 +541,34 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
             "slug: decide-the-levels-and-shades-of-the-map\nitem: 7\nquestion: {TYPED}\nview: 156x37"
         ),
     );
-    // The typed text goes into the store first, and the envoy serves its spawner, so that the work item shapes.
+    // The typed text goes into the store first, then the host agent creates the parley that shapes its work item, and
+    // the envoy serves that parley.
+    let sent = requests(&host, &["item", "ask", "spawn"]);
     assert_eq!(
-        requests(&host, &["item", "spawn"])[0],
+        sent[0],
         json!({ "type": "item", "action": "add", "caller": "orda", "title": TYPED })
     );
-    assert_eq!(spawn.get("serves"), None);
+    assert_eq!(
+        sent[1],
+        json!({
+            "type": "ask",
+            "action": "round",
+            "caller": "512",
+            "parley": {
+                "slug": "decide-the-levels-and-shades-of-the-map",
+                "title": TYPED,
+                "goal": TYPED,
+            },
+            "item": 7,
+            "asks": [],
+        })
+    );
+    assert_eq!(sent[2]["type"], "spawn");
+    assert_eq!(sent.len(), 3);
+    assert_eq!(
+        spawn["serves"],
+        json!({ "parley": "decide-the-levels-and-shades-of-the-map" })
+    );
 
     wait_until(
         &mut app,
@@ -557,6 +579,70 @@ fn enter_with_parley_spawns_it_and_opens_its_parley_view() {
         unreachable!()
     };
     assert_eq!(view.agent.as_deref(), Some("c0ffee02"));
+}
+
+#[test]
+fn after_a_restart_of_orda_the_envoy_of_a_new_parley_is_an_envoy_of_its_parley() {
+    let slug = "decide-the-levels-and-shades-of-the-map";
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox);
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+    let spawn = spawned(&host, &mut app);
+    let round = requests(&host, &["ask"]).remove(0);
+    drop(app);
+    drop(host);
+
+    // The new Orda reads the tree and the store that the start left: the envoy node with the label of its serves, and
+    // the parley of the round.
+    let sandbox = Sandbox::new();
+    let fixtures = fixtures(&sandbox);
+    let read = |path: PathBuf| -> Value {
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let mut tree = read(fixtures.join("watch-tree.jsonl"));
+    tree["value"]["nodes"].as_array_mut().unwrap().push(json!({
+        "id": "c0ffee02", "parent": "agent", "name": spawn["name"], "kind": "agent",
+        "labels": [format!("parley:{}", spawn["serves"]["parley"].as_str().unwrap())],
+        "state": "idle", "todos": []
+    }));
+    fs::write(fixtures.join("watch-tree.jsonl"), format!("{tree}\n")).unwrap();
+    let mut store = read(fixtures.join("watch-project.jsonl"));
+    store["value"]["parleys"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({
+            "id": 9, "slug": round["parley"]["slug"], "title": round["parley"]["title"],
+            "goal": round["parley"]["goal"], "status": "open", "at": 1, "by": round["caller"]
+        }));
+    fs::write(fixtures.join("watch-project.jsonl"), format!("{store}\n")).unwrap();
+    let _host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = start(&sandbox);
+
+    wait_until(&mut app, "the envoy and its parley on home", |model| {
+        model.parley(slug).is_some()
+            && model
+                .home()
+                .iter()
+                .any(|line| matches!(line, HomeLine::Agent(agent) if agent.id == "c0ffee02"))
+    });
+    assert_eq!(app.model().envoy_slug("c0ffee02"), Some(slug));
+    let home = app.model().home();
+    let envoy = home
+        .iter()
+        .find_map(|line| match line {
+            HomeLine::Agent(agent) if agent.id == "c0ffee02" => Some(agent),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(envoy.role, Role::Parley);
+    assert_eq!(envoy.title, TYPED);
+    assert!(
+        !home
+            .iter()
+            .any(|line| matches!(line, HomeLine::Parley(parley) if parley.slug == slug)),
+        "the parley shows with no agent"
+    );
 }
 
 #[test]
@@ -574,6 +660,43 @@ fn a_parley_on_a_work_item_has_its_slug_its_id_and_its_title_and_adds_no_work_it
         "slug: give-workflows-the-todo-verbs\nitem: 1\nquestion: Give workflows the todo verbs\nview: 156x37",
     );
     assert_eq!(requests(&host, &["item"]), Vec::<Value>::new());
+    let round = &requests(&host, &["ask"])[0];
+    assert_eq!(round["parley"]["slug"], "give-workflows-the-todo-verbs");
+    assert_eq!(round["parley"]["title"], "Give workflows the todo verbs");
+    assert_eq!(round["item"], 1);
+}
+
+#[test]
+fn a_parley_whose_create_fails_shows_its_error_and_spawns_nothing() {
+    let sandbox = Sandbox::new();
+    let fixtures = fixtures(&sandbox);
+    fs::write(
+        fixtures.join("ask-round.jsonl"),
+        "{\"ok\":false,\"error\":\"The parley decide-the-levels-and-shades-of-the-map exists\"}\n",
+    )
+    .unwrap();
+    let host = Host::serve(&sandbox, "orda", &fixtures);
+    let mut app = start(&sandbox);
+    wait_until(&mut app, "the work items", |model| {
+        model
+            .watched_store()
+            .is_some_and(|store| store.items.len() == 4)
+    });
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, TYPED);
+    press(&mut app, KeyCode::Enter);
+
+    wait_until(&mut app, "the error", |model| model.note().is_some());
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed(
+            "The parley decide-the-levels-and-shades-of-the-map exists".to_owned()
+        ))
+    );
+    assert!(matches!(app.model().view(), View::New(_)));
+    assert!(!app.model().starting());
+    assert_eq!(requests(&host, &["ask"]).len(), 1);
+    assert_eq!(requests(&host, &["spawn"]), Vec::<Value>::new());
 }
 
 #[test]

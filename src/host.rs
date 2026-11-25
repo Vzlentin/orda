@@ -898,6 +898,26 @@ pub fn answer_asks(env: &Env, host: &str, answers: &[AskAnswer]) -> Result<AskWr
     }))
 }
 
+/// Makes the open parley `slug` with `text` as its title and its goal, and the edge `parley:<slug> shapes item:<item>`,
+/// from an `ask round` of `caller` with no asks that closes after its reply, and gives the write.
+pub fn create_parley(
+    env: &Env,
+    host: &str,
+    caller: &str,
+    slug: &str,
+    text: &str,
+    item: u64,
+) -> Result<AskWrite, Error> {
+    Connection::open_store(env, host)?.request(&json!({
+        "type": "ask",
+        "action": "round",
+        "caller": caller,
+        "parley": { "slug": slug, "title": text, "goal": text },
+        "item": item,
+        "asks": [],
+    }))
+}
+
 /// Makes `caller` the asker of the open asks of the parley `slug`, from a `parley take` that closes after its reply, and
 /// gives the parley and its asks.
 pub fn take_parley(env: &Env, host: &str, caller: &str, slug: &str) -> Result<ParleyAsks, Error> {

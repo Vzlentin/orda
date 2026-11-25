@@ -1043,7 +1043,7 @@ pub fn starting(sandbox: &Sandbox) -> (PathBuf, Started) {
     app.host.push(
         "watch-project",
         &json!({ "event": store_event(json!({ "removed": {
-            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [2], "asks": [], "items": [CONTRACT_ITEM]
+            "persons": [], "rules": [], "threads": [], "parleys": [2], "asks": [], "items": [CONTRACT_ITEM]
         } })) })
         .to_string(),
     );

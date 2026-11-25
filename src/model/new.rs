@@ -486,14 +486,10 @@ impl Model {
 
     /// Takes the end of the start of `project`: it ends the start, whatever its project. A start that failed leaves its
     /// error on the key line. An envoy that started opens its parley view, at its state, and gives it to watch: on a
-    /// new parley from the new screen, and on a parley that it takes from home or from the board. The slug of a new parley is kept by the
-    /// project and the handle of its envoy, whatever view and project show. Khan goes back to home from the new screen.
+    /// new parley from the new screen, and on a parley that it takes from home or from the board. Khan goes back to home from the new screen.
     pub fn started(&mut self, project: &str, begun: Result<Begun, String>) -> Option<Open> {
         let start = self.starting.take()?;
 
-        if let (Start::Parley { slug, .. }, Ok(begun)) = (&start, &begun) {
-            self.keep_envoy(project, &begun.handle, slug);
-        }
         if project != self.selected_host().name {
             return None;
         }

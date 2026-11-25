@@ -1,6 +1,6 @@
 //! The parleys of the store: each open parley and each contract of the store of the project, with its numbered asks,
 //! where it is, and its terms; the work item that a parley shapes; the envoy nodes, each with the parley that it
-//! serves or the new parley that Orda started it on, by its handle; the open parleys that no live envoy asks, and what
+//! serves; the open parleys that no live envoy asks, and what
 //! `enter` on a parley of home opens, and the slug and title of the parley that `x` drops on home. The agents of home, khan and the envoys
 //! with the title and the place of their parley, and the line of one by its node ID. The envoys that Orda stops: at
 //! once when their parley is done, and on a contract once their todos are done or dropped. Also the build again of
@@ -183,33 +183,14 @@ impl Model {
             .map(|(_, slug)| slug)
     }
 
-    /// The envoy nodes of the watch of the tree, each with the slug of its parley: the parley that it serves, else the
-    /// new parley that Orda started it on in the selected project. None with no watch of the tree.
+    /// The envoy nodes of the watch of the tree, each with the slug of the parley that it serves. None with no watch of
+    /// the tree.
     fn envoys(&self) -> impl Iterator<Item = (&ChildNode, &str)> {
-        let started = self.started_parleys.get(&self.selected_host().name);
         self.host
             .watched()
             .into_iter()
             .flat_map(|watch| watch.children.iter())
-            .filter_map(move |node| {
-                let slug = node
-                    .slug
-                    .as_deref()
-                    .or_else(|| started?.get(&node.id).map(String::as_str))?;
-                Some((node, slug))
-            })
-    }
-
-    /// Keeps `slug`, the new parley of the envoy `handle` that Orda started in `project`, which the tree does not
-    /// give. The agents of home change only for the selected project.
-    pub(super) fn keep_envoy(&mut self, project: &str, handle: &str, slug: &str) {
-        self.started_parleys
-            .entry(project.to_owned())
-            .or_default()
-            .insert(handle.to_owned(), slug.to_owned());
-        if project == self.selected_host().name {
-            self.agents = self.home_agents();
-        }
+            .filter_map(|node| Some((node, node.slug.as_deref()?)))
     }
 
     /// The open parleys of the store that no live envoy asks: a parley of a Pi chat, or of an agent that ended.

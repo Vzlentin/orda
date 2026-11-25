@@ -36,11 +36,12 @@ fn the_seed_store_of_the_drive_has_one_received_message() {
         "threads",
         "rules",
         "lastRule",
-        "held",
         "parleys",
         "asks",
         "todos",
         "callerTodos",
+        "items",
+        "lastItem",
     ];
     let mut found: Vec<&str> = seed
         .as_object()
@@ -52,9 +53,10 @@ fn the_seed_store_of_the_drive_has_one_received_message() {
     let mut wanted = keys.to_vec();
     wanted.sort_unstable();
     assert_eq!(found, wanted);
-    assert_eq!(seed["version"], 1);
+    assert_eq!(seed["version"], 3);
     assert_eq!(seed["lastRule"], 0);
-    for list in ["rules", "held", "parleys", "asks", "todos", "callerTodos"] {
+    assert_eq!(seed["lastItem"], 0);
+    for list in ["rules", "parleys", "asks", "todos", "callerTodos", "items"] {
         assert_eq!(seed[list], json!([]), "{list}");
     }
 

@@ -1,4 +1,4 @@
-//! The store of the project that the host keeps: its persons, rules, threads, held actions, parleys, asks and open work
+//! The store of the project that the host keeps: its persons, rules, threads, parleys, asks and open work
 //! items, and the degraded states of the host, from the `watch-project` of the host, or why the host does not serve it,
 //! and the thread that watches it, so that the watch blocks no key and no draw. Also the requests that change the store
 //! or stop an agent, which the queue sends, the replies of a write of asks, and the reads of a thread and of the done
@@ -197,34 +197,6 @@ pub enum MessageMark {
     Sent,
     Draft,
     Dropped,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum HeldState {
-    Held,
-    Approved,
-    Dropped,
-    /// A state that Orda does not know. The action is not held.
-    #[serde(other)]
-    Unknown,
-}
-
-/// A tool call that the gate held, with the rule that it breaks, absent when the gate failed.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Held {
-    pub id: u64,
-    pub request_id: String,
-    pub agent: String,
-    pub tool: String,
-    pub command: String,
-    #[serde(default)]
-    pub rule: Option<u64>,
-    pub reason: String,
-    pub state: HeldState,
-    pub at: u64,
-    pub by: String,
 }
 
 /// The status of a parley.
@@ -503,14 +475,6 @@ pub struct Degraded {
     pub since: u64,
 }
 
-/// What the user decides of a held action.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Decision {
-    Approve,
-    Drop,
-}
-
 /// A thread and its messages, oldest first: the reply of `thread read`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct ThreadMessages {
@@ -541,12 +505,6 @@ impl Keyed for ProjectThread {
     }
 }
 
-impl Keyed for Held {
-    fn id(&self) -> u64 {
-        self.id
-    }
-}
-
 impl Keyed for StoreParley {
     fn id(&self) -> u64 {
         self.id
@@ -573,7 +531,6 @@ pub struct Store {
     pub persons: Vec<Person>,
     pub rules: Vec<Rule>,
     pub threads: Vec<ProjectThread>,
-    pub held: Vec<Held>,
     pub parleys: Vec<StoreParley>,
     pub asks: Vec<StoreAsk>,
     pub items: Vec<StoreItem>,
@@ -588,7 +545,6 @@ pub struct Removed {
     pub persons: Vec<u64>,
     pub rules: Vec<u64>,
     pub threads: Vec<u64>,
-    pub held: Vec<u64>,
     pub parleys: Vec<u64>,
     pub asks: Vec<u64>,
     pub items: Vec<u64>,
@@ -632,7 +588,6 @@ impl Store {
         merge(&mut self.persons, changed.persons, &removed.persons);
         merge(&mut self.rules, changed.rules, &removed.rules);
         merge(&mut self.threads, changed.threads, &removed.threads);
-        merge(&mut self.held, changed.held, &removed.held);
         merge(&mut self.parleys, changed.parleys, &removed.parleys);
         merge(&mut self.asks, changed.asks, &removed.asks);
         merge(&mut self.items, changed.items, &removed.items);
@@ -759,8 +714,6 @@ pub enum RuleChange {
 /// A change of the store of the host, or a stop of an agent.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
-    /// Approve or drop the held action with this ID.
-    Held(u64, Decision),
     /// Mark the message out with this ID.
     Mark(u64, MessageMark),
     /// Change a rule.
@@ -826,7 +779,6 @@ pub fn send<M: From<Noted> + From<AddedThread> + From<LoggedMessage>>(
     sender: &Sender<M>,
 ) {
     let error = match request {
-        Request::Held(id, decision) => host::store::held(env, &project, id, decision).err(),
         Request::Mark(id, mark) => host::store::mark(env, &project, id, mark).err(),
         Request::Rule(change) => host::store::rule(env, &project, &change).err(),
         Request::Item { id, state } => host::store::set_item(env, &project, id, state).err(),

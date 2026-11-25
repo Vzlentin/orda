@@ -242,7 +242,7 @@ fn each_empty_section_says_so_and_messages_have_no_enter() {
     let mut model = knowledge_model();
     model.set_store(Link::Watched(Served::Store(
         serde_json::from_value(json!({
-            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "items": [], "degraded": []
+            "persons": [], "rules": [], "threads": [], "parleys": [], "asks": [], "items": [], "degraded": []
         }))
         .unwrap(),
     )));
@@ -310,7 +310,7 @@ fn the_cursor_of_the_rules_moves_scrolls_and_keeps_its_rule() {
     let mut store = knowledge_store();
     store.apply(
         serde_json::from_value(store_event(json!({
-            "removed": { "persons": [], "rules": [1], "threads": [], "held": [], "parleys": [], "asks": [], "items": [] }
+            "removed": { "persons": [], "rules": [1], "threads": [], "parleys": [], "asks": [], "items": [] }
         })))
         .unwrap(),
     );
@@ -371,14 +371,12 @@ fn a_rule_of_a_kind_or_a_status_that_orda_does_not_know_shows_as_other_and_open(
 }
 
 #[test]
-fn a_held_action_or_a_message_of_a_state_that_orda_does_not_know_has_no_line() {
+fn a_message_of_a_state_that_orda_does_not_know_has_no_line() {
     let model = model_with(|store| {
-        store["held"][0]["state"] = json!("expired");
         store["threads"][1]["waits"][0]["state"] = json!("queued");
     });
 
     let home: Vec<HomeKey> = model.home().iter().map(|line| line.key()).collect();
-    assert!(!home.contains(&HomeKey::Held(1)), "{home:?}");
     assert!(!home.contains(&HomeKey::Message(19)), "{home:?}");
     assert!(home.contains(&HomeKey::Message(17)), "{home:?}");
 }

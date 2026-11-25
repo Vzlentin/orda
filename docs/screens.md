@@ -5,9 +5,8 @@ The text screens of the design: the UI that the user signed off. Each block is o
 ## Home (100 columns)
 
 ```text
- Orda   orda  main                                          3 needs you · 2 at work · 2 live agents 
+ Orda   orda  main                                          2 needs you · 2 at work · 2 live agents 
                                                                                                     
- ?  held      git push origin main                                                     no-push  30m 
  ?  draft     Benoit · double loyalty                                                 not sent  30m 
  ?  parley    Decide the levels and shades                                     question 3 of 4      
  ◉  khan      orda: agents, a todo and a view                           campaign · item 2 of 2   1h 
@@ -15,15 +14,14 @@ The text screens of the design: the UI that the user signed off. Each block is o
  ✓  ship      Add the todo verbs to a script                          judge 1.00 · not on main   3d 
  ·  sent      Sam · own brand                                                sent 13 Nov 13:12  30m 
                                                                                                     
- y approve · x drop · n new · b board · K knowledge · tab library · q quit                          
+ y mark sent · x drop · enter open · n new · b board · K knowledge · tab library · q quit           
 ```
 
 ## Home (160 columns)
 
 ```text
- Orda   orda  main                                                                                                      3 needs you · 2 at work · 2 live agents 
+ Orda   orda  main                                                                                                      2 needs you · 2 at work · 2 live agents 
                                                                                                                                                                 
- ?  held      git push origin main                                                                                                                 no-push  30m 
  ?  draft     Benoit · double loyalty                                                                                                             not sent  30m 
  ?  parley    Decide the levels and shades                                                                                                 question 3 of 4      
  ◉  khan      orda: agents, a todo and a view                                                                                       campaign · item 2 of 2   1h 
@@ -31,7 +29,7 @@ The text screens of the design: the UI that the user signed off. Each block is o
  ✓  ship      Add the todo verbs to a script                                                                                      judge 1.00 · not on main   3d 
  ·  sent      Sam · own brand                                                                                                            sent 13 Nov 13:12  30m 
                                                                                                                                                                 
- y approve · x drop · n new · b board · K knowledge · tab library · q quit                                                                                      
+ y mark sent · x drop · enter open · n new · b board · K knowledge · tab library · q quit                                                                       
 ```
 
 ## Board (40 columns)
@@ -1351,9 +1349,8 @@ no note item-2 in the vault
 ## Home (40 columns)
 
 ```text
-Orda  orda  main             3 needs you
+Orda  orda  main             2 needs you
                                         
-? held    git push origin main   no-push
 ? draft   Benoit · double loy…  not sent
 ? parley  Decide the levels and…  3 of 4
 ◉ khan    orda: agents, a to…   campaign
@@ -1361,7 +1358,7 @@ Orda  orda  main             3 needs you
 ✓ ship    Add the todo v…    not on main
 · sent    Sam · own brand   13 Nov 13:12
                                         
-y approve · x drop · tab library        
+y mark sent · x drop · tab library      
 ```
 
 ## Ship map (40 columns)
@@ -3576,9 +3573,8 @@ enter down · l log · esc up
 ## Home with an open rule (40 columns)
 
 ```text
-Orda  orda                   4 needs you
+Orda  orda                   3 needs you
                                         
-? held    git push origin main   no-push
 ? rule    go-for-shared · Get the go of…
 ? rule    own-brand · Own brand is C+P. 
 ? draft   Benoit · double loy…  not sent
@@ -3590,9 +3586,8 @@ enter rules · tab library
 ## Home with an open rule (100 columns)
 
 ```text
- Orda   orda                                                                            4 needs you 
+ Orda   orda                                                                            3 needs you 
                                                                                                     
- ?  held      git push origin main                                                     no-push  17m 
  ?  rule      go-for-shared · Get the go of the user before a write that another person sees.    3h 
  ?  rule      own-brand · Own brand is C+P.                                                      3h 
  ?  draft     Benoit · double loyalty                                                 not sent  22m 
@@ -3604,9 +3599,8 @@ enter rules · tab library
 ## Home with an open rule (160 columns)
 
 ```text
- Orda   orda                                                                                                                                        4 needs you 
+ Orda   orda                                                                                                                                        3 needs you 
                                                                                                                                                                 
- ?  held      git push origin main                                                                                                                 no-push  17m 
  ?  rule      go-for-shared · Get the go of the user before a write that another person sees.                                                                3h 
  ?  rule      own-brand · Own brand is C+P.                                                                                                                  3h 
  ?  draft     Benoit · double loyalty                                                                                                             not sent  22m 

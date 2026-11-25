@@ -55,7 +55,7 @@ pub enum Action {
     Image,
     /// Save the changes of the map before a run.
     Save,
-    /// Act on the held action or the wait of the line of the cursor of home, or on the card of the cursor of the board.
+    /// Act on the wait of the line of the cursor of home, or on the card of the cursor of the board.
     Store(StoreKey),
     /// Open the board from home, or go back to home from the board.
     Board,
@@ -112,7 +112,7 @@ pub fn split(key: &KeyEvent) -> Vec<KeyEvent> {
 /// person, `R` runs the workflow of the map before a run, `+` and `-` add a workflow to its chain and remove its last
 /// one, `+` adds a person to a thread, `m` sets the model of a
 /// role, `p` and `e` open a prompt and a script or the note of a person in the editor, `s` saves the changes, `y`,
-/// `x` and `u` act on a held action or a wait, `d` and `x` end a work item of the board, `b` opens the board or goes
+/// `x` and `u` act on a wait, `d` and `x` end a work item of the board, `b` opens the board or goes
 /// back to home from it, `L` lands a run of home, `x` stops an agent or drops a parley of home, `K` opens the knowledge screen, `c` creates the host of a folder or adds a person, `B` folds the index beside a note, and `l` opens the log
 /// of a box of a map. `e` also opens a thread in the editor, and `Ctrl-E` in a field opens the thread of a message
 /// field. `Ctrl-V` in a field pastes the image of the clipboard into the field of a message. `Ctrl-C` quits in each

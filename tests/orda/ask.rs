@@ -255,12 +255,11 @@ fn the_counts_of_home_count_the_lines_of_home_with_an_ended_khan_and_an_answered
     );
 }
 
-/// A held action of the store, which comes first on home.
-fn held() -> Value {
+/// An open rule of the store, which comes first on home.
+fn open_rule() -> Value {
     json!({
-        "id": 1, "requestId": "req-1", "agent": KHAN, "tool": "bash", "command": "git push origin main",
-        "rule": 1, "reason": "It breaks rule 1 no-push: Do not push without asking.", "state": "held",
-        "at": 1_794_575_570_000_u64, "by": "orda",
+        "id": 1, "name": "no-push", "kind": "conduct", "value": "Do not push without asking.", "status": "open",
+        "saidBy": "user", "at": 1_794_575_570_000_u64, "by": "orda",
     })
 }
 
@@ -273,9 +272,9 @@ fn the_cursor_of_home_stays_on_its_line_when_a_line_comes_above_it() {
 
     // With no move, the cursor is on the first line, and stays on it.
     assert_eq!(at(&app), parley);
-    push_store(&host, json!({ "held": [held()] }));
-    wait_until(&mut app, "the held action", |model| {
-        matches!(model.home()[0].key(), HomeKey::Held(1))
+    push_store(&host, json!({ "rules": [open_rule()] }));
+    wait_until(&mut app, "the open rule", |model| {
+        matches!(model.home()[0].key(), HomeKey::Rule(1))
     });
     assert_eq!(app.model().home_cursor(), 1);
     assert_eq!(at(&app), parley);
@@ -284,18 +283,18 @@ fn the_cursor_of_home_stays_on_its_line_when_a_line_comes_above_it() {
     press(&mut app, KeyCode::Down);
     assert_eq!(at(&app), HomeKey::Ask(ASK));
     let mut removed = store_event(json!({}))["removed"].clone();
-    removed["held"] = json!([1]);
+    removed["rules"] = json!([1]);
     push_store(
         &host,
         json!({ "asks": [ask_five("dropped", json!({}))], "removed": removed }),
     );
-    wait_until(&mut app, "no ask and no held action", |model| {
+    wait_until(&mut app, "no ask and no open rule", |model| {
         model.asks().is_empty() && model.home()[0].key() == parley
     });
     assert_eq!(at(&app), parley);
-    push_store(&host, json!({ "held": [held()] }));
-    wait_until(&mut app, "the held action again", |model| {
-        matches!(model.home()[0].key(), HomeKey::Held(1))
+    push_store(&host, json!({ "rules": [open_rule()] }));
+    wait_until(&mut app, "the open rule again", |model| {
+        matches!(model.home()[0].key(), HomeKey::Rule(1))
     });
     assert_eq!(at(&app), parley);
 }

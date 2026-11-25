@@ -33,7 +33,6 @@ pub mod thread;
 pub mod walk;
 pub mod wiki;
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -650,9 +649,6 @@ pub struct Model {
     asks: Vec<LoneAsk>,
     /// The envoys that Orda stopped at their contract.
     stopped: Vec<String>,
-    /// The slug of the new parley of each envoy that Orda started, by the name of its project, then by its handle.
-    /// An envoy of a new parley serves its spawner, so the tree does not give its parley.
-    started_parleys: HashMap<String, HashMap<String, String>>,
     /// The end of a work item, the land of a run, the stop of an agent, the drop of a parley of home or the delete of a
     /// rule that waits for the confirm.
     confirming: Option<confirm::Confirming>,
@@ -708,7 +704,6 @@ impl Model {
             agents: Vec::new(),
             asks: Vec::new(),
             stopped: Vec::new(),
-            started_parleys: HashMap::new(),
             confirming: None,
             error: None,
             host: Link::default(),
@@ -894,7 +889,7 @@ impl Model {
     /// takes it. An ask of home opens the ask view, and gives its khan to watch. A draft and a sent message of home open the thread view, an open rule of
     /// home the rules of the knowledge screen on it with the read of the notes, the vault line the list of the notes
     /// that break the structure, and in a view of the store, `enter` acts as `open_store` says. On the board, `enter`
-    /// acts as `board_open` says. It gives nothing on a work item and a held action of home, on an agent, on a parley, on a thread and on a source.
+    /// acts as `board_open` says. It gives nothing on a work item of home, on an agent, on a parley, on a thread and on a source.
     pub fn open(&mut self) -> Option<Open> {
         match &self.view {
             View::Home => match self.home().get(self.home_cursor())?.opens()? {

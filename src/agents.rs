@@ -169,8 +169,7 @@ pub fn lines(tree: &Tree, tasks: &HashMap<String, Work>) -> Vec<Agent> {
 }
 
 /// Every agent node under the host agent of `tree` but khan, in any state, each with the slug of the parley that it
-/// serves, none when it serves another thing, its state and its todos. The model finds the envoys among them, and the
-/// parley of a node that serves its spawner.
+/// serves, none when it serves another thing, its state and its todos. The model finds the envoys among them.
 pub fn children(tree: &Tree) -> Vec<ChildNode> {
     tree.nodes()
         .iter()

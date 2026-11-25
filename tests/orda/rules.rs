@@ -54,27 +54,25 @@ fn down(model: &mut Model, count: usize) {
 }
 
 #[test]
-fn each_open_rule_has_a_line_of_home_after_the_held_actions() {
+fn each_open_rule_has_a_line_of_home_before_the_waits() {
     let model = watched_model();
 
     // Rules 5 and 6 are open. Rules 1, 2, 3 and 7 are decided, and rule 4 is retired.
     assert_eq!(
         keys(&model),
         [
-            HomeKey::Held(1),
             HomeKey::Rule(5),
             HomeKey::Rule(6),
             HomeKey::Message(19),
             HomeKey::Message(17),
         ]
     );
-    assert!(model_screen(&model, 100, 9)[0].contains("4 needs you"));
+    assert!(model_screen(&model, 100, 9)[0].contains("3 needs you"));
 }
 
 #[test]
 fn draws_home_with_an_open_rule_at_40_100_and_160_columns() {
-    let mut model = watched_model();
-    down(&mut model, 1);
+    let model = watched_model();
 
     for width in [40, 100, 160] {
         let heading = format!("Home with an open rule ({width} columns)");
@@ -91,7 +89,7 @@ fn draws_home_with_an_open_rule_at_40_100_and_160_columns() {
 #[test]
 fn enter_on_an_open_rule_opens_the_rules_of_knowledge_on_it_and_esc_goes_back_to_home() {
     let mut model = watched_model();
-    down(&mut model, 2);
+    down(&mut model, 1);
 
     assert_eq!(model.open(), Some(Open::Notes));
     let knowledge = shown_knowledge(&model).expect("knowledge").clone();
@@ -154,18 +152,20 @@ fn the_keys_of_the_store_t_and_o_do_nothing_on_an_open_rule() {
     assert_eq!(app.model().draft(), None);
     assert_eq!(*app.model().view(), View::Home);
 
-    // The held action above it takes `y`, and its request is the only one.
-    press(&mut app, KeyCode::Up);
+    // The draft below the open rules takes `y`, and its request is the only one.
+    select(&mut app, HomeKey::Message(19));
     press(&mut app, KeyCode::Char('y'));
-    host.requests_of("held", &mut app, 1);
+    host.requests_of("message", &mut app, 1);
     let requests: Vec<Value> = host
         .requests()
         .into_iter()
-        .filter(|request| request["type"] == "held" || request["type"] == "message")
+        .filter(|request| request["type"] == "message")
         .collect();
     assert_eq!(
         requests,
-        [json!({ "type": "held", "action": "approve", "caller": "orda", "id": 1 })]
+        [
+            json!({ "type": "message", "action": "mark", "caller": "orda", "message": 19, "state": "sent" })
+        ]
     );
 }
 

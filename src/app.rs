@@ -160,7 +160,7 @@ impl App {
     /// of its workflow, on a thread. `R` on that map starts the run on a thread, `enter` in its list of `+` and `-`
     /// write the script of its chain, `enter` on the draft line of `m` writes the table of the models of its roles, and
     /// `s` saves its changes. `p` and `e` open a file of its folder in the editor beside Orda in hc, else they give
-    /// `Flow::Edit`. `y`, `x` and `u` on a held action or a wait of home send its request to the store on the thread of
+    /// `Flow::Edit`. `y`, `x` and `u` on a wait of home send its request to the store on the thread of
     /// the queue. `c` on the line of the folder with no host creates its host on the thread of the queue, and selects
     /// it as a digit does. `K`, and `enter` on an open rule of home, open the knowledge screen and read the names of the notes of
     /// the vault. `enter` on a wait or a thread reads the thread on a thread,

@@ -92,16 +92,27 @@ fn the_khan_prompt_leaves_the_end_of_a_contract_to_the_done_item() {
 }
 
 #[test]
-fn the_envoy_prompt_takes_an_existing_parley_before_anything_else() {
+fn the_envoy_prompt_takes_its_parley_before_anything_else() {
     let text = prompt("envoy.md");
     let intro = &text[..text.find("\n## ").unwrap()];
 
+    assert!(intro.contains("The parley always exists"), "{intro}");
     assert!(
-        intro.contains(
-            "With no `question:` line, the parley exists: take it with the `take` action"
-        ),
+        intro.contains("Take it with the `take` action of the `parley` tool before anything else"),
         "{intro}"
     );
+    assert!(!intro.contains("With no `question:` line"), "{intro}");
+}
+
+#[test]
+fn the_envoy_prompt_writes_the_title_and_the_goal_of_a_new_parley_in_its_first_round() {
+    let start = section("envoy.md", "Start");
+
+    assert!(
+        start.contains("the first round also sets the `title` and the `goal` of the parley"),
+        "{start}"
+    );
+    assert!(!start.contains("also sends `item`"), "{start}");
 }
 
 #[test]

@@ -1,5 +1,5 @@
 //! The store of the project in the model: the state of its watch, or why the host does not serve it, its open work
-//! items, and the lines of home for the held actions, the waits and the open rules, with the keys that act on them, on
+//! items, and the lines of home for the waits and the open rules, with the keys that act on them, on
 //! a card of the board, on a live agent and on a parley of home, and the answer to the confirm.
 
 use std::borrow::Cow;
@@ -9,8 +9,8 @@ use super::reply::Submit;
 use super::{HomeKey, HomeLine, Mark, Model, View};
 use crate::host::Unserved;
 use crate::project::{
-    Author, Decision, Held, HeldState, Message, MessageMark, MessageState, Person, Request, Rule,
-    RuleStatus, Served, Store, StoreItem, Thread,
+    Author, Message, MessageMark, MessageState, Person, Request, Rule, RuleStatus, Served, Store,
+    StoreItem, Thread,
 };
 use crate::watch::Link;
 
@@ -56,11 +56,9 @@ pub fn thread_title(thread: &Thread, persons: &[Person]) -> String {
     format!("{} · {}", names.join(", "), thread.topic)
 }
 
-/// A line of home from the store: a held action, a draft or a sent message.
+/// A line of home from the store: a draft or a sent message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreLine<'a> {
-    /// A held action in the state `held`, with the rule that it breaks when the store has it.
-    Held(&'a Held, Option<&'a Rule>),
     Draft(Wait<'a>),
     Sent(Wait<'a>),
 }
@@ -68,40 +66,35 @@ pub enum StoreLine<'a> {
 impl<'a> StoreLine<'a> {
     pub fn key(self) -> HomeKey {
         match self {
-            StoreLine::Held(held, _) => HomeKey::Held(held.id),
             StoreLine::Draft(wait) | StoreLine::Sent(wait) => HomeKey::Message(wait.message.id),
         }
     }
 
-    /// A held action and a draft need you. A sent message counts nowhere.
+    /// A draft needs you. A sent message counts nowhere.
     pub fn mark(self) -> Mark {
         match self {
-            StoreLine::Held(..) | StoreLine::Draft(_) => Mark::NeedsYou,
+            StoreLine::Draft(_) => Mark::NeedsYou,
             StoreLine::Sent(_) => Mark::Stopped,
         }
     }
 
     pub fn what(self) -> &'static str {
         match self {
-            StoreLine::Held(..) => "held",
             StoreLine::Draft(_) => "draft",
             StoreLine::Sent(_) => "sent",
         }
     }
 
-    /// The command of a held action, or the persons and the topic of the thread of a wait.
+    /// The persons and the topic of the thread of a wait.
     pub fn title(self) -> Cow<'a, str> {
         match self {
-            StoreLine::Held(held, _) => Cow::Borrowed(&held.command),
             StoreLine::Draft(wait) | StoreLine::Sent(wait) => Cow::Owned(wait.title()),
         }
     }
 
-    /// Since when it is, in epoch milliseconds: the time of a held action, or of the message of a draft or a sent
-    /// message.
+    /// Since when it is, in epoch milliseconds: the time of the message of a draft or a sent message.
     pub fn since(self) -> Option<u64> {
         match self {
-            StoreLine::Held(held, _) => Some(held.at),
             StoreLine::Draft(wait) | StoreLine::Sent(wait) => Some(wait.message.at),
         }
     }
@@ -110,11 +103,11 @@ impl<'a> StoreLine<'a> {
 /// A key that acts on a line of the store on home, or on a card of the board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreKey {
-    /// `y`: approve a held action, or mark a draft sent.
+    /// `y`: mark a draft sent.
     Yes,
     /// `d`: ask to set a work item of the board done.
     Done,
-    /// `x`: drop a held action or a draft, or ask to drop a work item of the board.
+    /// `x`: drop a draft, or ask to drop a work item of the board.
     Drop,
     /// `u`: mark a sent message as a draft again.
     Undo,
@@ -151,17 +144,6 @@ impl Model {
         }
         self.store = store;
         self.derive()
-    }
-
-    /// The lines of the held actions in the state `held`, in ID order.
-    pub fn held_lines(&self) -> impl Iterator<Item = StoreLine<'_>> {
-        self.watched_store().into_iter().flat_map(|store| {
-            store
-                .held
-                .iter()
-                .filter(|held| held.state == HeldState::Held)
-                .map(|held| StoreLine::Held(held, held.rule.and_then(|id| self.rule(id))))
-        })
     }
 
     /// The open rules, in the order of the store, which is ID order.
@@ -215,8 +197,7 @@ impl Model {
         self.confirming.as_ref()
     }
 
-    /// The request of `key` on the line of the cursor of home: `y` approves a held action and marks a
-    /// draft sent, `x` drops either, and `u` marks a sent message as a draft. On a card of the board, `d` and `x` make
+    /// The request of `key` on the line of the cursor of home: `y` marks a draft sent, `x` drops it, and `u` marks a sent message as a draft. On a card of the board, `d` and `x` make
     /// the end of its work item wait for the confirm, as `board_key` says, and give no request. On the agent view and
     /// the map, `x` makes the stop of the live agent wait for the confirm, and gives no request. On a parley of home that
     /// `droppable` gives, `x` makes its drop wait for the confirm, and gives no request. It gives nothing on another
@@ -258,12 +239,6 @@ impl Model {
         };
 
         match (line, key) {
-            (StoreLine::Held(held, _), StoreKey::Yes) => {
-                Some(Request::Held(held.id, Decision::Approve))
-            }
-            (StoreLine::Held(held, _), StoreKey::Drop) => {
-                Some(Request::Held(held.id, Decision::Drop))
-            }
             (StoreLine::Draft(wait), StoreKey::Yes) => {
                 Some(Request::Mark(wait.message.id, MessageMark::Sent))
             }
@@ -273,8 +248,7 @@ impl Model {
             (StoreLine::Sent(wait), StoreKey::Undo) => {
                 Some(Request::Mark(wait.message.id, MessageMark::Draft))
             }
-            (StoreLine::Held(..), StoreKey::Undo)
-            | (StoreLine::Draft(_), StoreKey::Undo)
+            (StoreLine::Draft(_), StoreKey::Undo)
             | (StoreLine::Sent(_), StoreKey::Yes | StoreKey::Drop)
             | (_, StoreKey::Done) => None,
         }

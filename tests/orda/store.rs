@@ -37,11 +37,11 @@ fn keys(model: &Model) -> Vec<HomeKey> {
     model.home().iter().map(|line| line.key()).collect()
 }
 
-/// The store requests that the host got: `held` and `message`.
+/// The `message` requests that the host got.
 fn store_requests(host: &Host) -> Vec<Value> {
     host.requests()
         .into_iter()
-        .filter(|request| request["type"] == "held" || request["type"] == "message")
+        .filter(|request| request["type"] == "message")
         .collect()
 }
 
@@ -70,22 +70,22 @@ fn draws_home_with_the_store_at_40_100_and_160_columns() {
         if width >= 60 {
             // The host of the fixtures has no live agent. The parley and khan of the fixtures are runs, 3 days old, and
             // the running runs run other steps than the design.
-            expected[0] = with_right(&expected[0], "3 needs you · 2 at work");
+            expected[0] = with_right(&expected[0], "2 needs you · 2 at work");
             for (row, title, place) in [
-                (4, "shades", "question 3 of 4"),
-                (5, "view", "item 2/2: Add the view › implement"),
-                (6, "harness", "research"),
-                (7, "script", "judge 1.00 · not on main"),
+                (3, "shades", "question 3 of 4"),
+                (4, "view", "item 2/2: Add the view › implement"),
+                (5, "harness", "research"),
+                (6, "script", "judge 1.00 · not on main"),
             ] {
                 expected[row] = aged(columns, through(&expected[row], title), place, "3d", 3);
             }
         } else {
             // The runs of the fixtures are runs, also the parley, with their short places.
             for (row, text) in [
-                (4, "? parley  Decide the l…  question 3 of 4"),
-                (5, "◉ khan    orda: agents, a to…  implement"),
-                (6, "◉ ship    Fix the flaky lock…   research"),
-                (7, "✓ ship    Add the todo ver…  not on main"),
+                (3, "? parley  Decide the l…  question 3 of 4"),
+                (4, "◉ khan    orda: agents, a to…  implement"),
+                (5, "◉ ship    Fix the flaky lock…   research"),
+                (6, "✓ ship    Add the todo ver…  not on main"),
             ] {
                 expected[row] = format!("{text:40}");
             }
@@ -110,53 +110,21 @@ fn with_right(row: &str, right: &str) -> String {
 }
 
 #[test]
-fn the_held_action_and_the_draft_need_you_and_the_sent_message_is_muted() {
+fn the_draft_needs_you_and_the_sent_message_is_muted() {
     let sandbox = Sandbox::new();
     let (_host, app) = start(&sandbox);
-    let mut terminal = terminal(100, 11);
+    let mut terminal = terminal(100, 10);
     draw(&mut terminal, &app);
     let buffer = terminal.backend().buffer();
     let warning = Color::Rgb(0xb3, 0xa9, 0x50);
     let muted = Color::Rgb(0xb2, 0xa4, 0x92);
 
-    for (y, color) in [(2, warning), (3, warning), (8, muted)] {
+    for (y, color) in [(2, warning), (7, muted)] {
         assert_eq!(buffer[(1, y)].fg, color, "row {y}");
         assert_eq!(buffer[(93, y)].fg, color, "row {y}");
         assert_eq!(buffer[(98, y)].fg, muted, "row {y}");
     }
-    assert!(rows(&terminal)[0].contains("3 needs you · 2 at work"));
-}
-
-#[test]
-fn a_held_action_that_is_not_held_has_no_line() {
-    let sandbox = Sandbox::new();
-    let (_host, app) = start(&sandbox);
-
-    assert!(!keys(app.model()).contains(&HomeKey::Held(2)));
-    assert_eq!(keys(app.model())[0], HomeKey::Held(1));
-}
-
-#[test]
-fn a_held_action_with_no_rule_in_the_store_shows_its_reason() {
-    let sandbox = Sandbox::new();
-    let (host, mut app) = start(&sandbox);
-
-    push(
-        &host,
-        json!({ "removed": { "persons": [], "rules": [1], "threads": [], "held": [], "parleys": [], "asks": [], "items": [] } }),
-    );
-    wait_until(&mut app, "rule removed", |model| match model.store() {
-        Link::Watched(Served::Store(store)) => store.rules.is_empty(),
-        _ => false,
-    });
-
-    assert_eq!(
-        screen_of(&app, 100, 11)[2],
-        format!(
-            "{:100}",
-            " ?  held      git push origin main       It breaks rule 1 no-push: Do not push without asking.  30m "
-        )
-    );
+    assert!(rows(&terminal)[0].contains("2 needs you · 2 at work"));
 }
 
 #[test]
@@ -166,30 +134,23 @@ fn a_wait_names_a_missing_person_by_its_id() {
 
     push(
         &host,
-        json!({ "removed": { "persons": [2], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "items": [] } }),
+        json!({ "removed": { "persons": [2], "rules": [], "threads": [], "parleys": [], "asks": [], "items": [] } }),
     );
     wait_until(&mut app, "person removed", |model| match model.store() {
         Link::Watched(Served::Store(store)) => store.persons.len() == 1,
         _ => false,
     });
 
-    assert!(screen_of(&app, 100, 11)[3].starts_with(" ?  draft     person 2 · double loyalty "));
+    assert!(screen_of(&app, 100, 10)[2].starts_with(" ?  draft     person 2 · double loyalty "));
 }
 
 #[test]
 fn the_key_line_gives_the_keys_of_the_line_of_the_cursor() {
     let sandbox = Sandbox::new();
     let (_host, mut app) = start(&sandbox);
-    select(&mut app, HomeKey::Held(1));
-    let key_line = |app: &App, width: u16| screen_of(app, width, 11)[10].trim().to_owned();
+    select(&mut app, HomeKey::Message(18));
+    let key_line = |app: &App, width: u16| screen_of(app, width, 10)[9].trim().to_owned();
 
-    assert_eq!(
-        key_line(&app, 100),
-        "y approve · x drop · n new · b board · K knowledge · tab library · q quit"
-    );
-    assert_eq!(key_line(&app, 40), "y approve · x drop · tab library");
-
-    press(&mut app, KeyCode::Down);
     assert_eq!(
         key_line(&app, 100),
         "y mark sent · x drop · enter open · n new · b board · K knowledge · tab library · q quit"
@@ -203,7 +164,7 @@ fn the_key_line_gives_the_keys_of_the_line_of_the_cursor() {
     );
 
     presses(&mut app, &[KeyCode::Down; 4]);
-    assert_eq!(app.model().home()[6].key(), HomeKey::Message(17));
+    assert_eq!(app.model().home()[5].key(), HomeKey::Message(17));
     assert_eq!(
         key_line(&app, 100),
         "u mark draft · enter open · n new · b board · K knowledge · tab library · q quit"
@@ -215,13 +176,8 @@ fn the_key_line_gives_the_keys_of_the_line_of_the_cursor() {
 fn each_key_sends_the_request_of_its_line() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
-    select(&mut app, HomeKey::Held(1));
+    select(&mut app, HomeKey::Message(18));
 
-    press(&mut app, KeyCode::Char('y'));
-    host.requests_of("held", &mut app, 1);
-    press(&mut app, KeyCode::Char('x'));
-    host.requests_of("held", &mut app, 2);
-    press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Char('y'));
     host.requests_of("message", &mut app, 1);
     press(&mut app, KeyCode::Char('x'));
@@ -233,8 +189,6 @@ fn each_key_sends_the_request_of_its_line() {
     assert_eq!(
         store_requests(&host),
         [
-            json!({ "type": "held", "action": "approve", "caller": "orda", "id": 1 }),
-            json!({ "type": "held", "action": "drop", "caller": "orda", "id": 1 }),
             json!({ "type": "message", "action": "mark", "caller": "orda", "message": 18, "state": "sent" }),
             json!({ "type": "message", "action": "mark", "caller": "orda", "message": 18, "state": "dropped" }),
             json!({ "type": "message", "action": "mark", "caller": "orda", "message": 17, "state": "draft" }),
@@ -246,11 +200,9 @@ fn each_key_sends_the_request_of_its_line() {
 fn a_key_of_another_line_sends_nothing() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
-    select(&mut app, HomeKey::Held(1));
+    select(&mut app, HomeKey::Message(18));
 
-    // On the held action, `u`; on the draft, `u`; on a run, `y`, `x` and `u`; on the sent message, `y` and `x`.
-    press(&mut app, KeyCode::Char('u'));
-    press(&mut app, KeyCode::Down);
+    // On the draft, `u`; on a run, `y`, `x` and `u`; on the sent message, `y` and `x`.
     press(&mut app, KeyCode::Char('u'));
     press(&mut app, KeyCode::Down);
     presses(
@@ -268,42 +220,6 @@ fn a_key_of_another_line_sends_nothing() {
             json!({ "type": "message", "action": "mark", "caller": "orda", "message": 17, "state": "draft" })
         ]
     );
-}
-
-#[test]
-fn enter_t_and_o_do_nothing_on_a_held_action() {
-    let sandbox = Sandbox::new();
-    let (_host, mut app) = start(&sandbox);
-    select(&mut app, HomeKey::Held(1));
-
-    presses(
-        &mut app,
-        &[KeyCode::Enter, KeyCode::Char('t'), KeyCode::Char('o')],
-    );
-
-    assert_eq!(*app.model().view(), orda::model::View::Home);
-    assert_eq!(app.model().draft(), None);
-    assert_eq!(app.model().note(), None);
-}
-
-#[test]
-fn the_line_goes_when_an_event_says_that_the_action_is_no_longer_held() {
-    let sandbox = Sandbox::new();
-    let (host, mut app) = start(&sandbox);
-
-    push(
-        &host,
-        json!({ "held": [{
-            "id": 1, "requestId": "req-1", "agent": "7f3a9c01", "tool": "bash", "command": "git push origin main",
-            "rule": 1, "reason": "It breaks rule 1 no-push: Do not push without asking.", "state": "approved",
-            "at": 1_794_575_570_000_u64, "by": "orda"
-        }] }),
-    );
-    wait_until(&mut app, "approved", |model| {
-        !keys(model).contains(&HomeKey::Held(1))
-    });
-
-    assert_eq!(keys(app.model())[0], HomeKey::Message(18));
 }
 
 #[test]

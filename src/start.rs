@@ -1,6 +1,6 @@
 //! The start of an agent from the new screen, on a thread of its own so that no request blocks a key or a draw: the
-//! start of the host when none runs, the add of a typed work item to the store, the take of a parley of the store, and
-//! the spawn of the child of the host agent.
+//! start of the host when none runs, the add of a typed work item to the store, the create or the take of a parley of
+//! the store, and the spawn of the child of the host agent.
 
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -77,11 +77,10 @@ pub fn spawn<M: From<Started> + Send + 'static>(
 }
 
 /// One start: the host agent as the caller, after a start of the host when no host listens, the add of a typed work
-/// item to the store, or the take of the parley of an envoy that takes one, then the spawn. An envoy gets its
-/// prompt files, the slug of its parley, for a new parley the ID of its work item and its question, and the room
-/// `view` of the parley view. An envoy that takes a parley serves it, and khan serves its work item. An envoy of a
-/// new parley serves its spawner: its work item is at `shaping` while the parley is open. A child that the spawn gives
-/// ended is an error.
+/// item to the store, the create of a new parley that shapes its work item, or the take of the parley of an envoy that
+/// takes one, then the spawn. An envoy gets its prompt files, the slug of its parley, for a new parley the ID of its
+/// work item and its question, and the room `view` of the parley view. An envoy serves its parley, and khan serves its
+/// work item. A child that the spawn gives ended is an error.
 fn run(
     env: &Env,
     harness_host: &HarnessHost,
@@ -111,11 +110,13 @@ fn run(
                 Some(id) => *id,
                 None => add(question)?.id,
             };
+            host::create_parley(env, &harness_host.name, &caller.id, slug, question, item)
+                .map_err(|error| error.to_string())?;
             (
                 Role::Parley,
                 format!("{ENVOY}{slug}"),
                 envoy(format!("slug: {slug}\nitem: {item}\nquestion: {question}")),
-                None,
+                Some(Serves::Parley(slug.clone())),
             )
         }
         Start::Take { slug, .. } => {

@@ -592,7 +592,7 @@ pub fn start_built(sandbox: &Sandbox) -> (FakeHost, App) {
     push(
         &host,
         json!({ "removed": {
-            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [4], "asks": [], "items": []
+            "persons": [], "rules": [], "threads": [], "parleys": [4], "asks": [], "items": []
         } }),
     );
     wait_until(&mut app, "no open parley", |model| {

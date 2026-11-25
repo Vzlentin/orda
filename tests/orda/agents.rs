@@ -7,12 +7,11 @@ use orda::day::Zone;
 use orda::host::{Node, Tree, TreeEvent, VERSION, View};
 use orda::model::agent::Task;
 use orda::model::confirm::Confirming;
-use orda::model::new::{Begun, Start};
 use orda::model::reply::Submit;
 use orda::model::store::StoreKey;
 use orda::model::{
-    Agent, AgentPlace, AgentState, ChildNode, Edit, HarnessHost, HomeLine, Host as HostState,
-    Label, Mark, Mode, Model, Open, Place, Role, Watch,
+    Agent, AgentPlace, AgentState, ChildNode, HarnessHost, HomeLine, Host as HostState, Label,
+    Mark, Mode, Model, Place, Role, Watch,
 };
 use orda::project::{Request, Served, Store};
 use orda::watch::Link;
@@ -428,96 +427,6 @@ fn an_envoy_name_on_a_node_with_no_parley_label_that_orda_did_not_start_finds_no
         model
             .set_store(Link::Watched(Served::Store(ended)))
             .is_empty()
-    );
-}
-
-#[test]
-fn the_envoy_of_a_new_parley_that_orda_started_is_found_by_its_handle_and_stops_at_done() {
-    let mut model = served_model("council", json!([]));
-    model.set_store(Link::Watched(Served::Store(parley_store(
-        "open",
-        &["open"],
-        None,
-    ))));
-    assert_eq!(unasked(&model), ["levels-and-shades"]);
-
-    model.open_new();
-    for char in "Levels and shades".chars() {
-        model.edit(Edit::Type(char));
-    }
-    assert!(matches!(
-        model.open(),
-        Some(Open::Start(Start::Parley { item: None, .. }))
-    ));
-    let begun = Begun {
-        handle: "c0ffee02".to_owned(),
-        state: AgentState::Busy,
-    };
-    model.started("orda", Ok(begun));
-
-    assert_eq!(model.envoy_slug("c0ffee02"), Some("levels-and-shades"));
-    assert_eq!(model.agents()[0].title, "Decide the levels and shades");
-    assert!(unasked(&model).is_empty());
-    let ended = parley_store("done", &["answered"], None);
-    assert_eq!(
-        model.set_store(Link::Watched(Served::Store(ended.clone()))),
-        ["c0ffee02"]
-    );
-    assert!(model.agents().is_empty());
-    assert!(
-        model
-            .set_store(Link::Watched(Served::Store(ended)))
-            .is_empty()
-    );
-}
-
-#[test]
-fn the_envoy_of_a_new_parley_is_kept_for_its_project_when_the_user_changes_project_during_the_start()
- {
-    let projects = ["orda", "other"].map(|name| HarnessHost {
-        name: name.to_owned(),
-        dir: format!("/tmp/{name}").into(),
-    });
-    let mut model = Model::new(projects.to_vec(), 0, None, Zone::Fixed(0), NOW);
-    model.open_new();
-    for char in "Levels and shades".chars() {
-        model.edit(Edit::Type(char));
-    }
-    assert!(matches!(
-        model.open(),
-        Some(Open::Start(Start::Parley { item: None, .. }))
-    ));
-
-    model.select(1, None);
-    let begun = Begun {
-        handle: "c0ffee02".to_owned(),
-        state: AgentState::Busy,
-    };
-    model.started("orda", Ok(begun));
-    model.select(0, None);
-    let node: Node = serde_json::from_value(json!({
-        "id": "c0ffee02", "parent": "agent", "name": "council", "kind": "agent", "labels": [],
-        "state": "idle", "todos": []
-    }))
-    .unwrap();
-    model.set_host(HostState::Watched(Watch {
-        agents: Vec::new(),
-        children: child_nodes(node),
-        version: VERSION,
-        live: 1,
-    }));
-    model.set_store(Link::Watched(Served::Store(parley_store(
-        "open",
-        &["open"],
-        None,
-    ))));
-
-    assert_eq!(model.envoy_slug("c0ffee02"), Some("levels-and-shades"));
-    assert!(unasked(&model).is_empty());
-    let ended = parley_store("done", &["answered"], None);
-    assert_eq!(
-        model.set_store(Link::Watched(Served::Store(ended))),
-        ["c0ffee02"]
     );
 }
 

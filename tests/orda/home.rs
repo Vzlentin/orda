@@ -60,10 +60,10 @@ fn expected(width: usize) -> Vec<String> {
         format!("{:width$}", no_host(100).trim_end()),
     ];
     for (row, title, place) in [
-        (4, "shades", "question 3 of 4"),
-        (5, "view", "item 2/2: Add the view › implement"),
-        (6, "harness", "research"),
-        (7, "script", "judge 1.00 · not on main"),
+        (3, "shades", "question 3 of 4"),
+        (4, "view", "item 2/2: Add the view › implement"),
+        (5, "harness", "research"),
+        (6, "script", "judge 1.00 · not on main"),
     ] {
         rows.push(aged(width, through(&screen[row], title), place, "3d", 2));
     }
@@ -507,7 +507,7 @@ fn home_shows_no_line_of_the_protocol_when_the_host_speaks_its_version() {
 }
 
 /// The line of `watch-project` of a store with nothing in it.
-const EMPTY_STORE: &str = "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n";
+const EMPTY_STORE: &str = "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n";
 
 #[test]
 fn home_with_another_protocol_matches_the_screens() {

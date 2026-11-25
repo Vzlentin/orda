@@ -1,4 +1,4 @@
-//! The one-shot writes of Orda to the held actions, the messages, the rules, the persons, the threads, the work items
+//! The one-shot writes of Orda to the messages, the rules, the persons, the threads, the work items
 //! and the parleys of the store of the host, and the read of its done work items: each opens a connection to a host
 //! that serves the store, sends one request with the caller `orda`, and gives the reply.
 
@@ -7,9 +7,7 @@ use serde_json::{Value, json};
 
 use super::{CALLER, Connection, Error};
 use crate::env::Env;
-use crate::project::{
-    self, Author, Change, Decision, Held, ItemEnd, ItemList, StoreItem, StoreParley,
-};
+use crate::project::{self, Author, Change, ItemEnd, ItemList, StoreItem, StoreParley};
 
 /// Sends `request` with the caller `CALLER` to the host `host` on a connection that closes after its reply, and
 /// gives the reply. A host that does not serve the store gets no request, and gives `Unserved`.
@@ -17,15 +15,6 @@ fn send<T: DeserializeOwned>(env: &Env, host: &str, mut request: Value) -> Resul
     request["caller"] = json!(CALLER);
 
     Connection::open_store(env, host)?.request(&request)
-}
-
-/// Approves or drops the held action `id`, from a `held` that closes after its reply, and gives the held action.
-pub fn held(env: &Env, host: &str, id: u64, decision: Decision) -> Result<Held, Error> {
-    send(
-        env,
-        host,
-        json!({ "type": "held", "action": decision, "id": id }),
-    )
 }
 
 /// Marks the message out `message` with `state`, from a `message mark` that closes after its reply, and gives the

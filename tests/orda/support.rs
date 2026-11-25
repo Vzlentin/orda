@@ -448,9 +448,9 @@ pub fn opened(sandbox: &Sandbox, app: &mut App, count: usize) -> Vec<String> {
 /// The event of the store with the lists of `value`, and each list that it does not give empty.
 pub fn store_event(value: Value) -> Value {
     let mut event = json!({
-        "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "items": [], "degraded": [],
+        "persons": [], "rules": [], "threads": [], "parleys": [], "asks": [], "items": [], "degraded": [],
         "removed": {
-            "persons": [], "rules": [], "threads": [], "held": [], "parleys": [], "asks": [], "items": []
+            "persons": [], "rules": [], "threads": [], "parleys": [], "asks": [], "items": []
         }
     });
     for (key, value) in value.as_object().unwrap() {

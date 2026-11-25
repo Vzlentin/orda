@@ -111,7 +111,7 @@ fn home_with_no_line_says_that_nothing_needs_you() {
         "watch-tree",
         "{\"ok\":true,\"value\":{\"nodes\":[]}}\n",
     );
-    std::fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"held\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n").unwrap();
+    std::fs::write(fixtures.join("watch-project.jsonl"), "{\"ok\":true,\"value\":{\"persons\":[],\"rules\":[],\"threads\":[],\"parleys\":[],\"asks\":[],\"items\":[],\"degraded\":[]}}\n").unwrap();
     let _host = Host::serve(&sandbox, "orda", &fixtures);
     let mut app = open(&sandbox);
     wait_until(&mut app, "the watches", |model| {
@@ -160,7 +160,7 @@ fn draws_again_at_the_new_size() {
     let mut terminal = terminal(100, 8);
     draw(&mut terminal, &app);
 
-    terminal.backend_mut().resize(40, 11);
+    terminal.backend_mut().resize(40, 10);
     draw(&mut terminal, &app);
 
     assert_eq!(

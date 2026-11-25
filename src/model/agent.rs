@@ -229,8 +229,8 @@ impl Model {
     }
 
     /// What `o` opens in Pi: the agent of the agent view, of the line of the cursor of home: khan, a parley, or the
-    /// agent of a run, or of a building card of the board, as `board_pi` says. It gives nothing on a run that starts, a
-    /// held action and a wait, in the library, on a map and on a log.
+    /// agent of a run, or of a building card of the board, as `board_pi` says. It gives nothing on a run that starts and a
+    /// wait, in the library, on a map and on a log.
     pub fn pi(&self) -> Option<Pick> {
         match &self.view {
             View::Agent(agent) => Some(Pick::Agent(agent.target.clone())),
