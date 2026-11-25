@@ -154,7 +154,7 @@ fn the_envoy_prompt_keeps_the_goal_and_the_title_and_never_writes_an_answer_of_t
         "Never write an answer of the user yourself, except his correction at the read-back"
     ));
     assert!(rules.contains(
-        "Only his answer to that ask, or his correction of an answer that the goal names, changes the goal."
+        "Only his answer to that ask, his answer to an ask whose options the goal names, or his correction of an answer that the goal names, changes the goal."
     ));
     assert!(rules.contains("An `ok` at the read-back never changes the goal."));
 }
@@ -267,5 +267,58 @@ fn the_khan_prompt_closes_each_save_to_the_vault_todo_before_its_last_act() {
     assert!(
         plan.contains("Close each one, `done` or `dropped`, before your last act"),
         "{plan}"
+    );
+}
+
+#[test]
+fn the_envoy_prompt_narrows_the_goal_to_the_chosen_answers_in_the_read_back_round() {
+    let contract = section("envoy.md", "The contract");
+
+    assert!(
+        contract.contains(
+            "when the goal names an option that the user did not choose, also set `goal`"
+        ),
+        "{contract}"
+    );
+    assert!(
+        contract.contains("names only the answers that he chose, and change nothing else in it"),
+        "{contract}"
+    );
+}
+
+#[test]
+fn the_khan_prompt_names_an_ask_by_its_title_and_never_by_its_id() {
+    let questions = section("khan.md", "The questions of your runs");
+
+    assert!(
+        questions.contains("explain the tension of that ask"),
+        "{questions}"
+    );
+    assert!(
+        !questions.contains("explain the tension of the ask `<id>`"),
+        "{questions}"
+    );
+    assert!(
+        questions.contains(
+            "Name the ask by its title, never by its ID or as `Ask <id>`, because the user does not see the ID."
+        ),
+        "{questions}"
+    );
+}
+
+#[test]
+fn the_khan_prompt_never_asks_the_user_in_the_plain_text_of_its_last_message() {
+    let questions = section("khan.md", "The questions of your runs");
+    assert!(
+        questions.contains(
+            "Ask each question of the user as an ask with the `parley` tool, never as the plain text of your last message, because home makes no line from the text of a message."
+        ),
+        "{questions}"
+    );
+
+    let land = section("khan.md", "Land a run");
+    assert!(
+        land.contains("do not change it: ask with the `parley` tool."),
+        "{land}"
     );
 }

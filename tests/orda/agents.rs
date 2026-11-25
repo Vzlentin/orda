@@ -8,8 +8,8 @@ use orda::host::{Node, Tree, TreeEvent, VERSION, View};
 use orda::model::agent::Task;
 use orda::model::new::{Begun, Start};
 use orda::model::{
-    Agent, AgentPlace, AgentState, ChildNode, Edit, HarnessHost, Host as HostState, Label, Mark,
-    Model, Open, Place, Role, Watch,
+    Agent, AgentPlace, AgentState, ChildNode, Edit, HarnessHost, HomeLine, Host as HostState,
+    Label, Mark, Model, Open, Place, Role, Watch,
 };
 use orda::project::{Served, Store};
 use orda::watch::Link;
@@ -110,6 +110,64 @@ fn an_idle_khan_needs_you_until_each_of_its_todos_is_done_or_dropped() {
         agents::khan(&khan_node("ended", todos(&["open"])), None),
         None
     );
+}
+
+/// A model on the project `orda` whose tree has only khan, with `todos` of the states `states`, idle after its last
+/// message, a question to the user in plain text.
+fn khan_asks_in_text(states: &[&str]) -> Model {
+    let mut tree = Tree::default();
+    tree.apply(TreeEvent::Nodes {
+        nodes: vec![khan_node("idle", todos(states))],
+    });
+    let question = json!({
+        "id": 2, "kind": "pi.assistant",
+        "model": [{ "role": "assistant", "content": "Which do you want, a or b?" }]
+    });
+    let tasks = HashMap::from([(
+        "7f3a9c01".to_owned(),
+        Work::of(&view(json!([user(json!("Task:\nShip")), question]), None)),
+    )]);
+
+    let project = HarnessHost {
+        name: "orda".to_owned(),
+        dir: "/tmp/orda".into(),
+    };
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    let stops = model.set_host(HostState::Watched(Watch {
+        agents: agents::lines(&tree, &tasks),
+        children: agents::children(&tree),
+        version: VERSION,
+        live: 0,
+    }));
+    assert!(stops.is_empty());
+    model
+}
+
+/// The marks of the lines of khan on home.
+fn khan_marks(model: &Model) -> Vec<Mark> {
+    model
+        .home()
+        .into_iter()
+        .filter(|line| matches!(line, HomeLine::Agent(agent) if agent.role == Role::Khan))
+        .map(|line| line.mark())
+        .collect()
+}
+
+#[test]
+fn a_question_in_the_last_message_of_an_idle_khan_with_closed_todos_makes_no_line_of_home() {
+    let model = khan_asks_in_text(&["done", "dropped"]);
+
+    assert_eq!(model.agents(), []);
+    assert_eq!(khan_marks(&model), []);
+    assert!(
+        model
+            .home()
+            .into_iter()
+            .all(|line| line.mark() != Mark::NeedsYou)
+    );
+
+    let model = khan_asks_in_text(&["done", "open"]);
+    assert_eq!(khan_marks(&model), [Mark::NeedsYou]);
 }
 
 #[test]
