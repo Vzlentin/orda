@@ -6,19 +6,23 @@ use orda::app::App;
 use orda::day::Zone;
 use orda::host::{Node, Tree, TreeEvent, VERSION, View};
 use orda::model::agent::Task;
+use orda::model::confirm::Confirming;
 use orda::model::new::{Begun, Start};
+use orda::model::reply::Submit;
+use orda::model::store::StoreKey;
 use orda::model::{
     Agent, AgentPlace, AgentState, ChildNode, Edit, HarnessHost, HomeLine, Host as HostState,
-    Label, Mark, Model, Open, Place, Role, Watch,
+    Label, Mark, Mode, Model, Open, Place, Role, Watch,
 };
-use orda::project::{Served, Store};
+use orda::project::{Request, Served, Store};
 use orda::watch::Link;
+use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
 use serde_json::json;
 
 use crate::support::{
-    Host, NOW, Sandbox, copy, draw, first_read, fixture, replace, rows, screen, screen_of, start,
-    store_event, terminal, unstarted, until, wait_until,
+    Host, NOW, Sandbox, check_screens, copy, draw, first_read, fixture, press, replace, rows,
+    screen, screen_of, start, store_event, terminal, unstarted, until, wait_until,
 };
 
 /// The khan of the fixture tree, with `state` and `todos`.
@@ -578,35 +582,86 @@ fn an_open_todo_of_the_envoy_that_is_not_a_save_holds_its_stop_at_the_contract()
 }
 
 #[test]
-fn a_done_or_dropped_parley_stops_its_envoy_once_whatever_its_todos_and_gives_it_no_line() {
-    for status in ["done", "dropped"] {
-        let mut model = envoy_model(saves("open"));
-        model.set_store(Link::Watched(Served::Store(parley_store(
-            "open",
-            &["answered"],
-            None,
-        ))));
-        assert_eq!(model.agents().len(), 1, "{status}");
+fn a_done_parley_stops_its_envoy_once_whatever_its_todos_and_gives_it_no_line() {
+    let mut model = envoy_model(saves("open"));
+    model.set_store(Link::Watched(Served::Store(parley_store(
+        "open",
+        &["answered"],
+        None,
+    ))));
+    assert_eq!(model.agents().len(), 1);
 
-        let ended = parley_store(status, &["answered"], Some("answered"));
+    let done = parley_store("done", &["answered"], Some("answered"));
+    assert_eq!(
+        model.set_store(Link::Watched(Served::Store(done.clone()))),
+        ["c0ffee02"]
+    );
+    assert!(model.agents().is_empty());
+    assert!(
+        model
+            .set_store(Link::Watched(Served::Store(done)))
+            .is_empty()
+    );
+    assert!(model.set_host(envoy_tree(saves("open"))).is_empty());
+    assert!(model.agents().is_empty());
+}
+
+#[test]
+fn a_dropped_parley_gives_its_envoy_no_line_and_no_stop_as_the_host_stops_it() {
+    let mut model = envoy_model(saves("done"));
+    model.set_store(Link::Watched(Served::Store(parley_store(
+        "open",
+        &["answered"],
+        None,
+    ))));
+    assert_eq!(model.agents().len(), 1);
+
+    let dropped = parley_store("dropped", &["answered"], Some("answered"));
+    assert!(
+        model
+            .set_store(Link::Watched(Served::Store(dropped)))
+            .is_empty()
+    );
+    assert!(model.agents().is_empty());
+    assert!(model.set_host(envoy_tree(saves("done"))).is_empty());
+    assert!(model.agents().is_empty());
+}
+
+#[test]
+fn x_on_an_envoy_line_asks_to_drop_its_parley_once_the_store_has_it_and_y_gives_the_drop() {
+    let mut model = envoy_model(saves("open"));
+    assert_eq!(model.store_key(StoreKey::Drop), None);
+    assert_eq!(model.mode(), Mode::Commands);
+
+    model.set_store(Link::Watched(Served::Store(parley_store(
+        "open",
+        &["open"],
+        None,
+    ))));
+    for yes in [false, true] {
+        assert_eq!(model.store_key(StoreKey::Drop), None);
+        assert_eq!(model.mode(), Mode::Confirm);
         assert_eq!(
-            model.set_store(Link::Watched(Served::Store(ended.clone()))),
-            ["c0ffee02"],
-            "{status}"
+            model.confirming().map(Confirming::question).as_deref(),
+            Some("drop Decide the levels and shades? y/n")
         );
-        assert!(model.agents().is_empty(), "{status}");
-        assert!(
-            model
-                .set_store(Link::Watched(Served::Store(ended)))
-                .is_empty(),
-            "{status}"
-        );
-        assert!(
-            model.set_host(envoy_tree(saves("open"))).is_empty(),
-            "{status}"
-        );
-        assert!(model.agents().is_empty(), "{status}");
+        let drop = Submit::Request(Request::DropParley {
+            slug: "levels-and-shades".to_owned(),
+        });
+        assert_eq!(model.confirm(yes), yes.then_some(drop));
+        assert_eq!(model.mode(), Mode::Commands);
     }
+}
+
+#[test]
+fn home_shows_the_confirm_of_the_drop_of_the_parley_of_an_envoy() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut app = start(&sandbox);
+    wait_agents(&mut app, 2);
+
+    press(&mut app, KeyCode::Char('x'));
+    check_screens(&app, "Home with a parley to drop");
 }
 
 #[test]
@@ -788,7 +843,7 @@ fn expected(width: usize) -> Vec<String> {
     rows.extend([" ".repeat(width), " ".repeat(width), " ".repeat(width)]);
     rows.push(format!(
         "{:width$}",
-        " enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit"
+        " enter open · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit"
     ));
     rows
 }
@@ -826,7 +881,7 @@ fn home_shows_the_parley_and_khan_of_the_host_at_40_columns() {
         "? parley  Decide the levels and…  3 of 4",
         "◉ khan    orda: agents…  campaign · ite…",
         "",
-        "enter open · n new · tab library        ",
+        "enter open · x drop · tab library",
     ]
     .iter()
     .map(|row| format!("{row:40}"))

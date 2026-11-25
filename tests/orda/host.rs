@@ -355,6 +355,30 @@ fn the_requests_of_asks_and_parleys_send_their_lines_and_parse_their_replies() {
 }
 
 #[test]
+fn parley_drop_sends_an_end_with_the_status_dropped_as_orda_and_gives_the_parley() {
+    let sandbox = Sandbox::new();
+    let host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let env = sandbox.env(&sandbox.home);
+
+    let dropped = host::store::drop_parley(&env, "orda", "levels-and-shades").unwrap();
+    assert_eq!(
+        (dropped.slug.as_str(), dropped.status),
+        ("levels-and-shades", ParleyStatus::Dropped)
+    );
+    let requests: Vec<Value> = host
+        .requests()
+        .into_iter()
+        .filter(|request| request["type"] != "hello")
+        .collect();
+    assert_eq!(
+        requests,
+        [
+            json!({ "type": "parley", "action": "end", "caller": "orda", "slug": "levels-and-shades", "status": "dropped" })
+        ]
+    );
+}
+
+#[test]
 fn item_add_sends_the_title_as_orda_and_gives_the_new_work_item_in_the_inbox() {
     let sandbox = Sandbox::new();
     let host = Host::serve(&sandbox, "orda", &fixture("host"));

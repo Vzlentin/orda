@@ -1,6 +1,6 @@
 //! The store of the project in the model: the state of its watch, or why the host does not serve it, its open work
 //! items, and the lines of home for the held actions, the waits and the open rules, with the keys that act on them, on
-//! a card of the board and on a live agent, and the answer to the confirm.
+//! a card of the board, on a live agent and on a parley of home, and the answer to the confirm.
 
 use std::borrow::Cow;
 
@@ -209,8 +209,8 @@ impl Model {
         self.watched_store().map_or(&[], |store| &store.persons)
     }
 
-    /// The end of a work item, the land of a run, the stop of an agent or the delete of a rule that waits for `y`, while
-    /// it waits.
+    /// The end of a work item, the land of a run, the stop of an agent, the drop of a parley or the delete of a rule
+    /// that waits for `y`, while it waits.
     pub fn confirming(&self) -> Option<&Confirming> {
         self.confirming.as_ref()
     }
@@ -218,16 +218,21 @@ impl Model {
     /// The request of `key` on the line of the cursor of home: `y` approves a held action and marks a
     /// draft sent, `x` drops either, and `u` marks a sent message as a draft. On a card of the board, `d` and `x` make
     /// the end of its work item wait for the confirm, as `board_key` says, and give no request. On the agent view and
-    /// the map, `x` makes the stop of the live agent wait for the confirm, and gives no request. It gives nothing on
-    /// another line and in another view.
+    /// the map, `x` makes the stop of the live agent wait for the confirm, and gives no request. On a parley of home that
+    /// `droppable` gives, `x` makes its drop wait for the confirm, and gives no request. It gives nothing on another
+    /// line and in another view.
     pub fn store_key(&mut self, key: StoreKey) -> Option<Request> {
         let line = match &self.view {
             View::Home => match *self.home().get(self.home_cursor())? {
                 HomeLine::Store(line) => line,
-                HomeLine::Agent(_)
-                | HomeLine::Run(_)
+                HomeLine::Agent(_) | HomeLine::Parley(_) => {
+                    if key == StoreKey::Drop {
+                        self.confirming = self.droppable().map(Confirming::Drop);
+                    }
+                    return None;
+                }
+                HomeLine::Run(_)
                 | HomeLine::Starting(_)
-                | HomeLine::Parley(_)
                 | HomeLine::Ask(_)
                 | HomeLine::Item(_)
                 | HomeLine::Rule(_)
@@ -275,8 +280,8 @@ impl Model {
         }
     }
 
-    /// The answer to the confirm: the end of the work item, the land of the run, the stop of the agent or the delete of
-    /// the rule that waits, as `Confirming::answer` gives it when `yes`. It no longer waits.
+    /// The answer to the confirm: the end of the work item, the land of the run, the stop of the agent, the drop of the
+    /// parley or the delete of the rule that waits, as `Confirming::answer` gives it when `yes`. It no longer waits.
     pub fn confirm(&mut self, yes: bool) -> Option<Submit> {
         let confirming = self.confirming.take()?;
 

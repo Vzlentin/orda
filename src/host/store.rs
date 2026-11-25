@@ -1,13 +1,15 @@
-//! The one-shot writes of Orda to the held actions, the messages, the rules, the persons, the threads and the work items
-//! of the store of the host, and the read of its done work items: each opens a connection to a host that serves the
-//! store, sends one request with the caller `orda`, and gives the reply.
+//! The one-shot writes of Orda to the held actions, the messages, the rules, the persons, the threads, the work items
+//! and the parleys of the store of the host, and the read of its done work items: each opens a connection to a host
+//! that serves the store, sends one request with the caller `orda`, and gives the reply.
 
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::{CALLER, Connection, Error};
 use crate::env::Env;
-use crate::project::{self, Author, Change, Decision, Held, ItemEnd, ItemList, StoreItem};
+use crate::project::{
+    self, Author, Change, Decision, Held, ItemEnd, ItemList, StoreItem, StoreParley,
+};
 
 /// Sends `request` with the caller `CALLER` to the host `host` on a connection that closes after its reply, and
 /// gives the reply. A host that does not serve the store gets no request, and gives `Unserved`.
@@ -115,6 +117,16 @@ pub fn set_item(env: &Env, host: &str, id: u64, state: ItemEnd) -> Result<StoreI
         env,
         host,
         json!({ "type": "item", "action": "set", "id": id, "state": state }),
+    )
+}
+
+/// Drops the parley `slug`, from a `parley end` with the status `dropped` that closes after its reply, and gives the
+/// parley. The host then stops the agents that serve the parley.
+pub fn drop_parley(env: &Env, host: &str, slug: &str) -> Result<StoreParley, Error> {
+    send(
+        env,
+        host,
+        json!({ "type": "parley", "action": "end", "slug": slug, "status": "dropped" }),
     )
 }
 

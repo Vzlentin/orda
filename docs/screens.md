@@ -1021,7 +1021,7 @@ Orda  orda  main             2 needs you
 ? ask     Ship item 2 before the…   khan
 ◉ khan    orda: agents…  campaign · ite…
                                         
-enter open · n new · tab library        
+enter open · x drop · tab library       
 ```
 
 ## Home with an ask (100 columns)
@@ -1033,7 +1033,7 @@ enter open · n new · tab library
  ?  ask       Ship item 2 before the review of item 1 ends?                               khan  30m 
  ◉  khan      orda: agents, a todo and a view                           campaign · item 2 of 2   1h 
                                                                                                     
- enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit             
+ enter open · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit    
 ```
 
 ## Home with an ask (160 columns)
@@ -1045,7 +1045,7 @@ enter open · n new · tab library
  ?  ask       Ship item 2 before the review of item 1 ends?                                                                                           khan  30m 
  ◉  khan      orda: agents, a todo and a view                                                                                       campaign · item 2 of 2   1h 
                                                                                                                                                                 
- enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit                                                                         
+ enter open · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit                                                                
 ```
 
 ## Home with an ask of an idle khan (40 columns)
@@ -1056,7 +1056,7 @@ Orda  orda  main             2 needs you
 ? parley  Decide the levels and…  3 of 4
 ? ask     Ship item 2 before the…   khan
                                         
-enter open · n new · tab library        
+enter open · x drop · tab library       
 ```
 
 ## Home with an ask of an idle khan (100 columns)
@@ -1067,7 +1067,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                     question 3 of 4      
  ?  ask       Ship item 2 before the review of item 1 ends?                               khan  30m 
                                                                                                     
- enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit             
+ enter open · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit    
 ```
 
 ## Home with an ask of an idle khan (160 columns)
@@ -1078,7 +1078,40 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                                                                                 question 3 of 4      
  ?  ask       Ship item 2 before the review of item 1 ends?                                                                                           khan  30m 
                                                                                                                                                                 
- enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit                                                                         
+ enter open · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit                                                                
+```
+
+## Home with a parley to drop (40 columns)
+
+```text
+Orda  orda  main             1 needs you
+                                        
+? parley  Decide the levels and…  3 of 4
+◉ khan    orda: agents…  campaign · ite…
+                                        
+drop Decide the levels and shades? y/n  
+```
+
+## Home with a parley to drop (100 columns)
+
+```text
+ Orda   orda  main                                          1 needs you · 1 at work · 2 live agents 
+                                                                                                    
+ ?  parley    Decide the levels and shades                                      question 3 of 4     
+ ◉  khan      orda: agents, a todo and a view                            campaign · item 2 of 2  1h 
+                                                                                                    
+ drop Decide the levels and shades? y/n                                                             
+```
+
+## Home with a parley to drop (160 columns)
+
+```text
+ Orda   orda  main                                                                                                      1 needs you · 1 at work · 2 live agents 
+                                                                                                                                                                
+ ?  parley    Decide the levels and shades                                                                                                  question 3 of 4     
+ ◉  khan      orda: agents, a todo and a view                                                                                        campaign · item 2 of 2  1h 
+                                                                                                                                                                
+ drop Decide the levels and shades? y/n                                                                                                                         
 ```
 
 ## Ask (40 columns)
@@ -2384,7 +2417,7 @@ reading…
 ? parley  Decide the levels and…  3 of 4
 ◉ khan    orda: agents…  campaign · ite…
                                         
-enter open · n new · tab library        
+enter open · x drop · tab library       
 ```
 
 ## Home while it reads (100 columns)
@@ -2396,7 +2429,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                      question 3 of 4     
  ◉  khan      orda: agents, a todo and a view                            campaign · item 2 of 2  1h 
                                                                                                     
- enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit             
+ enter open · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit    
 ```
 
 ## Home while it reads (160 columns)
@@ -2408,7 +2441,7 @@ enter open · n new · tab library
  ?  parley    Decide the levels and shades                                                                                                  question 3 of 4     
  ◉  khan      orda: agents, a todo and a view                                                                                        campaign · item 2 of 2  1h 
                                                                                                                                                                 
- enter open · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit                                                                         
+ enter open · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit                                                                
 ```
 
 ## Library while it reads (40 columns)

@@ -686,10 +686,10 @@ fn home_has_no_line_for_a_work_item_or_a_contract() {
 
     // The open parley `rename-the-stages` has no envoy. The contract `export-the-board` and the items have no line.
     assert_eq!(keys, [HomeKey::Parley("rename-the-stages".to_owned())]);
-    // The key line has `b board` after `n new`.
+    // The key line has `b board` after `n new`, and `x drop` on the open parley.
     assert_eq!(
         model_screen(&model, 100, 6)[5].trim_end(),
-        " enter open · n new · b board · K knowledge · t answer · tab library · q quit"
+        " enter open · n new · b board · K knowledge · t answer · x drop · tab library · q quit"
     );
 }
 

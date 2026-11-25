@@ -767,6 +767,8 @@ pub enum Request {
     Rule(RuleChange),
     /// Set the work item `id` done or dropped.
     Item { id: u64, state: ItemEnd },
+    /// Drop the parley `slug`.
+    DropParley { slug: String },
     /// Stop the agent `target` as `cli`.
     Stop(Target),
     /// Add the person `name`.
@@ -828,6 +830,7 @@ pub fn send<M: From<Noted> + From<AddedThread> + From<LoggedMessage>>(
         Request::Mark(id, mark) => host::store::mark(env, &project, id, mark).err(),
         Request::Rule(change) => host::store::rule(env, &project, &change).err(),
         Request::Item { id, state } => host::store::set_item(env, &project, id, state).err(),
+        Request::DropParley { slug } => host::store::drop_parley(env, &project, &slug).err(),
         Request::Stop(target) => host::stop(env, &project, host::CLI, &target).err(),
         Request::Person { name } => host::store::person_add(env, &project, &name).err(),
         Request::Thread { topic, persons } => {

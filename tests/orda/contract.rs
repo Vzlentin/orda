@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use orda::app::App;
@@ -26,10 +26,15 @@ use crate::support::{
 /// and `the-map-of-a-run`, whose slug its done ship serves, and the open parley `fix-the-map` with no envoy. Its
 /// runs are those of the fixtures of `workflows`. It waits until the store and the runs came.
 fn start_with(sandbox: &Sandbox, workflows: &str) -> (FakeHost, App) {
+    start_on(sandbox, &fixtures_from(sandbox, "contract"), workflows)
+}
+
+/// The app of `start_with`, with a host that serves the fixtures in `fixtures`.
+fn start_on(sandbox: &Sandbox, fixtures: &Path, workflows: &str) -> (FakeHost, App) {
     let repo = sandbox.dir("orda");
     sandbox.repo(&repo, "main");
     sandbox.write_hosts(&json!({ "orda": repo }).to_string());
-    let host = FakeHost::serve(sandbox, "orda", &fixtures_from(sandbox, "contract"));
+    let host = FakeHost::serve(sandbox, "orda", fixtures);
     let mut app = App::start(sandbox.fake(&repo, &fixture(workflows)), None).unwrap();
     wait_until(&mut app, "the store, the tree and the runs", |model| {
         !model.parleys().is_empty() && matches!(model.host(), Host::Watched(_)) && !model.reading()
@@ -103,22 +108,90 @@ fn a_contract_that_is_done_or_dropped_leaves_the_parleys() {
     }
 }
 
+/// The key line of `app` at 100 columns.
+fn key_line(app: &App) -> String {
+    screen_of(app, 100, 10)[9].trim().to_owned()
+}
+
 #[test]
-fn d_and_x_on_an_open_parley_of_home_send_nothing() {
+fn d_on_an_open_parley_of_home_sends_nothing() {
     let sandbox = Sandbox::new();
     let (host, mut app) = start(&sandbox);
     select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
 
-    for key in ['d', 'x'] {
-        presses(&mut app, &[KeyCode::Char(key), KeyCode::Char('y')]);
-        assert_eq!(app.model().mode(), Mode::Commands);
-    }
+    presses(&mut app, &[KeyCode::Char('d'), KeyCode::Char('y')]);
+    assert_eq!(app.model().mode(), Mode::Commands);
     app.receive(Duration::from_millis(100));
     assert!(
         host.requests()
             .iter()
             .all(|request| request["type"] != "parley" && request["type"] != "item")
     );
+}
+
+#[test]
+fn x_then_y_on_an_open_parley_of_home_sends_one_drop_and_another_key_cancels_it() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = start(&sandbox);
+    select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
+    assert_eq!(
+        key_line(&app),
+        "enter open · n new · b board · K knowledge · t answer · x drop · tab library · q quit"
+    );
+    assert_eq!(
+        screen_of(&app, 40, 10)[9].trim_end(),
+        "enter open · x drop · tab library"
+    );
+
+    for cancel in [KeyCode::Char('n'), KeyCode::Esc, KeyCode::Down] {
+        select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
+        press(&mut app, KeyCode::Char('x'));
+        assert_eq!(app.model().mode(), Mode::Confirm, "{cancel:?}");
+        assert_eq!(key_line(&app), "drop Fix the map? y/n", "{cancel:?}");
+        press(&mut app, cancel);
+        assert_eq!(app.model().mode(), Mode::Commands, "{cancel:?}");
+    }
+    app.receive(Duration::from_millis(100));
+    assert!(
+        host.requests()
+            .iter()
+            .all(|request| request["type"] != "parley")
+    );
+
+    select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
+    presses(&mut app, &[KeyCode::Char('x'), KeyCode::Char('y')]);
+    let first = host.requests_of("parley", &mut app, 1);
+    app.receive(Duration::from_millis(100));
+    let sent: Vec<Value> = host
+        .requests()
+        .into_iter()
+        .filter(|request| request["type"] == "parley")
+        .collect();
+    assert_eq!(sent, first);
+    assert_eq!(
+        sent,
+        [
+            json!({ "type": "parley", "action": "end", "caller": "orda", "slug": "fix-the-map", "status": "dropped" })
+        ]
+    );
+}
+
+#[test]
+fn a_drop_that_the_host_refuses_shows_its_error_on_the_key_line() {
+    let sandbox = Sandbox::new();
+    let fixtures = fixtures_from(&sandbox, "contract");
+    let refusal = "Parley fix-the-map is dropped: only an open parley or a contract ends";
+    fs::write(
+        fixtures.join("parley-end.jsonl"),
+        format!("{}\n", json!({ "ok": false, "error": refusal })),
+    )
+    .unwrap();
+    let (_host, mut app) = start_on(&sandbox, &fixtures, "contract");
+    select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
+
+    presses(&mut app, &[KeyCode::Char('x'), KeyCode::Char('y')]);
+    wait_until(&mut app, "the refusal", |model| model.note().is_some());
+    assert_eq!(key_line(&app), refusal);
 }
 
 #[test]

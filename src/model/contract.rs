@@ -1,15 +1,22 @@
 //! The parleys of the store: each open parley and each contract of the store of the project, with its numbered asks,
 //! where it is, and its terms; the work item that a parley shapes; the envoy nodes, each with the parley that it
 //! serves or the new parley that Orda started it on, by its handle; the open parleys that no live envoy asks, and what
-//! `enter` on a parley of home opens. The agents of home, khan and the envoys with the title and the place of their
-//! parley, and the line of one by its node ID. The envoys that Orda stops: at once when their parley is done or dropped,
-//! and on a contract once their todos are done or dropped. Also the build again of all that comes from the watches of
-//! the tree and of the store together.
+//! `enter` on a parley of home opens, and the slug and title of the parley that `x` drops on home. The agents of home, khan and the envoys
+//! with the title and the place of their parley, and the line of one by its node ID. The envoys that Orda stops: at
+//! once when their parley is done, and on a contract once their todos are done or dropped. Also the build again of
+//! all that comes from the watches of the tree and of the store together.
 
 use super::ask::Ask;
 use super::parley::{ParleyView, Subject};
-use super::{Agent, AgentPlace, ChildNode, Label, Model, Open, Role, View};
+use super::{Agent, AgentPlace, ChildNode, HomeLine, Label, Model, Open, Role, View};
 use crate::project::{ParleyStatus, Store, StoreAsk, StoreItem};
+
+/// The drop of an open parley of home: the slug that the host ends, and the title that the confirm shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dropping {
+    pub slug: String,
+    pub title: String,
+}
 
 /// An open parley or a contract of the store: its slug, its title, its goal, whether it is a contract, and its asks
 /// that are open or answered, in the order of their numbers.
@@ -230,6 +237,26 @@ impl Model {
             .find(|item| item.shaped_by().any(|of| of == slug))
     }
 
+    /// The drop that `x` asks for on the line of the cursor of home: the open parley of a line with no agent, or the
+    /// parley of an envoy once the store has it. None on another line and in another view.
+    pub fn droppable(&self) -> Option<Dropping> {
+        if !matches!(self.view, View::Home) {
+            return None;
+        }
+        let parley = match *self.home().get(self.home_cursor())? {
+            HomeLine::Parley(parley) => Some(parley),
+            HomeLine::Agent(agent) if agent.role == Role::Parley => {
+                self.parley(self.envoy_slug(&agent.id)?)
+            }
+            _ => None,
+        }
+        .filter(|parley| !parley.contract)?;
+        Some(Dropping {
+            slug: parley.slug.clone(),
+            title: parley.title.clone(),
+        })
+    }
+
     /// `enter` on a parley of home or of the board: a contract opens its contract screen and gives nothing, and an open
     /// parley with no agent gives the start of an envoy that takes it.
     pub(super) fn open_parley(&mut self, parley: Parley) -> Option<Open> {
@@ -350,16 +377,16 @@ impl Model {
         })
     }
 
-    /// The envoys to stop, once each: each live envoy node whose parley is done or dropped, and each live
-    /// envoy node whose parley is a contract, or in a status that Orda does not know, once each of its todos is done
-    /// or dropped.
+    /// The envoys to stop, once each: each live envoy node whose parley is done, and each live envoy node whose parley
+    /// is a contract, or in a status that Orda does not know, once each of its todos is done or dropped. The host stops
+    /// the envoys of a dropped parley.
     fn stops(&mut self) -> Vec<String> {
         let stops: Vec<String> = self
             .envoys()
             .filter(|(node, _)| node.state.is_some() && !self.stopped.contains(&node.id))
             .filter(|(node, slug)| match self.status(slug) {
-                None | Some(ParleyStatus::Open) => false,
-                Some(ParleyStatus::Done | ParleyStatus::Dropped) => true,
+                None | Some(ParleyStatus::Open | ParleyStatus::Dropped) => false,
+                Some(ParleyStatus::Done) => true,
                 Some(ParleyStatus::Contract | ParleyStatus::Unknown) => node.settled,
             })
             .map(|(node, _)| node.id.clone())

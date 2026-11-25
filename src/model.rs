@@ -653,8 +653,8 @@ pub struct Model {
     /// The slug of the new parley of each envoy that Orda started, by the name of its project, then by its handle.
     /// An envoy of a new parley serves its spawner, so the tree does not give its parley.
     started_parleys: HashMap<String, HashMap<String, String>>,
-    /// The end of a contract of home, or the stop of an agent of the agent view or of the map, that waits for the
-    /// confirm.
+    /// The end of a work item, the land of a run, the stop of an agent, the drop of a parley of home or the delete of a
+    /// rule that waits for the confirm.
     confirming: Option<confirm::Confirming>,
     error: Option<String>,
     host: Host,
@@ -787,9 +787,9 @@ impl Model {
         library(self.ended())
     }
 
-    /// What the keys do: the draft line first, then the end of a work item, the land of a run, the stop of an agent or
-    /// the delete of a rule that waits on the board, home, the agent view, the map or the rules, then the filter line
-    /// and the new screen, then the parley view, then the rules of the knowledge screen.
+    /// What the keys do: the draft line first, then the end of a work item, the land of a run, the stop of an agent, the
+    /// drop of a parley or the delete of a rule that waits on the board, home, the agent view, the map or the rules,
+    /// then the filter line and the new screen, then the parley view, then the rules of the knowledge screen.
     pub fn mode(&self) -> Mode {
         match &self.view {
             _ if self.draft.is_some() => Mode::Draft,

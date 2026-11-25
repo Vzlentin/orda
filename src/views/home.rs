@@ -35,9 +35,9 @@ const STORE_END: [&str; 2] = [
 
 /// The key line of home for the line of the cursor of `model`, in its short form when `short`. Outside the store lines,
 /// the open rules and the folder with no host, it keeps the order
-/// `enter open · L land · n new · b board · K knowledge · t answer · o in Pi · tab library · q quit` with only the keys
-/// that act on the line, and its short form is `[enter open · ]n new · tab library`, or `enter open · L land · tab library` on a run
-/// to land.
+/// `enter open · L land · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit` with only
+/// the keys that act on the line, and its short form is `[enter open · ]n new · tab library`,
+/// `enter open · L land · tab library` on a run to land, or `enter open · x drop · tab library` on a parley to drop.
 pub fn keys(model: &Model, short: bool) -> String {
     let line = model.home().get(model.home_cursor()).copied();
 
@@ -51,10 +51,11 @@ pub fn keys(model: &Model, short: bool) -> String {
         return format!("{start}{}", STORE_END[usize::from(short)]);
     }
     let land = model.landable().is_some();
+    let drop = model.droppable().is_some();
     let keys = [
         (line.and_then(HomeLine::opens).is_some(), "enter open"),
         (land, "L land"),
-        (!(short && land), "n new"),
+        (!(short && (land || drop)), "n new"),
         (!short, "b board"),
         (!short, "K knowledge"),
         (
@@ -62,6 +63,7 @@ pub fn keys(model: &Model, short: bool) -> String {
             "t answer",
         ),
         (!short && model.pi().is_some(), "o in Pi"),
+        (drop, "x drop"),
         (true, "tab library"),
         (!short, "q quit"),
     ];

@@ -116,6 +116,7 @@ try {
 		{ files: ["host/item.jsonl"], schema: J.StagedItem, unwrap: "reply" },
 		{ files: ["host/ask-answer.jsonl"], schema: H.AskWrite, unwrap: "reply" },
 		{ files: ["host/parley-take.jsonl"], schema: H.ParleyAsks, unwrap: "reply" },
+		{ files: ["host/parley-end.jsonl"], schema: H.Parley, unwrap: "reply" },
 		{ files: ["board/item-list.jsonl"], schema: J.ItemList, unwrap: "reply" },
 		{
 			files: ["ask", "board", "contract", "host", "items", "knowledge", "preview", "project", "stages", "store"].map((dir) => `${dir}/watch-project.jsonl`),
