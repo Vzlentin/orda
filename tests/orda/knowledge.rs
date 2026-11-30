@@ -1,7 +1,7 @@
 use std::fs;
 
 use orda::model::agent::Note;
-use orda::model::knowledge::{KnowledgeLine, Section};
+use orda::model::knowledge::{KnowledgeLine, Section, StoreView};
 use orda::model::map::Move;
 use orda::model::{HomeKey, Mode, Open, Turn, View};
 use orda::project::{Person, Served};
@@ -379,4 +379,35 @@ fn a_message_of_a_state_that_orda_does_not_know_has_no_line() {
     let home: Vec<HomeKey> = model.home().iter().map(|line| line.key()).collect();
     assert!(!home.contains(&HomeKey::Message(19)), "{home:?}");
     assert!(home.contains(&HomeKey::Message(17)), "{home:?}");
+}
+
+#[test]
+fn a_person_page_lists_the_threads_of_the_newest_last_message_first() {
+    // Thread 11 has the newest last message, so it comes before the threads 8 and 10 of Sam, whose IDs are smaller.
+    let mut model = model_with(|store| {
+        store["threads"][3]["last"] = json!(1794577000000_u64);
+    });
+    open_section(&mut model, Section::People);
+    let knowledge = shown_knowledge(&model).unwrap();
+    let Some(KnowledgeLine::Person(line)) = model.knowledge_line(knowledge) else {
+        panic!("no person line");
+    };
+    assert_eq!(line.person.name, "Sam");
+    assert_eq!(model.open(), Some(Open::Person));
+
+    let View::Store(stack) = model.view() else {
+        panic!("no person page");
+    };
+    let StoreView::Note(page) = stack.top() else {
+        panic!("no person page");
+    };
+    let ids: Vec<u64> = model
+        .page_threads(page)
+        .iter()
+        .map(|thread| thread.thread.id)
+        .collect();
+    assert_eq!(ids, [11, 8, 10]);
+
+    model.tab(Turn::Next);
+    assert_eq!(model.open(), Some(Open::Thread(11)));
 }
