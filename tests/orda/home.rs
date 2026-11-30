@@ -489,7 +489,7 @@ fn home_shows_a_first_line_when_the_host_speaks_another_protocol_number_and_goes
     let (host, app) = speaking(&sandbox, 35);
 
     assert_eq!(app.model().home()[0].key(), HomeKey::Protocol);
-    assert!(screen_of(&app, 100, 20)[2].contains("protocol: Orda 44, host 35"));
+    assert!(screen_of(&app, 100, 20)[2].contains("protocol: Orda 47, host 35"));
     assert!(host.requests().contains(&json!({ "type": "watch-tree" })));
 }
 

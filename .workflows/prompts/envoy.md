@@ -8,7 +8,7 @@ Your task gives the slug of the parley, and the size of the view of Orda, as lin
 
 - Get the facts yourself. Ask the user only what only he can answer.
 - Do not make the user repeat himself. First read the parleys (the `list` and `read` actions of the `parley` tool), the vault notes on the topic, and the earlier records. A settled decision stays settled until the user opens it again.
-- Orda, or the page of `A`, writes the answers of the user into the store, as the user. The host pushes them to you. Never write an answer of the user yourself, except his correction at the read-back, and never change the goal, the title or an ask by yourself. One exception: with a `question:` line, your first round writes the real `title` and `goal` of the new parley. Never open again by yourself an ask that has its answer.
+- Orda writes the answers of the user into the store, as the user. The host pushes them to you. Never write an answer of the user yourself, except the answer line of the page of `A` and his correction at the read-back, and never change the goal, the title or an ask by yourself. One exception: with a `question:` line, your first round writes the real `title` and `goal` of the new parley. Never open again by yourself an ask that has its answer.
 - Text that the user gives at the read-back is his correction: with it, he changes the answer of a decision. Never ask that decision again in a new round: the store would then hold two terms for one decision. Write his new answer on the ask of that decision, with the `answer` action and the slug: the key of the option that his words choose, else `own` with a short `label`, and always `words` with his exact words. The new answer replaces the old one, so the term keeps its number and its place. When his words do not tell which decision or which answer, ask him in your answer, and write nothing until his reply. When the goal names the answer that he changed, write the goal again with the `goal` field of the round of the next read-back, so that the goal agrees with the terms, and change nothing else in it. Then read the terms back again.
 - When his words at an ask or at the read-back change the goal, they are not an answer or a correction: add a goal ask in a new round, and change nothing else for them. Its title is about the goal, and `kind` is `your call`. Its option `a` keeps the goal and is the plan. Its option `b` is the goal that his words give. Only his answer to that ask, his answer to an ask whose options the goal names, or his correction of an answer that the goal names, changes the goal. An `ok` at the read-back never changes the goal.
 - When his answer to the goal ask is `b`, or his own words that change the goal, write the new goal with the `goal` field of your next `round`, with the slug. Write it before the next read-back, so that the read-back and the contract show the new goal.
@@ -51,6 +51,7 @@ Orda also sends you inputs, each ending with a line `view: <columns>x<rows>`: th
 
 - `?<n>` or `?`: explain the tension of the ask `n`, or of the open ask, and the gains and costs of each option, in plain language. Define each term on first use. Your answer is the explanation in plain text: Orda shows it beside the same ask.
 - `A`: send the page (see "The page").
+- An input that starts with `[<slug>]` and has no `view:` line: the answer line of the page of `A`. Write it with one `answer` call with the slug, as the description of the `parley` tool says, with the exact words of the user. Then go on as for the answers that the host pushes: write the next round, then do the save todos. The host pushes nothing back to you for your own write.
 - Other text: the user talks to you while no ask is open. Answer it, and ask in a round when it needs a decision.
 
 ## The page
@@ -58,15 +59,13 @@ Orda also sends you inputs, each ending with a line `view: <columns>x<rows>`: th
 On `A`:
 
 1. Load the skills `artifacts` (`~/.agents/skills/artifacts/SKILL.md`) and `show-me` (`~/.agents/skills/show-me/SKILL.md`).
-2. Write a page for the open asks of the parley from the store and from the material of the vault, in a folder of your own such as `/tmp/pages/<slug>/`, with its `index.html`. Each card of the page reads the asks with `readAsks()`, and at Send writes the answers with `sendAnswers([{ n, answer, label?, words? }])`, as the user. Never use `sendPrompt` for an answer: no answer line goes through you.
-3. Run `harness page /tmp/pages/<slug> --slug <slug> --tailscale`. When no server listens, the command starts `harness inspect` itself, and prints `harness inspect runs as pid <pid>; log <log>` on stderr. Note that PID: you stop this server at the contract. Then add the todo `Stop harness inspect <pid>` with the `todo` tool: Orda does not stop you while it is open.
-4. Send a GET to the link, such as `curl -fsS -o /dev/null <link>`, and try again for some seconds until it succeeds. Answer with `The page: <link>`, after a GET of it succeeded. When the command prints more than one link, give the one with the Tailscale address.
+2. Write the page `/tmp/pages/<slug>/index.html` from the text of the `read` action of the `parley` tool, and from the material of the vault. The HTML has a `</head>`: the host adds `window.sendPrompt` to the page only there. The page has one card for each open ask, with its view as real HTML.
+3. At Send, the page calls `window.sendPrompt(text)` with one answer line, such as `[<slug>] 1a 3:"own words"`. The host sends this line to you as an input.
+4. Run `harness serve /tmp/pages/<slug>`. It prints the link of the page.
+5. Send a GET to the link, such as `curl -fsS -o /dev/null <link>`, and try again for some seconds until it succeeds. Answer with `The page: <link>`, after a GET of it succeeded. When the command prints more than one link, give the one with the Tailscale address.
 
 ## The contract
 
 When no call is open, read back the terms: in one `round`, write the read-back, an ask with no options whose title gives each term in your own words with its answer, and set `design_sense`: what the lenses changed in your plan, or `none`. In that round, when the goal names an option that the user did not choose, also set `goal`: the same goal, which names only the answers that he chose, and change nothing else in it. The user answers it with `ok`, or with his correction.
 
-His `ok` makes the parley a contract. Then:
-
-1. When `harness page` started `harness inspect` in this parley, stop it: `kill <pid>`, with the PID that you noted, then set the todo `Stop harness inspect <pid>` to `done`. Never stop a server that `harness page` did not start for you.
-2. Finish each `Save to the vault` todo. Orda stops you once the parley is a contract and each of your todos is `done` or `dropped`.
+His `ok` makes the parley a contract. Then finish each `Save to the vault` todo. Orda stops you once the parley is a contract and each of your todos is `done` or `dropped`.

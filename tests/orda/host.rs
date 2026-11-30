@@ -41,7 +41,7 @@ fn a_request_sends_hello_then_the_request_and_gives_the_typed_reply() {
     assert_eq!(
         host.requests(),
         [
-            json!({ "type": "hello", "version": 44, "external": true }),
+            json!({ "type": "hello", "version": 47, "external": true }),
             json!({ "type": "watch", "handle": "7f3a9c01" }),
         ]
     );
@@ -92,7 +92,7 @@ fn a_host_of_another_version_serves_the_requests_and_keeps_its_number() {
         assert_eq!(
             host.requests(),
             [
-                json!({ "type": "hello", "version": 44, "external": true }),
+                json!({ "type": "hello", "version": 47, "external": true }),
                 json!({ "type": "watch-tree" }),
             ]
         );

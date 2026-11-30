@@ -475,7 +475,7 @@ fn an_open_todo_of_the_envoy_that_is_not_a_save_holds_its_stop_at_the_contract()
     let todos = |state: &str| {
         json!([
             { "id": 1, "text": "Save to the vault: ask 1", "state": "done" },
-            { "id": 2, "text": "Stop harness inspect 4242", "state": state }
+            { "id": 2, "text": "Check the page of the parley", "state": state }
         ])
     };
     let mut model = envoy_model(todos("open"));

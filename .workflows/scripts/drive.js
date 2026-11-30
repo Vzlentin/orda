@@ -49,8 +49,6 @@ class Stop extends Error {
 const HOST = "qa"
 /** The checkouts that the drive can take. */
 const CHECKOUTS = ["harness", "workflows", "projects"]
-/** The port of the inspect server of the drive. */
-const INSPECT_PORT = 7599
 const MODEL = { "*": { model: "claude-pool/claude-sonnet-5-5", thinking: "medium" } }
 // The commit of the checkout of the start, which gives this script and the tester prompt.
 const SCRIPT = await sh(["git", "rev-parse", "--short", "HEAD"])
@@ -307,8 +305,6 @@ async function start(inputs) {
 					`export MEMORY_DIR=${q(`${repo}/.optmem`)}`,
 					`export EDITOR=${q(`${S}/bin/drive-editor`)}`,
 					`export VAULT=${q(vault)}`,
-					// The inspect server of the drive, apart from the one of the user on the default port 7501.
-					`export HARNESS_INSPECT_PORT=${INSPECT_PORT}`,
 					"unset HC_TERMINAL_ID HARNESS_HOST ORDA_HARNESS ORDA_WORKFLOWS ORDA_PROJECTS",
 					"",
 				].join("\n"),

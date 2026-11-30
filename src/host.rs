@@ -25,7 +25,7 @@ pub mod store;
 
 /// The version of the protocol that Orda was written for. Orda sends it in `hello`, and goes on with a host of another
 /// version.
-pub const VERSION: u64 = 44;
+pub const VERSION: u64 = 47;
 
 /// The version of the protocol of the projects entry that Orda was written for. Orda sends a request to the store only
 /// to a host whose `hello` gives this version for the entry `projects`.

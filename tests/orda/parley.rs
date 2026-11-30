@@ -503,7 +503,7 @@ fn explain_and_artifact_go_to_the_envoy_with_the_room_of_the_view() {
 }
 
 /// The link of the page of the parley, as the answer of `A`.
-const LINK: &str = "The page: http://100.64.0.1:8484/parley/levels-and-shades";
+const LINK: &str = "The page: http://100.64.0.1:8484/c0ffee02/levels-and-shades/";
 
 /// An assistant entry `id` with the text `text`, as the host gives it.
 fn answer(id: u64, text: &str) -> Value {
@@ -925,7 +925,7 @@ fn answers_of_the_page_of_a_move_the_view_to_the_next_ask_then_the_read_back() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox, KeyCode::Enter);
 
-    // `A` gives the page; its cards write the answers to the store as the user, with the caller `page`.
+    // `A` gives the page; its answer line goes to the envoy, which writes the answers to the store with the author `hosted`.
     press(&mut app, KeyCode::Char('A'));
     host.requests_of("input", &mut app, 1);
     host.push_watch("c0ffee02", &said(49, LINK));
@@ -1159,7 +1159,7 @@ fn an_idle_state_with_no_new_answer_after_a_send_keeps_the_view_busy() {
     let took = model.heard(ParleyState::Idle, &[asked_answer(), page]);
     assert_eq!(
         took.and_then(|took| took.link).as_deref(),
-        Some("http://100.64.0.1:8484/parley/levels-and-shades")
+        Some("http://100.64.0.1:8484/c0ffee02/levels-and-shades/")
     );
     assert_eq!(sent(&model), None);
 }

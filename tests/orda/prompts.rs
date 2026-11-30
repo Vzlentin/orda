@@ -116,45 +116,46 @@ fn the_envoy_prompt_writes_the_title_and_the_goal_of_a_new_parley_in_its_first_r
 }
 
 #[test]
-fn the_envoy_prompt_serves_the_page_and_loads_its_link_before_it_answers() {
+fn the_envoy_prompt_writes_the_page_serves_it_and_loads_its_link_before_it_answers() {
     let page = section("envoy.md", "The page");
 
-    let serve = page.find("harness inspect").unwrap();
+    let head = page.find("`</head>`").unwrap();
+    let send = page
+        .find("`window.sendPrompt(text)` with one answer line")
+        .unwrap();
+    let serve = page.find("harness serve /tmp/pages/<slug>").unwrap();
     let load = page.find("GET").unwrap();
     let answer = page.find("Answer with `The page: <link>`").unwrap();
-    assert!(page.contains("When no server listens, the command starts `harness inspect` itself"));
-    assert!(page.contains("harness inspect runs as pid <pid>"));
-    assert!(serve < load && load < answer);
-}
-
-#[test]
-fn the_envoy_prompt_has_the_page_write_the_answers_of_the_user() {
-    let page = section("envoy.md", "The page");
-
-    let write = page.find("harness page").unwrap();
-    let read = page.find("readAsks()").unwrap();
-    let send = page.find("sendAnswers(").unwrap();
-    let answer = page.find("Answer with `The page: <link>`").unwrap();
-    assert!(read < send && send < write && write < answer, "{page}");
-    assert!(page.contains("no answer line goes through you"), "{page}");
+    assert!(
+        head < send && send < serve && serve < load && load < answer,
+        "{page}"
+    );
 
     let rules = section("envoy.md", "Rules");
     assert!(
-        rules.contains(
-            "Orda, or the page of `A`, writes the answers of the user into the store, as the user."
-        ),
+        rules.contains("Orda writes the answers of the user into the store, as the user."),
         "{rules}"
     );
 }
 
 #[test]
-fn the_envoy_prompt_stops_the_server_that_it_started_at_the_contract() {
-    let contract = section("envoy.md", "The contract");
+fn the_envoy_prompt_writes_the_answer_line_of_the_page_with_one_answer_call() {
+    let answers = section("envoy.md", "The answers");
 
-    assert!(contract.contains("When `harness page` started `harness inspect`"));
-    assert!(contract.contains("kill <pid>"));
-    assert!(contract.contains("Never stop a server that `harness page` did not start for you."));
-    assert!(contract.contains("set `design_sense`"));
+    let line = answers
+        .find("An input that starts with `[<slug>]` and has no `view:` line")
+        .unwrap();
+    let write = answers
+        .find("Write it with one `answer` call with the slug")
+        .unwrap();
+    let next = answers
+        .find("write the next round, then do the save todos")
+        .unwrap();
+    assert!(line < write && write < next, "{answers}");
+    assert!(
+        answers.contains("with the exact words of the user"),
+        "{answers}"
+    );
 }
 
 #[test]
@@ -162,7 +163,7 @@ fn the_envoy_prompt_keeps_the_goal_and_the_title_and_never_writes_an_answer_of_t
     let rules = section("envoy.md", "Rules");
 
     assert!(rules.contains(
-        "Never write an answer of the user yourself, except his correction at the read-back"
+        "Never write an answer of the user yourself, except the answer line of the page of `A` and his correction at the read-back"
     ));
     assert!(rules.contains(
         "Only his answer to that ask, his answer to an ask whose options the goal names, or his correction of an answer that the goal names, changes the goal."
@@ -208,30 +209,20 @@ fn the_envoy_prompt_writes_the_new_goal_after_the_answer_to_the_goal_ask() {
 }
 
 #[test]
-fn the_envoy_prompt_holds_its_stop_with_a_todo_while_its_server_runs() {
+fn the_envoy_prompt_finishes_its_save_todos_at_the_contract() {
     let rules = section("envoy.md", "Rules");
     assert!(!rules.contains("needs no todo of its own"), "{rules}");
 
-    let page = section("envoy.md", "The page");
-    let start = page.find("harness inspect runs as pid <pid>").unwrap();
-    let todo = page
-        .find("add the todo `Stop harness inspect <pid>`")
-        .unwrap();
-    assert!(start < todo, "{page}");
-
     let contract = section("envoy.md", "The contract");
-    let kill = contract.find("kill <pid>").unwrap();
-    let done = contract
-        .find("set the todo `Stop harness inspect <pid>` to `done`")
-        .unwrap();
-    let saves = contract
-        .find("Finish each `Save to the vault` todo")
-        .unwrap();
-    assert!(kill < done && done < saves, "{contract}");
+    assert!(
+        contract.contains("finish each `Save to the vault` todo"),
+        "{contract}"
+    );
     assert!(
         contract.contains("each of your todos is `done` or `dropped`"),
         "{contract}"
     );
+    assert!(contract.contains("set `design_sense`"), "{contract}");
 }
 
 #[test]

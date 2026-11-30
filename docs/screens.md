@@ -633,8 +633,8 @@ parley  Decide the levels and s…  3 of 4
                                         
   answer to A                           
   The page:                             
-  http://100.64.0.1:8484/parley/levels-a
-  nd-shades                             
+  http://100.64.0.1:8484/c0ffee02/levels
+  -and-shades/                          
                                         
   a  5 levels, one shade each, as the   
      workflows nest today        my plan
@@ -656,7 +656,7 @@ a b c answer · ? explain · A artifact ·
    How many levels get a shade in the map?                                                          
                                                                                                     
    answer to A                                                                                      
-   The page: http://100.64.0.1:8484/parley/levels-and-shades                                        
+   The page: http://100.64.0.1:8484/c0ffee02/levels-and-shades/                                     
                                                                                                     
    a  5 levels, one shade each, as the workflows nest today                                 my plan 
    b  3 levels: your chain, a workflow, an agent                                                    
@@ -676,7 +676,7 @@ a b c answer · ? explain · A artifact ·
    How many levels get a shade in the map?                                                                                                                      
                                                                                                                                                                 
    answer to A                                                                                                                                                  
-   The page: http://100.64.0.1:8484/parley/levels-and-shades                                                                                                    
+   The page: http://100.64.0.1:8484/c0ffee02/levels-and-shades/                                                                                                 
                                                                                                                                                                 
    a  5 levels, one shade each, as the workflows nest today                                                                                             my plan 
    b  3 levels: your chain, a workflow, an agent                                                                                                                
@@ -2888,7 +2888,7 @@ enter open · n new · tab library
 ```text
 Orda  orda  main             1 needs you
                                         
-? host    protocol: Orda 44, host 30    
+? host    protocol: Orda 47, host 30    
                                         
                                         
 n new · tab library                     
@@ -2899,7 +2899,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                      1 needs you 
                                                                                                     
- ?  host      protocol: Orda 44, host 30                                                            
+ ?  host      protocol: Orda 47, host 30                                                            
                                                                                                     
                                                                                                     
  n new · b board · K knowledge · tab library · q quit                                               
@@ -2910,7 +2910,7 @@ n new · tab library
 ```text
  Orda   orda  main                                                                                                                                  1 needs you 
                                                                                                                                                                 
- ?  host      protocol: Orda 44, host 30                                                                                                                        
+ ?  host      protocol: Orda 47, host 30                                                                                                                        
                                                                                                                                                                 
                                                                                                                                                                 
  n new · b board · K knowledge · tab library · q quit                                                                                                           
