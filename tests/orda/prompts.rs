@@ -357,3 +357,22 @@ fn the_envoy_prompt_names_an_ask_by_its_title_and_never_by_its_id() {
         "{answers}"
     );
 }
+
+#[test]
+fn the_khan_prompt_sends_the_user_to_the_ask_view_and_never_to_home() {
+    let questions = section("khan.md", "The questions of your runs");
+
+    assert!(!questions.contains("answers it there"), "{questions}");
+    assert!(
+        !questions.contains("on home, and the user answers"),
+        "{questions}"
+    );
+    assert!(
+        questions.contains("the user answers it in the ask view"),
+        "{questions}"
+    );
+    assert!(
+        questions.contains("Never tell the user to answer on home"),
+        "{questions}"
+    );
+}
