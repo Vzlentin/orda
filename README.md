@@ -22,6 +22,8 @@ Orda finds `harness`, `workflows` and `projects` on `PATH`. The environment vari
 
 ## Development
 
+Run `git config core.hooksPath .githooks` once in each clone. The pre-commit hook formats the staged Rust files.
+
 ```sh
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings
