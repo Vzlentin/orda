@@ -461,8 +461,11 @@ pub enum Place {
     Steps(Vec<String>),
     /// The ask of a waiting run, whose first line is not blank.
     Question(Ask),
-    /// A run that ended with a repository and that workflows did not sweep, with the judge score of its result, such as `judge 1.00`.
+    /// A run that ended with a repository and that workflows did not sweep, with the judge score of its result, such as
+    /// `judge 1.00`, when Orda does not know its work item as done.
     NotOnMain(Option<String>),
+    /// A run at `NotOnMain` whose work item Orda knows as done (see `Titles::done`), with the judge score of its result.
+    ItemDone(Option<String>),
     /// Its status: a running run with no step that runs and no steps from an earlier read while it runs, a waiting run
     /// with no question, or a run that another version saved.
     Status,

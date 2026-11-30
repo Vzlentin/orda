@@ -342,8 +342,19 @@ pub(super) fn ask_place(ask: &LoneAsk) -> &'static str {
     }
 }
 
-/// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main and
-/// for a run that starts, else the color of the mark of the line. An open parley that no envoy asks is at `no agent`,
+/// The place of a run that ended with `word`: `word` when `short`, else `<judge> · <word>`, or `<status> · <word>` when
+/// the run has no judge.
+fn ended(judge: &Option<String>, status: &str, word: &str, short: bool) -> String {
+    match judge {
+        _ if short => word.to_owned(),
+        Some(judge) => format!("{judge} · {word}"),
+        None => format!("{status} · {word}"),
+    }
+}
+
+/// Where `line` is, in its short form when `short`, and its color: the muted color for a run that is not on main, for a
+/// run whose work item is done and for a run that starts, else the color of the mark of the line. An open parley that
+/// no envoy asks is at `no agent`,
 /// and an ask with no parley at `khan` or `no agent`. A work item is at its stage, in both forms. An open
 /// rule and a line of the host are nowhere. A draft is `not sent`, and a sent message is at `sent <day> <month> <HH:MM>`, without `sent` in its short
 /// form.
@@ -356,14 +367,13 @@ fn place(line: HomeLine, short: bool, zone: Zone) -> Option<(String, Color)> {
             Place::Steps(steps) if short => (steps.last().cloned().unwrap_or_default(), mark),
             Place::Steps(steps) => (steps.join(" › "), mark),
             Place::Question(ask) => (ask.line().to_owned(), mark),
-            Place::NotOnMain(_) if short => ("not on main".to_owned(), MUTED),
             Place::NotOnMain(judge) => (
-                format!(
-                    "{} · not on main",
-                    judge.as_deref().unwrap_or(run.status.as_str())
-                ),
+                ended(judge, run.status.as_str(), "not on main", short),
                 MUTED,
             ),
+            Place::ItemDone(judge) => {
+                (ended(judge, run.status.as_str(), "item done", short), MUTED)
+            }
             Place::Status => (run.status.as_str().to_owned(), mark),
         },
         HomeLine::Store(StoreLine::Draft(_)) => ("not sent".to_owned(), mark),

@@ -67,7 +67,7 @@ pub struct Column<'a> {
 }
 
 /// Whether a label of `labels` names `item`, by its ID or by a parley that shapes it.
-fn serves_item(labels: &[Label], item: &StoreItem) -> bool {
+pub(super) fn serves_item(labels: &[Label], item: &StoreItem) -> bool {
     labels.iter().any(|label| match label {
         Label::Item(id) => *id == item.id,
         Label::Parley(slug) => item.shaped_by().any(|of| of == slug),

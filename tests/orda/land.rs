@@ -7,9 +7,12 @@ use orda::model::land::Landing;
 use orda::model::map::Move;
 use orda::model::{HarnessHost, HomeKey, HomeLine, Mode, Model, Place, Run, Runs, State};
 use ratatui::crossterm::event::KeyCode;
+use serde_json::json;
 
-use crate::contract::{BUILT_RUN, start_built};
-use crate::support::{NOW, Sandbox, press, screen, screen_of, select, status, wait_until};
+use crate::contract::{BUILT_RUN, push, start_built};
+use crate::support::{
+    NOW, Sandbox, check_screens, press, screen, screen_of, select, status, wait_until,
+};
 
 /// The number of reads of the runs that the fake `workflows` had.
 fn lists(sandbox: &Sandbox) -> usize {
@@ -106,6 +109,32 @@ fn l_on_every_other_line_of_home_does_nothing() {
     press(&mut app, KeyCode::Tab);
     press(&mut app, KeyCode::Char('L'));
     assert_eq!(app.model().mode(), Mode::Commands);
+}
+
+#[test]
+fn a_run_whose_work_item_is_done_is_at_item_done_and_l_lands_nothing() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = start_built(&sandbox);
+    push(
+        &host,
+        json!({ "items": [{
+            "id": 9, "title": "orda: agents, a todo and a view", "state": "done", "stage": "done",
+            "needsYou": false, "at": 1, "by": "cli", "edges": []
+        }] }),
+    );
+    wait_until(&mut app, "the run at item done", |model| {
+        model
+            .runs()
+            .iter()
+            .any(|run| run.id == BUILT_RUN && matches!(run.place, Place::ItemDone(_)))
+    });
+    select(&mut app, HomeKey::Run(BUILT_RUN.to_owned()));
+    check_screens(&app, "Home with a run of a done work item");
+
+    press(&mut app, KeyCode::Char('L'));
+    assert_eq!(app.model().mode(), Mode::Commands);
+    app.receive(Duration::from_millis(200));
+    assert!(!sandbox.home.join("land.args").exists());
 }
 
 #[test]

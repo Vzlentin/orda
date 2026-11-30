@@ -1,12 +1,14 @@
 //! The runs of the projects in the model: the runs of the last read of each project that a read ended, the runs that
 //! `R` started, until a read has them, and the title of a run from its labels: the title of the work item or of the
 //! parley that a label names, as the store of the selected project last gave it, else a label of text, else on home the
-//! title that workflows gives when it is not the name of the workflow.
+//! title that workflows gives when it is not the name of the workflow, and the place `item done` of a run of home whose
+//! work item the store gave as done.
 
 use std::collections::BTreeMap;
 
+use super::board::serves_item;
 use super::{Ended, Label, Model, Place, Run, Runs, State};
-use crate::project::Store;
+use crate::project::{ItemState, Store, StoreItem};
 
 /// The runs of each project whose first read ended, by project name: the runs of its last read that succeeded, or none
 /// after a first read that failed. A project with no runs here has its first read running.
@@ -41,19 +43,20 @@ impl Kept {
     }
 }
 
-/// The last titles that the watched store of the selected project gave: of its work items, open or done, by ID, and of
-/// its parleys, in any status, by slug. They stay while the store is not watched, and go on a project change.
+/// The last work items that the watched store of the selected project gave, open or done, with their state, by ID, and
+/// the last titles of its parleys, in any status, by slug. They stay while the store is not watched, and go on a
+/// project change.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Titles {
-    items: BTreeMap<u64, String>,
+    items: BTreeMap<u64, StoreItem>,
     parleys: BTreeMap<String, String>,
 }
 
 impl Titles {
-    /// Takes the titles of the work items of `store`, open or done, by ID, and of its parleys, in any status, by slug.
+    /// Takes the work items of `store`, open or done, by ID, and the titles of its parleys, in any status, by slug.
     pub(super) fn learn(&mut self, store: &Store) {
         for item in store.items.iter().chain(&store.done) {
-            self.items.insert(item.id, item.title.clone());
+            self.items.insert(item.id, item.clone());
         }
         for parley in &store.parleys {
             self.parleys
@@ -64,7 +67,7 @@ impl Titles {
     /// The title of the work item or of the parley that `label` names, when these titles have it.
     fn named(&self, label: &Label) -> Option<&String> {
         match label {
-            Label::Item(id) => self.items.get(id),
+            Label::Item(id) => self.items.get(id).map(|item| &item.title),
             Label::Parley(slug) => self.parleys.get(slug),
             Label::Text(_) => None,
         }
@@ -84,6 +87,18 @@ impl Titles {
             })
             .map_or(title, String::as_str)
             .to_owned()
+    }
+
+    /// Whether `labels` name a done work item: one or more work items that they name, by ID or by a parley that shapes
+    /// it, are done, and none that they name is open.
+    fn done(&self, labels: &[Label]) -> bool {
+        let states: Vec<ItemState> = self
+            .items
+            .values()
+            .filter(|item| serves_item(labels, item))
+            .map(|item| item.state)
+            .collect();
+        states.contains(&ItemState::Done) && !states.contains(&ItemState::Open)
     }
 }
 
@@ -113,7 +128,7 @@ impl Model {
         self.kept.runs(&self.selected_host().name)
     }
 
-    /// The runs of home, in their order, with the titles of their labels.
+    /// The runs of home, in their order, with the titles of their labels, and at `ItemDone` when their work item is done.
     pub fn runs(&self) -> &[Run] {
         &self.titled.home
     }
@@ -133,7 +148,8 @@ impl Model {
 
     /// Gives the kept runs of the selected project the titles of their labels, from the last titles that the watched
     /// store gave (see `Titles`). A run of home that no label gives a title has no title when workflows gives it the name
-    /// of its workflow, as it does for a run with no text argument.
+    /// of its workflow, as it does for a run with no text argument. A run of home at `NotOnMain` whose labels name a done
+    /// work item of these items goes to `ItemDone`.
     pub(super) fn retitle(&mut self) {
         let mut runs = self.listed().clone();
         for run in &mut runs.home {
@@ -143,6 +159,11 @@ impl Model {
                 &run.title
             };
             run.title = self.titles.of(&run.labels, title);
+            if let Place::NotOnMain(judge) = &run.place
+                && self.titles.done(&run.labels)
+            {
+                run.place = Place::ItemDone(judge.clone());
+            }
         }
         for run in &mut runs.ended {
             run.title = self.titles.of(&run.labels, &run.title);

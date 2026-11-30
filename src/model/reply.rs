@@ -131,7 +131,9 @@ impl Model {
             Answers::Run(run) => {
                 let prompt = match &run.place {
                     Place::Question(ask) => ask.line(),
-                    Place::Steps(_) | Place::NotOnMain(_) | Place::Status => ANSWER,
+                    Place::Steps(_) | Place::NotOnMain(_) | Place::ItemDone(_) | Place::Status => {
+                        ANSWER
+                    }
                 };
                 let to = To::Answer(Recipient::Run(run.id.clone()));
                 Draft::new(to, prompt, String::new())

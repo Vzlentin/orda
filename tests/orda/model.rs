@@ -653,17 +653,34 @@ fn the_log_of_a_step_reads_again_after_its_reply_came_while_a_call_showed() {
     assert_eq!(model.reread_log(), Some(step));
 }
 
-/// The model on the project `orda` with the recorded store of `stages`, a watched tree with no agent, and a read of the
-/// runs with no run. Its open work items are 1 in the inbox, 2 ready and waiting for you, 3 shaping and 4 building.
-fn staged_model() -> Model {
+/// The recorded store of `stages` with the open items `done` moved to the done items, in the state `done`. With no
+/// item, it is the recorded store with no change.
+fn staged_store(done: &[u64]) -> Store {
     let line: serde_json::Value = serde_json::from_str(
         &std::fs::read_to_string(fixture("stages/watch-project.jsonl")).unwrap(),
     )
     .unwrap();
+    let mut store: Store = serde_json::from_value(line["value"].clone()).unwrap();
+    let (gone, open): (Vec<StoreItem>, Vec<StoreItem>) = store
+        .items
+        .into_iter()
+        .partition(|item| done.contains(&item.id));
+    store.items = open;
+    store.done = gone
+        .into_iter()
+        .map(|item| StoreItem {
+            state: ItemState::Done,
+            ..item
+        })
+        .collect();
+    store
+}
+
+/// The model on the project `orda` with the recorded store of `stages`, a watched tree with no agent, and a read of the
+/// runs with no run. Its open work items are 1 in the inbox, 2 ready and waiting for you, 3 shaping and 4 building.
+fn staged_model() -> Model {
     let mut model = model();
-    model.set_store(Link::Watched(Served::Store(
-        serde_json::from_value(line["value"].clone()).unwrap(),
-    )));
+    model.set_store(Link::Watched(Served::Store(staged_store(&[]))));
     model.set_host(Host::Watched(Watch {
         agents: Vec::new(),
         children: Vec::new(),
@@ -725,6 +742,81 @@ fn an_inbox_card_whose_run_waits_to_land_shows_not_on_main() {
         model_screen(&model, 40, 14)[3],
         "   1  Show the items in Or…  not on main"
     );
+}
+
+/// The places of the runs of home of `model`, by run ID.
+fn places(model: &Model) -> Vec<(String, Place)> {
+    model
+        .runs()
+        .iter()
+        .map(|run| (run.id.clone(), run.place.clone()))
+        .collect()
+}
+
+#[test]
+fn a_run_at_not_on_main_whose_work_item_is_done_is_at_item_done_and_has_no_land() {
+    let mut model = staged_model();
+    let landing = |id: &str, labels: Vec<Label>| Run {
+        status: status(State::Done),
+        place: Place::NotOnMain(None),
+        labels,
+        branch: Some(format!("ship/{id}")),
+        ..run(id)
+    };
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: vec![
+                landing("5", vec![Label::Item(1)]),
+                landing("6", vec![Label::Item(99)]),
+                landing("7", Vec::new()),
+                landing("8", vec![Label::Parley("export-the-board".to_owned())]),
+            ],
+            ended: Vec::new(),
+        }),
+    );
+    let not_on_main = |id: &str| (id.to_owned(), Place::NotOnMain(None));
+    let item_done = |id: &str| (id.to_owned(), Place::ItemDone(None));
+    assert_eq!(
+        places(&model),
+        [
+            not_on_main("5"),
+            not_on_main("6"),
+            not_on_main("7"),
+            not_on_main("8")
+        ]
+    );
+
+    // Item 1 is done, and item 2, which the contract `export-the-board` shapes, is done.
+    model.set_store(Link::Watched(Served::Store(staged_store(&[1, 2]))));
+    assert_eq!(
+        places(&model),
+        [
+            item_done("5"),
+            not_on_main("6"),
+            not_on_main("7"),
+            item_done("8")
+        ]
+    );
+    while !matches!(
+        model.home().get(model.home_cursor()),
+        Some(HomeLine::Run(run)) if run.id == "5"
+    ) {
+        model.move_cursor(Move::Down);
+    }
+    assert_eq!(model.landable(), None);
+
+    // A later store with no done item, as after a new watch, keeps what Orda knows.
+    let mut later = staged_store(&[1, 2]);
+    later.done.clear();
+    model.set_store(Link::Watched(Served::Store(later)));
+    assert_eq!(places(&model)[0], item_done("5"));
+    assert_eq!(places(&model)[3], item_done("8"));
+
+    // Item 1 open again puts its run back at not on main.
+    model.set_store(Link::Watched(Served::Store(staged_store(&[2]))));
+    assert_eq!(places(&model)[0], not_on_main("5"));
+    assert_eq!(places(&model)[3], item_done("8"));
 }
 
 /// The slots of the cards of the board of `staged_model`, with the runs of home `home`, as their words.

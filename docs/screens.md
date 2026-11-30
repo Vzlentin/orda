@@ -3561,6 +3561,42 @@ enter open · L land · tab library
  enter open · L land · n new · b board · K knowledge · o in Pi · tab library · q quit                                                                           
 ```
 
+## Home with a run of a done work item (40 columns)
+
+```text
+Orda  orda  main               2 at work
+                                        
+◉ ship    Add a name option to he…  plan
+◉ ship    Decide the levels…   implement
+✓ ship    orda: agents, a to…  item done
+                                        
+enter open · n new · tab library        
+```
+
+## Home with a run of a done work item (100 columns)
+
+```text
+ Orda   orda  main                                                                        2 at work 
+                                                                                                    
+ ◉  ship      Add a name option to hello.py                                               plan  42m 
+ ◉  ship      Decide the levels and shades                                           implement  42m 
+ ✓  ship      orda: agents, a todo and a view                           judge 1.00 · item done  42m 
+                                                                                                    
+ enter open · n new · b board · K knowledge · o in Pi · tab library · q quit                        
+```
+
+## Home with a run of a done work item (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                                    2 at work 
+                                                                                                                                                                
+ ◉  ship      Add a name option to hello.py                                                                                                           plan  42m 
+ ◉  ship      Decide the levels and shades                                                                                                       implement  42m 
+ ✓  ship      orda: agents, a todo and a view                                                                                       judge 1.00 · item done  42m 
+                                                                                                                                                                
+ enter open · n new · b board · K knowledge · o in Pi · tab library · q quit                                                                                    
+```
+
 ## Home with a land to confirm (40 columns)
 
 ```text

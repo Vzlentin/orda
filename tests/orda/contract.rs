@@ -57,7 +57,7 @@ fn contract_store() -> Store {
 }
 
 /// Sends the event of the store with the lists of `value`, and the other lists empty.
-fn push(host: &FakeHost, value: Value) {
+pub fn push(host: &FakeHost, value: Value) {
     host.push(
         "watch-project",
         &json!({ "event": store_event(value) }).to_string(),
