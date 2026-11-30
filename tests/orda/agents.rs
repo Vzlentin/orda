@@ -12,7 +12,7 @@ use orda::model::{
     Agent, AgentPlace, AgentState, ChildNode, HarnessHost, HomeLine, Host as HostState, Label,
     Mark, Mode, Model, Place, Role, Watch,
 };
-use orda::project::{Request, Served, Store};
+use orda::project::{ItemEnd, Request, Served, Store};
 use orda::watch::Link;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Color;
@@ -562,6 +562,42 @@ fn x_on_an_envoy_line_asks_to_drop_its_parley_once_the_store_has_it_and_y_gives_
         assert_eq!(model.confirm(yes), yes.then_some(drop));
         assert_eq!(model.mode(), Mode::Commands);
     }
+}
+
+#[test]
+fn x_on_an_envoy_line_whose_parley_shapes_an_open_item_asks_to_drop_both_and_y_gives_both_drops() {
+    let mut model = envoy_model(saves("open"));
+    let mut store = parley_store("open", &["open"], None);
+    store.items.push(
+        serde_json::from_value(json!({
+            "id": 8, "title": "Decide the levels and shades", "state": "open", "stage": "shaping",
+            "needsYou": false, "at": 1,
+            "edges": [{ "from": "parley:levels-and-shades", "kind": "shapes", "to": "item:8", "at": 1, "by": "cli" }]
+        }))
+        .unwrap(),
+    );
+    model.set_store(Link::Watched(Served::Store(store)));
+
+    assert_eq!(model.store_key(StoreKey::Drop), None);
+    assert_eq!(
+        model
+            .confirming()
+            .map(|c| c.question().to_string())
+            .as_deref(),
+        Some("drop Decide the levels and shades and its item? y/n")
+    );
+    assert_eq!(
+        model.confirm(true),
+        Some(Submit::Requests(vec![
+            Request::DropParley {
+                slug: "levels-and-shades".to_owned(),
+            },
+            Request::Item {
+                id: 8,
+                state: ItemEnd::Dropped,
+            },
+        ]))
+    );
 }
 
 #[test]

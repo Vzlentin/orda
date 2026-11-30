@@ -549,6 +549,7 @@ impl App {
             }
             Some(Submit::Open(open)) => self.read(Some(open)),
             Some(Submit::Request(request)) => self.change(Some(request)),
+            Some(Submit::Requests(requests)) => self.change(requests),
             Some(Submit::Vault(name)) => {
                 let host = self.model.selected_host().name.clone();
                 match vault::listing(&self.env, &host) {
@@ -565,13 +566,15 @@ impl App {
         }
     }
 
-    /// Sends `request`, when there is one, to the store of the selected project on the thread of the queue.
-    fn change(&self, request: Option<Request>) {
-        if let Some(request) = request {
-            let host = self.model.selected_host().name.clone();
-            self.queue
-                .run(move |env, sender| project::send(env, host, request, sender));
+    /// Sends `requests`, when there are any, in order to the store of the selected project on one job of the queue.
+    fn change(&self, requests: impl IntoIterator<Item = Request>) {
+        let requests: Vec<Request> = requests.into_iter().collect();
+        if requests.is_empty() {
+            return;
         }
+        let host = self.model.selected_host().name.clone();
+        self.queue
+            .run(move |env, sender| project::send_each(env, host, requests, sender));
     }
 
     /// Sends `reply`, when there is one, on the thread of the queue.

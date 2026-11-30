@@ -1,7 +1,8 @@
 //! The parleys of the store: each open parley and each contract of the store of the project, with its numbered asks,
 //! where it is, and its terms; the work item that a parley shapes; the envoy nodes, each with the parley that it
 //! serves; the open parleys that no live envoy asks, and what
-//! `enter` on a parley of home opens, and the slug and title of the parley that `x` drops on home. The agents of home, khan and the envoys
+//! `enter` on a parley of home opens, and the slug and title of the parley that `x` drops on home, with the work item
+//! that it drops too. The agents of home, khan and the envoys
 //! with the title and the place of their parley, and the line of one by its node ID. The envoys that Orda stops: at
 //! once when their parley is done, and on a contract once their todos are done or dropped. Also the build again of
 //! all that comes from the watches of the tree and of the store together.
@@ -11,11 +12,13 @@ use super::parley::{ParleyView, Subject};
 use super::{Agent, AgentPlace, ChildNode, HomeLine, Label, Model, Open, Role, View};
 use crate::project::{ParleyStatus, Store, StoreAsk, StoreItem};
 
-/// The drop of an open parley of home: the slug that the host ends, and the title that the confirm shows.
+/// The drop of an open parley of home: the slug that the host ends, the title that the confirm shows, and the ID of
+/// the open work item that the host drops after the parley, when no other parley shapes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Dropping {
     pub slug: String,
     pub title: String,
+    pub item: Option<u64>,
 }
 
 /// An open parley or a contract of the store: its slug, its title, its goal, whether it is a contract, and its asks
@@ -219,7 +222,8 @@ impl Model {
     }
 
     /// The drop that `x` asks for on the line of the cursor of home: the open parley of a line with no agent, or the
-    /// parley of an envoy once the store has it. None on another line and in another view.
+    /// parley of an envoy once the store has it, with the open work item that the parley shapes when no other parley
+    /// of the store shapes it. None on another line and in another view.
     pub fn droppable(&self) -> Option<Dropping> {
         if !matches!(self.view, View::Home) {
             return None;
@@ -232,9 +236,18 @@ impl Model {
             _ => None,
         }
         .filter(|parley| !parley.contract)?;
+        let item = self
+            .shaped(&parley.slug)
+            .filter(|item| {
+                !item
+                    .shaped_by()
+                    .any(|of| of != parley.slug && self.parley(of).is_some())
+            })
+            .map(|item| item.id);
         Some(Dropping {
             slug: parley.slug.clone(),
             title: parley.title.clone(),
+            item,
         })
     }
 

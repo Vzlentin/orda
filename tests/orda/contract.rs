@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use crate::preview::{CONTRACT_ITEM, pick, start_args, start_with as start_preview};
 use crate::support::{
     Host as FakeHost, NOW, Sandbox, fake_projects, fixture, fixtures_from, press, presses, screen,
-    screen_of, select, status, store_event, wait_until,
+    screen_of, select, status, store_event, until, wait_until,
 };
 
 /// The app on the project `orda`, with a host whose store has the parleys of the fixtures of `contract`: the contracts
@@ -176,6 +176,113 @@ fn x_then_y_on_an_open_parley_of_home_sends_one_drop_and_another_key_cancels_it(
     );
 }
 
+/// Sends the event of the store with the work item 21 in `state`, which the parleys `slugs` shape, and waits until the
+/// store has it. A done item comes open first, so that its leave of the open items shows that the event came.
+fn push_item(host: &FakeHost, app: &mut App, state: &str, slugs: &[&str]) {
+    let edges: Vec<Value> = slugs
+        .iter()
+        .map(|slug| {
+            json!({ "from": format!("parley:{slug}"), "kind": "shapes", "to": "item:21", "at": 1, "by": "cli" })
+        })
+        .collect();
+    let item = |state: &str, stage: &str| {
+        json!({ "items": [{
+            "id": 21, "title": "Fix the map", "state": state, "edges": edges, "at": 1, "stage": stage,
+            "needsYou": false
+        }] })
+    };
+    push(host, item("open", "shaping"));
+    wait_until(app, "the work item", |model| {
+        model.store_items().iter().any(|item| item.id == 21)
+    });
+    if state != "open" {
+        push(host, item(state, state));
+        wait_until(app, "the end of the work item", |model| {
+            model.store_items().iter().all(|item| item.id != 21)
+        });
+    }
+}
+
+/// The drops of parleys and the sets of work items that `host` got, in order.
+fn drops(host: &FakeHost) -> Vec<Value> {
+    host.requests()
+        .into_iter()
+        .filter(|request| {
+            request["type"] == "parley" || (request["type"] == "item" && request["action"] == "set")
+        })
+        .collect()
+}
+
+#[test]
+fn x_then_y_on_a_parley_that_alone_shapes_an_open_item_drops_the_parley_then_the_item() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = start(&sandbox);
+    push_item(&host, &mut app, "open", &["fix-the-map", "gone"]);
+    select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
+
+    press(&mut app, KeyCode::Char('x'));
+    assert_eq!(key_line(&app), "drop Fix the map and its item? y/n");
+    assert_eq!(
+        screen_of(&app, 30, 10)[9].trim_end(),
+        "drop Fix th… and its item? y/n"
+    );
+    press(&mut app, KeyCode::Char('n'));
+    app.receive(Duration::from_millis(100));
+    assert_eq!(drops(&host), Vec::<Value>::new());
+
+    select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
+    presses(&mut app, &[KeyCode::Char('x'), KeyCode::Char('y')]);
+    until_drops(&host, &mut app, 2);
+    app.receive(Duration::from_millis(100));
+    assert_eq!(
+        drops(&host),
+        [
+            json!({ "type": "parley", "action": "end", "caller": "orda", "slug": "fix-the-map", "status": "dropped" }),
+            json!({ "type": "item", "action": "set", "caller": "orda", "id": 21, "state": "dropped" }),
+        ]
+    );
+}
+
+/// Waits until `host` got `count` drops.
+fn until_drops(host: &FakeHost, app: &mut App, count: usize) {
+    until(
+        || {
+            if drops(host).len() >= count {
+                return Some(());
+            }
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || format!("no {count} drops: {:?}", drops(host)),
+    );
+}
+
+#[test]
+fn x_on_a_parley_whose_item_another_parley_shapes_or_is_done_drops_only_the_parley() {
+    for (state, slugs) in [
+        ("open", &["fix-the-map", "levels-and-shades"][..]),
+        ("done", &["fix-the-map"][..]),
+    ] {
+        let sandbox = Sandbox::new();
+        let (host, mut app) = start(&sandbox);
+        push_item(&host, &mut app, state, slugs);
+        select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
+
+        press(&mut app, KeyCode::Char('x'));
+        assert_eq!(key_line(&app), "drop Fix the map? y/n", "{state}");
+        press(&mut app, KeyCode::Char('y'));
+        until_drops(&host, &mut app, 1);
+        app.receive(Duration::from_millis(100));
+        assert_eq!(
+            drops(&host),
+            [
+                json!({ "type": "parley", "action": "end", "caller": "orda", "slug": "fix-the-map", "status": "dropped" })
+            ],
+            "{state}"
+        );
+    }
+}
+
 #[test]
 fn a_drop_that_the_host_refuses_shows_its_error_on_the_key_line() {
     let sandbox = Sandbox::new();
@@ -186,12 +293,19 @@ fn a_drop_that_the_host_refuses_shows_its_error_on_the_key_line() {
         format!("{}\n", json!({ "ok": false, "error": refusal })),
     )
     .unwrap();
-    let (_host, mut app) = start_on(&sandbox, &fixtures, "contract");
+    let (host, mut app) = start_on(&sandbox, &fixtures, "contract");
+    push_item(&host, &mut app, "open", &["fix-the-map"]);
     select(&mut app, HomeKey::Parley("fix-the-map".to_owned()));
 
     presses(&mut app, &[KeyCode::Char('x'), KeyCode::Char('y')]);
     wait_until(&mut app, "the refusal", |model| model.note().is_some());
     assert_eq!(key_line(&app), refusal);
+    app.receive(Duration::from_millis(100));
+    assert!(
+        host.requests()
+            .iter()
+            .all(|request| request["type"] != "item" || request["action"] != "set")
+    );
 }
 
 #[test]

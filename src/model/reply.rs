@@ -98,13 +98,15 @@ impl Draft {
 
 /// What `enter` on the draft line or `y` on a confirm gives: an answer to send, the answer of the user to an ask of the
 /// store for the envoy `to`, what to open, such as the write of the model of a role or the land of a run, a change
-/// of the store, or the note of the vault of a link of the parley view, by its name.
+/// of the store, or the note of the vault of a link of the parley view, by its name. `Requests` go in order on one job
+/// of the queue, and each one goes only after the one before it succeeded.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Submit {
     Reply(Reply),
     Answer { to: Recipient, answer: AskAnswer },
     Open(Open),
     Request(Request),
+    Requests(Vec<Request>),
     Vault(String),
 }
 

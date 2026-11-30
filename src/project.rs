@@ -771,13 +771,14 @@ pub struct LoggedMessage {
 /// Sends `request` to the host of `project`, and waits for its reply. An error goes to `sender` as a failed note. A
 /// started thread goes to `sender` as an `AddedThread`, so that it opens, and another success sends nothing: the event
 /// of the watch brings the change. The changes of messages each go, also after one fails, then their errors go as one
-/// failed note, with ` · ` between them, and their thread as a `LoggedMessage`, so that it reads again.
+/// failed note, with ` · ` between them, and their thread as a `LoggedMessage`, so that it reads again. It gives true
+/// when the host took the request.
 pub fn send<M: From<Noted> + From<AddedThread> + From<LoggedMessage>>(
     env: &Env,
     project: String,
     request: Request,
     sender: &Sender<M>,
-) {
+) -> bool {
     let error = match request {
         Request::Mark(id, mark) => host::store::mark(env, &project, id, mark).err(),
         Request::Rule(change) => host::store::rule(env, &project, &change).err(),
@@ -790,7 +791,7 @@ pub fn send<M: From<Noted> + From<AddedThread> + From<LoggedMessage>>(
                 Ok(thread) => {
                     // The send fails only when the app ended, and then no one waits for the result.
                     let _ = sender.send(M::from(AddedThread { project, thread }));
-                    return;
+                    return true;
                 }
                 Err(error) => Some(error),
             }
@@ -810,16 +811,35 @@ pub fn send<M: From<Noted> + From<AddedThread> + From<LoggedMessage>>(
                 }));
             }
             let _ = sender.send(M::from(LoggedMessage { project, thread }));
-            return;
+            return errors.is_empty();
         }
     };
 
-    if let Some(error) = error {
-        // The send fails only when the app ended, and then no one waits for the result.
-        let _ = sender.send(M::from(Noted {
-            project,
-            note: Note::Failed(error.to_string()),
-        }));
+    match error {
+        Some(error) => {
+            // The send fails only when the app ended, and then no one waits for the result.
+            let _ = sender.send(M::from(Noted {
+                project,
+                note: Note::Failed(error.to_string()),
+            }));
+            false
+        }
+        None => true,
+    }
+}
+
+/// Sends `requests` in order to the host of `project`, as `send` does, and stops after the first that the host
+/// refuses.
+pub fn send_each<M: From<Noted> + From<AddedThread> + From<LoggedMessage>>(
+    env: &Env,
+    project: String,
+    requests: Vec<Request>,
+    sender: &Sender<M>,
+) {
+    for request in requests {
+        if !send(env, project.clone(), request, sender) {
+            break;
+        }
     }
 }
 

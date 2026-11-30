@@ -46,8 +46,9 @@ pub enum Confirming {
 
 impl Confirming {
     /// The question of the key line: `done <title>? y/n` or `drop <title>? y/n` for a work item, `stop <name>? y/n` for
-    /// an agent, `land <branch> on main? y/n` for a run, `drop <title>? y/n` for a parley, `delete <name>? y/n` for a
-    /// rule. Its parts keep the free text apart from the fixed words around it.
+    /// an agent, `land <branch> on main? y/n` for a run, `drop <title>? y/n` for a parley, `drop <title> and its
+    /// item? y/n` for a parley with its work item, or `delete <name>? y/n` for a rule. Its parts keep the free text
+    /// apart from the fixed words around it.
     pub fn question(&self) -> Question<'_> {
         let (before, text, after) = match self {
             Confirming::Item { title, state, .. } => {
@@ -59,7 +60,13 @@ impl Confirming {
             }
             Confirming::Stop(stopping) => ("stop ", stopping.name.as_str(), "? y/n"),
             Confirming::Land(landing) => ("land ", landing.branch.as_str(), " on main? y/n"),
-            Confirming::Drop(dropping) => ("drop ", dropping.title.as_str(), "? y/n"),
+            Confirming::Drop(dropping) => {
+                let after = match dropping.item {
+                    Some(_) => " and its item? y/n",
+                    None => "? y/n",
+                };
+                ("drop ", dropping.title.as_str(), after)
+            }
             Confirming::Delete { name, .. } => ("delete ", name.as_str(), "? y/n"),
         };
         Question {
@@ -70,15 +77,25 @@ impl Confirming {
     }
 
     /// What `y` gives: the request of the end of the work item, of the stop, of the drop of the parley or of the
-    /// delete, or the land of the run to open.
+    /// delete, the drop of the parley then of its work item, or the land of the run to open.
     pub fn answer(self) -> Submit {
         match self {
             Confirming::Item { id, state, .. } => Submit::Request(Request::Item { id, state }),
             Confirming::Stop(stopping) => Submit::Request(Request::Stop(stopping.target)),
             Confirming::Land(landing) => Submit::Open(Open::Land(landing.id)),
-            Confirming::Drop(dropping) => Submit::Request(Request::DropParley {
-                slug: dropping.slug,
-            }),
+            Confirming::Drop(Dropping { slug, item, .. }) => {
+                let drop = Request::DropParley { slug };
+                match item {
+                    Some(id) => Submit::Requests(vec![
+                        drop,
+                        Request::Item {
+                            id,
+                            state: ItemEnd::Dropped,
+                        },
+                    ]),
+                    None => Submit::Request(drop),
+                }
+            }
             Confirming::Delete { id, .. } => {
                 Submit::Request(Request::Rule(RuleChange::Delete { id }))
             }
