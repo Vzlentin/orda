@@ -1148,6 +1148,42 @@ enter open · x drop · tab library
  enter open · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit                                                                
 ```
 
+## Home with a new ask above the cursor (40 columns)
+
+```text
+Orda  orda  main   2 needs you · ↑ 1 new
+                                        
+? parley  Decide the levels and…  3 of 4
+? ask     Ship item 2 before the…   khan
+◉ khan    orda: agents…  campaign · ite…
+                                        
+enter open · n new · tab library        
+```
+
+## Home with a new ask above the cursor (100 columns)
+
+```text
+ Orda   orda  main                                2 needs you · ↑ 1 new · 1 at work · 2 live agents 
+                                                                                                    
+ ?  parley    Decide the levels and shades                                     question 3 of 4      
+ ?  ask       Ship item 2 before the review of item 1 ends?                               khan  30m 
+ ◉  khan      orda: agents, a todo and a view                           campaign · item 2 of 2   1h 
+                                                                                                    
+ enter open · n new · b board · K knowledge · o in Pi · tab library · q quit                        
+```
+
+## Home with a new ask above the cursor (160 columns)
+
+```text
+ Orda   orda  main                                                                                            2 needs you · ↑ 1 new · 1 at work · 2 live agents 
+                                                                                                                                                                
+ ?  parley    Decide the levels and shades                                                                                                 question 3 of 4      
+ ?  ask       Ship item 2 before the review of item 1 ends?                                                                                           khan  30m 
+ ◉  khan      orda: agents, a todo and a view                                                                                       campaign · item 2 of 2   1h 
+                                                                                                                                                                
+ enter open · n new · b board · K knowledge · o in Pi · tab library · q quit                                                                                    
+```
+
 ## Home with a parley to drop (40 columns)
 
 ```text

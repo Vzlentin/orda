@@ -6,6 +6,7 @@ use orda::host::VERSION;
 use orda::model::agent::{Above, Leaf, Pick};
 use orda::model::ask::Ask;
 use orda::model::board::Slot;
+use orda::model::home::News;
 use orda::model::log::LogRead;
 use orda::model::map::{self, Move, Phase, Session, Source, Tree};
 use orda::model::read::Read;
@@ -782,4 +783,106 @@ fn a_run_that_serves_the_parley_that_shapes_an_item_puts_it_not_on_main() {
             (4, None)
         ]
     );
+}
+
+/// The store of `home` with the open asks `ids` with no parley.
+fn store_with_asks(ids: &[u64]) -> Link<Served> {
+    let asks = ids
+        .iter()
+        .map(|id| {
+            serde_json::from_value(serde_json::json!({
+                "id": id,
+                "title": format!("Ask {id}?"),
+                "asker": "31",
+                "state": "open",
+                "at": 1,
+                "by": "orda",
+            }))
+            .unwrap()
+        })
+        .collect();
+
+    Link::Watched(Served::Store(Store {
+        asks,
+        ..Store::default()
+    }))
+}
+
+#[test]
+fn the_asks_of_the_first_store_give_no_notice() {
+    let mut model = model();
+    model.read(
+        "orda",
+        Ok(Runs {
+            home: vec![run("2"), run("1")],
+            ended: Vec::new(),
+        }),
+    );
+    model.set_host(Host::Watched(Watch {
+        agents: Vec::new(),
+        children: Vec::new(),
+        version: VERSION,
+        live: 0,
+    }));
+    model.move_cursor(Move::Down);
+    model.set_store(store_with_asks(&[5]));
+
+    assert_eq!(model.news(), News::default());
+}
+
+#[test]
+fn a_new_ask_above_the_cursor_of_home_counts_until_the_cursor_reaches_it() {
+    let mut model = home();
+    model.move_cursor(Move::Down);
+    let cursor = model.home()[model.home_cursor()].key();
+    assert_eq!(cursor, HomeKey::Run("1".to_owned()));
+
+    model.set_store(store_with_asks(&[5]));
+    assert_eq!(model.news(), News { above: 1, below: 0 });
+    assert_eq!(model.home()[model.home_cursor()].key(), cursor);
+
+    model.set_store(store_with_asks(&[5, 6]));
+    assert_eq!(model.news(), News { above: 2, below: 0 });
+
+    model.move_cursor(Move::Up);
+    model.move_cursor(Move::Up);
+    assert_eq!(model.news(), News { above: 1, below: 0 });
+    model.move_cursor(Move::Up);
+    assert_eq!(model.news(), News::default());
+
+    // The notice stays gone when the cursor goes back down.
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Down);
+    model.move_cursor(Move::Down);
+    assert_eq!(model.news(), News::default());
+}
+
+#[test]
+fn a_new_ask_that_goes_before_the_cursor_reaches_it_clears_the_notice() {
+    let mut model = home();
+    model.move_cursor(Move::Down);
+    model.set_store(store_with_asks(&[5]));
+    assert_eq!(model.news(), News { above: 1, below: 0 });
+
+    model.set_store(store_with_asks(&[]));
+    assert_eq!(model.news(), News::default());
+
+    // An ask that comes back is new again.
+    model.set_store(store_with_asks(&[5]));
+    assert_eq!(model.news(), News { above: 1, below: 0 });
+}
+
+#[test]
+fn a_new_ask_below_the_cursor_of_home_counts_below() {
+    let mut model = home();
+    model.move_cursor(Move::Down);
+    model.set_store(store_with_asks(&[5]));
+    model.move_cursor(Move::Up);
+    model.move_cursor(Move::Up);
+    assert_eq!(model.home()[model.home_cursor()].key(), HomeKey::Ask(5));
+    assert_eq!(model.news(), News::default());
+
+    model.set_store(store_with_asks(&[5, 6]));
+    assert_eq!(model.home()[model.home_cursor()].key(), HomeKey::Ask(5));
+    assert_eq!(model.news(), News { above: 0, below: 1 });
 }

@@ -1,8 +1,9 @@
-//! The lines of home, their order, and since when each is, with the line of the start of the host, and the folder of
+//! The lines of home, their order, since when each is, and the new lines that need you, with the line of the start of the host, and the folder of
 //! the line with no host that `c` creates a host for.
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::mem;
 use std::path::{Path, PathBuf};
 
 use super::contract::Parley;
@@ -36,10 +37,11 @@ pub enum HomeLine<'a> {
 
 /// The vault of the selected project as home sees it: the error of the last Git step of the folder of the project,
 /// until a Git step succeeds, and the notes that break the structure of the vault and the description of each note,
-/// from its last check.
+/// from its last check, and whether a check of the project came.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Vault {
     git: Option<String>,
+    checked: bool,
     breaks: Vec<Break>,
     descriptions: BTreeMap<String, String>,
 }
@@ -383,14 +385,18 @@ impl Model {
         breaks: Vec<Break>,
         descriptions: BTreeMap<String, String>,
     ) -> bool {
-        if project != self.selected_host().name
-            || (self.vault.breaks == breaks && self.vault.descriptions == descriptions)
-        {
+        if project != self.selected_host().name {
             return false;
         }
-        self.keep_cursor();
-        self.vault.breaks = breaks;
-        self.vault.descriptions = descriptions;
+        let delivered = mem::replace(&mut self.vault.checked, true);
+        if self.vault.breaks == breaks && self.vault.descriptions == descriptions {
+            return false;
+        }
+
+        self.change_home(delivered, |model| {
+            model.vault.breaks = breaks;
+            model.vault.descriptions = descriptions;
+        });
 
         true
     }
@@ -495,6 +501,96 @@ impl Model {
             } else {
                 None
             };
+        }
+    }
+
+    /// Changes a source of the lines of home with `change`, with the cursor of home on its line, and gives the result of
+    /// `change`. The lines that need you that come onto home by the change join the new lines, while the cursor of home
+    /// has a line of its own and when the source `delivered` before: the lines of its first delivery are not new. The new
+    /// lines then keep only the lines of home but the line of the cursor.
+    pub(super) fn change_home<R>(
+        &mut self,
+        delivered: bool,
+        change: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let before: Option<Vec<HomeKey>> =
+            delivered.then(|| self.home().into_iter().map(HomeLine::key).collect());
+        self.keep_cursor();
+        let result = change(self);
+
+        let lines: Vec<(HomeKey, bool)> = self
+            .home()
+            .into_iter()
+            .map(|line| {
+                (
+                    line.key(),
+                    line.selectable() && line.mark() == Mark::NeedsYou,
+                )
+            })
+            .collect();
+        let own = self
+            .cursor
+            .as_ref()
+            .is_some_and(|cursor| lines.iter().any(|(key, _)| key == cursor));
+
+        if let Some(before) = before
+            && own
+        {
+            for (key, needs) in &lines {
+                if *needs
+                    && !before.contains(key)
+                    && self.cursor.as_ref() != Some(key)
+                    && !self.fresh.contains(key)
+                {
+                    self.fresh.push(key.clone());
+                }
+            }
+        }
+
+        let at = lines.get(self.home_cursor()).map(|(key, _)| key.clone());
+        self.fresh.retain(|fresh| {
+            Some(fresh) != at.as_ref() && lines.iter().any(|(key, _)| key == fresh)
+        });
+
+        result
+    }
+
+    /// The new lines of home that need you and that the cursor has not reached, above and below the cursor.
+    pub fn news(&self) -> News {
+        let lines = self.home();
+        let cursor = self.home_cursor();
+        let at: Vec<usize> = self
+            .fresh
+            .iter()
+            .filter_map(|fresh| lines.iter().position(|line| line.key() == *fresh))
+            .collect();
+
+        News {
+            above: at.iter().filter(|index| **index < cursor).count(),
+            below: at.iter().filter(|index| **index >= cursor).count(),
+        }
+    }
+}
+
+/// The counts of the new lines of home that need you, above and below the cursor of home.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct News {
+    pub above: usize,
+    pub below: usize,
+}
+
+impl News {
+    /// The count of the new lines, above and below the cursor.
+    pub fn total(self) -> usize {
+        self.above + self.below
+    }
+
+    /// Where the new lines are: `↑` above the cursor, `↓` below it, `↑↓` above and below it. With no new line, `↑`.
+    pub fn arrow(self) -> &'static str {
+        match (self.above > 0, self.below > 0) {
+            (true, true) => "↑↓",
+            (false, true) => "↓",
+            (true, false) | (false, false) => "↑",
         }
     }
 }

@@ -300,6 +300,43 @@ fn the_cursor_of_home_stays_on_its_line_when_a_line_comes_above_it() {
 }
 
 #[test]
+fn a_new_ask_above_the_cursor_of_home_shows_a_notice_until_the_cursor_reaches_it() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = home_with(&sandbox, &fixtures(&sandbox, false));
+    let at = |app: &App| app.model().home()[app.model().home_cursor()].key();
+    let khan = HomeKey::Agent(KHAN.to_owned());
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Down);
+    assert_eq!(at(&app), khan);
+
+    push_store(&host, json!({ "asks": [ask_five("dropped", json!({}))] }));
+    wait_until(&mut app, "no ask", |model| model.asks().is_empty());
+    push_store(&host, json!({ "asks": [ask_five("open", json!({}))] }));
+    wait_until(&mut app, "the ask again", |model| !model.asks().is_empty());
+
+    // The cursor stays on khan, and the top line counts the new ask above it.
+    assert_eq!(at(&app), khan);
+    for width in [40, 100, 160] {
+        let heading = format!("Home with a new ask above the cursor ({width} columns)");
+        let rows = screen(&heading);
+        assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
+    }
+    let mut terminal = terminal(100, 8);
+    draw(&mut terminal, &app);
+    let top = &crate::support::rows(&terminal)[0];
+    let column = top[..top.find("↑ 1 new").unwrap()].chars().count() as u16;
+    assert_eq!(
+        terminal.backend().buffer()[(column, 0)].fg,
+        Color::Rgb(0xb3, 0xa9, 0x50)
+    );
+
+    // The notice goes when the cursor reaches the ask.
+    press(&mut app, KeyCode::Up);
+    assert_eq!(at(&app), HomeKey::Ask(ASK));
+    assert!(!screen_of(&app, 100, 8)[0].contains("new"));
+}
+
+#[test]
 fn enter_on_the_ask_opens_its_view_with_khan_and_watches_khan() {
     let sandbox = Sandbox::new();
     let (host, mut app) = open(&sandbox, KeyCode::Enter);

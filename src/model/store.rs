@@ -138,12 +138,14 @@ impl Model {
     /// Takes the state of the watch of the store, with the cursor of home on its line, learns the titles of a watched
     /// store (see `Titles`), and gives the envoys to stop, as `derive` says.
     pub fn set_store(&mut self, store: Link<Served>) -> Vec<String> {
-        self.keep_cursor();
-        if let Some(Served::Store(watched)) = store.watched() {
-            self.titles.learn(watched);
-        }
-        self.store = store;
-        self.derive()
+        let delivered = matches!(self.store, Link::Watched(Served::Store(_)));
+        self.change_home(delivered, |model| {
+            if let Some(Served::Store(watched)) = store.watched() {
+                model.titles.learn(watched);
+            }
+            model.store = store;
+            model.derive()
+        })
     }
 
     /// The open rules, in the order of the store, which is ID order.

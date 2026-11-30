@@ -186,26 +186,25 @@ impl Model {
         if project != self.selected_host().name {
             return false;
         }
-        self.keep_cursor();
-
-        match runs {
+        let delivered = !self.reading();
+        self.change_home(delivered, |model| match runs {
             Ok(mut runs) => {
                 for run in &mut runs.home {
-                    if let Some(place) = self.last_steps(run) {
+                    if let Some(place) = model.last_steps(run) {
                         run.place = place;
                     }
                 }
-                self.kept.keep(project, runs);
-                self.retitle();
-                self.end_starts();
-                self.error = None;
+                model.kept.keep(project, runs);
+                model.retitle();
+                model.end_starts();
+                model.error = None;
             }
             Err(error) => {
-                self.kept.failed(project);
-                self.retitle();
-                self.error = Some(error);
+                model.kept.failed(project);
+                model.retitle();
+                model.error = Some(error);
             }
-        }
+        });
 
         true
     }

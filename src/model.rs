@@ -661,6 +661,8 @@ pub struct Model {
     view: View,
     /// The line of the cursor of home, until it moves.
     cursor: Option<HomeKey>,
+    /// The new lines of home that need you, which the cursor of home has not reached.
+    fresh: Vec<HomeKey>,
     note: Option<Note>,
     draft: Option<Draft>,
     /// What the start that runs spawns, until it ends.
@@ -711,6 +713,7 @@ impl Model {
             vault: Vault::default(),
             view: View::Home,
             cursor: None,
+            fresh: Vec::new(),
             note: None,
             draft: None,
             starting: None,
@@ -875,6 +878,7 @@ impl Model {
             View::Board(_) => self.move_board(to),
             View::Home => {
                 if let Some(key) = self.home_step(to) {
+                    self.fresh.retain(|fresh| *fresh != key);
                     self.cursor = Some(key);
                 }
             }
@@ -1037,6 +1041,7 @@ impl Model {
         self.forget_titles();
         self.derive();
         self.vault = Vault::default();
+        self.fresh.clear();
         self.draft = None;
         self.close_parley();
         self.close_agent();
@@ -1052,8 +1057,9 @@ impl Model {
     /// Takes the state of the watch of the tree, with the cursor of home on its line, and gives the envoys to stop, as
     /// `derive` says.
     pub fn set_host(&mut self, host: Host) -> Vec<String> {
-        self.keep_cursor();
-        self.host = host;
-        self.derive()
+        self.change_home(matches!(self.host, Link::Watched(_)), |model| {
+            model.host = host;
+            model.derive()
+        })
     }
 }

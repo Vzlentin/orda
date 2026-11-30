@@ -87,17 +87,16 @@ fn store_keys(line: StoreLine, short: bool) -> String {
     }
 }
 
-/// The counts of the top line: what needs you, then what is at work, then the live agents of the host, `1 live agent`
-/// or `<n> live agents` in the text color. A count of 0 is left out.
+/// The counts of the top line: what needs you, then the new lines that need you that the cursor of home has not
+/// reached, `↑ <n> new` in the color of what needs you, with `↓` when they are all below the cursor and `↑↓` when they
+/// are above and below it, then what is at work, then the live agents of the host, `1 live agent` or
+/// `<n> live agents` in the text color. A count of 0 is left out.
 pub fn counts(model: &Model) -> Vec<Span<'static>> {
     let lines = model.home();
-    let marks = [(Mark::NeedsYou, "needs you"), (Mark::AtWork, "at work")]
-        .into_iter()
-        .map(|(mark, words)| {
-            let count = lines.iter().filter(|line| line.mark() == mark).count();
-            (count, words, color(mark))
-        });
-
+    let count = |mark| lines.iter().filter(|line| line.mark() == mark).count();
+    let news = model.news();
+    let needs = count(Mark::NeedsYou);
+    let work = count(Mark::AtWork);
     let live = model.live();
     let agents = if live == 1 {
         "live agent"
@@ -105,11 +104,20 @@ pub fn counts(model: &Model) -> Vec<Span<'static>> {
         "live agents"
     };
 
-    marks
-        .chain([(live, agents, TEXT)])
-        .filter(|(count, ..)| *count > 0)
-        .map(|(count, words, color)| Span::styled(format!("{count} {words}"), color))
-        .collect()
+    [
+        (needs, format!("{needs} needs you"), color(Mark::NeedsYou)),
+        (
+            news.total(),
+            format!("{} {} new", news.arrow(), news.total()),
+            color(Mark::NeedsYou),
+        ),
+        (work, format!("{work} at work"), color(Mark::AtWork)),
+        (live, format!("{live} {agents}"), TEXT),
+    ]
+    .into_iter()
+    .filter(|(count, ..)| *count > 0)
+    .map(|(_, text, color)| Span::styled(text, color))
+    .collect()
 }
 
 /// Draws one line for each line of home of `model` in `area`, from the line that keeps the cursor in view. The line of
