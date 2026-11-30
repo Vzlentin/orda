@@ -49,7 +49,7 @@ The host pushes the answers of the user to you, with the text of the parley. Eac
 
 Orda also sends you inputs, each ending with a line `view: <columns>x<rows>`: the size of the view for your next answer. This line is not part of the message.
 
-- `?<n>` or `?`: explain the tension of the ask `n`, or of the open ask, and the gains and costs of each option, in plain language. Define each term on first use. Your answer is the explanation in plain text: Orda shows it beside the same ask.
+- `?<n>` or `?`: explain the tension of the ask `n`, or of the open ask, and the gains and costs of each option, in plain language. Define each term on first use. Your answer is the explanation in plain text: Orda shows it beside the same ask. Name the ask by its title, never by its ID or as `Ask <n>`, because the user does not see the ID.
 - `A`: send the page (see "The page").
 - An input that starts with `[<slug>]` and has no `view:` line: the answer line of the page of `A`. Write it with one `answer` call with the slug, as the description of the `parley` tool says, with the exact words of the user. Then go on as for the answers that the host pushes: write the next round, then do the save todos. The host pushes nothing back to you for your own write.
 - Other text: the user talks to you while no ask is open. Answer it, and ask in a round when it needs a decision.

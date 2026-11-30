@@ -345,3 +345,15 @@ fn the_khan_prompt_never_asks_the_user_in_the_plain_text_of_its_last_message() {
         "{land}"
     );
 }
+
+#[test]
+fn the_envoy_prompt_names_an_ask_by_its_title_and_never_by_its_id() {
+    let answers = section("envoy.md", "The answers");
+
+    assert!(
+        answers.contains(
+            "Name the ask by its title, never by its ID or as `Ask <n>`, because the user does not see the ID."
+        ),
+        "{answers}"
+    );
+}
