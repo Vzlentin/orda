@@ -232,9 +232,10 @@ def handle(request, term):
             return render(term.screen, args[0])
     if verb == "resize":
         cols, rows = args
-        set_size(term.fd, cols, rows)
+        # The screen takes the new size before SIGWINCH, so that pump feeds the redraw to it.
         with term.lock:
             term.screen.resize(rows, cols)
+            set_size(term.fd, cols, rows)
         return "ok\n"
     if verb == "wait":
         return wait_for(term, *args)

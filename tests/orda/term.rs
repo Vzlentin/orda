@@ -320,3 +320,55 @@ fn a_deadline_request_moves_the_deadline_of_the_server() {
     server.ends();
     gone(pid);
 }
+
+/// A program that redraws its whole screen at each SIGWINCH, and keeps writing in between.
+const REDRAW: &str = r#"import os, signal
+
+def redraw(*_):
+    cols = os.get_terminal_size(1).columns
+    write(("\033[2J\033[H" + "x" * cols + "\r\nEND " + str(cols)).encode())
+
+def write(data):
+    while data:
+        data = data[os.write(1, data):]
+
+signal.signal(signal.SIGWINCH, redraw)
+redraw()
+flood = ("\0337\033[10;1H" + "z" * 30 + "\0338").encode() * 100
+while True:
+    signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGWINCH])
+    write(flood)
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGWINCH])
+"#;
+
+#[test]
+fn a_resize_gives_the_screen_of_the_new_size() {
+    let sandbox = Sandbox::new();
+    let program = sandbox.temp.join("redraw.py");
+    fs::write(&program, REDRAW).unwrap();
+    let server = Server::start(
+        &sandbox,
+        "r",
+        "120",
+        &format!("exec uv run --quiet '{}'", program.display()),
+    );
+    let socket = server.socket.clone();
+
+    // A redraw at the new size that reaches a screen of the old size fails some rounds, not each one.
+    for round in 1..=40 {
+        assert_eq!(raw_answer(&socket, "resize 50 10"), "ok\n");
+        assert_eq!(
+            raw_answer(&socket, "wait 5 END 50"),
+            "seen\n",
+            "round {round}"
+        );
+        assert_eq!(raw_answer(&socket, "resize 100 10"), "ok\n");
+        let seen = raw_answer(&socket, "wait 5 END 100");
+        let screen = raw_answer(&socket, "screen plain");
+        let lines: Vec<&str> = screen.lines().collect();
+        assert!(
+            seen == "seen\n" && lines[0] == "x".repeat(100) && lines[1] == "END 100",
+            "round {round}: {seen}{screen}"
+        );
+    }
+}
