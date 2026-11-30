@@ -101,6 +101,75 @@ enter start · d done · x drop · esc home
  enter start · d done · x drop · n new · esc home · q quit                                                                                                      
 ```
 
+## Board with a long title to confirm (40 columns)
+
+```text
+Orda  orda  main         board · 9 items
+                                        
+inbox 3                                 
+  11  Add the todo verbs to a script    
+  14  Archive librlm and pi-rlm         
+  15  Show the age of an item on the bo…
+                                        
+shaping 1                               
+? 12  Decide the levels and shades      
+                                        
+ready 1                                 
+  13  Give workflows the item verbs     
+                                        
+building 2                              
+   9  orda: agents, a todo and a…   khan
+  10  Fix the flaky lock test of…   ship
+                                        
+done 2                                  
+   8  Move the harness toolcha…  9e03423
+   7  Propose the rule of the land queue
+                                        
+done Show the age of an item on th…? y/n
+```
+
+## Board with a long title to confirm (100 columns)
+
+```text
+ Orda   orda  main                                                                  board · 9 items 
+                                                                                                    
+ inbox 3             shaping 1           ready 1             building 2          done 2             
+                                                                                                    
+   11                ? 12                  13                  9           khan    8        9e03423 
+ Add the todo verbs  Decide the levels   Give workflows the  orda: agents, a     Move the harness   
+ to a script         and shades          item verbs          todo and a view     toolchain to Vite+ 
+                                                                                                    
+   14                                                          10          ship    7                
+ Archive librlm and                                          Fix the flaky lock  Propose the rule   
+ pi-rlm                                                      test of harness     of the land queue  
+                                                                                                    
+   15                                                                                               
+ Show the age of an                                                                                 
+ item on the board                                                                                  
+                                                                                                    
+ done Show the age of an item on the board? y/n                                                     
+```
+
+## Board with a long title to confirm (160 columns)
+
+```text
+ Orda   orda  main                                                                                                                              board · 9 items 
+                                                                                                                                                                
+ inbox 3                         shaping 1                       ready 1                         building 2                      done 2                         
+                                                                                                                                                                
+   11                            ? 12                              13                              9                       khan    8                    9e03423 
+ Add the todo verbs to a script  Decide the levels and shades    Give workflows the item verbs   orda: agents, a todo and a      Move the harness toolchain to  
+                                                                                                 view                            Vite+                          
+   14                                                                                                                                                           
+ Archive librlm and pi-rlm                                                                         10                      ship    7                            
+                                                                                                 Fix the flaky lock test of      Propose the rule of the land   
+   15                                                                                            harness                         queue                          
+ Show the age of an item on the                                                                                                                                 
+ board                                                                                                                                                          
+                                                                                                                                                                
+ done Show the age of an item on the board? y/n                                                                                                                 
+```
+
 ## Library (100 columns)
 
 ```text

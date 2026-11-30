@@ -364,6 +364,7 @@ fn d_deletes_a_rule_only_after_y() {
         press(&mut app, KeyCode::Char('d'));
         assert_eq!(app.model().mode(), Mode::Confirm);
         assert_eq!(key_line(&app), "delete go-for-shared? y/n");
+        assert_eq!(screen_of(&app, 20, 10)[9], "delete go-for-…? y/n");
 
         press(&mut app, cancel);
         assert_eq!(app.model().mode(), Mode::Rules, "{cancel:?}");

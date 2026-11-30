@@ -38,6 +38,8 @@ fn l_on_a_run_at_not_on_main_asks_and_lands_its_branch_in_the_background_only_af
         let rows = screen(&heading);
         assert_eq!(screen_of(&app, width, rows.len() as u16), rows, "{heading}");
     }
+    // The branch is cut, and ` on main? y/n` stays whole.
+    assert_eq!(screen_of(&app, 25, 10)[9], "land ship/o… on main? y/n");
 
     press(&mut app, KeyCode::Char('n'));
     assert_eq!(app.model().mode(), Mode::Commands);

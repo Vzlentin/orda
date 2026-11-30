@@ -30,7 +30,7 @@ use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::model::agent::Note;
-use crate::model::confirm::Confirming;
+use crate::model::confirm::Question;
 use crate::model::knowledge::StoreView;
 use crate::model::parley::ViewSize;
 use crate::model::reply::Draft;
@@ -146,7 +146,9 @@ pub fn draw(frame: &mut Frame, model: &Model) {
             ),
         },
     };
-    let keys = model.confirming().map_or(keys, Confirming::question);
+    let keys = model.confirming().map_or(keys, |confirming| {
+        ask(confirming.question(), usize::from(width))
+    });
     let right = right_part(top.width(), parts, usize::from(width));
 
     frame.render_widget(top, Rect::new(x, area.y, width, 1));
@@ -416,6 +418,24 @@ fn wrapped(text: &str, width: usize, room: usize) -> Vec<String> {
             }
         })
         .collect()
+}
+
+/// The question of a confirm in at most `width` columns: whole when it fits, else its free text cut with `…` between
+/// the whole fixed words, else, when the fixed words alone do not fit, its end after `…`.
+fn ask(question: Question, width: usize) -> String {
+    let whole = question.to_string();
+    if whole.width() <= width {
+        return whole;
+    }
+
+    match width.checked_sub(question.before.width() + question.after.width()) {
+        Some(room) if room >= 1 => Question {
+            text: &cut(question.text, room, true),
+            ..question
+        }
+        .to_string(),
+        _ => tail(&whole, width),
+    }
 }
 
 /// `text` in at most `width` columns, as `tail_spans` cuts it.

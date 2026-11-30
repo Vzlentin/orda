@@ -154,6 +154,54 @@ fn d_or_x_then_y_sets_the_item_done_or_dropped_and_another_key_cancels() {
 }
 
 #[test]
+fn a_confirm_cuts_a_long_title_and_keeps_its_y_n_whole() {
+    let sandbox = Sandbox::new();
+    let (_host, mut app) = start(&sandbox);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
+    assert_eq!(card(app.model()), Some(15));
+
+    press(&mut app, KeyCode::Char('d'));
+    check_screens(&app, "Board with a long title to confirm");
+    press(&mut app, KeyCode::Char('n'));
+
+    press(&mut app, KeyCode::Char('x'));
+    assert_eq!(
+        screen_of(&app, 40, 10)[9],
+        "drop Show the age of an item on th…? y/n"
+    );
+    // When even the fixed words do not fit, the end of the question shows after `…`.
+    assert_eq!(screen_of(&app, 8, 10)[9], "…rd? y/n");
+}
+
+#[test]
+fn a_confirm_cuts_a_wide_title_before_a_wide_character_that_does_not_fit() {
+    let sandbox = Sandbox::new();
+    let fixtures = fixtures_from(&sandbox, "board");
+    let store = fixtures.join("watch-project.jsonl");
+    let lines = std::fs::read_to_string(&store).unwrap().replace(
+        "Show the age of an item on the board",
+        "看板に項目の年齢を表示する機能を追加",
+    );
+    std::fs::write(&store, lines).unwrap();
+    let (_host, mut app) = start_with(&sandbox, &fixtures);
+    presses(&mut app, &[KeyCode::Down, KeyCode::Down]);
+    assert_eq!(card(app.model()), Some(15));
+
+    // The room of the title is 30 columns: 14 wide characters and `…` take 29, and the 15th does not fit.
+    press(&mut app, KeyCode::Char('d'));
+    let mut terminal = terminal(40, 10);
+    draw(&mut terminal, &app);
+    let line: String = rows(&terminal)[9]
+        .chars()
+        .filter(|char| *char != ' ')
+        .collect();
+    assert_eq!(line, "done看板に項目の年齢を表示する機…?y/n");
+    // The question takes 39 columns, and the last column stays blank.
+    assert_eq!(terminal.backend().buffer()[(38, 9)].symbol(), "n");
+    assert_eq!(terminal.backend().buffer()[(39, 9)].symbol(), " ");
+}
+
+#[test]
 fn a_refusal_of_the_host_shows_on_the_key_line_until_the_next_key() {
     let sandbox = Sandbox::new();
     let fixtures = fixtures_from(&sandbox, "board");

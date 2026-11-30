@@ -171,6 +171,7 @@ fn the_map_of_an_agent_at_work_has_x_stop_and_its_confirm_screens() {
             "{heading}"
         );
     }
+    assert_eq!(model_screen(&model, 15, 10)[9], "stop impl…? y/n");
 
     assert_eq!(model.confirm(false), None);
     assert_eq!(model.mode(), Mode::Commands);

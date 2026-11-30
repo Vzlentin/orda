@@ -6,7 +6,6 @@ use orda::app::App;
 use orda::day::Zone;
 use orda::host::{Node, Tree, TreeEvent, VERSION, View};
 use orda::model::agent::Task;
-use orda::model::confirm::Confirming;
 use orda::model::reply::Submit;
 use orda::model::store::StoreKey;
 use orda::model::{
@@ -551,7 +550,10 @@ fn x_on_an_envoy_line_asks_to_drop_its_parley_once_the_store_has_it_and_y_gives_
         assert_eq!(model.store_key(StoreKey::Drop), None);
         assert_eq!(model.mode(), Mode::Confirm);
         assert_eq!(
-            model.confirming().map(Confirming::question).as_deref(),
+            model
+                .confirming()
+                .map(|c| c.question().to_string())
+                .as_deref(),
             Some("drop Decide the levels and shades? y/n")
         );
         let drop = Submit::Request(Request::DropParley {
@@ -571,6 +573,7 @@ fn home_shows_the_confirm_of_the_drop_of_the_parley_of_an_envoy() {
 
     press(&mut app, KeyCode::Char('x'));
     check_screens(&app, "Home with a parley to drop");
+    assert_eq!(screen_of(&app, 25, 10)[9], "drop Decide the lev…? y/n");
 }
 
 #[test]
