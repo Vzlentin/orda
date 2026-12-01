@@ -1,15 +1,17 @@
 // The fixture check: `node fixture-check.mjs <harness> <workflows> <projects>` takes three checkouts built with `npm ci`,
 // and fails when a recorded file of tests/fixtures does not match its schema in them, when a file is in no row of ROWS,
-// in more than one row, or named by a row but missing, or when a row has neither a schema nor a skip. A value matches a
-// schema when a branch of the schema checks it and its clean by that branch removes nothing, so that an unknown key also
-// fails.
+// in more than one row, or named by a row but missing, or when a row has neither a schema nor a skip. It also fails when
+// `VERSION` or `PROJECTS_VERSION` of src/host.rs is missing, or differs from `PROTOCOL_VERSION` of the harness checkout or
+// `PROJECTS_PROTOCOL_VERSION` of the projects checkout. A value matches a schema when a branch of the schema checks it and
+// its clean by that branch removes nothing, so that an unknown key also fails.
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join, relative, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 const [harness, workflows, projects] = process.argv.slice(2)
-const FIXTURES = join(dirname(dirname(fileURLToPath(import.meta.url))), "tests/fixtures")
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const FIXTURES = join(ROOT, "tests/fixtures")
 
 function load(path) {
 	return import(pathToFileURL(resolve(path)).href)
@@ -215,6 +217,16 @@ try {
 	]
 
 	const failures = []
+	const { PROJECTS_PROTOCOL_VERSION } = await load(join(projects, "dist/projects/index.js"))
+	const host = readFileSync(join(ROOT, "src/host.rs"), "utf8")
+	for (const [name, stack, source] of [
+		["VERSION", H.PROTOCOL_VERSION, "PROTOCOL_VERSION of harness"],
+		["PROJECTS_VERSION", PROJECTS_PROTOCOL_VERSION, "PROJECTS_PROTOCOL_VERSION of projects"],
+	]) {
+		const match = new RegExp(`^pub const ${name}: u64 = (\\d+);$`, "m").exec(host)
+		if (!match) failures.push(`src/host.rs has no pub const ${name}: u64`)
+		else if (Number(match[1]) !== stack) failures.push(`src/host.rs has ${name} ${match[1]}, not ${stack}, the ${source}`)
+	}
 	const found = walk(FIXTURES).sort()
 	for (const file of found) {
 		const rows = ROWS.filter((row) => row.files.includes(file))
