@@ -246,7 +246,7 @@ fn a_watch_reply_that_does_not_parse_shows_its_error_on_the_key_line_of_the_agen
     // The watch that failed is the last.
     let watched = watches(&host, KHAN);
     for _ in 0..10 {
-        host.push("watch-tree", &khan_event("busy"));
+        host.push("watch-tree", &khan_event("busy", "doing"));
         app.receive(Duration::from_millis(50));
     }
     assert_eq!(watches(&host, KHAN), watched);
@@ -595,12 +595,13 @@ fn reply_of_khan(fixtures: &Path, state: &str, text: &str) {
     write_khan_reply(fixtures, &reply);
 }
 
-/// The event of the tree that gives khan the state `state`, with its todos of the fixtures.
-fn khan_event(state: &str) -> String {
+/// The event of the tree that gives khan the state `state`, with its todos of the fixtures: todo 1 done, and todo 2 in
+/// the state `second`.
+fn khan_event(state: &str, second: &str) -> String {
     json!({ "event": { "nodes": [
         { "id": KHAN, "parent": "agent", "name": "khan", "kind": "agent", "labels": [], "state": state, "todos": [
             { "id": 1, "text": "campaign · item 1 of 2", "state": "done" },
-            { "id": 2, "text": "campaign · item 2 of 2", "state": "doing" }
+            { "id": 2, "text": "campaign · item 2 of 2", "state": second }
         ] }
     ] } })
     .to_string()
@@ -663,7 +664,7 @@ fn the_agent_view_shows_the_answer_that_comes_while_it_is_open() {
     push_until(
         &host,
         &mut app,
-        &khan_event("busy"),
+        &khan_event("busy", "doing"),
         "new answer",
         |model| {
             answer(model)
@@ -683,6 +684,50 @@ fn the_agent_view_shows_the_answer_that_comes_while_it_is_open() {
 }
 
 #[test]
+fn the_agent_view_of_khan_follows_its_todos_after_its_line_goes() {
+    let sandbox = Sandbox::new();
+    let (host, fixtures, mut app) = khan_view(&sandbox);
+    let marks = |model: &Model| match model.view() {
+        View::Agent(agent) => agent.todos.iter().map(|task| task.mark).collect(),
+        _ => Vec::new(),
+    };
+    assert_eq!(marks(app.model()), [Mark::EndedWell, Mark::AtWork]);
+
+    // Khan goes idle with both todos done: home has no line of it, and the watch of the view gives the todos.
+    let reply = khan_reply()
+        .replace(
+            r#"{"id":2,"text":"campaign · item 2 of 2","state":"doing"}"#,
+            r#"{"id":2,"text":"campaign · item 2 of 2","state":"done"}"#,
+        )
+        .replace(
+            r#""name":"khan","state":"busy""#,
+            r#""name":"khan","state":"idle""#,
+        );
+    write_khan_reply(&fixtures, &reply);
+    push_until(
+        &host,
+        &mut app,
+        &khan_event("idle", "done"),
+        "done todos",
+        |model| marks(model) == [Mark::EndedWell, Mark::EndedWell],
+    );
+
+    assert!(matches!(app.model().view(), View::Agent(_)));
+    let screen = screen_of(&app, 100, 15);
+    let todos = padded(
+        &[
+            " todos    ✓ 1 campaign · item 1 of 2",
+            "          ✓ 2 campaign · item 2 of 2",
+        ],
+        100,
+    );
+    assert!(
+        screen.windows(2).any(|rows| rows == todos),
+        "no done todos in {screen:#?}"
+    );
+}
+
+#[test]
 fn the_agent_view_of_a_khan_that_ends_reads_it_a_last_time_and_stays_open() {
     let sandbox = Sandbox::new();
     let (host, fixtures, mut app) = khan_view(&sandbox);
@@ -691,7 +736,7 @@ fn the_agent_view_of_a_khan_that_ends_reads_it_a_last_time_and_stays_open() {
     push_until(
         &host,
         &mut app,
-        &khan_event("ended"),
+        &khan_event("ended", "doing"),
         "last answer",
         |model| {
             answer(model)
@@ -708,7 +753,7 @@ fn the_agent_view_of_a_khan_that_ends_reads_it_a_last_time_and_stays_open() {
     // The read that saw the end is the last.
     let watched = watches(&host, KHAN);
     for _ in 0..10 {
-        host.push("watch-tree", &khan_event("ended"));
+        host.push("watch-tree", &khan_event("ended", "doing"));
         app.receive(Duration::from_millis(50));
     }
     assert_eq!(watches(&host, KHAN), watched);
@@ -729,7 +774,7 @@ fn a_new_answer_keeps_the_scroll_of_the_agent_view_and_follows_its_end_from_the_
     push_until(
         &host,
         &mut app,
-        &khan_event("busy"),
+        &khan_event("busy", "doing"),
         "answer of two lines",
         |model| answer(model) == Some(&Answer::Text("one\ntwo".to_owned())),
     );
@@ -748,7 +793,7 @@ fn a_new_answer_keeps_the_scroll_of_the_agent_view_and_follows_its_end_from_the_
     push_until(
         &host,
         &mut app,
-        &khan_event("busy"),
+        &khan_event("busy", "doing"),
         "answer of three lines",
         |model| answer(model) == Some(&Answer::Text("one\ntwo\nthree".to_owned())),
     );
@@ -769,7 +814,7 @@ fn the_agent_view_reads_again_after_the_host_closed_the_connection_of_its_watch(
     push_until(
         &host,
         &mut app,
-        &khan_event("busy"),
+        &khan_event("busy", "doing"),
         "watch of khan after a closed one",
         |_| watches(&host, KHAN) >= watched + 2,
     );
@@ -779,7 +824,7 @@ fn the_agent_view_reads_again_after_the_host_closed_the_connection_of_its_watch(
     push_until(
         &host,
         &mut app,
-        &khan_event("busy"),
+        &khan_event("busy", "doing"),
         "answer after the closed watches",
         |model| answer(model) == Some(&Answer::Text("The host is back.".to_owned())),
     );
@@ -811,7 +856,7 @@ fn a_read_with_no_answer_keeps_the_answer_of_the_agent_view() {
     push_until(
         &host,
         &mut app,
-        &khan_event("busy"),
+        &khan_event("busy", "doing"),
         "read with no answer",
         |model| matches!(model.view(), View::Agent(agent) if agent.model.contains("claude-opus-4-6")),
     );
@@ -841,7 +886,7 @@ fn the_agent_view_keeps_the_result_of_an_ask_when_the_host_has_another_answer() 
     push_until(
         &host,
         &mut app,
-        &khan_event("busy"),
+        &khan_event("busy", "doing"),
         "third read of the agent",
         |_| watches(&host, "769") >= 3,
     );

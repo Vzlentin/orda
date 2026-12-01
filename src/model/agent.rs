@@ -153,12 +153,12 @@ impl AgentView {
         }
     }
 
-    /// Takes what the host says of the agent: its model, its todos when the view has none, and its last answer when it
-    /// has one and the answer of the view is not the result of an ask.
+    /// Takes what the host says of the agent: its model, its todos (for khan always, for an agent of a map when the
+    /// view has none), and its last answer when it has one and the answer of the view is not the result of an ask.
     fn see(&mut self, seen: Seen) {
         self.model = seen.model;
 
-        if self.todos.is_empty() {
+        if matches!(self.target, Target::Handle(_)) || self.todos.is_empty() {
             self.todos = seen.todos;
         }
         if !self.asked && seen.answer.is_some() {
