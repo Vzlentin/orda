@@ -154,7 +154,6 @@ try {
 		{
 			files: [
 				"bin/harness",
-				"bin/hc",
 				"bin/osascript",
 				"bin/powershell.exe",
 				"bin/wslpath",

@@ -14,7 +14,7 @@
 
 ## Tests
 
-- No real model, no real harness host of the user, no real `hc` or `gh`, and no configuration or state of the user. Each test sets `HOME`, `XDG_STATE_HOME` and `XDG_CONFIG_HOME` to a temporary directory: in the process, an `Env` with temporary directories; in each child process, the same directories in its environment. A test does not change the environment of the test process.
+- No real model, no real harness host of the user, no real `gh`, and no configuration or state of the user. Each test sets `HOME`, `XDG_STATE_HOME` and `XDG_CONFIG_HOME` to a temporary directory: in the process, an `Env` with temporary directories; in each child process, the same directories in its environment. A test does not change the environment of the test process.
 - The Rust tests are one crate, `tests/orda/main.rs`, with one module for each area and the shared helpers in `tests/orda/support.rs`. Clippy refuses a helper that one crate of several does not use.
 - Every `cargo test` ends. A test that waits on a poll, a join or a child process has a deadline, and fails with a message when the deadline passes.
 - The watchdog of `Sandbox` (`tests/orda/support.rs`) ends the test process with exit 1 and the test name when a test that holds a sandbox runs longer than `TEST`. A slow test that is correct raises `TEST`, and does not drop its sandbox to escape it.
@@ -23,6 +23,5 @@
 - A test of the binary with no terminal only takes the exits before the terminal starts. When stdin is not a TTY, raw mode opens `/dev/tty`, and takes the terminal of the test run. A test of the binary in its terminal runs it in a pseudo-terminal, in a session of its own whose controlling terminal is that pseudo-terminal (`tests/orda/terminal.rs`).
 - No test opens the real browser: the `PATH` of each `Env` of a test, and of each child process, has the fake `open` and `xdg-open` of `tests/fixtures/browser` first (`support::safe_path`), or no such command.
 - Never run the tests under `git rebase -x` or in a Git hook. The `git` of `tests/fixtures/git`, first on `support::safe_path`, clears the `GIT_*` variables of the caller, but other children still get them.
-- Test `hc` with the fake `tests/fixtures/bin/hc`, first on the `PATH` of the `Env` (or of the child process), never on the `PATH` of the test process.
 - Fixtures go in `tests/fixtures/`. Record real output read-only, from the directory of the project `harness-stack`, with the `workflows` command (`list --json`, `show <run> --json`, `outline --json`). Never start, resume, stop or sweep a run, and never send `spawn`, `input` or a todo change to the real host. A reference worktree of harness or workflows (`../.worktrees/orda-ref/`) is read-only.
 - `node tools/fixture-check.mjs <harness> <workflows> <projects>` checks the fixtures against the schemas of checkouts built with `npm ci` at the commits of `tools/stack.json`. CI runs it. Each new fixture file needs a row in its table.

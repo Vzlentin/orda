@@ -65,8 +65,8 @@ pub fn launch<M: From<Noted> + Send + 'static>(
     });
 }
 
-/// Opens `pick` in Pi. In an hc terminal, it runs `harness attach --side`, which opens it in an hc terminal beside
-/// Orda, and gives no note. Outside hc, it gives the command that opens it.
+/// Opens `pick` in Pi. With a multiplexer, it runs `harness attach --side`, which opens it in a pane beside Orda, and
+/// gives no note. With no multiplexer, it gives the command that opens it.
 fn open(env: &Env, host: &HarnessHost, pick: &Pick) -> Result<Option<String>, String> {
     let target = match pick {
         Pick::Agent(target) => target.clone(),
@@ -78,8 +78,8 @@ fn open(env: &Env, host: &HarnessHost, pick: &Pick) -> Result<Option<String>, St
     };
     let mut words = attach(env, &host.name, &target);
 
-    if env.hc_terminal.is_none() {
-        return Ok(Some(format!("not in hc: run {}", words.join(" "))));
+    if !env.multiplexer {
+        return Ok(Some(format!("no multiplexer: run {}", words.join(" "))));
     }
 
     words.push("--side".to_owned());

@@ -8,7 +8,6 @@ pub mod day;
 pub mod edit;
 pub mod env;
 pub mod follow;
-pub mod hc;
 pub mod host;
 pub mod hosts;
 pub mod keys;

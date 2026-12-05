@@ -1,6 +1,6 @@
 //! The I/O of the changes of a map before a run: the table of the models of the roles of its folder, the editor of a
 //! prompt or a script of its folder, copied from the package of workflows when no folder has it, in the terminal of Orda
-//! or in an hc terminal beside it, the read of a changed script, and the save of the changes into the saved folder.
+//! or in a pane beside it through `harness place side`, the read of a changed script, and the save of the changes into the saved folder.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -17,9 +17,9 @@ use crate::model::agent::{Note, Noted};
 use crate::model::edit::{Changes, Part};
 use crate::model::preview::{Fields, Script};
 use crate::preview::{self, Folder, WORKFLOWS};
-use crate::{hc, workflows};
+use crate::workflows;
 
-/// The wait between two reads of a file that the editor of an hc terminal has open.
+/// The wait between two reads of a file that the editor of a pane beside Orda has open.
 const POLL: Duration = Duration::from_millis(200);
 
 /// The file of the table of the models of the roles in a `.workflows` folder.
@@ -137,25 +137,18 @@ pub struct File {
     pub path: PathBuf,
 }
 
-/// The editor of an hc terminal: the editor, and the ID of the hc terminal of Orda.
-#[derive(Clone, Debug)]
-pub struct Beside {
-    pub editor: Program,
-    pub terminal: String,
-}
-
-/// Runs the editor on `path` in a new hc terminal beside Orda, in `folder`, on a thread of its own, and sends its error
+/// Runs the editor on `path` in a new pane beside Orda, in `folder`, on a thread of its own, and sends its error
 /// as a note.
 pub fn beside<M: From<Noted> + Send + 'static>(
     env: Env,
     project: String,
-    beside: Beside,
+    editor: Program,
     folder: PathBuf,
     path: PathBuf,
     sender: Sender<M>,
 ) -> JoinHandle<()> {
     thread::spawn(move || {
-        if let Err(error) = open_beside(&env, &beside, &folder, &path) {
+        if let Err(error) = open_beside(&env, &editor, &folder, &path) {
             // The send fails only when the app ended, and then no one waits for the note.
             let _ = sender.send(M::from(Noted {
                 project,
@@ -206,21 +199,26 @@ pub fn poll<M: From<Edited> + Send + 'static>(
     })
 }
 
-/// `hc run --bg --rm --no-parent --cwd <folder> --label herdr.space=<space> --label herdr.tab=<tab> -- <editor>
-/// <path>`.
-fn open_beside(env: &Env, beside: &Beside, folder: &Path, path: &Path) -> Result<(), String> {
-    let Beside { editor, terminal } = beside;
-    let mut args: Vec<String> = ["run", "--bg", "--rm", "--no-parent", "--cwd"]
-        .map(String::from)
-        .into();
-    args.push(folder.display().to_string());
-    args.extend(hc::labels(env, terminal)?);
-    args.push("--".to_owned());
-    args.push(editor.name.clone());
-    args.extend(editor.args.iter().cloned());
-    args.push(path.display().to_string());
+/// `<harness> place side -- <editor> <path>`, run in `folder`.
+fn open_beside(env: &Env, editor: &Program, folder: &Path, path: &Path) -> Result<(), String> {
+    let mut cmd = env.command(&env.harness.name);
+    cmd.args(&env.harness.args)
+        .args(["place", "side", "--"])
+        .arg(&editor.name)
+        .args(&editor.args)
+        .arg(path)
+        .current_dir(folder);
+    let label = [&env.harness.name]
+        .into_iter()
+        .chain(&env.harness.args)
+        .map(String::as_str)
+        .chain(["place", "side", "--", &editor.name])
+        .chain(editor.args.iter().map(String::as_str))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let label = format!("{label} {}", path.display());
 
-    hc::run(env, &args).map(|_| ())
+    env::run(cmd, &label).map(|_| ())
 }
 
 /// What a change of `part` in `folder` gives: for a script, its entry of `workflows outline <workflow> --json`.

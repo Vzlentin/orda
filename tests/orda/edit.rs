@@ -18,7 +18,8 @@ use crate::preview::{
     add, folder, pick, ship_fixtures, start, start_with, type_text, write_scripts, write_tables,
 };
 use crate::support::{
-    Sandbox, copy, fake_calls, fixture, in_hc, press, presses, screen_of, wait_until,
+    Sandbox, copy, fake_calls, fixture, placed, press, presses, screen_of, wait_until,
+    with_multiplexer,
 };
 
 /// The typed work item.
@@ -425,35 +426,30 @@ fn s_saves_the_changes_and_keeps_the_other_saved_roles() {
 }
 
 #[test]
-fn in_hc_e_opens_the_editor_beside_orda_and_the_map_follows_the_file() {
+fn with_a_multiplexer_e_opens_the_editor_beside_orda_and_the_map_follows_the_file() {
     let sandbox = Sandbox::new();
     write_scripts(&sandbox);
-    let mut app = start_with(&sandbox, &fixture("new"), in_hc);
+    let mut app = start_with(&sandbox, &fixture("new"), with_multiplexer);
     ship(&mut app, 0);
 
     assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Continue);
     let folder = folder(&sandbox);
     let script = folder.join(".workflows/scripts/ship.js");
-    let calls = fake_calls(&sandbox, &mut app, "hc", 2);
-    assert_eq!(calls[0], ["get", "--json", "t1"]);
+    let (call, cwd) = placed(&sandbox, &mut app);
     assert_eq!(
-        calls[1],
+        call,
         [
-            "run",
-            "--bg",
-            "--rm",
-            "--no-parent",
-            "--cwd",
-            &folder.display().to_string(),
-            "--label",
-            "herdr.space=orda",
-            "--label",
-            "herdr.tab=orda-1",
+            "place",
+            "side",
             "--",
             "sh",
             &fixture("editor.sh").display().to_string(),
             &script.display().to_string(),
         ]
+    );
+    assert_eq!(
+        cwd,
+        format!("{}\n", fs::canonicalize(&folder).unwrap().display())
     );
     assert!(!changed(app.model()));
 
@@ -466,17 +462,19 @@ fn in_hc_e_opens_the_editor_beside_orda_and_the_map_follows_the_file() {
 }
 
 #[test]
-fn in_hc_the_map_follows_the_file_after_a_failed_start_of_the_editor() {
+fn with_a_multiplexer_the_map_follows_the_file_after_a_failed_start_of_the_editor() {
     let sandbox = Sandbox::new();
     write_scripts(&sandbox);
-    let mut app = start_with(&sandbox, &fixture("new"), in_hc);
+    let mut app = start_with(&sandbox, &fixture("new"), with_multiplexer);
     ship(&mut app, 0);
 
-    // hc fails: the editor does not start, and Orda says so.
-    let fail = sandbox.home.join("hc.fail");
+    // harness fails: the editor does not start, and Orda says so.
+    let fail = sandbox.home.join("harness.fail");
     fs::write(&fail, "").unwrap();
+    let before = fs::read_to_string(sandbox.home.join("harness.log")).unwrap_or_default();
+    let count = before.split_terminator("\n\n").count();
     press(&mut app, KeyCode::Char('e'));
-    fake_calls(&sandbox, &mut app, "hc", 1);
+    fake_calls(&sandbox, &mut app, "harness", count + 1);
     wait_until(&mut app, "the error", |model| {
         matches!(model.note(), Some(Note::Failed(_)))
     });
@@ -484,7 +482,7 @@ fn in_hc_the_map_follows_the_file_after_a_failed_start_of_the_editor() {
 
     // The second e starts the editor, and the map follows the file.
     press(&mut app, KeyCode::Char('e'));
-    fake_calls(&sandbox, &mut app, "hc", 3);
+    fake_calls(&sandbox, &mut app, "harness", count + 2);
     let script = folder(&sandbox).join(".workflows/scripts/ship.js");
     let mut text = fs::read_to_string(&script).unwrap();
     text.push_str("// edited\n");

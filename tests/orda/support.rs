@@ -185,7 +185,7 @@ impl Sandbox {
                 name: "projects".to_owned(),
                 args: Vec::new(),
             },
-            hc_terminal: None,
+            multiplexer: false,
             path: Some(safe_path()),
             temp: self.temp.clone(),
             editor: None,
@@ -301,14 +301,13 @@ impl Sandbox {
         );
     }
 
-    /// The `orda` binary in `cwd`, with the directories of the sandbox, no `HARNESS_HOST`, no hc terminal, and the
-    /// `harness` of `env`.
+    /// The `orda` binary in `cwd`, with the directories of the sandbox, no `HARNESS_HOST`, and the `harness` of
+    /// `env`.
     pub fn orda(&self, cwd: &Path) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_orda"));
         command
             .current_dir(cwd)
             .env_remove("HARNESS_HOST")
-            .env_remove("HC_TERMINAL_ID")
             .env("HOME", &self.home)
             .env("XDG_CONFIG_HOME", &self.config)
             .env("XDG_STATE_HOME", &self.state)
@@ -351,15 +350,10 @@ pub fn fake_projects(env: Env) -> Env {
     }
 }
 
-/// `env` in the hc terminal `t1`, with the fake `hc` first on its `PATH`, then `safe_path`, and the fake `harness`.
-pub fn in_hc(env: Env) -> Env {
-    let mut path = OsString::from(fixture("bin"));
-    path.push(":");
-    path.push(safe_path());
-
+/// `env` with a multiplexer, and the fake `harness`.
+pub fn with_multiplexer(env: Env) -> Env {
     Env {
-        hc_terminal: Some("t1".to_owned()),
-        path: Some(path),
+        multiplexer: true,
         harness: Program {
             name: "sh".to_owned(),
             args: vec![fixture("bin/harness").display().to_string()],
@@ -393,6 +387,30 @@ pub fn fake_calls(sandbox: &Sandbox, app: &mut App, name: &str, count: usize) ->
             None
         },
         || format!("no {count} {name} calls in {}", path.display()),
+    )
+}
+
+/// The `place` call of the fake `harness` and the folder that it ran in, `$HOME/harness.cwd`, once both came. The fake
+/// logs the call before it writes the folder. It fails after `READ`.
+pub fn placed(sandbox: &Sandbox, app: &mut App) -> (Vec<String>, String) {
+    let (log, cwd) = (
+        sandbox.home.join("harness.log"),
+        sandbox.home.join("harness.cwd"),
+    );
+    until(
+        || {
+            let calls = finished_calls(&fs::read_to_string(&log).unwrap_or_default());
+            let call = calls
+                .into_iter()
+                .find(|call| call.first().is_some_and(|word| word == "place"));
+
+            if let (Some(call), Ok(cwd)) = (call, fs::read_to_string(&cwd)) {
+                return Some((call, cwd));
+            }
+            app.receive(Duration::from_millis(50));
+            None
+        },
+        || format!("no place call and folder in {}", log.display()),
     )
 }
 

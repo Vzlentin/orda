@@ -10,8 +10,8 @@ use ratatui::style::Color;
 
 use crate::agent::{campaign_env, implement, start};
 use crate::support::{
-    Host, Sandbox, copy, draw, fake_calls, fixture, in_hc, press, presses, screen_of, terminal,
-    wait_until,
+    Host, Sandbox, copy, draw, fake_calls, fixture, press, presses, screen_of, terminal,
+    wait_until, with_multiplexer,
 };
 
 const MUTED: Color = Color::Rgb(0xb2, 0xa4, 0x92);
@@ -24,7 +24,7 @@ fn note(app: &mut App) -> Note {
 }
 
 #[test]
-fn outside_hc_o_shows_the_command_until_the_next_key() {
+fn with_no_multiplexer_o_shows_the_command_until_the_next_key() {
     let sandbox = Sandbox::new();
     let env = Env {
         harness: orda::env::Program::parse(Some("node /harness/src/cli.ts"), "harness"),
@@ -37,7 +37,7 @@ fn outside_hc_o_shows_the_command_until_the_next_key() {
     assert_eq!(
         note(&mut app),
         Note::Hint(
-            "not in hc: run node /harness/src/cli.ts --host orda attach --conversation 769"
+            "no multiplexer: run node /harness/src/cli.ts --host orda attach --conversation 769"
                 .to_owned()
         )
     );
@@ -48,7 +48,7 @@ fn outside_hc_o_shows_the_command_until_the_next_key() {
         screen_of(&app, 100, 15)[14],
         format!(
             "{:100}",
-            " not in hc: run node /harness/src/cli.ts --host orda attach --conversation 769"
+            " no multiplexer: run node /harness/src/cli.ts --host orda attach --conversation 769"
         )
     );
     assert_eq!(terminal.backend().buffer()[(1, 14)].fg, MUTED);
@@ -62,10 +62,10 @@ fn outside_hc_o_shows_the_command_until_the_next_key() {
 }
 
 #[test]
-fn in_hc_o_runs_harness_attach_on_the_side() {
+fn with_a_multiplexer_o_runs_harness_attach_on_the_side() {
     let sandbox = Sandbox::new();
     let _host = Host::serve(&sandbox, "orda", &fixture("host"));
-    let mut app = start(in_hc(campaign_env(&sandbox)));
+    let mut app = start(with_multiplexer(campaign_env(&sandbox)));
     implement(&mut app);
 
     press(&mut app, KeyCode::Char('o'));
@@ -83,23 +83,26 @@ fn in_hc_o_runs_harness_attach_on_the_side() {
         ]
     );
 
-    // A harness that succeeds leaves no note, and Orda runs no hc command.
+    // A harness that succeeds leaves no note.
     app.receive(Duration::from_millis(200));
     assert_eq!(app.model().note(), None);
-    assert!(!sandbox.home.join("hc.log").exists());
 }
 
 #[test]
 fn a_harness_attach_that_fails_shows_its_error_in_red_before_the_keys() {
     let sandbox = Sandbox::new();
-    let mut app = start(in_hc(campaign_env(&sandbox)));
-    fs::write(sandbox.home.join("harness.fail"), "harness: no hc server\n").unwrap();
+    let mut app = start(with_multiplexer(campaign_env(&sandbox)));
+    fs::write(
+        sandbox.home.join("harness.fail"),
+        "harness: the window did not open\n",
+    )
+    .unwrap();
     implement(&mut app);
 
     press(&mut app, KeyCode::Char('o'));
     assert_eq!(
         note(&mut app),
-        Note::Failed("harness: no hc server".to_owned())
+        Note::Failed("harness: the window did not open".to_owned())
     );
 
     let mut terminal = terminal(100, 15);
@@ -107,10 +110,10 @@ fn a_harness_attach_that_fails_shows_its_error_in_red_before_the_keys() {
     assert_eq!(terminal.backend().buffer()[(1, 14)].fg, ERROR);
 }
 
-/// The hint of `o` outside hc on the agent of `conversation`, with the `harness` of `Sandbox::env`.
+/// The hint of `o` with no multiplexer on the agent of `conversation`, with the `harness` of `Sandbox::env`.
 fn attach_hint(conversation: u64) -> Note {
     Note::Hint(format!(
-        "not in hc: run sh {} --host orda attach --conversation {conversation}",
+        "no multiplexer: run sh {} --host orda attach --conversation {conversation}",
         fixture("harness-fails.sh").display()
     ))
 }

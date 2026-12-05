@@ -13,8 +13,8 @@ use ratatui::style::Color;
 use serde_json::json;
 
 use crate::support::{
-    Host, Sandbox, check_screens, copy_tree, fake_calls, fixture, fixtures_from, in_hc, press,
-    presses, screen_of, terminal, vault_dir, wait_until,
+    Host, Sandbox, check_screens, copy_tree, fixture, fixtures_from, placed, press, presses,
+    screen_of, terminal, vault_dir, wait_until, with_multiplexer,
 };
 
 /// The background of the cursor and of a selected link.
@@ -289,33 +289,29 @@ fn e_makes_a_missing_note_keeps_a_note_that_exists_and_the_page_shows_the_change
 }
 
 #[test]
-fn in_hc_e_opens_the_note_beside_orda_and_the_page_follows_the_file() {
+fn with_a_multiplexer_e_opens_the_note_beside_orda_and_the_page_follows_the_file() {
     let sandbox = Sandbox::new();
-    let (_host, mut app) = people_app(&sandbox, |env| in_hc(with_editor(env)));
+    let (_host, mut app) = people_app(&sandbox, |env| with_multiplexer(with_editor(env)));
     let vault = vault_dir(&sandbox);
     open_person(&mut app, 0);
 
     assert_eq!(press(&mut app, KeyCode::Char('e')), Flow::Continue);
     let note = vault.join("persons/benoit.md");
-    let calls = fake_calls(&sandbox, &mut app, "hc", 2);
+    let (call, cwd) = placed(&sandbox, &mut app);
     assert_eq!(
-        calls[1],
+        call,
         [
-            "run",
-            "--bg",
-            "--rm",
-            "--no-parent",
-            "--cwd",
-            &vault.display().to_string(),
-            "--label",
-            "herdr.space=orda",
-            "--label",
-            "herdr.tab=orda-1",
+            "place",
+            "side",
             "--",
             "sh",
             &fixture("editor.sh").display().to_string(),
             &note.display().to_string(),
         ]
+    );
+    assert_eq!(
+        cwd,
+        format!("{}\n", fs::canonicalize(&vault).unwrap().display())
     );
     assert_eq!(
         fs::read_to_string(&note).unwrap(),
@@ -672,8 +668,8 @@ pub(crate) fn temp_files(sandbox: &Sandbox) -> Vec<String> {
 #[test]
 fn e_on_a_thread_edits_it_as_one_file_and_sends_each_change_also_after_a_refused_one() {
     let sandbox = Sandbox::new();
-    // In hc too, the file opens in the terminal of Orda.
-    let (host, mut app) = people_app(&sandbox, |env| in_hc(with_editor(env)));
+    // With a multiplexer too, the file opens in the terminal of Orda.
+    let (host, mut app) = people_app(&sandbox, |env| with_multiplexer(with_editor(env)));
     open_thread_of(&mut app, 0, 1, 9);
     let before = temp_files(&sandbox);
 

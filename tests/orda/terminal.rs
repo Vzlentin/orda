@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use unicode_width::UnicodeWidthChar;
 
-use crate::support::{Host, Sandbox, finished_calls, fixture, safe_path, screen, until};
+use crate::support::{Host, Sandbox, finished_calls, fixture, screen, until};
 
 const WIDTH: u16 = 100;
 const HEIGHT: u16 = 15;
@@ -245,11 +245,6 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
         attach.ends_with("attach\n--conversation\n769\n--side"),
         "{attach}"
     );
-    let hc_log = fs::read_to_string(sandbox.home.join("hc.log")).unwrap_or_default();
-    assert!(
-        finished_calls(&hc_log).iter().all(|call| call[0] != "run"),
-        "{hc_log}"
-    );
 
     pty.send("\x1b");
     pty.wait("ship map again", |rows| {
@@ -264,9 +259,9 @@ fn the_binary_walks_to_an_agent_and_opens_it_in_pi() {
     exits_well(&mut pty);
 }
 
-#[test]
-fn the_binary_leaves_the_screen_to_the_editor_and_draws_the_change() {
-    let sandbox = Sandbox::new();
+/// The binary in the directory of the project `orda` on the `new` fixtures, with the fake `harness`, the fake editor and
+/// the script `ship.js` in the saved folder, at the level of `ship` of the new screen.
+fn orda_at_ship(sandbox: &Sandbox) -> Pty {
     let repo = sandbox.home_host();
     let scripts = sandbox.state.join("orda/.workflows/scripts");
     fs::create_dir_all(&scripts).unwrap();
@@ -281,6 +276,10 @@ fn the_binary_leaves_the_screen_to_the_editor_and_draws_the_change() {
                 fixture("new").display()
             ),
         )
+        .env(
+            "ORDA_HARNESS",
+            format!("sh {}", fixture("bin/harness").display()),
+        )
         .env("EDITOR", format!("sh {}", fixture("editor.sh").display()))
         .env("TMPDIR", &sandbox.temp)
         .env("TERM", "xterm-256color");
@@ -293,6 +292,52 @@ fn the_binary_leaves_the_screen_to_the_editor_and_draws_the_change() {
     });
     pty.send("\t\x1b[B\x1b[B\x1b[B\r");
     pty.wait("the level of ship", |rows| rows[0].contains("new › ship"));
+    pty
+}
+
+#[test]
+fn the_binary_with_a_multiplexer_opens_the_editor_beside_it_and_draws_the_change() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    fs::write(sandbox.home.join("harness.multiplexer"), "").unwrap();
+    let mut pty = orda_at_ship(&sandbox);
+    pty.send("e");
+
+    let harness_log = || fs::read_to_string(sandbox.home.join("harness.log")).unwrap_or_default();
+    let place = until(
+        || {
+            let place = finished_calls(&harness_log())
+                .into_iter()
+                .find(|call| call[0] == "place" && call[1] == "side");
+            if place.is_none() {
+                thread::sleep(Duration::from_millis(20));
+            }
+            place
+        },
+        || format!("no harness place side: {}", harness_log()),
+    );
+    let script = place.last().unwrap().clone();
+    assert!(script.ends_with("/.workflows/scripts/ship.js"), "{place:?}");
+    assert_eq!(place[..4], ["place", "side", "--", "sh"], "{place:?}");
+    assert!(!sandbox.home.join("editor.log").exists());
+
+    // The editor beside Orda saves the file: the map draws the change.
+    let mut file = fs::OpenOptions::new().append(true).open(&script).unwrap();
+    file.write_all(b"// edited\n").unwrap();
+    drop(file);
+    pty.wait("the mark", |rows| {
+        rows[0].contains("● changed, for this run")
+    });
+}
+
+#[test]
+fn the_binary_with_no_multiplexer_leaves_the_screen_to_the_editor_and_draws_the_change() {
+    let sandbox = Sandbox::new();
+    let _host = Host::serve(&sandbox, "orda", &fixture("host"));
+    let mut pty = orda_at_ship(&sandbox);
+    let calls =
+        finished_calls(&fs::read_to_string(sandbox.home.join("harness.log")).unwrap_or_default());
+    assert_eq!(calls[0], ["place", "which"], "{calls:?}");
     pty.send("e");
 
     until(
@@ -326,20 +371,15 @@ fn orda_on(sandbox: &Sandbox, fixtures: &str) -> Command {
     command
 }
 
-/// The binary on the `map` fixtures, with the fake `hc` and the fake `harness` first on `PATH`, and the terminal id that
-/// the Agent screen of `docs/screens.md` needs.
+/// The binary on the `map` fixtures, with the fake `harness` and a multiplexer, which the Agent screen of
+/// `docs/screens.md` needs.
 fn orda_walking(sandbox: &Sandbox) -> Command {
+    fs::write(sandbox.home.join("harness.multiplexer"), "").unwrap();
     let mut command = orda_on(sandbox, "map");
-    command
-        .env(
-            "PATH",
-            format!("{}:{}", fixture("bin").display(), safe_path().display()),
-        )
-        .env(
-            "ORDA_HARNESS",
-            format!("sh {}", fixture("bin/harness").display()),
-        )
-        .env("HC_TERMINAL_ID", "t1");
+    command.env(
+        "ORDA_HARNESS",
+        format!("sh {}", fixture("bin/harness").display()),
+    );
     command
 }
 

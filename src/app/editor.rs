@@ -1,5 +1,5 @@
 //! The editor of the app: a prompt or a script of the folder of the map before a run, or the note of a person page,
-//! beside Orda in hc or in the terminal of Orda, and the read again of the note of a person page after a change; and a
+//! beside Orda with a multiplexer or in the terminal of Orda, and the read again of the note of a person page after a change; and a
 //! thread as one file in the terminal of Orda, whose changes go to the store at the end of the editor.
 
 use std::fs;
@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::App;
-use crate::edit::{self, Beside, File};
+use crate::edit::{self, File};
 use crate::env::{self, Program};
 use crate::model::HarnessHost;
 use crate::model::agent::Note;
@@ -96,8 +96,8 @@ impl App {
         }
     }
 
-    /// Opens `editing` in `editor` in the folder `folder`: beside Orda in hc, and then gives true, else in the terminal
-    /// at the next `edit`.
+    /// Opens `editing` in `editor` in the folder `folder`: beside Orda with a multiplexer, and then gives true, else in
+    /// the terminal at the next `edit`.
     fn launch(
         &mut self,
         project: &str,
@@ -105,14 +105,14 @@ impl App {
         folder: PathBuf,
         editing: Editing,
     ) -> bool {
-        let Some(terminal) = self.env.hc_terminal.clone() else {
+        if !self.env.multiplexer {
             self.editing = Some((editing, editor));
             return false;
-        };
+        }
         let thread = edit::beside(
             self.env.clone(),
             project.to_owned(),
-            Beside { editor, terminal },
+            editor,
             folder,
             editing.path().clone(),
             self.sender.clone(),

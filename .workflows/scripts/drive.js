@@ -305,7 +305,7 @@ async function start(inputs) {
 					`export MEMORY_DIR=${q(`${repo}/.optmem`)}`,
 					`export EDITOR=${q(`${S}/bin/drive-editor`)}`,
 					`export VAULT=${q(vault)}`,
-					"unset HC_TERMINAL_ID HARNESS_HOST ORDA_HARNESS ORDA_WORKFLOWS ORDA_PROJECTS",
+					"unset MULTIPLEXER REX_BLOCK HC_TERMINAL_ID HARNESS_HOST ORDA_HARNESS ORDA_WORKFLOWS ORDA_PROJECTS",
 					"",
 				].join("\n"),
 			),

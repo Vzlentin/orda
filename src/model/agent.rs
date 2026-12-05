@@ -176,7 +176,7 @@ impl AgentView {
 /// What `o`, an answer, the link of a parley, or the look at an agent leaves on the key line until the next key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Note {
-    /// A text in the muted color: the command that opens the agent in Pi outside hc, or the link of a parley.
+    /// A text in the muted color: the command that opens the agent in Pi with no multiplexer, or the link of a parley.
     Hint(String),
     /// The error that kept it from opening, from sending, or from the look at the agent.
     Failed(String),

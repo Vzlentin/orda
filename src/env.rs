@@ -31,8 +31,8 @@ pub struct Env {
     pub harness: Program,
     /// The `projects` command that reads the store: `ORDA_PROJECTS`, else `projects` on `PATH`.
     pub projects: Program,
-    /// `HC_TERMINAL_ID`: the hc terminal that Orda runs in, if any.
-    pub hc_terminal: Option<String>,
+    /// Whether a multiplexer is known: true when `<harness> place which` exits 0 at the start.
+    pub multiplexer: bool,
     /// `PATH`, which the child processes get and use to find their program. None keeps the `PATH` of this process.
     pub path: Option<OsString>,
     /// The temporary directory of the system, where the map before a run makes its folder.
@@ -103,29 +103,21 @@ impl Program {
 }
 
 impl Env {
-    /// The environment of this process.
+    /// The environment of this process. It runs `<harness> place which` once to know whether a multiplexer is known.
     pub fn read() -> io::Result<Env> {
         let home = std::env::home_dir()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home directory"))?;
 
-        let [
-            harness_host,
-            workflows,
-            harness,
-            projects,
-            hc_terminal,
-            editor,
-        ] = [
+        let [harness_host, workflows, harness, projects, editor] = [
             "HARNESS_HOST",
             "ORDA_WORKFLOWS",
             "ORDA_HARNESS",
             "ORDA_PROJECTS",
-            "HC_TERMINAL_ID",
             "EDITOR",
         ]
         .map(|name| var(name).map(|value| value.to_string_lossy().into_owned()));
 
-        Ok(Env {
+        let mut env = Env {
             home,
             config_home: var("XDG_CONFIG_HOME").map(PathBuf::from),
             state_home: var("XDG_STATE_HOME").map(PathBuf::from),
@@ -134,7 +126,7 @@ impl Env {
             workflows: Program::parse(workflows.as_deref(), "workflows"),
             harness: Program::parse(harness.as_deref(), "harness"),
             projects: Program::parse(projects.as_deref(), "projects"),
-            hc_terminal,
+            multiplexer: false,
             path: var("PATH"),
             temp: std::env::temp_dir(),
             editor: editor.as_deref().and_then(Program::words),
@@ -145,7 +137,10 @@ impl Env {
                 var("WSL_DISTRO_NAME").is_some() || var("WSLENV").is_some(),
                 &std::fs::read_to_string("/proc/version").unwrap_or_default(),
             ),
-        })
+        };
+        env.multiplexer = run_program(&env, &env.harness, "harness", &["place", "which"]).is_ok();
+
+        Ok(env)
     }
 
     /// The configuration directory: `XDG_CONFIG_HOME`, default `~/.config`.
