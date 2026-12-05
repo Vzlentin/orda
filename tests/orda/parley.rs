@@ -26,9 +26,9 @@ use ratatui::style::Color;
 use serde_json::{Value, json};
 
 use crate::support::{
-    Host, NOW, Sandbox, bold_split, copy, draw, fixture, fixtures_with, model_screen, opened,
-    press, presses, rows, safe_path, screen, screen_of, select, start_on, store_event, terminal,
-    until, wait_until,
+    Host, NOW, Sandbox, bold_split, check_screens, copy, draw, fixture, fixtures_with,
+    model_screen, opened, press, presses, rows, safe_path, screen, screen_of, select, start_on,
+    store_event, terminal, until, wait_until,
 };
 
 /// The slug of the parley of the fixtures.
@@ -1341,6 +1341,7 @@ fn the_store_gives_the_asks_of_a_parley_in_order_with_their_answers() {
     let choice = |key, label: &str| Choice {
         key,
         label: label.to_owned(),
+        view: None,
     };
     let parleys = Parley::of(&store);
     assert_eq!(parleys.len(), 1, "{parleys:#?}");
@@ -2461,4 +2462,120 @@ fn a_long_answer_to_explain_opens_at_its_label() {
         !rows.iter().any(|row| row.contains("answer to ?")),
         "{rows:#?}"
     );
+}
+
+/// The view of the option `b` of the ask of `option_views`.
+const B_VIEW: &str =
+    "The [[map]] shades **5 levels**:\n- campaign, ship, rpi, implement and the agent under them";
+
+/// The ask 3 of the fixtures with the option `a` with no view, and the option `b`, the plan, with `view`.
+fn option_views(view: &str) -> Value {
+    let mut ask = ask(
+        3,
+        "How many levels get a shade in the map?",
+        &[
+            ("a", "3 levels: your chain, a workflow, an agent"),
+            ("b", "5 levels, one shade each"),
+        ],
+    );
+    ask["plan"] = json!("b");
+    ask["options"][1]["view"] = json!(view);
+    ask
+}
+
+/// The rows of `app` at 100 columns and 13 rows, with no trailing spaces.
+fn trimmed_rows(app: &App) -> Vec<String> {
+    screen_of(app, 100, 13)
+        .iter()
+        .map(|row| row.trim_end().to_owned())
+        .collect()
+}
+
+#[test]
+fn the_view_of_an_option_shows_under_its_label_and_its_links_count() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open_on_question(&sandbox, option_views(B_VIEW));
+
+    check_screens(&app, "Parley with option views");
+    let View::Parley(view) = app.model().view() else {
+        panic!("no parley view");
+    };
+    assert_eq!(view.links(), ["map"]);
+
+    // An option with a view that is empty or only spaces has no view rows.
+    for blank in ["", "   "] {
+        push_store(&host, json!({ "asks": [option_views(blank)] }));
+        wait_until(
+            &mut app,
+            "the option with no view",
+            |model| matches!(model.view(), View::Parley(view) if view.ask().is_some_and(|ask| ask.options[1].label == "5 levels, one shade each" && ask.options[1].view.is_none())),
+        );
+        assert_eq!(
+            trimmed_rows(&app)[1..8],
+            [
+                "",
+                "   How many levels get a shade in the map?",
+                "",
+                "   a  3 levels: your chain, a workflow, an agent",
+                &format!("   b  5 levels, one shade each{}my plan", " ".repeat(62)),
+                "   c  your own words",
+                "",
+            ],
+            "{blank:?}"
+        );
+    }
+}
+
+#[test]
+fn the_rows_of_an_option_view_scroll_and_take_no_mark_of_the_sent_answer() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open_on_question(&sandbox, option_views(B_VIEW));
+    // 10 rows hold the question with no view rows, but not with them.
+    app.update(&Event::Resize(100, 10));
+
+    let rows = screen_of(&app, 100, 10);
+    assert_eq!(
+        rows[9].trim(),
+        "a b c answer · ? explain · A artifact · tab link · ↑↓ scroll · esc back"
+    );
+    assert_eq!(rows[8].trim(), "c  your own words");
+    press(&mut app, KeyCode::Up);
+    let up = screen_of(&app, 100, 10);
+    assert_eq!(up[3..9], rows[2..8]);
+
+    press(&mut app, KeyCode::Char('b'));
+    answers(&host, &mut app, 1);
+    let rows = screen_of(&app, 100, 10);
+    let b = rows
+        .iter()
+        .position(|row| row.trim_start().starts_with("b  5 levels"))
+        .expect("no row of b") as u16;
+    assert_eq!(marked_rows_of(&app, 100, 10), [b]);
+}
+
+#[test]
+fn the_view_of_an_option_parses_and_a_blank_one_is_no_view() {
+    let mut levels = ask(
+        3,
+        "How many levels get a shade in the map?",
+        &[("a", "one"), ("b", "two"), ("c", "three"), ("d", "four")],
+    );
+    levels["options"][0]["view"] = json!("after a");
+    levels["options"][1]["view"] = json!("");
+    levels["options"][2]["view"] = json!("  ");
+    let store: Store = serde_json::from_value(store_event(json!({
+        "parleys": [store_parley("open", GOAL)],
+        "asks": [levels],
+    })))
+    .unwrap();
+
+    let parleys = Parley::of(&store);
+    let question = parleys[0].question().expect("no question");
+    let views: Vec<_> = question
+        .ask
+        .options
+        .iter()
+        .map(|option| option.view.as_deref())
+        .collect();
+    assert_eq!(views, [Some("after a"), None, None, None]);
 }

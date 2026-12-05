@@ -14,11 +14,12 @@ pub struct Ask {
     pub answer: Option<Answer>,
 }
 
-/// An option of an ask: its key and its label.
+/// An option of an ask: its key, its label, and the text view that explains it, which can have more than one line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub key: char,
     pub label: String,
+    pub view: Option<String>,
 }
 
 /// The answer of an ask, with the words of the user that explain it.
@@ -52,8 +53,9 @@ fn key(text: &str) -> Option<char> {
 
 impl Ask {
     /// The ask of `ask` of the store, or nothing for a dropped ask and an ask in a state that Orda does not know. An
-    /// option or a plan with a key that is not one letter is skipped. An answer of one letter is a key, `ok` is ok, and
-    /// any other answer is in own words, with its label, else the answer.
+    /// option or a plan with a key that is not one letter is skipped. An option view that is empty or only spaces is no
+    /// view. An answer of one letter is a key, `ok` is ok, and any other answer is in own words, with its label, else
+    /// the answer.
     pub fn of(ask: &StoreAsk) -> Option<Ask> {
         let answer = match &ask.state {
             AskState::Open => None,
@@ -87,6 +89,7 @@ impl Ask {
                     Some(Choice {
                         key: key(&option.key)?,
                         label: option.label.clone(),
+                        view: option.view.clone().filter(|view| !view.trim().is_empty()),
                     })
                 })
                 .collect(),

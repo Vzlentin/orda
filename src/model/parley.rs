@@ -317,7 +317,8 @@ impl ParleyView {
     }
 
     /// The notes of its links, in the order that the view draws them: on a question and on an ask, of the view and the
-    /// title of the ask; on the read-back and the contract, of the goal and of the terms.
+    /// title of the ask, then of the view of each option; on the read-back and the contract, of the goal and of the
+    /// terms.
     pub fn links(&self) -> Vec<String> {
         let mut texts: Vec<String> = Vec::new();
         match self.stage() {
@@ -325,6 +326,7 @@ impl ParleyView {
                 if let Some(ask) = self.ask() {
                     texts.extend(ask.view.iter().cloned());
                     texts.push(ask.title.clone());
+                    texts.extend(ask.options.iter().filter_map(|option| option.view.clone()));
                 }
             }
             ViewStage::Parley(Stage::Waiting) => {}

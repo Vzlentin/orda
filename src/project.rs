@@ -240,11 +240,13 @@ pub enum AskKind {
     Unknown,
 }
 
-/// An option of an ask, with what it gains and what it costs.
+/// An option of an ask, with what it gains, what it costs, and the text view that explains it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct AskOption {
     pub key: String,
     pub label: String,
+    #[serde(default)]
+    pub view: Option<String>,
     #[serde(default)]
     pub gains: Option<Vec<String>>,
     #[serde(default)]

@@ -824,6 +824,64 @@ a b c answer · ? explain · A artifact ·
  a b c answer · ? explain · A artifact · esc back                                                                                                               
 ```
 
+## Parley with option views (40 columns)
+
+```text
+parley  Decide the levels and s…  3 of 4
+                                        
+  How many levels get a shade in the    
+  map?                                  
+                                        
+  a  3 levels: your chain, a workflow,  
+     an agent                           
+  b  5 levels, one shade each    my plan
+                                        
+     The map shades 5 levels:           
+     - campaign, ship, rpi, implement   
+       and the agent under them         
+                                        
+  c  your own words                     
+                                        
+                                        
+a b c answer · ? explain · A artifact · 
+```
+
+## Parley with option views (100 columns)
+
+```text
+ parley  Decide the levels and shades                                               question 3 of 4 
+                                                                                                    
+   How many levels get a shade in the map?                                                          
+                                                                                                    
+   a  3 levels: your chain, a workflow, an agent                                                    
+   b  5 levels, one shade each                                                              my plan 
+                                                                                                    
+      The map shades 5 levels:                                                                      
+      - campaign, ship, rpi, implement and the agent under them                                     
+                                                                                                    
+   c  your own words                                                                                
+                                                                                                    
+ a b c answer · ? explain · A artifact · tab link · esc back                                        
+```
+
+## Parley with option views (160 columns)
+
+```text
+ parley  Decide the levels and shades                                                                                                           question 3 of 4 
+                                                                                                                                                                
+   How many levels get a shade in the map?                                                                                                                      
+                                                                                                                                                                
+   a  3 levels: your chain, a workflow, an agent                                                                                                                
+   b  5 levels, one shade each                                                                                                                          my plan 
+                                                                                                                                                                
+      The map shades 5 levels:                                                                                                                                  
+      - campaign, ship, rpi, implement and the agent under them                                                                                                 
+                                                                                                                                                                
+   c  your own words                                                                                                                                            
+                                                                                                                                                                
+ a b c answer · ? explain · A artifact · tab link · esc back                                                                                                    
+```
+
 ## Parley read-back with a goal (40 columns)
 
 ```text

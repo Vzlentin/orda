@@ -1,8 +1,9 @@
 //! The parley view: the view and the title of the open ask of a parley of the store, or of an ask with no parley, the
-//! aside of the agent, then its options, each with its key, and the key of your own words. While the parley waits, the
-//! last answer of the envoy. On the read-back and on the contract, the aside, the goal of the parley, then its
-//! terms. While the agent works on a `?` or an `A`, `working…` under the label of its answer. The wiki links of the
-//! view and the title of the ask, of the goal and of the terms, with the selected one.
+//! aside of the agent, then its options, each with its key and its view, and the key of your own words. While the
+//! parley waits, the last answer of the envoy. On the read-back and on the contract, the aside, the goal of the
+//! parley, then its terms. While the agent works on a `?` or an `A`, `working…` under the label of its answer. The
+//! wiki links of the view and the title of the ask, of the views of its options, of the goal and of the terms, with the
+//! selected one.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -13,7 +14,7 @@ use unicode_width::UnicodeWidthStr;
 use super::home::{READ_BACK, agent_place, ask_place};
 use super::marks::{self, Links, Marked};
 use super::{BACKGROUND, MUTED, TEXT, color, cut};
-use crate::model::ask::Ask;
+use crate::model::ask::{Ask, Choice};
 use crate::model::contract::{Stage, Term};
 use crate::model::lone::ASK;
 use crate::model::parley::{
@@ -243,12 +244,17 @@ fn goal(view: &ParleyView, width: usize, links: &mut Links) -> Vec<(Line<'static
         .collect()
 }
 
-/// The lines of the option `key` with `label` in `width` columns: the key, two spaces, and the label wrapped in the
-/// room after them. The next lines start at the column of the label. The plan has `my plan` in the muted color at the
+/// The lead of the option `key`: the key and two spaces. Its width is the column of the label.
+fn lead(key: char) -> String {
+    format!("{key}  ")
+}
+
+/// The lines of the option `key` with `label` in `width` columns: the lead of the key, and the label wrapped in the
+/// room after it. The next lines start at the column of the label. The plan has `my plan` in the muted color at the
 /// right edge of its last line: when that line has no room for two spaces and `my plan`, it wraps again in the room
 /// less them.
 fn option_lines(key: char, label: &str, plan: bool, width: usize) -> Vec<Line<'static>> {
-    let lead = format!("{key}  ");
+    let lead = lead(key);
     let text = Marked::plain(&format!("{lead}{label}"));
 
     if !plan {
@@ -264,6 +270,37 @@ fn option_lines(key: char, label: &str, plan: bool, width: usize) -> Vec<Line<'s
     rows
 }
 
+/// The lines of `option` in `width` columns, each with whether it has the background of the cursor: its label lines,
+/// which have it when `mark`, and `my plan` when `plan`. When it has a view, a blank line, the lines of the view at the
+/// column of its label, and a blank line, none with the background. `links` counts the links of its view.
+fn choice_lines(
+    option: &Choice,
+    plan: bool,
+    mark: bool,
+    width: usize,
+    links: &mut Links,
+) -> Vec<(Line<'static>, bool)> {
+    let mut lines: Vec<(Line, bool)> = option_lines(option.key, &option.label, plan, width)
+        .into_iter()
+        .map(|line| (line, mark))
+        .collect();
+
+    if let Some(text) = &option.view {
+        let indent = " ".repeat(lead(option.key).width());
+        lines.push((Line::default(), false));
+        lines.extend(
+            marks::linked(text.lines(), width.saturating_sub(indent.width()), links)
+                .into_iter()
+                .map(|mut line| {
+                    line.spans.insert(0, Span::raw(indent.clone()));
+                    (line, false)
+                }),
+        );
+        lines.push((Line::default(), false));
+    }
+    lines
+}
+
 /// The room of the answer in `body`, the body of the parley view: its columns after the indent, and its rows.
 pub(super) fn room(body: Rect) -> ViewSize {
     ViewSize {
@@ -275,11 +312,11 @@ pub(super) fn room(body: Rect) -> ViewSize {
 /// The lines of `view` in `width` columns, each with whether it has the background of the cursor. The aside block is
 /// the last answer of the envoy under the label of the key that it answers, then a blank line: while the parley
 /// waits it always shows, and else only when it answers a `?` or an `A` of the view. While the agent works on a sent
-/// `?` or `A`, the label of its answer and `working…` are the aside block, in place of the aside. While the parley waits
-/// and the agent works with no aside, only `working…`. On a question and on an ask, its view and its title, a blank
-/// line, the aside block, then the lines of each option and of your own words, which show the sent draft. While the
-/// parley waits, the aside block. On the read-back and the contract, the aside block, the goal and a blank line, then
-/// the terms with a blank line between two, then the sent draft.
+/// `?` or `A`, the label of its answer and `working…` are the aside block, in place of the aside. While the parley
+/// waits and the agent works with no aside, only `working…`. On a question and on an ask, its view and its title, a
+/// blank line, the aside block, then the lines of each option with its view and of your own words, which show the
+/// sent draft. While the parley waits, the aside block. On the read-back and the contract, the aside block, the goal
+/// and a blank line, then the terms with a blank line between two, then the sent draft.
 fn lines(view: &ParleyView, width: usize) -> Vec<(Line<'static>, bool)> {
     let stage = view.stage();
 
@@ -358,9 +395,9 @@ fn terms(
 }
 
 /// The lines of the question `ask` of `view` in `width` columns: the lines of its view and a blank line when it has a
-/// view, its title, a blank line, the lines of `aside`,
-/// then the lines of each option and of your own words, or of the sent `draft`. The lines of the sent option, or of
-/// the sent draft, have the background of the cursor. `links` counts the links of the view and of the title.
+/// view, its title, a blank line, the lines of `aside`, then the lines of each option with its view and of your own
+/// words, or of the sent `draft`. The label lines of the sent option, or the lines of the sent draft, have the
+/// background of the cursor. `links` counts the links of the view, of the title, then of the view of each option.
 fn question(
     view: &ParleyView,
     ask: &Ask,
@@ -388,22 +425,12 @@ fn question(
     }
     lines.extend(linked(&ask.title, links));
 
-    let mut options: Vec<(Line, bool)> = ask
-        .options
-        .iter()
-        .flat_map(|option| {
-            let mark = Some(option.key) == marked;
-
-            option_lines(
-                option.key,
-                &option.label,
-                ask.plan == Some(option.key),
-                width,
-            )
-            .into_iter()
-            .map(move |line| (line, mark))
-        })
-        .collect();
+    let mut options: Vec<(Line, bool)> = Vec::new();
+    for option in &ask.options {
+        let mark = Some(option.key) == marked;
+        let plan = ask.plan == Some(option.key);
+        options.extend(choice_lines(option, plan, mark, width, links));
+    }
 
     if let Some(own) = own {
         let mark = Some(own) == marked;

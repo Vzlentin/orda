@@ -535,6 +535,46 @@ fn the_ask_view_goes_back_to_home_when_the_store_drops_its_ask() {
     assert!(app.model().asks().is_empty());
 }
 
+#[test]
+fn the_view_of_an_option_of_an_ask_shows_under_its_label() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = open(&sandbox, KeyCode::Enter);
+
+    let options = json!([
+        { "key": "a", "label": "yes: the two items change other files", "view": "item 1: src/a.rs\nitem 2: src/b.rs" },
+        { "key": "b", "label": "no: wait for the review of item 1" },
+    ]);
+    push_store(
+        &host,
+        json!({ "asks": [ask_five("open", json!({ "options": options }))] }),
+    );
+    wait_until(
+        &mut app,
+        "the option view",
+        |model| matches!(model.view(), View::Parley(view) if view.ask().is_some_and(|ask| ask.options[0].view.is_some())),
+    );
+
+    let rows: Vec<String> = screen_of(&app, 100, 30)
+        .iter()
+        .map(|row| row.trim_end().to_owned())
+        .collect();
+    let a = rows
+        .iter()
+        .position(|row| row.trim_start().starts_with("a  yes"))
+        .expect("no row of a");
+    assert_eq!(
+        rows[a..a + 6],
+        [
+            "   a  yes: the two items change other files",
+            "",
+            "      item 1: src/a.rs",
+            "      item 2: src/b.rs",
+            "",
+            "   b  no: wait for the review of item 1",
+        ]
+    );
+}
+
 /// The selected background of the view.
 const BACKGROUND: Color = Color::Rgb(0x54, 0x37, 0x1d);
 
