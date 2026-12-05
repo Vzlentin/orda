@@ -504,6 +504,48 @@ fn a_string_answer_shows_its_bold_marks_and_the_prompt_shows_as_typed() {
 }
 
 #[test]
+fn the_sender_line_of_a_prompt_shows_on_its_own_row_above_the_prompt() {
+    let sandbox = Sandbox::new();
+    let repo = sandbox.home_host();
+    let fixtures = copy(&sandbox, "map");
+    let show = fixtures.join("show-20261109T074611-83f4987b.json");
+    replace(
+        &show,
+        r#""result":{"summary":"The toolchain is on Vite+, and npm run check passes.","checks":["npm run check","npm test"],"commit":{"sha":"9e03423","files":67}}"#,
+        r#""result":"Done.""#,
+    );
+    replace(
+        &show,
+        r###""prompt":"## memory"###,
+        r###""prompt":"[from envoy: x (abc1)]\n## memory"###,
+    );
+    let mut app = start(sandbox.fake(&repo, &fixtures));
+    implement(&mut app);
+
+    for width in [40, 100, 160] {
+        let screen = screen_of(&app, width, 14);
+        let at = screen
+            .iter()
+            .position(|row| row.trim_start().starts_with("prompt"))
+            .unwrap_or_else(|| panic!("no prompt row at {width} columns"));
+        // The left margin of the screen depends on its width.
+        let margin = &screen[at][..screen[at].find("prompt").unwrap()];
+
+        assert_eq!(
+            screen[at..at + 2],
+            padded(
+                &[
+                    &format!("{margin}prompt   [from envoy: x (abc1)]"),
+                    &format!("{margin}         ## memory"),
+                ],
+                width.into()
+            ),
+            "{width} columns"
+        );
+    }
+}
+
+#[test]
 fn a_json_answer_shows_its_fields_and_the_items_of_its_lists_under_their_keys() {
     let sandbox = Sandbox::new();
     let repo = sandbox.home_host();

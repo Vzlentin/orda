@@ -29,11 +29,11 @@ const USER: &str = "pi.user";
 /// The line that comes before the prompts in the first message of a spawn.
 const TASK: &str = "Task:";
 
-/// The state of `node` as an agent of home, or nothing for a run node and an ended agent.
+/// The state of `node` as an agent of home, or nothing for a run node, a session node and an ended agent.
 fn state(node: &Node) -> Option<AgentState> {
-    match node.kind {
+    match &node.kind {
         Kind::Agent { state } => state.agent(),
-        Kind::Run => None,
+        Kind::Session { .. } | Kind::Run => None,
     }
 }
 

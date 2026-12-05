@@ -1,0 +1,1 @@
+{"ok":true,"value":{"nodes":[{"id":"agent","name":"orda agent","kind":"agent","state":"idle","todos":[]},{"id":"session:019a","name":"Pi session","kind":"session","state":"busy","cwd":"/tmp/orda-session","todos":[]},{"id":"d00d0001","parent":"session:019a","name":"scout","kind":"agent","labels":["item:4"],"state":"busy","todos":[]}]}}

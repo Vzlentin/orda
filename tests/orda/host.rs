@@ -41,7 +41,7 @@ fn a_request_sends_hello_then_the_request_and_gives_the_typed_reply() {
     assert_eq!(
         host.requests(),
         [
-            json!({ "type": "hello", "version": 47, "external": true }),
+            json!({ "type": "hello", "version": 50, "external": true }),
             json!({ "type": "watch", "handle": "7f3a9c01" }),
         ]
     );
@@ -92,7 +92,7 @@ fn a_host_of_another_version_serves_the_requests_and_keeps_its_number() {
         assert_eq!(
             host.requests(),
             [
-                json!({ "type": "hello", "version": 47, "external": true }),
+                json!({ "type": "hello", "version": 50, "external": true }),
                 json!({ "type": "watch-tree" }),
             ]
         );
@@ -286,6 +286,42 @@ fn a_node_of_a_kind_that_orda_does_not_know_parses_in_the_reply_and_in_an_event_
     // It reads as a run node: it has no line of an agent.
     assert_eq!(agents::khan(&tree.nodes()[1], None), None);
     assert!(agents::khan(&tree.nodes()[3], None).is_some());
+}
+
+#[test]
+fn a_session_node_parses_with_its_state_and_folder_and_is_no_agent_of_home() {
+    let sandbox = Sandbox::new();
+    let host = Host::serve(&sandbox, "orda", &fixtures_from(&sandbox, "session"));
+    let event = fs::read_to_string(fixture("session").join("tree-event.jsonl")).unwrap();
+
+    let (mut connection, mut tree) = host::watch_tree(&sandbox.env(&sandbox.home), "orda").unwrap();
+
+    assert_eq!(ids(&tree), ["agent", "session:019a", "d00d0001"]);
+    assert_eq!(
+        tree.nodes()[1].kind,
+        host::Kind::Session {
+            state: host::SessionState::Busy,
+            cwd: "/tmp/orda-session".to_owned(),
+        }
+    );
+    assert_eq!(tree.nodes()[1].parent, None);
+    assert_eq!(tree.nodes()[2].parent.as_deref(), Some("session:019a"));
+    assert_eq!(agents::khan(&tree.nodes()[1], None), None);
+    assert!(agents::children(&tree).is_empty());
+    // Only the busy child of the session is live.
+    assert_eq!(agents::live(tree.nodes()), 1);
+
+    host.push("watch-tree", event.trim_end());
+    tree.apply(connection.event::<TreeEvent>().unwrap());
+
+    assert_eq!(
+        tree.nodes()[1].kind,
+        host::Kind::Session {
+            state: host::SessionState::Idle,
+            cwd: "/tmp/orda-session".to_owned(),
+        }
+    );
+    assert_eq!(agents::live(tree.nodes()), 1);
 }
 
 #[test]

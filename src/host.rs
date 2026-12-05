@@ -25,7 +25,7 @@ pub mod store;
 
 /// The version of the protocol that Orda was written for. Orda sends it in `hello`, and goes on with a host of another
 /// version.
-pub const VERSION: u64 = 47;
+pub const VERSION: u64 = 50;
 
 /// The version of the protocol of the projects entry that Orda was written for. Orda sends a request to the store only
 /// to a host whose `hello` gives this version for the entry `projects`.
@@ -677,13 +677,30 @@ impl ChildState {
     }
 }
 
-/// The kind of a node, with the state of an agent node. Orda does not read the state of a run node, and reads a kind
-/// that it does not know as a run node.
+/// The state of a session node: the state of the Pi session of a caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionState {
+    Busy,
+    Idle,
+    /// A state that Orda does not know.
+    #[serde(other)]
+    Unknown,
+}
+
+/// The kind of a node, with the state of an agent node, and the state and the folder of a session node. Orda does not
+/// read the state of a run node, and reads a kind that it does not know as a run node.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Kind {
     Agent {
         state: ChildState,
+    },
+    /// The Pi session of a caller, `session:<caller>`: a root with no labels. The agents that it spawns are its
+    /// children.
+    Session {
+        state: SessionState,
+        cwd: String,
     },
     #[serde(other)]
     Run,
@@ -705,7 +722,7 @@ pub struct Node {
     /// Its list of todos, in ID order.
     pub todos: Vec<Todo>,
     /// The labels of an agent node, such as `parley:<slug>` or `item:<id>`, which the host fixes at the spawn. A run
-    /// node and a conversation of a task have none.
+    /// node, a session node and a conversation of a task have none.
     #[serde(default)]
     pub labels: Vec<Label>,
 }
