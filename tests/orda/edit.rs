@@ -12,15 +12,19 @@ use orda::model::preview::Chain;
 use orda::model::read::Read;
 use orda::model::{Model, View};
 use ratatui::crossterm::event::KeyCode;
+use ratatui::style::Color;
 use serde_json::{Value, json};
 
 use crate::preview::{
     add, folder, pick, ship_fixtures, start, start_with, type_text, write_scripts, write_tables,
 };
 use crate::support::{
-    Sandbox, copy, fake_calls, fixture, placed, press, presses, screen_of, wait_until,
-    with_multiplexer,
+    Sandbox, copy, draw, fake_calls, finished_calls, fixture, placed, press, presses, rows,
+    screen_of, terminal, wait_until, with_multiplexer,
 };
+
+/// The colour of an error.
+const ERROR: Color = Color::Rgb(0xe9, 0x87, 0x7f);
 
 /// The typed work item.
 const TYPED: &str = "Decide the levels and shades of the map";
@@ -489,6 +493,102 @@ fn with_a_multiplexer_the_map_follows_the_file_after_a_failed_start_of_the_edito
     fs::write(&script, text).unwrap();
     wait_until(&mut app, "the change", changed);
     assert_eq!(labels(&app).last().unwrap(), "commit");
+}
+
+/// The `place side` call of the fake `harness` that opens the editor on `path`.
+fn place_side(path: &Path) -> Vec<String> {
+    ["place", "side", "--", "sh"]
+        .into_iter()
+        .map(String::from)
+        .chain([
+            fixture("editor.sh").display().to_string(),
+            path.display().to_string(),
+        ])
+        .collect()
+}
+
+#[test]
+fn with_a_multiplexer_p_opens_the_prompt_beside_orda() {
+    let sandbox = Sandbox::new();
+    let fixtures = ship_fixtures(&sandbox);
+    package_prompt(&sandbox, &fixtures);
+    let mut app = start_with(&sandbox, &fixtures, with_multiplexer);
+    ship(&mut app, 3);
+
+    assert_eq!(press(&mut app, KeyCode::Char('p')), Flow::Continue);
+    let folder = folder(&sandbox);
+    let prompt = folder.join(".workflows/prompts/review.md");
+    let (call, cwd) = placed(&sandbox, &mut app);
+    assert_eq!(call, place_side(&prompt));
+    assert_eq!(
+        cwd,
+        format!("{}\n", fs::canonicalize(&folder).unwrap().display())
+    );
+    assert_eq!(fs::read_to_string(&prompt).unwrap(), "Review the change.\n");
+}
+
+#[test]
+fn with_no_multiplexer_p_opens_the_prompt_in_the_terminal_of_orda() {
+    let sandbox = Sandbox::new();
+    let fixtures = ship_fixtures(&sandbox);
+    package_prompt(&sandbox, &fixtures);
+    let mut app = start(&sandbox, &fixtures);
+    ship(&mut app, 3);
+
+    assert_eq!(press(&mut app, KeyCode::Char('p')), Flow::Edit);
+    app.edit();
+
+    let prompt = folder(&sandbox).join(".workflows/prompts/review.md");
+    assert_eq!(
+        fs::read_to_string(&prompt).unwrap(),
+        "Review the change.\n// edited\n"
+    );
+    let log = fs::read_to_string(sandbox.home.join("harness.log")).unwrap_or_default();
+    let places: Vec<_> = finished_calls(&log)
+        .into_iter()
+        .filter(|call| call.first().is_some_and(|word| word == "place"))
+        .filter(|call| call.get(1).is_some_and(|word| word == "side"))
+        .collect();
+    assert!(places.is_empty(), "{places:#?}");
+}
+
+#[test]
+fn a_failed_place_side_on_p_shows_its_error_and_the_next_p_opens_the_editor() {
+    let sandbox = Sandbox::new();
+    let fixtures = ship_fixtures(&sandbox);
+    package_prompt(&sandbox, &fixtures);
+    let mut app = start_with(&sandbox, &fixtures, with_multiplexer);
+    ship(&mut app, 3);
+    let prompt = folder(&sandbox).join(".workflows/prompts/review.md");
+
+    // harness fails: the editor does not start, and Orda shows the error on the key line.
+    let fail = sandbox.home.join("harness.fail");
+    fs::write(&fail, "harness: the window did not open\n").unwrap();
+    let before = fs::read_to_string(sandbox.home.join("harness.log")).unwrap_or_default();
+    let count = before.split_terminator("\n\n").count();
+    assert_eq!(press(&mut app, KeyCode::Char('p')), Flow::Continue);
+    let calls = fake_calls(&sandbox, &mut app, "harness", count + 1);
+    assert_eq!(calls[count], place_side(&prompt));
+    wait_until(&mut app, "the error", |model| {
+        matches!(model.note(), Some(Note::Failed(_)))
+    });
+    assert_eq!(
+        app.model().note(),
+        Some(&Note::Failed("harness: the window did not open".to_owned()))
+    );
+    let mut terminal = terminal(100, 15);
+    draw(&mut terminal, &app);
+    assert_eq!(
+        rows(&terminal)[14].trim_end(),
+        " harness: the window did not open"
+    );
+    assert_eq!(terminal.backend().buffer()[(1, 14)].fg, ERROR);
+    fs::remove_file(&fail).unwrap();
+
+    // The second p starts the editor beside Orda.
+    assert_eq!(press(&mut app, KeyCode::Char('p')), Flow::Continue);
+    let calls = fake_calls(&sandbox, &mut app, "harness", count + 2);
+    assert_eq!(calls[count + 1], place_side(&prompt));
 }
 
 #[test]
