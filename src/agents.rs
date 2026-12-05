@@ -67,26 +67,33 @@ pub fn khan(node: &Node, work: Option<&Work>) -> Option<Agent> {
         .to_owned();
 
     Some(Agent {
-        id: node.id.clone(),
-        role: Role::Khan,
-        title,
-        state,
-        place: place(node),
-        todos: node.todos.iter().map(host::Todo::task).collect(),
         since: work.and_then(|work| work.since),
         conversation: work.and_then(|work| work.conversation.clone()),
-        labels: node.labels.clone(),
+        ..line(node, Role::Khan, title, state)
     })
 }
 
-/// Where the agent of `node` is: at its `doing` todo, else at its state.
-fn place(node: &Node) -> AgentPlace {
-    node.todos
+/// The line of the agent of `node` with `role`, `title` and `state`: its place (its `doing` todo, else its state), its
+/// todos and its labels from the node, with no start and no conversation.
+fn line(node: &Node, role: Role, title: String, state: AgentState) -> Agent {
+    let place = node
+        .todos
         .iter()
         .find(|todo| todo.state == TodoState::Doing)
         .map_or(AgentPlace::State, |todo| {
             AgentPlace::Doing(todo.text.clone())
-        })
+        });
+    Agent {
+        id: node.id.clone(),
+        role,
+        title,
+        state,
+        place,
+        todos: node.todos.iter().map(host::Todo::task).collect(),
+        since: None,
+        conversation: None,
+        labels: node.labels.clone(),
+    }
 }
 
 /// The Pi sessions of `tree`, in tree order: each with its name, or its folder when its name is `Pi session`, whether
@@ -122,17 +129,7 @@ fn descend(tree: &Tree, parent: &str, depth: usize, agents: &mut Vec<Agent>) {
             continue;
         }
         if let Some(state) = state(node) {
-            agents.push(Agent {
-                id: node.id.clone(),
-                role: Role::Agent { depth },
-                title: node.name.clone(),
-                state,
-                place: place(node),
-                todos: node.todos.iter().map(host::Todo::task).collect(),
-                since: None,
-                conversation: None,
-                labels: node.labels.clone(),
-            });
+            agents.push(line(node, Role::Agent { depth }, node.name.clone(), state));
         }
         descend(tree, &node.id, depth + 1, agents);
     }
