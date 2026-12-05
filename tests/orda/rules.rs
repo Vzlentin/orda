@@ -30,6 +30,7 @@ fn watched_model() -> Model {
         children: Vec::new(),
         version: VERSION,
         live: 0,
+        sessions: Vec::new(),
     }));
     model.read(
         "orda",

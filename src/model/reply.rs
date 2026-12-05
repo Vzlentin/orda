@@ -9,9 +9,6 @@ use super::{Answers, Model, Open, Place, View};
 use crate::host::{AskAnswer, AskRef};
 use crate::project::{Author, Change, Request, WriteKind};
 
-/// The prompt of the draft of an answer to khan.
-const KHAN: &str = "khan";
-
 /// The prompt of the draft of an answer to a waiting run with no question.
 const ANSWER: &str = "answer";
 
@@ -116,8 +113,8 @@ impl Model {
         self.draft.as_ref()
     }
 
-    /// `t` on home: on a waiting run, it opens a draft with its question as the prompt, and on an idle khan, a draft
-    /// with the prompt `khan`. On a parley and on an ask, it opens as `enter` does. It does nothing on another line
+    /// `t` on home: on a waiting run, it opens a draft with its question as the prompt, and on an idle khan or an idle agent
+    /// under a Pi session, a draft with the prompt of its role, `khan` or `agent`. On a parley and on an ask, it opens as `enter` does. It does nothing on another line
     /// and while a draft is open. On the thread view, it opens the field of a message that you said (see `said`), and
     /// elsewhere it does nothing.
     pub fn answer(&mut self) -> Option<Open> {
@@ -140,9 +137,9 @@ impl Model {
                 let to = To::Answer(Recipient::Run(run.id.clone()));
                 Draft::new(to, prompt, String::new())
             }
-            Answers::Khan(agent) => {
+            Answers::Agent(agent) => {
                 let to = To::Answer(Recipient::Agent(Target::Handle(agent.id.clone())));
-                Draft::new(to, KHAN, String::new())
+                Draft::new(to, agent.role.name(), String::new())
             }
             Answers::Open => return self.open(),
         };

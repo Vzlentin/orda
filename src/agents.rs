@@ -1,5 +1,5 @@
-//! The agents of home: the lines of khan, each with the work item of its conversation and the labels of its node, and the other agent nodes under
-//! the host agent, with the parley of the label of each, from the watch of the tree of the host; the count of its live agents; the read of the runs that a
+//! The agents of home: the lines of khan, each with the work item of its conversation and the labels of its node, the other agent nodes under
+//! the host agent, with the parley of the label of each, and each Pi session with the agents under it, from the watch of the tree of the host; the count of its live agents; the read of the runs that a
 //! change of a run node asks for; and the thread that watches the tree and starts the host when none listens, so that the watch blocks no key and no draw.
 
 use std::collections::HashMap;
@@ -8,10 +8,11 @@ use std::sync::mpsc::Sender;
 
 use crate::env::Env;
 use crate::host::{
-    self, Connection, Entry, Error, HOST_AGENT, Kind, Node, TodoState, Tree, TreeEvent, View,
+    self, Connection, Entry, Error, HOST_AGENT, Kind, Node, SessionState, TodoState, Tree,
+    TreeEvent, View,
 };
 use crate::model::agent::Target;
-use crate::model::{Agent, AgentPlace, AgentState, ChildNode, Host, Label, Role, Watch};
+use crate::model::{Agent, AgentPlace, AgentState, ChildNode, Host, Label, Role, Session, Watch};
 use crate::watch::{self, Outbox, Report, Watcher};
 
 /// The name of the khan child.
@@ -19,6 +20,9 @@ pub const KHAN: &str = "khan";
 
 /// The start of the name of an envoy child that Orda spawns, before the slug of its parley.
 pub const ENVOY: &str = "envoy: ";
+
+/// The name that harness gives a Pi session that has no name of its own.
+const UNNAMED: &str = "Pi session";
 
 /// The start of the ID of the node of a workflow run.
 const RUN: &str = "task:wf:";
@@ -61,25 +65,77 @@ pub fn khan(node: &Node, work: Option<&Work>) -> Option<Agent> {
         .or_else(|| node.todos.first().map(|todo| todo.text.as_str()))
         .unwrap_or(KHAN)
         .to_owned();
-    let place = node
-        .todos
-        .iter()
-        .find(|todo| todo.state == TodoState::Doing)
-        .map_or(AgentPlace::State, |todo| {
-            AgentPlace::Doing(todo.text.clone())
-        });
 
     Some(Agent {
         id: node.id.clone(),
         role: Role::Khan,
         title,
         state,
-        place,
+        place: place(node),
         todos: node.todos.iter().map(host::Todo::task).collect(),
         since: work.and_then(|work| work.since),
         conversation: work.and_then(|work| work.conversation.clone()),
         labels: node.labels.clone(),
     })
+}
+
+/// Where the agent of `node` is: at its `doing` todo, else at its state.
+fn place(node: &Node) -> AgentPlace {
+    node.todos
+        .iter()
+        .find(|todo| todo.state == TodoState::Doing)
+        .map_or(AgentPlace::State, |todo| {
+            AgentPlace::Doing(todo.text.clone())
+        })
+}
+
+/// The Pi sessions of `tree`, in tree order: each with its name, or its folder when its name is `Pi session`, whether
+/// it is busy, and the agents under it.
+pub fn sessions(tree: &Tree) -> Vec<Session> {
+    tree.nodes()
+        .iter()
+        .filter_map(|node| match &node.kind {
+            Kind::Session { state, cwd } => {
+                let mut agents = Vec::new();
+                descend(tree, &node.id, 1, &mut agents);
+                Some(Session {
+                    id: node.id.clone(),
+                    title: if node.name == UNNAMED {
+                        cwd.clone()
+                    } else {
+                        node.name.clone()
+                    },
+                    busy: *state == SessionState::Busy,
+                    agents,
+                })
+            }
+            Kind::Agent { .. } | Kind::Run => None,
+        })
+        .collect()
+}
+
+/// Adds to `agents` the line of each agent node under `parent` at `depth`, depth first in tree order, each followed by
+/// the agents under it. An ended agent has no line, but the agents under it do.
+fn descend(tree: &Tree, parent: &str, depth: usize, agents: &mut Vec<Agent>) {
+    for node in tree.nodes() {
+        if node.parent.as_deref() != Some(parent) || !matches!(node.kind, Kind::Agent { .. }) {
+            continue;
+        }
+        if let Some(state) = state(node) {
+            agents.push(Agent {
+                id: node.id.clone(),
+                role: Role::Agent { depth },
+                title: node.name.clone(),
+                state,
+                place: place(node),
+                todos: node.todos.iter().map(host::Todo::task).collect(),
+                since: None,
+                conversation: None,
+                labels: node.labels.clone(),
+            });
+        }
+        descend(tree, &node.id, depth + 1, agents);
+    }
 }
 
 /// The work item of a spawn and the time it started, from the view of its conversation, and the ID of that
@@ -254,6 +310,7 @@ fn follow<M: From<Report<Update>>>(
             children: children(&tree),
             version,
             live: live(tree.nodes()),
+            sessions: sessions(&tree),
         }))?;
 
         let event = match connection.event::<TreeEvent>() {

@@ -663,6 +663,7 @@ fn the_map_of_a_running_run_never_offers_r() {
             children: Vec::new(),
             version: VERSION,
             live: 0,
+            sessions: Vec::new(),
         }),
     ] {
         let mut model = at_work();

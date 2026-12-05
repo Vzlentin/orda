@@ -515,6 +515,10 @@ pub fn chain(steps: &[String]) -> Vec<String> {
 pub enum Role {
     Khan,
     Parley,
+    /// An agent under a Pi session, `depth` levels below it: 1 for a child of the session.
+    Agent {
+        depth: usize,
+    },
 }
 
 impl Role {
@@ -523,6 +527,7 @@ impl Role {
         match self {
             Role::Khan => "khan",
             Role::Parley => "parley",
+            Role::Agent { .. } => "agent",
         }
     }
 
@@ -532,6 +537,7 @@ impl Role {
         match self {
             Role::Khan => "khan",
             Role::Parley => "envoy",
+            Role::Agent { .. } => "agent",
         }
     }
 }
@@ -578,7 +584,7 @@ pub enum AgentPlace {
     State,
 }
 
-/// A line of home for an agent under the host agent: khan or an envoy.
+/// A line of home for an agent: khan or an envoy under the host agent, or an agent under a Pi session.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Agent {
     /// The ID of its node in the tree.
@@ -591,9 +597,9 @@ pub struct Agent {
     /// Its todos, in ID order.
     pub todos: Vec<Task>,
     /// Since when it works on its work item, in epoch milliseconds: for khan, the time of the first user message of its
-    /// conversation. Nothing for an envoy, and for a khan whose view does not start its transcript.
+    /// conversation. Nothing for an envoy, for an agent under a Pi session, and for a khan whose view does not start its transcript.
     pub since: Option<u64>,
-    /// The ID of the conversation of khan, which asks its asks of the store: nothing for an envoy, and for a khan
+    /// The ID of the conversation of khan, which asks its asks of the store: nothing for an envoy, for an agent under a Pi session, and for a khan
     /// whose watch failed.
     pub conversation: Option<String>,
     /// The labels of its node, such as `item:<id>` for khan.
@@ -611,6 +617,18 @@ pub struct Watch {
     pub version: u64,
     /// The number of live agents of the tree: its agent nodes that are busy, or idle as a child of the host agent.
     pub live: usize,
+    /// The Pi sessions of the tree, in tree order.
+    pub sessions: Vec<Session>,
+}
+
+/// A Pi session of the tree: its node ID, its name or its folder, whether it is busy, and the agents under it that
+/// have not ended, in tree order, each with its depth.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Session {
+    pub id: String,
+    pub title: String,
+    pub busy: bool,
+    pub agents: Vec<Agent>,
 }
 
 /// An agent node under the host agent but khan, which the model can find to be an envoy: its ID in the tree, the slug of the parley that it
@@ -772,6 +790,13 @@ impl Model {
         &self.agents
     }
 
+    /// The Pi sessions of the tree, in tree order, none with no watch of the tree.
+    pub fn sessions(&self) -> &[Session] {
+        self.host
+            .watched()
+            .map_or(&[], |watch| watch.sessions.as_slice())
+    }
+
     /// The watch of the tree of the host.
     pub fn host(&self) -> &Host {
         &self.host
@@ -889,7 +914,7 @@ impl Model {
     }
 
     /// Opens the map of the run of the cursor of home or of the library, the view of khan or the parley view on home, and
-    /// gives what to read for it. On a map, it goes down to the level under the selected try, or opens the agent under
+    /// gives what to read for it. On home, an agent under a Pi session opens its view as khan does. On a map, it goes down to the level under the selected try, or opens the agent under
     /// it. On the new screen, it gives the start of the work item, or the read of the map before a run. On a map before
     /// a run, it goes down into the workflow of the box of the cursor, or adds the workflow of the list of `+` to the
     /// chain and gives the change of its script. An open parley of home with no agent gives the start of an envoy that
@@ -905,7 +930,7 @@ impl Model {
                     Some(self.open_map(Origin::Home, run.id, run.workflow, run.title))
                 }
                 Opens::Agent(agent) => Some(match agent.role {
-                    Role::Khan => self.show_agent(AgentView::khan(agent)),
+                    Role::Khan | Role::Agent { .. } => self.show_agent(AgentView::home(agent)),
                     Role::Parley => self.show_envoy(agent.id.clone(), agent.title.clone()),
                 }),
                 Opens::Parley(parley) => {

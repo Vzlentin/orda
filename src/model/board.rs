@@ -355,7 +355,7 @@ impl Model {
             }
             ItemStage::Building => match self.builder(&item)? {
                 Builder::Khan(agent) => {
-                    let view = AgentView::khan(agent);
+                    let view = AgentView::home(agent);
                     Some(self.show_agent(view))
                 }
                 Builder::Run(run) => {

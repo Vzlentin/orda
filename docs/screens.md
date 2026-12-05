@@ -1217,6 +1217,51 @@ drop Decide the levels and shades? y/n
  drop Decide the levels and shades? y/n                                                                                                                         
 ```
 
+## Home with a Pi session (40 columns)
+
+```text
+Orda  orda  main             2 needs you
+                                        
+? parley   Decide the levels an…  3 of 4
+◉ session  orda part 2              busy
+◉ agent      scout         read the tree
+? agent        reviewer             idle
+◉ khan     orda: agents…  campaign · it…
+○ session  /tmp/orda-session        idle
+                                        
+enter open · x drop · tab library       
+```
+
+## Home with a Pi session (100 columns)
+
+```text
+ Orda   orda  main                                          2 needs you · 3 at work · 3 live agents 
+                                                                                                    
+ ?  parley    Decide the levels and shades                                      question 3 of 4     
+ ◉  session   orda part 2                                                                  busy     
+ ◉  agent       scout                                                             read the tree     
+ ?  agent         reviewer                                                                 idle     
+ ◉  khan      orda: agents, a todo and a view                            campaign · item 2 of 2  1h 
+ ○  session   /tmp/orda-session                                                            idle     
+                                                                                                    
+ enter open · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit    
+```
+
+## Home with a Pi session (160 columns)
+
+```text
+ Orda   orda  main                                                                                                      2 needs you · 3 at work · 3 live agents 
+                                                                                                                                                                
+ ?  parley    Decide the levels and shades                                                                                                  question 3 of 4     
+ ◉  session   orda part 2                                                                                                                              busy     
+ ◉  agent       scout                                                                                                                         read the tree     
+ ?  agent         reviewer                                                                                                                             idle     
+ ◉  khan      orda: agents, a todo and a view                                                                                        campaign · item 2 of 2  1h 
+ ○  session   /tmp/orda-session                                                                                                                        idle     
+                                                                                                                                                                
+ enter open · n new · b board · K knowledge · t answer · o in Pi · x drop · tab library · q quit                                                                
+```
+
 ## Ask (40 columns)
 
 ```text

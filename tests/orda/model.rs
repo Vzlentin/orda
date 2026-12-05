@@ -336,6 +336,7 @@ fn home() -> Model {
         children: Vec::new(),
         version: VERSION,
         live: 0,
+        sessions: Vec::new(),
     }));
     model.set_store(Link::Watched(Served::Store(Store {
         items: vec![StoreItem {
@@ -686,6 +687,7 @@ fn staged_model() -> Model {
         children: Vec::new(),
         version: VERSION,
         live: 0,
+        sessions: Vec::new(),
     }));
     model.read(
         "orda",
@@ -915,6 +917,7 @@ fn the_asks_of_the_first_store_give_no_notice() {
         children: Vec::new(),
         version: VERSION,
         live: 0,
+        sessions: Vec::new(),
     }));
     model.move_cursor(Move::Down);
     model.set_store(store_with_asks(&[5]));

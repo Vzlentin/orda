@@ -5,12 +5,13 @@ use orda::agents::{self, Work};
 use orda::app::App;
 use orda::day::Zone;
 use orda::host::{Node, Tree, TreeEvent, VERSION, View};
-use orda::model::agent::Task;
+use orda::model::agent::{Pick, Target, Task};
+use orda::model::map::Move;
 use orda::model::reply::Submit;
 use orda::model::store::StoreKey;
 use orda::model::{
     Agent, AgentPlace, AgentState, ChildNode, HarnessHost, HomeLine, Host as HostState, Label,
-    Mark, Mode, Model, Place, Role, Watch,
+    Mark, Mode, Model, Open, Place, Role, View as ModelView, Watch,
 };
 use orda::project::{ItemEnd, Request, Served, Store};
 use orda::watch::Link;
@@ -19,8 +20,8 @@ use ratatui::style::Color;
 use serde_json::json;
 
 use crate::support::{
-    Host, NOW, Sandbox, check_screens, copy, draw, first_read, fixture, press, replace, rows,
-    screen, screen_of, start, store_event, terminal, unstarted, until, wait_until,
+    Host, NOW, Sandbox, check_screens, copy, draw, first_read, fixture, fixtures_from, press,
+    replace, rows, screen, screen_of, start, store_event, terminal, unstarted, until, wait_until,
 };
 
 /// The khan of the fixture tree, with `state` and `todos`.
@@ -140,6 +141,7 @@ fn khan_asks_in_text(states: &[&str]) -> Model {
         children: agents::children(&tree),
         version: VERSION,
         live: 0,
+        sessions: Vec::new(),
     }));
     assert!(stops.is_empty());
     model
@@ -267,6 +269,7 @@ fn envoy_tree(todos: serde_json::Value) -> HostState {
         children: child_nodes(node),
         version: VERSION,
         live: 1,
+        sessions: Vec::new(),
     })
 }
 
@@ -377,6 +380,7 @@ fn served_model(name: &str, labels: serde_json::Value) -> Model {
         children: child_nodes(node),
         version: VERSION,
         live: 1,
+        sessions: Vec::new(),
     }));
     model
 }
@@ -1152,4 +1156,147 @@ fn an_event_of_the_store_that_makes_a_contract_takes_it_and_does_not_read_the_ru
     });
 
     assert_eq!(lists(&sandbox), before);
+}
+
+/// The app on the project `orda` whose tree has the Pi sessions of the fixtures of `sessions`, once its tree, its
+/// store and its runs came.
+fn sessions_app(sandbox: &Sandbox) -> (Host, App) {
+    let host = Host::serve(sandbox, "orda", &fixtures_from(sandbox, "sessions"));
+    let mut app = start(sandbox);
+    wait_until(&mut app, "the line of the Pi session", |model| {
+        home_titles(model).contains(&"orda part 2".to_owned())
+    });
+    wait_agents(&mut app, 2);
+
+    (host, app)
+}
+
+/// The titles of the lines of home of `model`.
+fn home_titles(model: &Model) -> Vec<String> {
+    model
+        .home()
+        .iter()
+        .map(|line| line.title().into_owned())
+        .collect()
+}
+
+#[test]
+fn home_shows_each_pi_session_with_the_agents_under_it() {
+    let sandbox = Sandbox::new();
+    let (_host, app) = sessions_app(&sandbox);
+
+    check_screens(&app, "Home with a Pi session");
+}
+
+#[test]
+fn a_pi_session_with_the_default_name_shows_its_folder() {
+    let sandbox = Sandbox::new();
+    let (_host, app) = sessions_app(&sandbox);
+    let screen = screen_of(&app, 100, 12);
+
+    assert!(
+        screen
+            .iter()
+            .any(|row| row.contains("session   /tmp/orda-session")),
+        "{screen:#?}"
+    );
+    assert!(
+        !screen.iter().any(|row| row.contains("Pi session")),
+        "{screen:#?}"
+    );
+}
+
+#[test]
+fn a_removed_session_takes_its_lines_off_home() {
+    let sandbox = Sandbox::new();
+    let (host, mut app) = sessions_app(&sandbox);
+
+    host.push("watch-tree", r#"{"event":{"removed":["session:019a"]}}"#);
+    wait_until(&mut app, "the removal of the Pi session", |model| {
+        !home_titles(model).contains(&"orda part 2".to_owned())
+    });
+
+    let titles = home_titles(app.model());
+    assert!(
+        !titles
+            .iter()
+            .any(|title| ["scout", "reviewer"].contains(&title.trim())),
+        "{titles:?}"
+    );
+    assert!(
+        titles.contains(&"/tmp/orda-session".to_owned()),
+        "{titles:?}"
+    );
+}
+
+/// The model of the project `orda` with the watch of the tree of the fixtures of `sessions`.
+fn sessions_model() -> Model {
+    let reply: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(fixture("sessions").join("watch-tree.jsonl")).unwrap(),
+    )
+    .unwrap();
+    let mut tree = Tree::default();
+    tree.apply(TreeEvent::Nodes {
+        nodes: serde_json::from_value(reply["value"]["nodes"].clone()).unwrap(),
+    });
+    let project = HarnessHost {
+        name: "orda".to_owned(),
+        dir: "/tmp/orda".into(),
+    };
+    let mut model = Model::new(vec![project], 0, None, Zone::Fixed(0), NOW);
+    model.set_host(HostState::Watched(Watch {
+        agents: agents::lines(&tree, &HashMap::new()),
+        children: agents::children(&tree),
+        version: VERSION,
+        live: agents::live(tree.nodes()),
+        sessions: agents::sessions(&tree),
+    }));
+    model
+}
+
+/// `model` with the cursor of home on the line whose title is `title`.
+fn select_title(model: &mut Model, title: &str) {
+    for _ in 0..model.home().len() {
+        if model.home()[model.home_cursor()].title() == title {
+            return;
+        }
+        model.move_cursor(Move::Down);
+    }
+    panic!("no line {title}: {:?}", home_titles(model));
+}
+
+#[test]
+fn no_key_acts_on_a_pi_session_and_an_idle_agent_under_it_takes_the_keys_of_khan() {
+    let mut model = sessions_model();
+    select_title(&mut model, "orda part 2");
+    assert_eq!(model.pi(), None);
+    assert_eq!(model.answer(), None);
+    assert!(model.draft().is_none());
+    assert_eq!(model.open(), None);
+    assert!(matches!(model.view(), ModelView::Home));
+
+    select_title(&mut model, "    reviewer");
+    assert_eq!(
+        model.pi(),
+        Some(Pick::Agent(Target::Handle("d00d0002".to_owned())))
+    );
+    assert_eq!(model.answer(), None);
+    assert_eq!(
+        model.draft().map(|draft| draft.prompt.as_str()),
+        Some("agent")
+    );
+
+    let mut model = sessions_model();
+    select_title(&mut model, "    reviewer");
+    assert_eq!(
+        model.open(),
+        Some(Open::Agent(Target::Handle("d00d0002".to_owned())))
+    );
+    let ModelView::Agent(view) = model.view() else {
+        panic!("no agent view: {:?}", model.view());
+    };
+    assert_eq!(
+        (view.name.as_str(), view.prompt.as_deref()),
+        ("reviewer", None)
+    );
 }

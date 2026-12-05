@@ -1,4 +1,4 @@
-//! The agent view: an agent of a run at the last level of its map, or khan from home, with its name, its model, its
+//! The agent view: an agent of a run at the last level of its map, or khan or an agent under a Pi session from home, with its name, its model, its
 //! prompt, its todos and its answer, the rows of the view that show, and the reads of the agent while the view shows.
 //! Also what `o` opens in Pi, and the note that it leaves on the key line.
 
@@ -109,17 +109,23 @@ pub struct AgentView {
 }
 
 impl AgentView {
-    /// The view of khan from its line of home.
-    pub(super) fn khan(agent: &Agent) -> AgentView {
+    /// The view of khan or of an agent under a Pi session from its line of home: khan has the name `khan` and its work
+    /// item as its prompt, and an agent under a session has the name of its node and no prompt.
+    pub(super) fn home(agent: &Agent) -> AgentView {
+        let (name, prompt) = match agent.role {
+            Role::Agent { .. } => (agent.title.clone(), None),
+            Role::Khan | Role::Parley => (agent.role.name().to_owned(), Some(agent.title.clone())),
+        };
+
         AgentView {
             above: Above::Home,
             target: Target::Handle(agent.id.clone()),
-            path: vec![Role::Khan.name().to_owned()],
+            path: vec![agent.role.name().to_owned()],
             mark: agent.state.mark(),
             status: vec![agent.state.as_str().to_owned()],
-            name: Role::Khan.name().to_owned(),
+            name,
             model: String::new(),
-            prompt: Some(agent.title.clone()),
+            prompt,
             todos: agent.todos.clone(),
             answer: None,
             asked: false,
@@ -238,6 +244,7 @@ impl Model {
                 HomeLine::Agent(agent) => Some(Pick::Agent(Target::Handle(agent.id.clone()))),
                 HomeLine::Run(run) => Some(Pick::Run(run.id.clone())),
                 HomeLine::Item(_)
+                | HomeLine::Session(_)
                 | HomeLine::Starting(_)
                 | HomeLine::Parley(_)
                 | HomeLine::Ask(_)

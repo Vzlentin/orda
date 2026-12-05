@@ -15,15 +15,15 @@ pub struct Stopping {
 impl Model {
     /// The stop that `x` asks for: on a map, the agent under the try of the cursor while it is at work in a run that
     /// has not ended; on the agent view of a run, the same agent, when it is the agent of the view; on the view of
-    /// khan, khan while it has a line on home. Nothing in another view.
+    /// khan or of an agent under a Pi session, that agent while it has a line on home. Nothing in another view.
     pub fn stoppable(&self) -> Option<Stopping> {
         match &self.view {
             View::Map(map) => live(map),
             View::Agent(view) => match &view.above {
                 Above::Map(map) => live(map).filter(|stopping| stopping.target == view.target),
                 Above::Home => match &view.target {
-                    Target::Handle(id) => self.home_agent(id).map(|agent| Stopping {
-                        name: agent.role.name().to_owned(),
+                    Target::Handle(id) => self.home_agent(id).map(|_| Stopping {
+                        name: view.name.clone(),
                         target: view.target.clone(),
                     }),
                     Target::Conversation(_) => None,

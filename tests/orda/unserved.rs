@@ -177,6 +177,7 @@ fn unserved_model() -> Model {
         }],
         version: VERSION,
         live: 1,
+        sessions: Vec::new(),
     }));
     model
 }

@@ -124,7 +124,7 @@ try {
 			schema: J.ProjectState,
 			unwrap: "reply",
 		},
-		{ files: ["contract", "host", "knowledge", "preview", "session", "store"].map((dir) => `${dir}/watch-tree.jsonl`), schema: H.TreeReply, unwrap: "reply" },
+		{ files: ["contract", "host", "knowledge", "preview", "session", "sessions", "store"].map((dir) => `${dir}/watch-tree.jsonl`), schema: H.TreeReply, unwrap: "reply" },
 		{ files: ["session/tree-event.jsonl"], schema: H.TreeEvent, unwrap: "event" },
 		{ files: ["project/events.jsonl", "items/events.jsonl", "parley/page-answers.jsonl", "parley/corrected.jsonl"], schema: J.ProjectEvent, unwrap: "event" },
 		{

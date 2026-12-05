@@ -1102,6 +1102,7 @@ fn parley_tree() -> Tree {
         }],
         version: VERSION,
         live: 1,
+        sessions: Vec::new(),
     })
 }
 

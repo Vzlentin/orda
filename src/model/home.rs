@@ -1,4 +1,4 @@
-//! The lines of home, their order, since when each is, and the new lines that need you, with the line of the start of the host, and the folder of
+//! The lines of home, their order, with each Pi session and the agents under it as one block, since when each is, and the new lines that need you, with the line of the start of the host, and the folder of
 //! the line with no host that `c` creates a host for.
 
 use std::borrow::Cow;
@@ -12,19 +12,20 @@ use super::map::Move;
 use super::runs::RunStart;
 use super::store::{StoreLine, Wait};
 use super::wiki::structure::Break;
-use super::{Agent, AgentState, Mark, Model, Role, Run, State, View};
+use super::{Agent, AgentState, Mark, Model, Role, Run, Session, State, View};
 use crate::host::{CALLER, Unserved, VERSION};
 use crate::hosts::MAIN;
 use crate::project::{MessageState, Rule, StoreItem};
 use crate::watch::Link;
 
-/// A line of home: a degraded state of the host, an agent, a run, a run that `R` starts, an open parley that no envoy
+/// A line of home: a degraded state of the host, an agent, a Pi session, a run, a run that `R` starts, an open parley that no envoy
 /// asks, an open ask with no parley, a wait of the store, an open rule of the store, or the notes that
 /// break the structure of the vault. A work item is a line of the list of the new screen, not of home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeLine<'a> {
     Rule(&'a Rule),
     Agent(&'a Agent),
+    Session(&'a Session),
     Run(&'a Run),
     Starting(&'a RunStart),
     Parley(&'a Parley),
@@ -123,13 +124,14 @@ impl HostLine<'_> {
     }
 }
 
-/// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent, the run ID of a
-/// run, the map before the run of a start, the slug of a parley, the ID of an ask, of a work item, of the message of a
+/// What a line of home is about, which the cursor of home keeps across reads: the node ID of an agent or of a Pi
+/// session, the run ID of a run, the map before the run of a start, the slug of a parley, the ID of an ask, of a work item, of the message of a
 /// wait, or of an open rule, the folder with no host, the degraded state of the host or of the Git repository of the project
 /// folder, or the notes that break the structure of the vault.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeKey {
     Agent(String),
+    Session(String),
     Run(String),
     Starting(u64),
     Parley(String),
@@ -171,8 +173,8 @@ pub enum Opens<'a> {
 pub enum Answers<'a> {
     /// A waiting run.
     Run(&'a Run),
-    /// An idle khan.
-    Khan(&'a Agent),
+    /// An idle khan, or an idle agent under a Pi session.
+    Agent(&'a Agent),
     /// An envoy, an open parley that no envoy asks, or an open ask with no parley, which `t` opens as `enter` does.
     Open,
 }
@@ -191,20 +193,26 @@ impl<'a> HomeLine<'a> {
             }
             HomeLine::Rule(rule) => Some(Opens::Rule(rule)),
             HomeLine::Vault(_) => Some(Opens::Vault),
-            HomeLine::Starting(_) | HomeLine::Item(_) | HomeLine::Host(_) => None,
+            HomeLine::Session(_)
+            | HomeLine::Starting(_)
+            | HomeLine::Item(_)
+            | HomeLine::Host(_) => None,
         }
     }
 
-    /// What `t` answers on it: a waiting run, an idle khan, an envoy, an open parley that no envoy asks, or an open
+    /// What `t` answers on it: a waiting run, an idle khan or agent under a Pi session, an envoy, an open parley that no envoy asks, or an open
     /// ask with no parley.
     pub fn answers(self) -> Option<Answers<'a>> {
         match self {
             HomeLine::Run(run) if run.status.state == State::Waiting => Some(Answers::Run(run)),
             HomeLine::Agent(agent) if agent.role == Role::Parley => Some(Answers::Open),
-            HomeLine::Agent(agent) if agent.state == AgentState::Idle => Some(Answers::Khan(agent)),
+            HomeLine::Agent(agent) if agent.state == AgentState::Idle => {
+                Some(Answers::Agent(agent))
+            }
             HomeLine::Parley(_) | HomeLine::Ask(_) => Some(Answers::Open),
             HomeLine::Run(_)
             | HomeLine::Agent(_)
+            | HomeLine::Session(_)
             | HomeLine::Starting(_)
             | HomeLine::Item(_)
             | HomeLine::Store(_)
@@ -225,6 +233,7 @@ impl HomeLine<'_> {
     pub fn key(self) -> HomeKey {
         match self {
             HomeLine::Agent(agent) => HomeKey::Agent(agent.id.clone()),
+            HomeLine::Session(session) => HomeKey::Session(session.id.clone()),
             HomeLine::Run(run) => HomeKey::Run(run.id.clone()),
             HomeLine::Starting(start) => HomeKey::Starting(start.preview),
             HomeLine::Parley(parley) => HomeKey::Parley(parley.slug.clone()),
@@ -240,6 +249,8 @@ impl HomeLine<'_> {
     pub fn mark(self) -> Mark {
         match self {
             HomeLine::Agent(agent) => agent.state.mark(),
+            HomeLine::Session(session) if session.busy => Mark::AtWork,
+            HomeLine::Session(_) => Mark::Open,
             HomeLine::Run(run) => run.status.mark(),
             HomeLine::Starting(_) => Mark::Open,
             HomeLine::Parley(_) | HomeLine::Ask(_) => Mark::NeedsYou,
@@ -251,11 +262,12 @@ impl HomeLine<'_> {
         }
     }
 
-    /// What runs it: the workflow of a run, the role of an agent, `parley` for a parley, `ask`, `item`, `draft`,
+    /// What runs it: the workflow of a run, the role of an agent, `session` for a Pi session, `parley` for a parley, `ask`, `item`, `draft`,
     /// `sent`, `rule`, `host` or `vault`.
     pub fn what(&self) -> &str {
         match self {
             HomeLine::Agent(agent) => agent.role.name(),
+            HomeLine::Session(_) => SESSION,
             HomeLine::Run(run) => &run.workflow,
             HomeLine::Starting(start) => &start.workflow,
             HomeLine::Parley(_) => Role::Parley.name(),
@@ -268,12 +280,19 @@ impl HomeLine<'_> {
         }
     }
 
-    /// Its work item: the title of a parley, the first line of the title of an ask, the ID and the title of a work
+    /// Its work item: the title of an agent, indented 2 spaces for each level below its Pi session, the name or the
+    /// folder of a Pi session, the title of a parley, the first line of the title of an ask, the ID and the title of a work
     /// item, the persons and the topic of a wait, the name and the value of a rule, the
     /// degraded state of the host, or the count and the names of the notes that break the structure of the vault.
     pub fn title(&self) -> Cow<'_, str> {
         match self {
-            HomeLine::Agent(agent) => Cow::Borrowed(&agent.title),
+            HomeLine::Agent(agent) => match agent.role {
+                Role::Agent { depth } => {
+                    Cow::Owned(format!("{}{}", "  ".repeat(depth), agent.title))
+                }
+                Role::Khan | Role::Parley => Cow::Borrowed(&agent.title),
+            },
+            HomeLine::Session(session) => Cow::Borrowed(&session.title),
             HomeLine::Run(run) => Cow::Borrowed(&run.title),
             HomeLine::Starting(start) => Cow::Borrowed(&start.title),
             HomeLine::Parley(parley) => Cow::Borrowed(&parley.title),
@@ -288,8 +307,8 @@ impl HomeLine<'_> {
 
     /// Since when it is, in epoch milliseconds: the start of a run, the time of an ask, of the
     /// message of a draft or a sent message, of the last change of a rule, and the start of the work item of khan. A
-    /// run that starts, a run with no start, a parley, a work item, a line of the host or of the vault, a parley and a
-    /// khan with no start have no time.
+    /// run that starts, a run with no start, a parley, a work item, a Pi session, a line of the host or of the vault, a
+    /// parley and an agent with no start have no time.
     pub fn since(&self) -> Option<u64> {
         match self {
             HomeLine::Run(run) => run.started,
@@ -297,7 +316,8 @@ impl HomeLine<'_> {
             HomeLine::Store(line) => line.since(),
             HomeLine::Rule(rule) => Some(rule.at),
             HomeLine::Ask(ask) => Some(ask.at),
-            HomeLine::Starting(_)
+            HomeLine::Session(_)
+            | HomeLine::Starting(_)
             | HomeLine::Parley(_)
             | HomeLine::Item(_)
             | HomeLine::Host(_)
@@ -305,6 +325,9 @@ impl HomeLine<'_> {
         }
     }
 }
+
+/// What runs the line of a Pi session.
+const SESSION: &str = "session";
 
 /// The title of the line of the notes `breaks`: `1 note breaks the structure: <name>`, or `<n> notes break the
 /// structure: ` and their names joined with `, `.
@@ -419,42 +442,55 @@ impl Model {
 
     /// The lines of home: the degraded states of the host, the open rules, the line of the notes that
     /// break the structure of the vault when one does, then the drafts, the agents but an idle khan that asks an open
-    /// ask, the open parleys that no envoy asks, the open asks with no parley, the runs but those of another version of
-    /// workflows, and the sent messages but those that Orda logged; then the lines of this rest that need you go first,
-    /// each in their order.
+    /// ask, the block of each Pi session, the open parleys that no envoy asks, the open asks with no parley, the runs but
+    /// those of another version of workflows, and the sent messages but those that Orda logged; then the lines of this
+    /// rest that need you go first, each in their order. A block needs you when one of its lines does, and moves as one.
     pub fn home(&self) -> Vec<HomeLine<'_>> {
         let agents = self
             .agents()
             .iter()
-            .filter(|agent| !self.waits_on_its_ask(agent));
-        let mut rest: Vec<HomeLine> = self
+            .filter(|agent| !self.waits_on_its_ask(agent))
+            .map(HomeLine::Agent);
+        let blocks = self.sessions().iter().map(|session| {
+            std::iter::once(HomeLine::Session(session))
+                .chain(session.agents.iter().map(HomeLine::Agent))
+                .collect()
+        });
+        let mut groups: Vec<Vec<HomeLine>> = self
             .waits(MessageState::Draft)
             .map(StoreLine::Draft)
             .map(HomeLine::Store)
-            .chain(agents.map(HomeLine::Agent))
-            .chain(self.unasked().into_iter().map(HomeLine::Parley))
-            .chain(self.asks().iter().map(HomeLine::Ask))
-            .chain(self.starts.iter().map(HomeLine::Starting))
+            .chain(agents)
+            .map(|line| vec![line])
+            .chain(blocks)
             .chain(
-                self.runs()
-                    .iter()
-                    .filter(|run| !run.status.other_version())
-                    .map(HomeLine::Run),
-            )
-            .chain(
-                self.waits(MessageState::Sent)
-                    .filter(|wait| wait.message.by != CALLER)
-                    .map(StoreLine::Sent)
-                    .map(HomeLine::Store),
+                self.unasked()
+                    .into_iter()
+                    .map(HomeLine::Parley)
+                    .chain(self.asks().iter().map(HomeLine::Ask))
+                    .chain(self.starts.iter().map(HomeLine::Starting))
+                    .chain(
+                        self.runs()
+                            .iter()
+                            .filter(|run| !run.status.other_version())
+                            .map(HomeLine::Run),
+                    )
+                    .chain(
+                        self.waits(MessageState::Sent)
+                            .filter(|wait| wait.message.by != CALLER)
+                            .map(StoreLine::Sent)
+                            .map(HomeLine::Store),
+                    )
+                    .map(|line| vec![line]),
             )
             .collect();
-        rest.sort_by_key(|line| line.mark() != Mark::NeedsYou);
+        groups.sort_by_key(|group| !group.iter().any(|line| line.mark() == Mark::NeedsYou));
 
         self.host_lines()
             .map(HomeLine::Host)
             .chain(self.open_rules().map(HomeLine::Rule))
             .chain((!self.vault.breaks.is_empty()).then_some(HomeLine::Vault(&self.vault.breaks)))
-            .chain(rest)
+            .chain(groups.into_iter().flatten())
             .collect()
     }
 

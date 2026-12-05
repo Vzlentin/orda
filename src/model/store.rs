@@ -215,6 +215,7 @@ impl Model {
                     return None;
                 }
                 HomeLine::Run(_)
+                | HomeLine::Session(_)
                 | HomeLine::Starting(_)
                 | HomeLine::Ask(_)
                 | HomeLine::Item(_)

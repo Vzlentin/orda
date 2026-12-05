@@ -1377,6 +1377,7 @@ fn enter_on_the_contract_of_a_ready_card_opens_the_new_screen_on_its_work_item()
         children: Vec::new(),
         version: orda::host::VERSION,
         live: 0,
+        sessions: Vec::new(),
     }));
     assert!(model.toggle_board());
     assert_eq!(model.open(), None);

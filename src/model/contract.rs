@@ -315,10 +315,13 @@ impl Model {
         }
     }
 
-    /// The agent line of the agent with the node ID `id` in the tree, khan or envoy, which home can hide: none until
-    /// the tree has it, and none for an envoy once its parley is not open.
+    /// The agent line of the agent with the node ID `id` in the tree, khan, envoy or an agent under a Pi session, which
+    /// home can hide: none until the tree has it, and none for an envoy once its parley is not open.
     pub fn home_agent(&self, id: &str) -> Option<&Agent> {
-        self.agents.iter().find(|agent| agent.id == id)
+        self.agents
+            .iter()
+            .chain(self.sessions().iter().flat_map(|session| &session.agents))
+            .find(|agent| agent.id == id)
     }
 
     /// The agent lines of the tree, which home can hide: the lines of khan of the watch of the tree, then the line of
