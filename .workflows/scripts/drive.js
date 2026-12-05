@@ -49,7 +49,7 @@ class Stop extends Error {
 const HOST = "qa"
 /** The checkouts that the drive can take. */
 const CHECKOUTS = ["harness", "workflows", "projects"]
-const MODEL = { "*": { model: "claude-pool/claude-sonnet-5-5", thinking: "medium" } }
+const MODEL = { "*": { model: "anthropic-2/claude-sonnet-5-5", thinking: "medium" } }
 // The commit of the checkout of the start, which gives this script and the tester prompt.
 const SCRIPT = await sh(["git", "rev-parse", "--short", "HEAD"])
 // The checkout under test: the path, the seed, the tools and the fixtures of the drive come from it.
